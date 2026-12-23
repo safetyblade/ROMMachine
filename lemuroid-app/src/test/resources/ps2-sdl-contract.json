@@ -1,5 +1,5 @@
 {
-  "armsx2_pin": "7a999782377e61fb96eca65e476b5ec0d182058e",
+  "armsx2_pin": "1a505bd7714a6a675752fd4a3c32a4aaf78a4eee",
   "source_files": {
     "src/core/android/SDL_android.c": "b3bf302344879b86a37dc6e34e15b1e4d5c18892f46d826c7be5e8b224149999",
     "src/hidapi/android/hid.cpp": "4eaf4b86e52dce5012ac3f5ee2dc4d5f04ea2d9a1d9cc1196b39577fdd6f024b"

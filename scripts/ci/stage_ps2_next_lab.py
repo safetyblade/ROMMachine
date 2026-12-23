@@ -11,7 +11,7 @@ from pathlib import Path
 import re
 import shutil
 
-SOURCE_SHA = "7a999782377e61fb96eca65e476b5ec0d182058e"
+SOURCE_SHA = "1a505bd7714a6a675752fd4a3c32a4aaf78a4eee"
 NDK = "29.0.14206865"
 MAIN_BY_PAGE = {4096: "libemucore_4k.so", 16384: "libemucore_16k.so"}
 SAFE_NAME = re.compile(r"lib[A-Za-z0-9_.+-]+\.so\Z")

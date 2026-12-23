@@ -22,6 +22,7 @@ else
     git -C "$source" submodule update --init --recursive --depth 1 --jobs 2
 fi
 test "$(git -C "$source" rev-parse HEAD)" = "$SOURCE_SHA"
+git -C "$source" diff --cached --exit-code --quiet
 git -C "$source" diff --exit-code --quiet
 git -C "$source" submodule foreach --recursive 'git diff --exit-code --quiet'
 if git -C "$source" submodule status --recursive | grep -qE '^[-+U]'; then
@@ -29,7 +30,14 @@ if git -C "$source" submodule status --recursive | grep -qE '^[-+U]'; then
     exit 1
 fi
 
+# hrydgard/ppsspp #23561, merged as 317499643209a798e2ef4a2d16ac0cfbeb6e3de4
+ci="$(cd "$(dirname "$0")" && pwd)"
+patch="$ci/patches/ppsspp-stability.patch"
+# Leave caller-supplied clean source unchanged, also on NDK failure.
 (
+    git -C "$source" apply "$patch"
+    trap 'git -C "$source" apply --reverse "$patch"' EXIT
+    python3 "$ci/check_ppsspp.py" "$source"
     cd "$source/libretro/jni"
     "$ANDROID_NDK_HOME/ndk-build" -j2 \
         NDK_TOOLCHAIN_VERSION=clang APP_ABI=arm64-v8a APP_PLATFORM=android-24 APP_CPPFLAGS="-frtti -fexceptions" \

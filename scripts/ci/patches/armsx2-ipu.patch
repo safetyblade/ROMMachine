@@ -1,0 +1,156 @@
+diff --git a/bin/resources/GameIndex.yaml b/bin/resources/GameIndex.yaml
+index 408a6a3778ca1..b980a5ef19d8b 100644
+--- a/bin/resources/GameIndex.yaml
++++ b/bin/resources/GameIndex.yaml
+@@ -14985,12 +14985,6 @@ SLES-50212:
+ SLES-50213:
+   name: "NFL Quarterback Club 2002"
+   region: "PAL-E"
+-  patches:
+-    F64D1146:
+-      content: |-
+-        // Fix freezes caused by sceipusync.
+-        patch=1,EE,0026918c,word,00000000
+-        patch=1,EE,002690d4,word,00000000
+ SLES-50214:
+   name: "18 Wheeler - American Pro Trucker"
+   region: "PAL-M4"
+@@ -48531,13 +48525,6 @@ SLPM-66163:
+   name-sort: "ふううらいき2"
+   name-en: "Fuuraiki 2"
+   region: "NTSC-J"
+-  patches:
+-    FDF6D8C2:
+-      content: |-
+-        author=Prafull
+-        // Skip sceipusync
+-        // Fixes hang before going ingame
+-        patch=1,EE,002324dc,word,00000000
+ SLPM-66164:
+   name: "魔砲使い黒姫"
+   name-sort: "まほうつかいくろひめ"
+@@ -50446,13 +50433,6 @@ SLPM-66458:
+   name-sort: "ふううらいき"
+   name-en: "Fuuraiki"
+   region: "NTSC-J"
+-  patches:
+-    37CA944E:
+-      content: |-
+-        author=Prafull
+-        // Skip sceipusync
+-        // Fixes hang before going ingame
+-        patch=1,EE,0023122c,word,00000000
+ SLPM-66459:
+   name: "ZERO PILOT ・零"
+   name-sort: "ぜろぱいろっと ぜろ"
+@@ -65747,12 +65727,6 @@ SLUS-20153:
+ SLUS-20154:
+   name: "NFL Quarterback Club 2002"
+   region: "NTSC-U"
+-  patches:
+-    F3773B92:
+-      content: |-
+-        // Fix freezes caused by sceipusync.
+-        patch=1,EE,0026918c,word,00000000
+-        patch=1,EE,002690d4,word,00000000
+ SLUS-20158:
+   name: "Heroes of Might and Magic - Quest for the DragonBone Staff"
+   region: "NTSC-U"
+diff --git a/pcsx2/IPU/IPU_MultiISA.cpp b/pcsx2/IPU/IPU_MultiISA.cpp
+index cdd905616b82a..ea4a1d71ea899 100644
+--- a/pcsx2/IPU/IPU_MultiISA.cpp
++++ b/pcsx2/IPU/IPU_MultiISA.cpp
+@@ -986,12 +986,6 @@ __ri static bool mpeg2sliceIDEC()
+ 		ipu_cmd.pos[0] = 2;
+ 		while (1)
+ 		{
+-			// IPU0 isn't ready for data, so let's wait for it to be
+-			if ((!ipu0ch.chcr.STR || ipuRegs.ctrl.OFC || ipu0ch.qwc == 0) && ipu_cmd.pos[1] <= 2)
+-			{
+-				IPUCoreStatus.WaitingOnIPUFrom = true;
+-				return false;
+-			}
+ 			macroblock_8& mb8 = decoder.mb8;
+ 			macroblock_rgb16& rgb16 = decoder.rgb16;
+ 			macroblock_rgb32& rgb32 = decoder.rgb32;
+@@ -1004,6 +998,16 @@ __ri static bool mpeg2sliceIDEC()
+ 			case 0:
+ 				decoder.macroblock_modes = GetMacroblockModes();
+ 
++				// Invalid macroblock_type (e.g. a stray address increment before a start code): set ECD and end
++				// the command. Hardware doesn't search for a start code here: SCD stays clear and IPU_TOP holds
++				// the next 32 bits from where decoding stopped (idec_stray.elf).
++				if (!decoder.macroblock_modes)
++				{
++					ipuRegs.ctrl.ECD = 1;
++					finishmpeg2sliceIDEC();
++					goto idec_load_top;
++				}
++
+ 				if (decoder.macroblock_modes & MACROBLOCK_QUANT) //only IDEC
+ 				{
+ 					const int quantizer_scale_code = GETBITS(5);
+@@ -1239,6 +1243,7 @@ __ri static bool mpeg2sliceIDEC()
+ 		[[fallthrough]];
+ 
+ 	case 4:
++	idec_load_top:
+ 		if (!getBits32((u8*)&ipuRegs.top, 0))
+ 		{
+ 			ipu_cmd.pos[0] = 4;
+@@ -1289,13 +1294,6 @@ __fi static bool mpeg2_slice()
+ 	case 2:
+ 		ipu_cmd.pos[0] = 2;
+ 
+-		// IPU0 isn't ready for data, so let's wait for it to be
+-		if ((!ipu0ch.chcr.STR || ipuRegs.ctrl.OFC || ipu0ch.qwc == 0) && ipu_cmd.pos[0] <= 3)
+-		{
+-			IPUCoreStatus.WaitingOnIPUFrom = true;
+-			return false;
+-		}
+-
+ 		if (decoder.macroblock_modes & DCT_TYPE_INTERLACED)
+ 		{
+ 			DCT_offset = decoder_stride;
+@@ -1631,7 +1629,29 @@ __fi static bool ipuVDEC(u32 val)
+ 				case 1://Macroblock Type
+ 					decoder.frame_pred_frame_dct = 1;
+ 					decoder.coding_type = ipuRegs.ctrl.PCT > 0 ? ipuRegs.ctrl.PCT : 1; // Kaiketsu Zorro Mezase doesn't set a Picture type, seems happy with I
+-					ipuRegs.cmd.DATA = GetMacroblockModes();
++					{
++						// Hardware returns the code length in the upper 16 bits, like MBAI
++						// (I '1' -> 0x00010001, P '000001' -> 0x00060011). GetMacroblockModes()
++						// already does this for B/D types; I/P are added here so IDEC's use is unchanged.
++						u32 len = 0;
++						if (decoder.coding_type == I_TYPE)
++						{
++							const u32 code = UBITS(2);
++							if (code)
++								len = MB_I[code >> 1].len;
++						}
++						else if (decoder.coding_type == P_TYPE)
++						{
++							const u32 code = UBITS(6);
++							if (code)
++								len = MB_P[code >> 1].len;
++						}
++
++						u32 modes = GetMacroblockModes();
++						if (modes && len)
++							modes = (modes & 0xFFFF) | (len << 16);
++						ipuRegs.cmd.DATA = modes;
++					}
+ 					break;
+ 
+ 				case 2://Motion Code
+@@ -1656,7 +1676,9 @@ __fi static bool ipuVDEC(u32 val)
+ 							const int sign = SBITS(1);
+ 							DUMPBITS(1);
+ 
+-							ipuRegs.cmd.DATA = (((delta ^ sign) - sign) | (tab->len << 16));
++							// Length is data + sign bit read.
++							// Be sure to mask the data value in case it's negative, otherwise it tries to share space with the length.
++							ipuRegs.cmd.DATA = ((((delta ^ sign) - sign) & 0xFFFF) | ((tab->len + 1) << 16));
+ 						}
+ 					}
+ 					break;

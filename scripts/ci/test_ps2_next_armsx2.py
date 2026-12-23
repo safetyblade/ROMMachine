@@ -62,7 +62,7 @@ class NativeGuardTests(unittest.TestCase):
 
     def test_exact_pinned_revision_is_full_sha(self):
         self.assertRegex(candidate.SOURCE_SHA, r"^[0-9a-f]{40}$")
-        self.assertEqual("7a999782377e61fb96eca65e476b5ec0d182058e", candidate.SOURCE_SHA)
+        self.assertEqual("1a505bd7714a6a675752fd4a3c32a4aaf78a4eee", candidate.SOURCE_SHA)
         self.assertEqual("29.0.14206865", candidate.NDK_REV)
 
     def test_complete_jni_contract(self):
@@ -132,6 +132,17 @@ class NativeGuardTests(unittest.TestCase):
             with self.subTest(bad=bad):
                 with self.assertRaises(ValueError):
                     candidate.needed_libraries("Shared library: [" + bad + "]")
+
+    def test_platform_camera_is_not_a_private_payload(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            with patch.object(candidate, "UPSTREAM_LOAD_LIBRARY_EXTRAS", ()), patch.object(
+                candidate, "inspect_dependency", return_value={"needed": ["libcamera2ndk.so", "libmediandk.so"]}
+            ):
+                self.assertEqual({}, candidate.stage_dependency_closure(
+                    root, root, root / "libemucore.so", root / "output", "llvm-readelf",
+                ))
+            self.assertNotIn("libcamera_client.so", candidate.ANDROID_SYSTEM_LIBRARIES)
 
     def test_native_dependency_closure_fails_closed_without_output_libraries(self):
         with tempfile.TemporaryDirectory() as tmp:

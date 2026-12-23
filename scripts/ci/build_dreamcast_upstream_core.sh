@@ -14,6 +14,12 @@ mkdir -p "$build_root"
 build_root="$(cd "$build_root" && pwd)"
 src="$build_root/upstream"
 if [[ ! -d "$src/.git" ]]; then git clone --no-checkout "$source_url" "$src"; fi
+ci="$(cd "$(dirname "$0")" && pwd)"
+patch="$ci/patches/flycast-vblank.patch"
+# Permit the exact patch from a previous interrupted build.
+if git -C "$src" apply --reverse --check "$patch" 2>/dev/null; then
+    git -C "$src" apply --reverse "$patch"
+fi
 git -C "$src" checkout --detach "$source_sha"
 test "$(git -C "$src" rev-parse HEAD)" = "$source_sha"
 git -C "$src" diff --quiet --ignore-submodules=all
@@ -36,6 +42,9 @@ for dependency in libchdr rcheevos asio tinygettext; do
     fi
     git -C "$src/core/deps/$dependency" diff --cached --quiet
 done
+# flyinghead/flycast b23179cf18fd7f7bf393af1b057029aaa1a317da
+git -C "$src" apply "$patch"
+python3 "$ci/check_flycast_pacing.py" "$src"
 cmake -S "$src" -B "$build_root/build" -G Ninja \
     -DCMAKE_BUILD_TYPE=Release -DLIBRETRO=ON \
     -DUSE_OPENMP=OFF -DUSE_VULKAN=OFF -DUSE_GLES=ON \

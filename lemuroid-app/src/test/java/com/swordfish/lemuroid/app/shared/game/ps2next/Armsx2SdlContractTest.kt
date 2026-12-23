@@ -18,7 +18,7 @@ class Armsx2SdlContractTest {
     @Test
     fun completePinnedNativeRegistrationAndCallbackContractMatchesCompiledClasses() {
         val source = fixture()
-        assertEquals("7a999782377e61fb96eca65e476b5ec0d182058e", source.getString("armsx2_pin"))
+        assertEquals("1a505bd7714a6a675752fd4a3c32a4aaf78a4eee", source.getString("armsx2_pin"))
         val expected = source.getJSONArray("legacy").let { rows -> List(rows.length()) { rows.getString(it) } }
         assertEquals(expected, Armsx2JniContract.pinnedEntries().toList())
         Armsx2JniContract.verify()

@@ -121,6 +121,7 @@ object NativeGameSystems {
                             ),
                         exposedAdvancedSettings =
                             listOf(
+                                ExposedSetting("reicast_threaded_rendering", R.string.setting_flycast_threaded),
                                 ExposedSetting("reicast_internal_resolution", R.string.setting_engine_resolution),
                             ),
                         exposedSettings =

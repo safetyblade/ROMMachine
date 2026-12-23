@@ -584,7 +584,7 @@ jobs:
           set -euo pipefail
           for engine in hakux xenia armsx2 cemu libretrodroid; do
             echo "Verifying native receipt: $engine"
-            python3 scripts/ci/ci01_remaining_engines.py \
+            python3 scripts/ci/ci01_current_engines.py \
               --engine "$engine" --directory "work/connected/ci01-native/$engine"
             case "$engine" in
               hakux|armsx2|xenia)
@@ -642,7 +642,7 @@ jobs:
           set -euo pipefail
           for engine in hakux xenia armsx2 cemu libretrodroid; do
             source="work/connected/ci01-native/$engine"
-            python3 scripts/ci/ci01_remaining_engines.py --engine "$engine" --directory "$source"
+            python3 scripts/ci/ci01_current_engines.py --engine "$engine" --directory "$source"
             case "$engine" in
               libretrodroid) target=work/connected/host ;;
               *) target="work/connected/$engine" ;;
@@ -650,7 +650,7 @@ jobs:
             test ! -e "$target"
             mkdir -p "$(dirname "$target")"
             cp -a "$source" "$target"
-            python3 scripts/ci/ci01_remaining_engines.py --engine "$engine" --directory "$target"
+            python3 scripts/ci/ci01_current_engines.py --engine "$engine" --directory "$target"
           done
       - name: Rebuild Cemu with guest-alignment-safe atomics
         if: steps.inputs.outputs.reuse == 'true' && inputs.use_ci01_all_native != true
@@ -676,7 +676,7 @@ jobs:
         run: |
           set -euo pipefail
           for engine in hakux xenia armsx2 cemu libretrodroid; do
-            python3 scripts/ci/ci01_remaining_engines.py --engine "$engine" --directory "work/connected/ci01-native/$engine"
+            python3 scripts/ci/ci01_current_engines.py --engine "$engine" --directory "work/connected/ci01-native/$engine"
           done
       - name: Connect the real engines to one CARTDECK payload
         shell: bash
@@ -780,6 +780,19 @@ jobs:
         with:
           name: vita3k-android-arm64-component-${{ github.sha }}
           path: work/connected/vita
+      # The #495 component was compiled from the same native inputs. Keep the
+      # current build and compare receipts before reusing the signed baseline.
+      - name: Retrieve the PERFSUP-06 Vita baseline
+        if: inputs.include_vita && github.event.pull_request.number == 496 && github.event.pull_request.base.sha == '08ce3fcd1e5bc8c477864639f0f14dad7ef76e85'
+        uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          run-id: 51222728446
+          name: vita3k-android-arm64-component-08ce3fcd1e5bc8c477864639f0f14dad7ef76e85
+          path: work/connected/vita-baseline
+      - name: Match the current Vita recipe and retain the master binary
+        if: inputs.include_vita && github.event.pull_request.number == 496 && github.event.pull_request.base.sha == '08ce3fcd1e5bc8c477864639f0f14dad7ef76e85'
+        run: python3 scripts/ci/retain_perfsup_vita.py work/connected/vita-baseline work/connected/vita
       - name: Prepare the pinned isolated Vita Android host
         if: inputs.include_vita
         run: |

@@ -5,7 +5,7 @@ import sys
 from pathlib import Path
 
 from ci01_legacy_engines import contract as verify_legacy
-from ci01_remaining_engines import verify as verify_remaining
+from ci01_current_engines import verify as verify_remaining
 from retain_ci01_host_metadata import check as check_host
 from retain_ci01_sources import check as check_sources
 from wiiu_cemu_contract import require_guest_atomic64, require_visible_drc_guard

@@ -69,7 +69,7 @@ jobs:
           set -euo pipefail
           bash -n scripts/ci/build_connected_native_inputs.sh
           bash -n scripts/ci/build_libretrodroid_host.sh
-          python3 -m compileall -q scripts/ci/ci01_remaining_engines.py \
+          python3 -m compileall -q scripts/ci/ci01_remaining_engines.py scripts/ci/ci01_current_engines.py \
             scripts/ci/ci01_legacy_engines.py scripts/ci/issue_native_receipt.py \
             scripts/ci/resolve_native_artifacts.py scripts/ci/verify_ci01_ps1.py \
             scripts/ci/measure_apk_build.py
@@ -176,7 +176,7 @@ jobs:
                 })).data;
                 const {execFileSync} = require('node:child_process');
                 const recipe = JSON.parse(execFileSync('python3', ['-c',
-                  'import sys,json;sys.path.insert(0,"scripts/ci");from ci01_remaining_engines import build_recipe_files;print(json.dumps(build_recipe_files("xenia")))'
+                  'import sys,json;sys.path.insert(0,"scripts/ci");from ci01_current_engines import build_recipe_files;print(json.dumps(build_recipe_files("xenia")))'
                 ], {encoding:'utf8'}));
                 const files = comparison.files;
                 if (!files || files.length >= 300 || files.some(f =>
@@ -202,7 +202,7 @@ jobs:
           set -euo pipefail
           valid=false
           if [[ -f work/verified-reuse/receipt.json ]]; then
-            if python3 scripts/ci/ci01_remaining_engines.py --engine '${{ inputs.engine }}' --directory work/verified-reuse; then
+            if python3 scripts/ci/ci01_current_engines.py --engine '${{ inputs.engine }}' --directory work/verified-reuse; then
               valid=true
               if [[ '${{ inputs.engine }}' == cemu ]]; then
                 if ! python3 -c 'import sys,json;sys.path.insert(0,"scripts/ci");from wiiu_cemu_contract import require_guest_atomic64, require_visible_drc_guard;proof=json.load(open("work/verified-reuse/native-evidence.json"));require_guest_atomic64(proof);require_visible_drc_guard(proof)'; then valid=false; fi
@@ -288,9 +288,9 @@ jobs:
             libretrodroid) source="$RUNNER_TEMP/connected-libretrodroid-source" ;;
             *) exit 2 ;;
           esac
-          python3 scripts/ci/ci01_remaining_engines.py \
+          python3 scripts/ci/ci01_current_engines.py \
             --engine "$engine" --source "$source" --directory "work/ci01-reusable/$engine"
-          python3 scripts/ci/ci01_remaining_engines.py \
+          python3 scripts/ci/ci01_current_engines.py \
             --engine "$engine" --directory "work/ci01-reusable/$engine"
       - name: Retain receipt-covered corresponding source with native inputs
         if: contains(fromJSON('["hakux","armsx2","xenia"]'), inputs.engine) && steps.reuse.outputs.valid != 'true'

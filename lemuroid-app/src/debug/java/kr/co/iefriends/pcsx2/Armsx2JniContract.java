@@ -6,7 +6,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Map;
 
-/** SDL native registration/callback contract from ARMSX2 7a999782377e61fb96eca65e476b5ec0d182058e.
+/** SDL native registration/callback contract from ARMSX2 1a505bd7714a6a675752fd4a3c32a4aaf78a4eee.
  * Checked before System.load: RegisterNatives otherwise leaves a pending exception
  * and the next JNI call aborts the process instead of returning a Java load error.
  */

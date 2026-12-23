@@ -6,7 +6,7 @@ import json
 import shutil
 from pathlib import Path
 
-from ci01_remaining_engines import expected, verify
+from ci01_current_engines import expected, verify
 
 FILES = {
     "hakux": ["source-compliance/hakux-corresponding-source.tar.xz",
