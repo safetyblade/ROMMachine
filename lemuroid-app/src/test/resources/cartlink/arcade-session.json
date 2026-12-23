@@ -1,0 +1,305 @@
+{
+  "format": "arcade.session",
+  "version": 1,
+  "game": {
+    "id": "ikaruga",
+    "title": "Ikaruga",
+    "systems": [
+      "arcade",
+      "dc",
+      "gc",
+      "xbox360"
+    ],
+    "genre": "Shoot ’em up",
+    "year": 2001,
+    "note": "Shoot ’em up · 2001",
+    "scoreUnit": "points",
+    "direction": "higher",
+    "modes": [],
+    "sources": [
+      "https://en.wikipedia.org/wiki/Ikaruga"
+    ],
+    "guide": {
+      "overview": "Destroy three enemies of one colour as a group. Consecutive chains double the bonus.",
+      "tagline": "Destroy three enemies of one colour as a group. Consecutive chains double the bonus.",
+      "play": [
+        "Plan two groups ahead and absorb matching bullets while waiting for the third ship."
+      ],
+      "traps": [
+        "A stray shot into the opposite colour breaks the sequence."
+      ],
+      "points": [
+        "Destroy three enemies of one colour as a group. Consecutive chains double the bonus."
+      ],
+      "scoring": [
+        {
+          "label": "First chain",
+          "value": "100"
+        },
+        {
+          "label": "Chain ceiling",
+          "value": "25,600"
+        }
+      ]
+    },
+    "developer": "Treasure",
+    "publisher": null,
+    "platforms": [
+      "Arcade",
+      "Dreamcast",
+      "GameCube",
+      "Xbox 360"
+    ],
+    "editions": [
+      {
+        "system": "arcade",
+        "id": "ikaruga@arcade",
+        "platform": "Arcade",
+        "difficulty": null,
+        "lives": null,
+        "continues": null,
+        "rules": null
+      },
+      {
+        "system": "dc",
+        "id": "ikaruga@dc",
+        "platform": "Dreamcast",
+        "difficulty": null,
+        "lives": null,
+        "continues": null,
+        "rules": null
+      },
+      {
+        "system": "gc",
+        "id": "ikaruga@gc",
+        "platform": "GameCube",
+        "difficulty": null,
+        "lives": null,
+        "continues": null,
+        "rules": null
+      },
+      {
+        "system": "xbox360",
+        "id": "ikaruga@xbox360",
+        "platform": "Xbox 360",
+        "difficulty": null,
+        "lives": null,
+        "continues": null,
+        "rules": null
+      }
+    ],
+    "aliases": [],
+    "tools": [
+      "stopwatch",
+      "countdown",
+      "score",
+      "lives",
+      "continues",
+      "counter",
+      "multiplayer",
+      "pb",
+      "target",
+      "table",
+      "strategy",
+      "challenge",
+      "practice",
+      "result"
+    ],
+    "status": "Partial · shared mechanics, edition rules pending",
+    "quick": "Plan two groups ahead and absorb matching bullets while waiting for the third ship.",
+    "challenges": [
+      {
+        "id": "ikaruga-0",
+        "gameId": "ikaruga",
+        "title": "Repeatable route",
+        "difficulty": "Normal",
+        "criteria": "Finish three attempts using this drill. Plan two groups ahead and absorb matching bullets while waiting for the third ship.",
+        "type": "Drill"
+      },
+      {
+        "id": "ikaruga-1",
+        "gameId": "ikaruga",
+        "title": "Raise the bar",
+        "difficulty": "Hard",
+        "criteria": "Beat your previous personal best under the same settings.",
+        "type": "Personal best"
+      }
+    ]
+  },
+  "config": {
+    "challenge": "1103c68b-bd58-4afb-a617-c3819eb4ec55",
+    "goal": "100",
+    "practice": {
+      "attempts": 0,
+      "success": 0,
+      "duration": 0
+    },
+    "players": "2",
+    "Score": 0,
+    "Lives": 2,
+    "Continues": 1,
+    "Counter": 1,
+    "p3": 0,
+    "rounds": [],
+    "round": 1,
+    "p0": 0,
+    "p1": 0,
+    "p2": 0,
+    "direction": "lower"
+  },
+  "scores": [
+    {
+      "id": "score-mxzna603-10hqqca",
+      "platform": "Arcade",
+      "edition": null,
+      "notes": null,
+      "rules": null,
+      "gameId": "ikaruga",
+      "modeId": null,
+      "player": "Mina",
+      "score": 120,
+      "date": "2026-12-23",
+      "difficulty": null,
+      "lives": null,
+      "continues": null,
+      "createdAt": "2026-12-23T04:40:48.867Z"
+    },
+    {
+      "id": "score-mxzna680-s3fnp1",
+      "platform": "Arcade",
+      "edition": null,
+      "notes": null,
+      "rules": null,
+      "gameId": "ikaruga",
+      "modeId": null,
+      "player": "Mina",
+      "score": 300,
+      "date": "2026-12-23",
+      "difficulty": null,
+      "lives": null,
+      "continues": null,
+      "createdAt": "2026-12-23T04:40:49.152Z"
+    }
+  ],
+  "practice": [
+    {
+      "id": "ba915fec-64e3-4bd9-97b4-49ff6348d5d1",
+      "gameId": "ikaruga",
+      "date": "2026-12-23",
+      "createdAt": "2026-12-23T04:40:51.093Z",
+      "attempts": 2,
+      "success": 1,
+      "duration": 434,
+      "best": 120,
+      "goal": "100"
+    }
+  ],
+  "matches": [
+    {
+      "id": "db091ef7-bf07-4e8e-b215-5f98aeb61be8",
+      "gameId": "ikaruga",
+      "date": "2026-12-23",
+      "createdAt": "2026-12-23T04:40:52.352Z",
+      "names": [
+        "P1",
+        "P2",
+        "P3",
+        "P4"
+      ],
+      "totals": [
+        0,
+        0,
+        0,
+        2
+      ],
+      "lower": false,
+      "winner": "P4",
+      "round": 2,
+      "rounds": [
+        [
+          0,
+          0,
+          0,
+          1
+        ]
+      ],
+      "hit": false
+    },
+    {
+      "id": "3dc1f3ae-adb7-4e86-9a47-179c15af8a8c",
+      "gameId": "ikaruga",
+      "date": "2026-12-23",
+      "createdAt": "2026-12-23T04:40:52.636Z",
+      "names": [
+        "P1",
+        "P2"
+      ],
+      "totals": [
+        1,
+        0
+      ],
+      "lower": true,
+      "winner": "P2",
+      "round": 1,
+      "rounds": [],
+      "hit": false
+    }
+  ],
+  "achievements": [
+    {
+      "id": "809a7159-5c3e-4d41-b362-dd3728ea1a61",
+      "gameId": "ikaruga",
+      "date": "2026-12-23",
+      "createdAt": "2026-12-23T04:40:50.369Z",
+      "challengeId": "1103c68b-bd58-4afb-a617-c3819eb4ec55",
+      "title": "No bombs",
+      "progress": 0
+    }
+  ],
+  "challenges": [
+    {
+      "id": "ikaruga-0",
+      "gameId": "ikaruga",
+      "title": "Repeatable route",
+      "difficulty": "Normal",
+      "criteria": "Finish three attempts using this drill. Plan two groups ahead and absorb matching bullets while waiting for the third ship.",
+      "type": "Drill"
+    },
+    {
+      "id": "ikaruga-1",
+      "gameId": "ikaruga",
+      "title": "Raise the bar",
+      "difficulty": "Hard",
+      "criteria": "Beat your previous personal best under the same settings.",
+      "type": "Personal best"
+    },
+    {
+      "id": "1103c68b-bd58-4afb-a617-c3819eb4ec55",
+      "gameId": "ikaruga",
+      "date": "2026-12-23",
+      "createdAt": "2026-12-23T04:40:50.112Z",
+      "title": "No bombs",
+      "type": "Consecutive successes",
+      "difficulty": "Normal",
+      "criteria": "Complete stage 1 without bombs"
+    }
+  ],
+  "personalBests": [
+    {
+      "id": "score-mxzna680-s3fnp1",
+      "platform": "Arcade",
+      "edition": null,
+      "notes": null,
+      "rules": null,
+      "gameId": "ikaruga",
+      "modeId": null,
+      "player": "Mina",
+      "score": 300,
+      "date": "2026-12-23",
+      "difficulty": null,
+      "lives": null,
+      "continues": null,
+      "createdAt": "2026-12-23T04:40:49.152Z"
+    }
+  ]
+}

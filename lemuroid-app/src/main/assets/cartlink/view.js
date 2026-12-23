@@ -31,11 +31,11 @@ function build() {
   game.add(new Option('All games ('+data.games.length+')',''));
   records=[];
   for(const g of data.games) {
-    const system=arcade?g.note:racing?g.platforms.join(' · '):data.consoles.find(c=>c.id===g.consoleId).name;
+    const system=arcade?(g.platforms?.join(" · ")||g.note):racing?g.platforms.join(' · '):data.consoles.find(c=>c.id===g.consoleId).name;
     game.add(new Option(g.title+' · '+system,g.id));
     function add(kind,title,sub,body,sections=[],stats=[],tool=null) {
       const id='r'+records.length;
-      const terms=normal([g.title,title,sub,body,...sections.flat(2),...stats.flat()].join(' '));
+      const terms=normal([g.title,g.aliases,g.genre,g.platforms,title,sub,body,...sections.flat(2),...stats.flat()].join(' '));
       records.push({id,game:g,kind,title,sub,body,sections,stats,tool,terms});
     }
     if(arcade) {
@@ -155,7 +155,14 @@ function openRecord(r) {
   const back=action('Back to results',()=>{showList();(el('results').children[offset?1:0]||query).focus();});
   const pin=action('Pin reference',()=>send('reference',card(r)),'primary');
   actions.append(back,pin);
+  if(data.site==='arcade-scores' && data.version===1){
+    actions.append(action('Pin tools',()=>send('reference',{
+      companionId:data.site,title:short(r.game.title,80),subtitle:'Arcade Scores',body:'Choose instruments in the pin.',
+      interactive:{kind:'checklist',id:'as-'+r.game.id,entries:[{id:'practice',label:short(r.game.guide.play[0],80)}]}
+    }),'primary'));
+  }
   host.append(actions,node('h1',r.title),node('small',r.sub),node('p',r.body));
+  if(data.site==="arcade-scores"&&r.game.status)host.append(node("small",r.game.status));
   tool(r,host);
   if(r.stats.length){
     const table=node('table');

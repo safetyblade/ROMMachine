@@ -58,7 +58,7 @@ internal class ToolStore(val prefs: SharedPreferences, val prefix: String) {
     }
 }
 
-private fun duration(ms: Long) =
+internal fun duration(ms: Long) =
     String.format(
         Locale.ROOT,
         "%d:%02d.%03d",
@@ -383,14 +383,20 @@ private fun ClockReadout(
     val ms = clock.time(now) - subtract
     val valid = clock.valid(now, System.currentTimeMillis() - SystemClock.elapsedRealtime())
     Text(
-        if (valid) duration(if (limit == null) ms else (limit - ms).coerceAtLeast(0)) else "Clock interrupted",
+        if (valid && limit != null && ms >= limit) {
+            "Time up!"
+        } else if (valid) {
+            duration(if (limit == null) ms else (limit - ms).coerceAtLeast(0))
+        } else {
+            "Clock interrupted"
+        },
         fontFamily = FontFamily.Monospace,
         fontSize = 22.sp,
     )
 }
 
 @Composable
-private fun SimpleClock(
+internal fun SimpleClock(
     store: ToolStore,
     tool: ToolV1,
 ) {
@@ -409,10 +415,11 @@ private fun SimpleClock(
         val boot = System.currentTimeMillis() - now
         if (clock.valid(now, boot)) store[tool.name] = clock.toggle(now, boot).encode()
     }
-    if (tool == ToolV1.LAP || tool == ToolV1.SECTOR) {
+    if (tool == ToolV1.LAP || tool == ToolV1.SECTOR || tool == ToolV1.STOPWATCH) {
         ToolButton("Mark") { store[tool.name] = clock.mark(SystemClock.elapsedRealtime()).encode() }
         clock.marks.forEachIndexed { i, ms ->
             val last = clock.marks.getOrNull(i - 1) ?: 0
+            if (tool == ToolV1.STOPWATCH) Text("Split " + duration(ms))
             Text("${i + 1} · " + duration(if (tool == ToolV1.LAP) ms else ms - last))
         }
     }

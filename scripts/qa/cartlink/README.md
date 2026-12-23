@@ -4,11 +4,11 @@ The three sites expose version 1 reference feeds. Their standalone pages do not 
 
 | Companion | Production origin | safetyblade repository revision | Coverage |
 | --- | --- | --- | --- |
-| Arcade Scores | https://arcade-scores.vercel.app | arcade-scores@6ef37f7b9f0a581369744c87c3fec14ac2390e51 | 50 guides, 200 guide and practice records |
+| Arcade Scores | https://arcade-scores.vercel.app | arcade-scores@99e773359bb6031141a3a698204fbd722dbc5e18 | 104 partial guides, 416 searchable references and 104 tool pins |
 | TrackRecords | https://trackrecords-iota.vercel.app | trackrecords@2b3bcc1584a0bef40f0aace94da7dd0b02119618 | 9 games, 61 circuit presentations, 51 cars, 16 reference times |
 | DeckBench | https://deckbench-five.vercel.app | deckbench@0cd12c6b86f18de40603691b24fe97a8aa71ccdb | 59 card games, 73 RPGs |
 
-At review, each production origin returned HTTP 200. The deployed js/cartlink.js and js/store.js files and Arcade Scores js/guides.js matched the pinned source byte for byte. The generator builds from an empty store. Personal decks, scores and runs are excluded. Updates require a reviewed snapshot and an app update.
+At the original #329 review, each production origin returned HTTP 200. The deployed js/cartlink.js and js/store.js files and Arcade Scores js/guides.js matched the pinned source byte for byte. The generator builds from an empty store. Personal decks, scores and runs are excluded. Updates require a reviewed snapshot and an app update.
 
 ## Reproduction
 

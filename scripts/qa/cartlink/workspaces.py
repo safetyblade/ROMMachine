@@ -97,9 +97,21 @@ def run(browser, site, host, edition, term, category):
     assert not failures, failures
     assert len(requests) == 4
     cards = page.evaluate("records.map(r=>({...card(r),v:2,type:'reference',nonce:'qa'}))")
-    assert len(cards) == {"arcade-scores": 200, "trackrecords": page.evaluate(
+    assert len(cards) == {"arcade-scores": 416, "trackrecords": page.evaluate(
         "data.tracks && data.tracks.reduce((n,t)=>n+t.presentations.length,0)+data.cars.length+data.games.length+data.referenceBests.length"
     ), "deckbench": 132}[site]
+    if site == "arcade-scores":
+        offset = page.evaluate("messages.length")
+        page.evaluate("""() => {
+            for (const r of records.filter(r => r.kind === "games")) {
+                openRecord(r);
+                document.querySelector(".actions button:last-child").click();
+            }
+        }""")
+        wait_for("n => messages.length >= n", offset + 104)
+        tools = page.evaluate("start => messages.splice(start)", offset)
+        assert len(tools) == 104 and all(x["interactive"]["id"].startswith("as-") for x in tools)
+        cards.extend(tools)
     fixtures.extend(page.evaluate("messages"))
     print(f"{site} {len(cards)} records, {ready:.1f} ms, heap delta {used} B, idle {idle*1000:.2f} ms/s")
     page.evaluate("sendToView({type:'open-record',id:'r0',kind:'all'})")
