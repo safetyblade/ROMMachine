@@ -1,3 +1,4 @@
+import {instrumentNames} from "../cartlink.mjs";
 import {validatePack,MAX_BYTES} from "../creator/model.mjs";
 
 export const RELEASE_FORMAT="cartlink-release-v1";
@@ -16,6 +17,11 @@ export function compareVersions(a,b){
 }
 export function validateWebManifest(m){
  const errors=[],check=(v,msg)=>{if(!v)errors.push(msg)};
+ if(m && Object.hasOwn(m,"instruments")){
+   const a=m.instruments;
+   if(!Array.isArray(a)||!a.length||a.length>instrumentNames.length||new Set(a).size!==a.length||!a.every(k=>instrumentNames.includes(k)))return ["Invalid instrument declarations."];
+   m={...m};delete m.instruments;
+ }
  if(!fields(m,["schemaVersion","type","id","name","version","entryUrl","games","capabilities","license"]))return ["Invalid or unknown web manifest fields."];
  check(m.schemaVersion===1&&m.type==="web","Expected web manifest v1.");
  check(typeof m.id==="string"&&/^[a-z0-9][a-z0-9-]{1,31}$/.test(m.id)&&!m.id.startsWith("pack-")&&m.id!=="pokedeck","Invalid or reserved provider ID.");

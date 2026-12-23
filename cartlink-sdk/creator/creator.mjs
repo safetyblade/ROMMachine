@@ -1,3 +1,5 @@
+import {instrumentNames,newInstrument} from "../cartlink.mjs";
+import {templates,templateRecord,declareTools,releasePack} from "./model.mjs";
 import {unsignedRelease,inspectRelease,MAX_RELEASE_BYTES} from "../publishing/release.mjs";
 import {newPack,newRecord,newInteractive,nextId,cardKinds,validatePack,serializePack,parsePack,importCsv,filterRecords,duplicateRecord,calculate,MAX_BYTES,slug} from "./model.mjs";
 
@@ -30,13 +32,15 @@ function field(label,value,onChange,{type="text",max,options,step,min,maxNumber}
 }
 function changed({list=false,reset=true}={}){
   if(reset)previewState={};
-  persist();if(list)renderLibrary();renderPreview();renderValidation();
+  declareTools(pack);persist();if(list)renderLibrary();renderPreview();renderValidation();
 }
 function renderManifest(){
   const root=$("manifest-fields");root.replaceChildren();
   for(const [key,label,max] of [["name","Plugin name",64],["id","Plugin ID (pack-…)",53],["version","Version",32],["license","Source / rights declaration",160]]){
     root.append(field(label,pack[key],v=>{pack[key]=v;changed({reset:false})},{max}));
   }
+  if(pack.release)root.append(field("Source revision",pack.release.sourceRevision,v=>{pack.release.sourceRevision=v;changed({reset:false})},{max:80}))
+  root.append(field("Description",pack.description||"",v=>{if(v)pack.description=v;else delete pack.description;changed()},{max:240}))
   root.append(field("Supported game titles (one per line)",pack.games.join("\n"),v=>{pack.games=v.split(/\r?\n/).map(s=>s.trim()).filter(Boolean);changed({reset:false})},{type:"textarea"}));
 }
 function renderLibrary(){
@@ -67,20 +71,88 @@ function rowEditor(root,label,rows,limit,create,draw){
   }
   const add=button("Add "+label.toLowerCase(),()=>{rows.push(create());changed();renderEditor()});add.disabled=rows.length>=limit;root.append(add);
 }
+function instrumentEditor(root,c){
+ const names={min:"Minimum",max:"Maximum",step:"Increase",down:"Decrease",target:"Goal",initial:"Starting value",turns:"Duration in turns",count:"Dice count",sides:"Sides",modifier:"Modifier",revision:"Configuration revision"}
+ const change=()=>{changed();renderEditor()}
+ const add=element("select");add.id="instrument-type";add.setAttribute("aria-label","Instrument type")
+ for(const k of instrumentNames)add.append(new Option(k,k))
+ const append=button("Add instrument",()=>{
+ const type=add.value
+ c.tools.push(newInstrument(type,nextId(c.tools,type)));change()
+ })
+ append.disabled=c.tools.length>=8
+ root.append(element("p","Up to eight instruments. Each stores its state for the assigned cartridge and profile. Changing operating settings starts fresh state.","muted"),add,append)
+ c.tools.forEach((x,i)=>{
+ const box=element("details",undefined,"item-row instrument");box.open=i===0
+ box.append(element("summary",(i+1)+"  ·  "+x.label+"  /  "+x.type))
+ const actions=element("div",undefined,"actions")
+ for(const [name,delta] of [["Earlier",-1],["Later",1],["Remove",0]]){
+ const b=button(name,()=>{c.tools.splice(i,1);if(delta)c.tools.splice(i+delta,0,x);change()})
+ b.disabled=i+delta<0||i+delta>=c.tools.length;actions.append(b)
+ }
+ box.append(actions,textField("Display name",x,"label",40),textField("Instrument ID",x,"id",64))
+ const controls=element("div",undefined,"field-row")
+ for(const [k,label] of Object.entries(names))if(k in x||k==="revision"){
+ if(k==="revision")x.revision??=1
+ controls.append(numeric(label,x,k))
+ }
+ box.append(controls)
+ if("initial"in x){
+ for(const key of ["target","down","unit"]){
+ if(key in x)box.append(button("Clear "+key,()=>{delete x[key];change()}))
+ else box.append(button("Set "+key,()=>{x[key]=key==="unit"?"points":key==="target"?x.max:x.step;change()}))
+ }
+ }
+ for(const k of ["players","points","presets"])if(k in x)box.append(field(({players:"Players",points:"Ordered entries",presets:"Seconds"})[k]+" · one per line",x[k].join("\n"),v=>{x[k]=v.split(/\r?\n/).map(t=>t.trim()).filter(Boolean).map(t=>k==="presets"?Number(t):t);changed()},{type:"textarea"}))
+ if("unit"in x||x.type==="calculator")box.append(field("Unit",x.unit||"",v=>{if(v)x.unit=v;else delete x.unit;changed()},{max:16}))
+ if("targetName"in x)box.append(textField("Target name",x,"targetName",32))
+ if(x.type==="calculator")box.append(field("Operation",x.operation,v=>{x.operation=v;changed()},{options:["add","subtract","multiply","divide","percent"]}))
+ box.append(field("Reset",x.reset||"initial",v=>{x.reset=v;changed()},{options:["initial","confirm"]}),field("Initially",x.collapsed?"collapsed":"expanded",v=>{x.collapsed=v==="collapsed";changed()},{options:["expanded","collapsed"]}))
+ root.append(box)
+ })
+}
+function previewPanel(root,c){
+ previewState.instruments??=Object.create(null)
+ for(const x of c.tools){
+ const box=element("section",undefined,"sample")
+ const state=previewState.instruments[x.id]??={fold:x.collapsed}
+ box.append(previewAction((state.fold?"▸ ":"▾ ")+x.label,()=>state.fold=!state.fold))
+ if(!state.fold){
+ if("initial"in x){
+ for(const [i,label] of (x.players||[x.label]).entries()){
+ const n=state[i]??x.initial
+ box.append(element("strong",label+" · "+n+" "+(x.unit||"")),previewAction("−"+(x.down??x.step),()=>state[i]=Math.max(x.min,n-(x.down??x.step))),previewAction("+"+x.step,()=>state[i]=Math.min(x.max,n+x.step)))
+ }
+ }else if(x.type==="turn"){
+ const n=state.turn||0
+ box.append(element("p","Turn "+(n+1)+" · "+x.players[n%x.players.length]),previewAction("Next turn",()=>state.turn=n+1))
+ }else if(x.type==="checklist")x.points.forEach((p,i)=>box.append(previewAction((state[i]?"✓ ":"○ ")+p,()=>state[i]=!state[i])))
+ else if(x.type==="status")box.append(element("p",x.targetName+" · "+x.turns+" turns"))
+ else if(x.type==="notes")box.append(field("Preview note",state.note,v=>state.note=v))
+ else if(x.type==="dice")box.append(element("p",x.count+"d"+x.sides+" + "+x.modifier))
+ else if(x.type==="calculator")box.append(element("p","Left · "+x.operation+" · Right"))
+ else box.append(element("strong",x.presets?x.presets.join(" / ")+" seconds":"0:00.00"),element("p",x.points?.join(" → ")||"Start · Pause · Reset"))
+ }
+ root.append(box)
+ }
+}
+
 function renderEditor(){
   const root=$("record-editor"),r=pack.records[selected];root.replaceChildren();$("duplicate").disabled=$("delete").disabled=!r;
   if(!r){root.append(element("p","Add a record or load an example pack.","muted"));return}
   root.append(textField("Record ID",r,"id",100),textField("Category",r,"category",32),textField("Title",r,"title",80),textField("Reference body (plain text)",r,"body",400,{type:"textarea"}));
+  for(const [k,label] of [["gameId","Game ID"],["editionId","Platform / edition ID"]])root.append(field(label,r[k]||"",v=>{if(v)r[k]=v;else delete r[k];changed()},{max:100}))
   root.append(field("Card type",r.interactive?.kind||"reference",v=>{
     if(r.interactive&&!confirm("Replace this card's structured fields?")){renderEditor();return}
     let id=slug(r.id);const used=new Set(pack.records.filter(x=>x!==r).map(x=>x.interactive?.id));let n=2,seed=id;while(used.has(id))id=seed.slice(0,56)+"-"+n++;
     if(v==="reference")delete r.interactive;else r.interactive=newInteractive(v,id);changed({list:true});renderEditor();
-  },{options:cardKinds.map(k=>({value:k,label:k[0].toUpperCase()+k.slice(1)}))}));
+  },{options:[...cardKinds,"panel"].map(k=>({value:k,label:k[0].toUpperCase()+k.slice(1)}))}));
   if(!Array.isArray(r.attributes))r.attributes=[];
   rowEditor(root,"Attribute",r.attributes,8,()=>({k:"Label",v:"Value"}),(f,a)=>f.append(textField("Label",a,"k",36),textField("Value",a,"v",96)));
   const c=r.interactive;if(!c)return;
   root.append(element("h3","Interactive card"),textField("Stable card ID",c,"id",64));
   switch(c.kind){
+    case "panel":instrumentEditor(root,c);break;
     case "combo":
       if(!Array.isArray(c.steps))c.steps=[];
       rowEditor(root,"Step",c.steps,24,()=>({input:"A",note:""}),(f,a)=>f.append(textField("Input",a,"input",32),textField("Note (optional)",a,"note",64)));break;
@@ -111,6 +183,7 @@ function renderPreview(){
   const c=r.interactive;if(!c)return;
   const actions=element("div",undefined,"actions");
   switch(c.kind){
+    case "panel":previewPanel(root,c);break;
     case "combo":{
       const steps=c.steps||[],i=Math.min(previewState.step||0,steps.length);root.append(element("p","Practice steps · "+i+"/"+steps.length),element("h3",i===steps.length?"Sequence complete":steps[i]?.input),element("p",steps[i]?.note||"Manual practice guide","muted"));
       const prev=previewAction("Previous",()=>previewState.step=Math.max(0,i-1));prev.disabled=i===0;const next=previewAction("Next",()=>previewState.step=Math.min(steps.length,i+1));next.disabled=i===steps.length;actions.append(prev,next,previewAction("Reset",()=>previewState.step=0));break;
@@ -143,9 +216,10 @@ function renderPreview(){
   root.append(actions);
 }
 function renderValidation(){
-  const errors=validatePack(pack),summary=$("validation-summary"),root=$("errors");summary.className=errors.length?"invalid":"valid";summary.textContent=errors.length?errors.length+" issue(s) — export blocked.":"Valid data pack · ready to export.";
+  const errors=validatePack(releasePack(pack)),summary=$("validation-summary"),root=$("errors");summary.className=errors.length?"invalid":"valid";summary.textContent=errors.length?errors.length+" issue(s) — export blocked.":"Valid data pack · ready to export.";
   root.replaceChildren();for(const e of errors.slice(0,100))root.append(element("li",e.where+": "+e.message));if(errors.length>100)root.append(element("li","Additional issues: "+(errors.length-100)));
   $("export").disabled=errors.length>0;
+  if(pack.instruments?.length)summary.textContent+=" Requested tools · "+pack.instruments.join(", ");
 }
 function renderAll(){renderManifest();renderLibrary();renderEditor();renderPreview();renderValidation()}
 function replacePack(next){pack=next;selected=0;page=0;previewState={};$("search").value="";$("filter").value="";persist();renderAll()}
@@ -153,7 +227,7 @@ function download(filename,content,mime){const url=URL.createObjectURL(new Blob(
 async function readFile(input,fn){const file=input.files?.[0];if(!file)return;try{if(file.size>MAX_BYTES)throw Error("File exceeds 2 MiB.");await fn(await file.text());}catch(e){notice(e.message)}finally{input.value=""}}
 $("new-pack").onclick=()=>{if(confirm("Replace your current draft? Export it first if needed.")){replacePack(newPack());notice("New local draft created.")}};
 $("load-example").onclick=async()=>{if(!confirm("Replace the draft with original example cards?"))return;try{const r=await fetch("../example-interactive-pack.json");if(!r.ok)throw Error("Example file unavailable.");replacePack(parsePack(await r.text()));notice("Six original example cards loaded.")}catch(e){notice(e.message)}};
-$("export").onclick=()=>{try{download(pack.id+".json",serializePack(pack),"application/json");notice("Exported "+pack.records.length+" records. Import the JSON into CARTLINK.")}catch(e){notice(e.message);renderValidation()}};
+$("export").onclick=()=>{try{download(pack.id+".json",serializePack(releasePack(pack)),"application/json");notice("Exported "+pack.records.length+" records. Import the JSON into CARTLINK.")}catch(e){notice(e.message);renderValidation()}};
 $("import-json").onchange=e=>readFile(e.target,raw=>{const next=parsePack(raw);if(confirm("Replace the draft with "+next.name+"?")){replacePack(next);notice("JSON pack imported.")}});
 $("import-csv").onchange=e=>readFile(e.target,raw=>{const added=importCsv(raw,pack.records),next={...pack,records:[...pack.records,...added]};if(new TextEncoder().encode(JSON.stringify(next)).length>MAX_BYTES)throw Error("Combined pack exceeds 2 MiB.");selected=pack.records.length;pack=next;page=Math.floor(selected/pageSize);previewState={};$("search").value="";$("filter").value="";persist();renderAll();notice("Imported "+added.length+" CSV records.")});
 $("csv-template").onclick=()=>download("cartlink-records.csv",'id,category,title,body\r\nexample,Reference,Example record,"Original reference information"\r\n',"text/csv");
@@ -163,6 +237,13 @@ $("duplicate").onclick=()=>{if(!pack.records[selected]||pack.records.length>=500
 $("delete").onclick=()=>{if(pack.records[selected]&&confirm("Delete this record?")){pack.records.splice(selected,1);selected=Math.max(0,Math.min(selected,pack.records.length-1));changed({list:true});renderEditor()}};
 $("mode").onchange=()=>{$("preview-stage").className="stage "+$("mode").value};
 $("validate").onclick=()=>{renderValidation();notice($("validation-summary").textContent)};
+for(const name of Object.keys(templates))$("template").append(new Option(name,name))
+$("apply-template").onclick=()=>{
+ if(pack.records.length>=5000)return notice("Pack full")
+ pack.records.push(templateRecord($("template").value,pack.records))
+ selected=pack.records.length-1;page=Math.floor(selected/pageSize);$("search").value="";$("filter").value=""
+ changed({list:true});renderEditor();$("record-editor").scrollIntoView({block:"start"})
+}
 renderAll();if(storageWarning)notice("Local storage may be unavailable. Export a copy to retain your work.");
 
 // Publisher data is intentionally not included in plugin drafts or persisted.
@@ -180,7 +261,7 @@ const releaseStatus=message=>{$("publishing-status").textContent=message};
 $("prepare-release").onclick=async()=>{
  const button=$("prepare-release");button.disabled=true;
  try{
-  const raw=serializePack(pack);
+  const raw=serializePack(releasePack(pack));
   const declaration={...publisher};
   const r=unsignedRelease(raw,declaration,await digestPayload(raw));
   download(r.plugin.id+"-"+r.plugin.version+".release.json",JSON.stringify(r,null,2),"application/json");

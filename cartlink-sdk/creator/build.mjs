@@ -18,5 +18,5 @@ export function buildHtml(){
  return html;
 }
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
- const out=resolve(root,"dist");mkdirSync(out,{recursive:true});writeFileSync(resolve(out,"cartlink-creator.html"),buildHtml());console.log("Built creator/dist/cartlink-creator.html");
+ const out=resolve(root,"dist");mkdirSync(out,{recursive:true});writeFileSync(resolve(out,"index.html"),buildHtml());writeFileSync(resolve(out,"cartlink-creator.html"),buildHtml());console.log("Built creator/dist/cartlink-creator.html");
 }

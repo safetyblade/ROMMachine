@@ -80,6 +80,31 @@
       "type": "string",
       "minLength": 1,
       "maxLength": 160
+    },
+    "instruments": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "stopwatch",
+          "countdown",
+          "split",
+          "lap",
+          "sector",
+          "counter",
+          "health",
+          "resource",
+          "score",
+          "turn",
+          "status",
+          "notes",
+          "dice",
+          "checklist",
+          "calculator"
+        ]
+      },
+      "minItems": 1,
+      "maxItems": 15,
+      "uniqueItems": true
     }
   }
 }

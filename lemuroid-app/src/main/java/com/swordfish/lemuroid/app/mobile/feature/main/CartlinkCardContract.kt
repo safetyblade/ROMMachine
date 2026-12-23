@@ -6,6 +6,10 @@ import org.json.JSONObject
 internal sealed interface CartlinkCard {
     val id: String
 
+    data class Panel(override val id: String, val tools: List<JSONObject>) : CartlinkCard {
+        val types get() = tools.map { it.getString("type") }.toSet()
+    }
+
     data class Combo(
         override val id: String,
         val steps: List<Step>,
@@ -102,6 +106,7 @@ internal object CartlinkCardContract {
             }
             val cardId = id(obj)
             when (text(obj, "kind", 16)) {
+                "panel" -> PublicTools.parse(obj)
                 "combo" -> {
                     keys(obj, "id", "kind", "steps", "trainer")
                     val steps =

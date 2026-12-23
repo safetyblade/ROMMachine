@@ -1,4 +1,6 @@
-# CARTLINK developer integration — CL-C.01 v1
+# CARTLINK developer integration
+
+Read [Public panels and independent releases](OPEN.md) for CL-OPEN-01 data, external web and native instrument examples.
 
 ## Supported now
 - Data plugins: a single JSON manifest plus inline records, imported in CARTDECK > CARTLINK > Import plugin pack. No web server, account or code required. Save as .json; select and assign from the Game Menu. Use the included schema and example.
@@ -6,7 +8,7 @@
 - The existing approved top dock, panel, full-screen and floating cards are retained.
 
 ## Data plugin limits
-UTF-8 JSON <= 2 MiB, 32 installed packs, 1–5000 records per pack, unique record IDs, pack IDs prefixed pack-, 1–100 game titles, source/rights declaration in license. Text-only content; no scripts, HTML rendering, remote images, commands or URLs are executed. Assign explicitly to a cartridge; exact title matches recommend but never activate. Manager approval for import/removal; JUNIOR excluded. To replace, remove the previous version then import. No network requests made by local data packs. Data is device-installed; search state and pins are per profile/cartridge.
+UTF-8 JSON <= 2 MiB, 32 installed packs, 1–5000 records per pack, unique record IDs, pack IDs prefixed pack-, 1–100 game titles, source/rights declaration in license. Text-only content; no scripts, HTML rendering, remote images, commands or URLs are executed. Assign explicitly to a cartridge; exact title matches recommend but never activate. Manager approval for import/removal; JUNIOR excluded. Versioned CL-OPEN-01 packs support reviewed replacement and one rollback. Keep legacy packs installed and use a distinct ID for a new release. No network requests made by local data packs. Data is device-installed; search state and pins are per profile/cartridge.
 
 ## Web installation boundaries
 The first external installer accepts public static-hosting tenants on vercel.app, netlify.app, pages.dev and github.io only. Manifest and entry URLs must be HTTPS with the same exact host when downloaded by URL, no credentials, ports, query, fragment or path traversal; redirects are denied. Local manifest imports still require review and approval. Web manifest max 64 KiB; 32 installed web plugins; unique provider id and one provider per origin. Reserved built-in IDs/origins and pack- IDs cannot be reused. Removal revokes future discovery and native cards. Reinstall explicitly to update a manifest.

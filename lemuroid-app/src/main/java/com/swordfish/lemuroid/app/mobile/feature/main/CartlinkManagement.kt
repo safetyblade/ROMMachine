@@ -167,6 +167,7 @@ internal fun CartlinkManagement(
                 }
             }
         }
+    var reviewedPack by remember { mutableStateOf<Pair<String, CartlinkDataPack>?>(null) }
     val importPack =
         rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
             if (uri != null) {
@@ -176,16 +177,15 @@ internal fun CartlinkManagement(
                         if (!authorise() || !CartlinkPackStore.allowed(context)) {
                             message = "Manager approval required."
                         } else {
-                            val pack =
+                            reviewedPack =
                                 withContext(Dispatchers.IO) {
                                     val raw =
                                         requireNotNull(context.contentResolver.openInputStream(uri)).use {
                                             CartlinkPackStore.readBounded(it)
                                         }
-                                    CartlinkPackStore.install(context, raw)
+                                    raw to CartlinkPackStore.parse(raw)
                                 }
-                            packs = CartlinkPackStore.list(context)
-                            message = "${pack.name} installed. Assign it from a cartridge or Game Menu."
+                            message = "Review data, origin and requested instruments."
                         }
                     } catch (e: Exception) {
                         message = "Pack not installed: ${e.message ?: "invalid pack"}"
@@ -377,6 +377,8 @@ internal fun CartlinkManagement(
                     onClick = { importWebManifest.launch("application/json") },
                 ) { Text("Import web manifest file") }
                 reviewedManifest?.let { (raw, manifest) ->
+                    var grants by remember(raw) { mutableStateOf(emptySet<String>()) }
+                    InstrumentChoices(manifest.instruments, grants) { grants = it }
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(12.dp),
@@ -401,7 +403,7 @@ internal fun CartlinkManagement(
                                         if (authorise() && CartlinkPackStore.allowed(context)) {
                                             val installed =
                                                 withContext(Dispatchers.IO) {
-                                                    CartlinkWebStore.install(context, raw)
+                                                    CartlinkWebStore.install(context, raw, grants)
                                                 }
                                             webPlugins = CartlinkWebStore.list(context)
                                             reviewedManifest = null
@@ -435,6 +437,19 @@ internal fun CartlinkManagement(
                                 "${plugin.version} · ${plugin.host} · ${plugin.license}",
                                 style = MaterialTheme.typography.bodySmall,
                             )
+                            var approved by remember(plugin) { mutableStateOf(plugin.approved) }
+                            InstrumentChoices(plugin.instruments, approved) { approved = it }
+                            if (approved != plugin.approved) {
+                                Button(enabled = !pending, onClick = {
+                                    scope.launch {
+                                        if (authorise() && CartlinkPackStore.allowed(context)) {
+                                            PublicTools.grant(context, plugin.id, plugin.instruments, approved)
+                                            webPlugins = CartlinkWebStore.list(context)
+                                            message = "Permissions updated. Reopen CARTLINK."
+                                        }
+                                    }
+                                }) { Text("Apply permissions") }
+                            }
                             OutlinedButton(enabled = !pending, onClick = {
                                 pending = true
                                 scope.launch {
@@ -462,6 +477,44 @@ internal fun CartlinkManagement(
                     enabled = !pending,
                     onClick = { importPack.launch("application/json") },
                 ) { Text("Import plugin pack") }
+                reviewedPack?.let { (raw, next) ->
+                    val old = packs.find { it.id == next.id }
+                    var grants by remember(raw) { mutableStateOf(emptySet<String>()) }
+                    Text(next.name + " · " + next.id + " · " + next.version)
+                    Text(next.description + " · " + next.records.size + " records · " + next.license)
+                    Text("Declared provider " + next.provider + " · " + next.revision + " · " + next.exported)
+                    Text("Verify the source yourself. File imports are not authenticated.")
+                    if (old != null) {
+                        val ids = next.records.map { it.id }.toSet()
+                        val removed = old.records.count { it.id !in ids }
+                        Text(
+                            "Replace ${old.version} · $removed removed entries. Previous version kept.",
+                        )
+                    }
+                    InstrumentChoices(next.instruments, grants) { grants = it }
+                    Button(enabled = !pending, onClick = {
+                        pending = true
+                        scope.launch {
+                            try {
+                                require(authorise())
+                                packs =
+                                    withContext(Dispatchers.IO) {
+                                        CartlinkPackStore.install(context, raw, grants, old?.version)
+                                        CartlinkPackStore.list(context)
+                                    }
+                                reviewedPack = null
+                                message = "Installed. Assign in Game Menu."
+                            } catch (
+                                e: Exception,
+                            ) {
+                                message = e.message ?: "Installation failed"
+                            } finally {
+                                pending = false
+                            }
+                        }
+                    }) { Text(if (old == null)"Approve and install pack" else "Approve replacement") }
+                    OutlinedButton(onClick = { reviewedPack = null }) { Text("Cancel pack") }
+                }
                 for (pack in packs) {
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
@@ -474,6 +527,32 @@ internal fun CartlinkManagement(
                                 "${pack.version} · ${pack.records.size} records · ${pack.license}",
                                 style = MaterialTheme.typography.bodySmall,
                             )
+                            var approved by remember(pack) { mutableStateOf(pack.approved) }
+                            InstrumentChoices(pack.instruments, approved) { approved = it }
+                            if (approved != pack.approved) {
+                                Button(enabled = !pending, onClick = {
+                                    scope.launch {
+                                        if (authorise() && CartlinkPackStore.allowed(context)) {
+                                            PublicTools.grant(context, pack.id, pack.instruments, approved)
+                                            packs = CartlinkPackStore.list(context)
+                                            message = "Permissions updated. Reopen CARTLINK."
+                                        }
+                                    }
+                                }) { Text("Apply permissions") }
+                            }
+                            OutlinedButton(enabled = !pending, onClick = {
+                                scope.launch {
+                                    val prior =
+                                        withContext(Dispatchers.IO) {
+                                            CartlinkPackStore.previous(context, pack.id)
+                                        }
+                                    if (prior == null) {
+                                        message = "No previous version"
+                                    } else {
+                                        reviewedPack = prior to CartlinkPackStore.parse(prior)
+                                    }
+                                }
+                            }) { Text("Review previous version") }
                             OutlinedButton(enabled = !pending, onClick = {
                                 pending = true
                                 scope.launch {
@@ -494,6 +573,22 @@ internal fun CartlinkManagement(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun InstrumentChoices(
+    declared: Set<String>,
+    approved: Set<String>,
+    change: (Set<String>) -> Unit,
+) {
+    if (declared.isEmpty())return
+    Text("Native instruments · approve every item in a panel to run it")
+    declared.sorted().forEach { type ->
+        val granted = type in approved
+        OutlinedButton(onClick = { change(if (granted)approved - type else approved + type) }) {
+            Text((if (granted)"✓ Approved · " else "Allow · ") + type)
         }
     }
 }

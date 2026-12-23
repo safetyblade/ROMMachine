@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "type": "web",
+  "id": "example-provider",
+  "name": "Example Provider",
+  "version": "1.0.0",
+  "entryUrl": "https://example-provider.vercel.app/example-provider.html",
+  "games": [
+    "Example Game"
+  ],
+  "capabilities": [
+    "search",
+    "pin",
+    "reference"
+  ],
+  "instruments": ["counter"],
+  "license": "CC0-1.0 (original demonstration)"
+}

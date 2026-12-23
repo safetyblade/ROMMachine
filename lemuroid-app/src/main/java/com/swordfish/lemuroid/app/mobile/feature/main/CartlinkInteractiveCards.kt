@@ -91,6 +91,7 @@ internal fun CartlinkInteractiveBody(reference: CartlinkReference) {
 
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         when (card) {
+            is CartlinkCard.Panel -> PublicPanel(reference, card)
             is CartlinkCard.Combo -> {
                 val host = LocalCartlinkTrainerHost.current
                 val spar = rememberCartlinkSpar(store, stateKey)

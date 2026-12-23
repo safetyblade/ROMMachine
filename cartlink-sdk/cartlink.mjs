@@ -3,6 +3,48 @@ const kindPattern=/^[-a-z0-9]{1,32}$/;
 const idPattern=/^[-a-z0-9]{1,100}$/;
 const clean=(value,max)=>String(value??"").replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g," ").trim().slice(0,max);
 const bytes=value=>new TextEncoder().encode(value).length;
+export const instrumentFields={
+ stopwatch:{},countdown:{presets:[30,60,120]},split:{points:["Start area","Finish"]},lap:{},sector:{points:["Sector 1","Sector 2"]},
+ counter:{initial:0,min:0,max:9999,step:1,down:1,target:100,unit:"points"},
+ health:{initial:20,min:0,max:20,step:1,down:1,unit:"HP"},
+ resource:{initial:10,min:0,max:10,step:1,down:1,unit:"MP"},
+ score:{initial:0,min:0,max:99999,step:1,down:1,players:["Player 1","Player 2"]},
+ turn:{players:["Player 1","Player 2"]},status:{turns:3,targetName:"Player 1"},notes:{},
+ dice:{sides:6,count:1,modifier:0},checklist:{points:["Prepare","Complete"]},calculator:{operation:"multiply",unit:"units"}
+}
+export const instrumentNames=Object.keys(instrumentFields);
+export function newInstrument(type,id=type,label=type[0].toUpperCase()+type.slice(1)){
+ if(!instrumentNames.includes(type))throw Error("Unknown instrument")
+ return {id,type,label,revision:1,scope:"cartridge",reset:"initial",collapsed:false,...JSON.parse(JSON.stringify(instrumentFields[type]))}
+}
+export function validateTool(x){
+ const fail=()=>{throw Error("Invalid panel instrument "+(x?.id||""))}
+ if(!x||!instrumentNames.includes(x.type)||typeof x.id!=="string"||!/^[a-z0-9][a-z0-9-]{0,63}$/.test(x.id))fail()
+ const fields=instrumentFields[x.type]
+ const allowed=["id","type","label","revision","scope","reset","collapsed",...Object.keys(fields)]
+ if("initial" in fields)allowed.push("target","unit","down")
+ if(Object.keys(x).some(k=>!allowed.includes(k)))fail()
+ function number(v,min,max){if(!Number.isInteger(v)||v<min||v>max)fail()}
+ function text(v,n){if(typeof v!=="string"||!v.trim()||v.length>n||/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/.test(v))fail()}
+ text(x.label,40)
+ if("scope" in x&&x.scope!=="cartridge"||"reset" in x&&!["initial","confirm"].includes(x.reset)||"collapsed" in x&&typeof x.collapsed!=="boolean")fail()
+ if("revision"in x)number(x.revision,1,9999)
+ if("unit"in x)text(x.unit,16)
+ if("initial"in fields){
+ number(x.min,-1000000,999999);number(x.max,x.min+1,1000000);number(x.initial,x.min,x.max);number(x.step,1,1000000)
+ if("down"in x)number(x.down,1,1000000)
+ if("target"in x)number(x.target,x.min,x.max)
+ }
+ for(const [k,min,max,n] of [["presets",1,6,0],["points",1,16,64],["players",2,4,24]])if(k in fields){
+ if(!Array.isArray(x[k])||x[k].length<min||x[k].length>max)fail()
+ for(const v of x[k])n?text(v,n):number(v,1,86400)
+ }
+ if(x.type==="status"){number(x.turns,1,9999);text(x.targetName,32)}
+ if(x.type==="dice"){number(x.sides,2,1000);number(x.count,1,20);number(x.modifier,-10000,10000)}
+ if(x.type==="calculator"&&!["add","subtract","multiply","divide","percent"].includes(x.operation))fail()
+ return {...x}
+}
+
 // Universal native card extension. Validate instead of silently clipping structured content.
 export function validateInteractive(card){
   const fail=()=>{throw Error("Invalid interactive card")};
@@ -16,6 +58,8 @@ export function validateInteractive(card){
   const base={id:id(card.id),kind:card.kind};
   let result;
   switch(card.kind){
+    case "panel":
+      object(card,["id","kind","tools"]);result={...base,tools:unique(list(card.tools,8,validateTool))};break;
     case "combo":
       object(card,["id","kind","steps"]);result={...base,steps:list(card.steps,24,x=>{object(x,["input","note"]);return {input:str(x.input,32),note:str(x.note,64,true)}})};break;
     case "checklist":

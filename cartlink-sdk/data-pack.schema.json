@@ -105,9 +105,81 @@
           },
           "interactive": {
             "$ref": "interactive-card.schema.json"
+          },
+          "gameId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "editionId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
           }
         }
       }
+    },
+    "instruments": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "stopwatch",
+          "countdown",
+          "split",
+          "lap",
+          "sector",
+          "counter",
+          "health",
+          "resource",
+          "score",
+          "turn",
+          "status",
+          "notes",
+          "dice",
+          "checklist",
+          "calculator"
+        ]
+      },
+      "minItems": 1,
+      "maxItems": 15,
+      "uniqueItems": true
+    },
+    "description": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 240
+    },
+    "release": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "provider": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-z0-9][a-z0-9-]{0,63}$"
+        },
+        "sourceRevision": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "minimumContract": {
+          "const": "CL-OPEN-01"
+        },
+        "exportedAt": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "provider",
+        "sourceRevision",
+        "minimumContract",
+        "exportedAt"
+      ]
     }
   }
 }
