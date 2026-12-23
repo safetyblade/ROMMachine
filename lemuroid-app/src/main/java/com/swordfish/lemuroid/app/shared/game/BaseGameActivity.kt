@@ -686,7 +686,7 @@ abstract class BaseGameActivity : ImmersiveActivity() {
             val active = CartlinkPreferencesStore.activeCompanion(this, game)
             startCartlinkFollow()
             baseGameScreenViewModel.retroGameView.cartlinkInput.configure(
-                eligible(this, game) && active?.id == "fightdex" &&
+                eligible(this, game) && (active?.id == "fightdex" || active?.id == "splitrecord") &&
                     com.swordfish.lemuroid.app.shared.profile.ProfileRuntimeResolver.activeIdentity(this).kind !=
                     com.swordfish.lemuroid.app.shared.profile.ProfileKind.JUNIOR,
             )

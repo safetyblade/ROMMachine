@@ -13,3 +13,53 @@ export interface Card {interactive?:InteractiveCard;title:string;body?:string;su
 export interface ProviderOptions {id:string;kinds:Category[];search(request:SearchRequest):SearchResult|Promise<SearchResult>;open(record:{kind:string;id:string}):void|Promise<void>;onConnected?():void;initialQuery?:string;initialKind?:string}
 export function buildReference(nonce:string,companionId:string,card:Card):object;
 export function createProvider(options:ProviderOptions,env?:typeof globalThis):{readonly connected:boolean;pin(card:Card):boolean;close():void};
+
+/** Optional local companion descriptor. Never authorizes new bridge messages. */
+export type NativeToolV1 =
+  | "stopwatch" | "countdown" | "split" | "lap" | "sector" | "counter" | "score"
+  | "checklist" | "map" | "marker" | "notes" | "session" | "segment" | "checkpoint"
+  | "splits" | "pb" | "delta" | "instructions" | "practice" | "summary";
+export interface ToolManifestV1 {
+  schemaVersion:1;
+  provider:string;
+  transport:"cartlink/2";
+  routeKey:string;
+  reference:string;
+  capabilities:NativeToolV1[];
+}
+export interface MapSheetV1 {
+  mapId:string;
+  regionId:string;
+  areaId:string;
+  floorId:string;
+}
+export interface PointV1 extends MapSheetV1 {
+  id:string;
+  name:string;
+  category:string;
+  x:number;
+  y:number;
+  status:"unvisited"|"visited"|"completed"|"attention";
+  custom:boolean;
+}
+export interface ViewportV1 extends MapSheetV1 {
+  schemaVersion:1;
+  centerX:number;
+  centerY:number;
+  zoom:number;
+  layers:string[];
+  markers:PointV1[];
+  selectedId?:string;
+}
+export interface SessionV1<Run,Game,Category,Route> {
+  format:"cartlink.session";
+  version:1;
+  personalBests?:Run[];
+  data:{
+    games:[Game];
+    categories:[Category];
+    routes:[Route];
+    runs:Run[];
+    attempts:Array<Run & {kind:"practice"|"abandoned";routeId:string;segment:number;target?:number}>;
+  };
+}

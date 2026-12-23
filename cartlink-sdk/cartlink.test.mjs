@@ -34,3 +34,22 @@ test('interactive cards reject arbitrary code, duplicate IDs, invalid coordinate
   assert.throws(()=>validateInteractive({id:'x',kind:'combo',steps:[{input:'A',script:'alert(1)'}]}));
   assert.throws(()=>validateInteractive({id:'x',kind:'comparison',values:[{label:'A',value:Infinity}]}));
 });
+
+test('SR-02 sidecar only requests known native tools and all route pins remain v2 checklists',async()=>{
+  const {readFileSync}=await import('node:fs')
+  const asset=name=>JSON.parse(readFileSync(new URL('../lemuroid-app/src/main/assets/cartlink/splitrecord/'+name,import.meta.url)))
+  const manifest=asset('cartlink-tools.json')
+  assert.equal(manifest.schemaVersion,1)
+  assert.equal(manifest.transport,'cartlink/2')
+  assert.equal(manifest.provider,'splitrecord')
+  const types=readFileSync(new URL('./cartlink.d.ts',import.meta.url),'utf8').split('export type NativeToolV1 =')[1].split(';')[0]
+  assert.deepEqual(manifest.capabilities, [...types.matchAll(/"([a-z]+)"/g)].map(m=>m[1]))
+  for(const game of asset(manifest.reference).games){
+    for(let i=0;i<game.checkpoints.length;i+=16){
+      const entries=game.checkpoints.slice(i,i+16).map((label,j)=>({id:'s'+(i+j),label}))
+      const interactive={kind:'checklist',id:game.id+'-route-'+i,entries}
+      const card=buildReference(nonce,manifest.provider,{title:game.title,body:game.category,interactive})
+      assert.deepEqual(card.interactive,interactive)
+    }
+  }
+})

@@ -1,11 +1,11 @@
-"""Package only the reviewed SR-01 reference entry and dependencies after npm ci && npm run build."""
+"""Package only the reviewed SR-02 reference entry and dependencies after npm ci && npm run build."""
 import json
 from pathlib import Path
 import subprocess
 import sys
 
 repo = Path(sys.argv[1]).resolve()
-revision = "9a91ef00028ea2ff8817e3afb3272b239fd9dabf"
+revision = "356fd987b594ee496387921e38fee447959fd67a"
 assert subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=repo, text=True).strip() == revision
 subprocess.run(["git", "diff", "--exit-code", "HEAD"], cwd=repo, check=True)
 dist = repo / "dist"
@@ -15,10 +15,15 @@ assert manifest["entryUrl"] == "https://splitrecord.vercel.app/cartlink-referenc
 assert set(manifest["capabilities"]) == {"search", "pin", "reference"}
 games = json.loads((repo / "src/data/catalog.json").read_text())["games"]
 assert manifest["games"] == [g["title"] for g in games]
-assert [g["id"] for g in games] == ["sm64", "kirby", "nes-golf", "alttp", "celeste", "mc-java"]
+assert [g["id"] for g in games[:6]] == ["sm64", "kirby", "nes-golf", "alttp", "celeste", "mc-java"]
 
 out = Path("lemuroid-app/src/main/assets/cartlink/splitrecord")
 out.mkdir(parents=True, exist_ok=True)
+tools = json.loads((dist / "cartlink-tools.json").read_text())
+assert tools["schemaVersion"] == 1 and tools["transport"] == "cartlink/2"
+assert len(games) == 20
+for name in ("reference-v1.json", "cartlink-tools.json"):
+    (out / name).write_bytes((dist / name).read_bytes())
 assets = dist / "assets"
 files = {"cartlink-reference.html": dist / "cartlink-reference.html",
          "icon.svg": dist / "icon.svg", "summit.svg": dist / "summit.svg"}

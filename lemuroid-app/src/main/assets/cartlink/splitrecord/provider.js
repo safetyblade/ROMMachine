@@ -1,1 +1,1 @@
-import{h as e,n as t,t as n}from"./reference.js";var r=e(),i=t();r.createRoot(document.getElementById(`root`)).render(i.jsx(`main`,{className:`max-w-5xl mx-auto p-3 sm:p-6`,children:i.jsx(n,{embedded:!0})}));
+import{b as e,n as t,t as n}from"./reference.js";var r=e(),i=t();r.createRoot(document.getElementById(`root`)).render(i.jsx(`main`,{className:`max-w-5xl mx-auto p-3 sm:p-6`,children:i.jsx(n,{embedded:!0})}));

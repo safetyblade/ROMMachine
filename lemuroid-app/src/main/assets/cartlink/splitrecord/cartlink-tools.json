@@ -1,0 +1,8 @@
+{
+ "schemaVersion": 1,
+ "provider": "splitrecord",
+ "transport": "cartlink/2",
+ "routeKey": "<edition>-route-<offset>",
+ "reference": "reference-v1.json",
+ "capabilities": ["stopwatch","countdown","split","lap","sector","counter","score","checklist","map","marker","notes","session","segment","checkpoint","splits","pb","delta","instructions","practice","summary"]
+}
