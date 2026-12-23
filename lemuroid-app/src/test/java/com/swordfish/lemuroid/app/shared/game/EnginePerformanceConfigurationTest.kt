@@ -12,6 +12,16 @@ import org.junit.Test
 
 class EnginePerformanceConfigurationTest {
     @Test
+    fun playStationMultitapIsOptInOnBothEngines() {
+        val legacy = GameSystem.findById(SystemID.PSX.dbname).systemCoreConfigs.single()
+        val modern = PlayStationModernCoreConfig.configure(legacy.copy(coreID = CoreID.PCSX_REARMED_MODERN))
+        for (config in listOf(legacy, modern)) {
+            assertTrue(config.exposedAdvancedSettings.any { it.key == "pcsx_rearmed_multitap" })
+            assertFalse(config.defaultSettings.any { it.key == "pcsx_rearmed_multitap" })
+        }
+    }
+
+    @Test
     fun pspRedrawsDuplicateFramesWithoutChangingCoreDuplication() {
         val config = GameSystem.findById(SystemID.PSP.dbname).systemCoreConfigs.single()
         assertFalse(config.skipDuplicateFrames)

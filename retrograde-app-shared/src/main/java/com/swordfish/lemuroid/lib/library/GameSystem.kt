@@ -772,6 +772,10 @@ data class GameSystem(
                             exposedAdvancedSettings =
                                 listOf(
                                     ExposedSetting(
+                                        "pcsx_rearmed_multitap",
+                                        R.string.setting_pcsx_rearmed_multitap,
+                                    ),
+                                    ExposedSetting(
                                         "pcsx_rearmed_drc",
                                         R.string.setting_pcsx_rearmed_drc,
                                     ),
