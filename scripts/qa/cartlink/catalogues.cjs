@@ -6,7 +6,7 @@ const path = require('node:path');
 const assert = require('node:assert/strict');
 const pins = {
   'arcade-scores': '99e773359bb6031141a3a698204fbd722dbc5e18',
-  trackrecords: '169039becf2e98dd8605282ec255e3de0f470bf1',
+  trackrecords: 'baacc90fbb4838ca239a4ec9a25cddea3dd00c6b',
   deckbench: '0cd12c6b86f18de40603691b24fe97a8aa71ccdb'
 };
 const out = 'lemuroid-app/src/main/';

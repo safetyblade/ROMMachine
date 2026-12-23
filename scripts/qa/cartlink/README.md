@@ -5,7 +5,7 @@ The three sites expose version 1 reference feeds. Their standalone pages do not 
 | Companion | Production origin | safetyblade repository revision | Coverage |
 | --- | --- | --- | --- |
 | Arcade Scores | https://arcade-scores.vercel.app | arcade-scores@99e773359bb6031141a3a698204fbd722dbc5e18 | 104 partial guides, 416 searchable references and 104 tool pins |
-| TrackRecords | https://trackrecords-iota.vercel.app | trackrecords@169039becf2e98dd8605282ec255e3de0f470bf1 | 170 games and variants, 549 presentations, 322 vehicles, 16 reference times |
+| TrackRecords | https://trackrecords-iota.vercel.app | trackrecords@baacc90fbb4838ca239a4ec9a25cddea3dd00c6b | 170 games and variants, 549 presentations, 322 vehicles, 16 reference times |
 | DeckBench | https://deckbench-five.vercel.app | deckbench@0cd12c6b86f18de40603691b24fe97a8aa71ccdb | 59 card games, 73 RPGs |
 
 At the original #329 review, each production origin returned HTTP 200. The deployed js/cartlink.js and js/store.js files and Arcade Scores js/guides.js matched the pinned source byte for byte. The generator builds from an empty store. Personal decks, scores and runs are excluded. Updates require a reviewed snapshot and an app update.
@@ -49,3 +49,13 @@ The packaging script gives the compiled reference resources stable filenames. Th
 ## Website delivery dependencies
 
 The website programme still owns public promotion of SR-01. WORLDMAP still needs a confirmed repository, deployment origin, supported games, icon and prepared adapter.
+
+## TrackRecords TR-02
+
+The TrackRecords snapshot includes a shared view, versioned public reference, map licence and a game index with platform-specific aliases. A title collision returns no exact match, leaving manual selection available. The original nine game identifiers retain title fallback. Games without mapped vehicles or circuits can use named manual entries. A registered game does not guarantee emulator compatibility.
+
+The browser harness covers 1,057 references and 170 Race Engineer requests. Run the CartlinkToolsTest class as well as CartlinkCatalogueTest. Its GT7 fixture came from the website export on PlayStation 4, Monza and the Mazda 787B. A successful Robolectric run writes tr.png, tr-timer.png and race-export.json in lemuroid-app/build/reports. Open the same combination in the website and import the file in the CARTLINK section. Reimporting the same file should leave only one instance of each ID. Never import the fixtures into personal profiles.
+
+The local workspace uses the existing nonce and MessagePort protocol. Only the selection is sent to the pin. Choose instruments to enable the native tools. Results contains explicit file exchange. Track markers use unit coordinates and the real circuit layer of the shared map tool. Lap and sector events reference ToolClock marks. Refuelling, tyre condition, position and achievements are manual. Refer to the site's Coverage.md for remaining roster and source gaps.
+
+On shared Linux Chromium, five isolated offline opens measured 349.1 ms median to game context, 2,345,144 bytes median collected heap increase and 1.87 ms median task duration over an idle second. This captures the cost of the larger catalogue. Actual phone launch time, emulator performance and controller passthrough require the connected build and hardware.

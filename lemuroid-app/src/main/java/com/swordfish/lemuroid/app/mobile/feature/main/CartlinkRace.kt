@@ -355,9 +355,10 @@ private fun RacePanel(
         }
     val conditions = raceConditions(row())
     val historyRows = remember(s["times"]) { s.list("times").objects() }
-    val pb = remember(historyRows, conditions) {
-        historyRows.filter { raceConditions(it) == conditions }.minOfOrNull { it.getLong("timeMs") }
-    }
+    val pb =
+        remember(historyRows, conditions) {
+            historyRows.filter { raceConditions(it) == conditions }.minOfOrNull { it.getLong("timeMs") }
+        }
 
     fun control(op: String) {
         val now = SystemClock.elapsedRealtime()
@@ -480,8 +481,9 @@ private fun RacePanel(
                 input(s, "stops", "Planned laps, comma separated")
                 input(s, "alternative", "Alternative plan")
                 input(s, "loss", "Seconds per stop", true)
-                val plan = s["stops"].split(",").mapNotNull { it.trim().toIntOrNull() }.distinct()
-                    .filter { it > 0 && (s.number("distance") == 0.0 || it < s.number("distance")) }
+                val plan =
+                    s["stops"].split(",").mapNotNull { it.trim().toIntOrNull() }.distinct()
+                        .filter { it > 0 && (s.number("distance") == 0.0 || it < s.number("distance")) }
                 Text("Pit loss ${plan.size * s.number("loss")} s")
                 plan.forEach {
                         n ->

@@ -170,6 +170,17 @@ class CartlinkToolsTest {
     }
 
     @Test
+    fun raceTimingAndIdentity() {
+        val elapsed = ToolClock().toggle(100, 9000).mark(300).mark(700).mark(1150).mark(1600)
+        val laps = raceLaps(ToolClock.read(elapsed.encode()), "SLSL")
+        assertEquals(listOf(600L, 900L), laps.map { it.ms })
+        assertEquals(listOf(450L, 450L), laps.last().sectors)
+        assertEquals(null, raceFuel(2.0, 0.0, 1.0, 2))
+        assertEquals("gtpsp", CartlinkCatalogue.match("trackrecords", "psp", "Gran Turismo"))
+        assertEquals("gt3", CartlinkCatalogue.match("trackrecords", "ps2", "GT3"))
+    }
+
+    @Test
     fun raceOfflinePinAndSession() {
         assertEquals(4 to 4.0, raceFuel(9.0, 2.0, 1.0, 6))
         val prefs = compose.activity.getSharedPreferences("race-test", 0)
@@ -197,24 +208,31 @@ class CartlinkToolsTest {
         fun tap(label: String) {
             compose.onNodeWithText(label).performScrollTo().performClick()
         }
+
+        fun captureRace(name: String) {
+            val view = compose.activity.window.decorView
+            val format = android.graphics.Bitmap.Config.ARGB_8888
+            val bitmap = android.graphics.Bitmap.createBitmap(view.width, view.height, format)
+            view.draw(android.graphics.Canvas(bitmap))
+            val file = java.io.File("build/reports/$name.png")
+            file.parentFile?.mkdirs()
+            file.outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+        }
         tap("Start")
         compose.mainClock.advanceTimeBy(1000)
         tap("Sector")
         compose.mainClock.advanceTimeBy(1000)
         tap("Lap")
+        tap("Pause")
+        compose.onNodeWithText("Lap timer").performScrollTo()
+        compose.runOnIdle { captureRace("tr-timer") }
         tap("Finish")
         tap("Choose instruments")
         tap("Pin Diagram")
         tap("Done")
         tap("Place at centre")
         compose.runOnIdle {
-            val view = compose.activity.window.decorView
-            val format = android.graphics.Bitmap.Config.ARGB_8888
-            val bitmap = android.graphics.Bitmap.createBitmap(view.width, view.height, format)
-            view.draw(android.graphics.Canvas(bitmap))
-            val file = java.io.File("build/reports/tr.png")
-            file.parentFile?.mkdirs()
-            file.outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+            captureRace("tr")
             val store = ToolStore(prefs, "race.v1.gran-turismo-7.PlayStation 4.monza..gt7-mazda-787b.")
             val lap = org.json.JSONArray(store["times"]).getJSONObject(0)
             assertEquals(2, lap.getJSONArray("sectors").length())
