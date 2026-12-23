@@ -25,7 +25,7 @@ SPECS = {
 EXTRA_SCRIPTS = {
     "hakux": ["scripts/ci/build_hakux_native.sh", "scripts/ci/verify_hakux_native.py"],
     "xenia": ["scripts/ci/xbox360_native_abi.py", "scripts/ci/verify_gamecube_core.py"],
-    "armsx2": ["scripts/ci/package_ps2_runtime_support.py",
+    "armsx2": ["scripts/ci/package_ps2_runtime_support.py", "scripts/ci/check_ipu.py",
                "scripts/ci/ps2_rust_notices.py", "scripts/ci/ps2_sdl_contract.py"],
     "cemu": ["scripts/ci/wiiu_notices.py", "scripts/ci/wiiu_cemu_contract.py",
              "scripts/ci/wiiu_cemu_contract.py", "scripts/ci/rebuild_wiiu_host.py"],
@@ -60,6 +60,7 @@ BUILD_FLAGS = {
     "libretrodroid": "arm64-v8a;compileSdk=35;ndkVersion=29.0.14206865;cFlags=-g;cppFlags=-g;publishRelease",
 }
 PATCHES = {
+    "armsx2": ["armsx2-ipu.patch"],
     "hakux": [
         "hakux-libslirp-4.7-ssize.patch", "hakux-vulkan-loader-version.patch",
         "hakux-confirmed-presentation.patch", "hakux-gpu-report.patch",

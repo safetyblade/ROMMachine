@@ -298,6 +298,16 @@ def collect_notices(source):
     return sorted(notices)
 
 
+def patch_ipu(source):
+    """PCSX2 #15320, merge 6025d9289441b8e58d8978ba164a8370d58d5cc1."""
+    patch = pathlib.Path(__file__).resolve().parent / "patches/armsx2-ipu.patch"
+    run("git", "-C", source, "apply", patch)
+    run(sys.executable, patch.parent.parent / "check_ipu.py", source)
+    return {"path": patch.name, "sha256": sha256(patch),
+            "decoder_sha256": sha256(source / "pcsx2/IPU/IPU_MultiISA.cpp"),
+            "game_index_sha256": sha256(source / "bin/resources/GameIndex.yaml")}
+
+
 def patch_rust_linker(source):
     """Retain build IDs and 16 KiB alignment in the actual Rust link, not a verifier exception."""
     path = pathlib.Path(source) / (
@@ -385,6 +395,7 @@ def execute(args):
     submodules = output("git", "-C", source, "submodule", "status", "--recursive")
     shaderc = stage_shaderc_dependencies(source)
     notices = collect_notices(source)
+    ipu_patch = patch_ipu(source)
     rust_linker_patch = patch_rust_linker(source)
     binaries = root / "verified"
     binaries.mkdir()
@@ -396,7 +407,7 @@ def execute(args):
         "rust_toolchain": rust,
         "submodules": submodules.splitlines(),
         "shaderc_dependencies": shaderc,
-        "source_patches": [rust_linker_patch],
+        "source_patches": [rust_linker_patch, ipu_patch],
         "notices": notices,
         "notice_count": len(notices),
         "artifacts": [],
