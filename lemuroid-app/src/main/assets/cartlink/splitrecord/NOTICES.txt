@@ -1,4 +1,4 @@
-Original summaries by possiblyso. Route and attempt facts from LiveSplit/livesplit-core (Apache 2.0), MCSR and ALttP rule archives. Sources in record details.
+Possibly So. LiveSplit/livesplit-core (Apache 2.0), MCSR, ALttP and runner split archives. Sources in record details.
 
                               Apache License
                         Version 2.0, January 2004

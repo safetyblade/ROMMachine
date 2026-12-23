@@ -58,6 +58,7 @@ internal data class CartlinkCompanionSpec(
     val entryUrl: String = trustedOrigin,
     val externalWeb: Boolean = false,
     val webCapabilities: Set<String> = emptySet(),
+    val toolsV1: Set<ToolV1> = emptySet(),
 ) {
     val originUri: Uri get() = Uri.parse(trustedOrigin)
 }

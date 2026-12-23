@@ -1050,6 +1050,10 @@ private fun CartlinkReferenceBody(
 
     val mini = LocalCartlinkInfo.current?.compact == true
     val interactive = remember(card.interactiveCard) { card.interactiveCard?.let { CartlinkCardContract.parse(it) } }
+    if (card.companionId == "splitrecord" && interactive is CartlinkCard.Checklist) {
+        val grants = CartlinkRegistry.byId(card.companionId)?.toolsV1.orEmpty()
+        if (SplitRecordTools(interactive, grants)) return
+    }
     var training by remember(card.interactiveCard) { mutableStateOf(false) }
 
     if (card.companionId == CartlinkRegistry.FIGHTDEX_ID &&

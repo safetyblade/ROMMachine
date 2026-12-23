@@ -64,6 +64,21 @@ internal object CartlinkCatalogue {
             (
                 "splitrecord" to
                     listOf(
+                        Entry("smb3", "nes", key("Super Mario Bros. 3")),
+                        Entry("sonic-cd", "scd", key("Sonic CD")),
+                        Entry("fusion", "gba", key("Metroid Fusion")),
+                        Entry("bloodlines", "md", key("Castlevania: Bloodlines")),
+                        Entry("mm2", "nes", key("Mega Man 2")),
+                        Entry("cvx", "ps2", key("Resident Evil: Code: Veronica X")),
+                        Entry("cvx", "gc", key("Resident Evil: Code: Veronica X")),
+                        Entry("oot", "n64", key("The Legend of Zelda: Ocarina of Time")),
+                        Entry("mm", "n64", key("The Legend of Zelda: Majora's Mask")),
+                        Entry("brawl", "wii", key("Super Smash Bros. Brawl")),
+                        Entry("cyber", "sms", key("Cyber Shinobi")),
+                        Entry("smb2", "nes", key("Super Mario Bros. 2")),
+                        Entry("wario", "gb", key("Wario Land: Super Mario Land 3")),
+                        Entry("chocobo", "psx", key("Chocobo Racing")),
+                        Entry("rhythm", "gba", key("Rhythm Tengoku")),
                         Entry("sm64", "n64", key("Super Mario 64")),
                         Entry("kirby", "gb", key("Kirby’s Dream Land")),
                         Entry("nes-golf", "nes", key("NES Open Tournament Golf")),
@@ -97,6 +112,7 @@ internal object CartlinkCatalogue {
     ): CartlinkCompanionSpec {
         val host = origins.getValue(id)
         return CartlinkCompanionSpec(
+            toolsV1 = if (id == "splitrecord") ToolV1.entries.toSet() else emptySet(),
             id = id, displayName = name, summary = summary, iconRes = icon,
             trustedOrigin = "https://$host/",
             entryUrl = "https://$host" + if (id == "splitrecord") SPLIT_ENTRY else "/cartlink/index.html",
@@ -145,7 +161,7 @@ internal object CartlinkCatalogue {
             spec(
                 "splitrecord",
                 "SplitRecord",
-                "Speedrun categories, routes, split checklists and reference runs for six games.",
+                "Offline routes, split timers, practice and personal records.",
                 R.drawable.cartlink_splitrecord,
             ),
         )
