@@ -168,4 +168,75 @@ class CartlinkToolsTest {
             assertTrue(runCatching { arcadeImport(reopened["data"], "other") }.isFailure)
         }
     }
+
+    @Test
+    fun raceOfflinePinAndSession() {
+        assertEquals(4 to 4.0, raceFuel(9.0, 2.0, 1.0, 6))
+        val prefs = compose.activity.getSharedPreferences("race-test", 0)
+        prefs.edit().clear().commit()
+        val card =
+            CartlinkCard.Checklist(
+                "tr-gran-turismo-7",
+                listOf(
+                    CartlinkCard.Entry("track", "monza"),
+                    CartlinkCard.Entry("car", "gt7-mazda-787b"),
+                    CartlinkCard.Entry("platform", "PlayStation 4"),
+                    CartlinkCard.Entry("layout", "custom"),
+                ),
+            )
+        compose.setContent {
+            CompositionLocalProvider(LocalCartlinkCardPreferences provides prefs) {
+                MaterialTheme {
+                    Column(Modifier.verticalScroll(rememberScrollState())) {
+                        RaceTools(card, raceTools.values.toSet())
+                    }
+                }
+            }
+        }
+
+        fun tap(label: String) {
+            compose.onNodeWithText(label).performScrollTo().performClick()
+        }
+        tap("Start")
+        compose.mainClock.advanceTimeBy(1000)
+        tap("Sector")
+        compose.mainClock.advanceTimeBy(1000)
+        tap("Lap")
+        tap("Finish")
+        tap("Choose instruments")
+        tap("Pin Diagram")
+        tap("Done")
+        tap("Place at centre")
+        compose.runOnIdle {
+            val view = compose.activity.window.decorView
+            val format = android.graphics.Bitmap.Config.ARGB_8888
+            val bitmap = android.graphics.Bitmap.createBitmap(view.width, view.height, format)
+            view.draw(android.graphics.Canvas(bitmap))
+            val file = java.io.File("build/reports/tr.png")
+            file.parentFile?.mkdirs()
+            file.outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+            val store = ToolStore(prefs, "race.v1.gran-turismo-7.PlayStation 4.monza..gt7-mazda-787b.")
+            val lap = org.json.JSONArray(store["times"]).getJSONObject(0)
+            assertEquals(2, lap.getJSONArray("sectors").length())
+            assertEquals(2, org.json.JSONArray(store["markers"]).length())
+            val input = requireNotNull(javaClass.getResourceAsStream("/cartlink/race-session.json"))
+            val data = JSONObject(input.bufferedReader().use { it.readText() })
+            val r =
+                RaceSelection(
+                    data.getJSONObject("game"),
+                    data.getJSONObject("track"),
+                    data.getJSONObject("car"),
+                    "PlayStation 4",
+                    "",
+                )
+            raceImport(r, store, data)
+            raceImport(r, store, data)
+            val exported = raceExport(r, store)
+            assertEquals(2, exported.getJSONArray("times").length())
+            assertEquals(2, exported.getJSONArray("setups").length())
+            assertEquals(3, exported.getJSONArray("markers").length())
+            java.io.File("build/reports/race-export.json").writeText(exported.toString())
+            assertTrue(runCatching { raceImport(r.copy(platform = "PlayStation 5"), store, data) }.isFailure)
+        }
+    }
 }

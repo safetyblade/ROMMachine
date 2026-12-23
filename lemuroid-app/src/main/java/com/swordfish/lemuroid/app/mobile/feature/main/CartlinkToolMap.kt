@@ -4,6 +4,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.OutlinedTextField
@@ -31,15 +32,23 @@ import kotlin.math.sin
 internal fun ToolMap(
     store: ToolStore,
     locationOnly: Boolean,
+    circuit: JSONArray? = null,
 ) {
     val region = store["region"].ifBlank { "Delta" }
     val area = store["area"].ifBlank { "Quay" }
     val floor = store["floor"].ifBlank { "Surface" }
-    val sheet = "$region.$area.$floor"
+    val sheet = if (circuit == null) "$region.$area.$floor" else "markers"
     val raw = store[sheet]
     val markers =
         remember(raw, sheet) {
             val list = JSONArray(raw.ifEmpty { "[]" })
+            if (list.length() == 0 && circuit != null) {
+                val p = circuit.getJSONArray(0)
+                list.put(
+                    JSONObject().put("id", "tower").put("name", "Start / finish vicinity")
+                        .put("category", "Reference").put("x", p.getDouble(0)).put("y", p.getDouble(1)),
+                )
+            }
             if (list.length() == 0) {
                 list.put(
                     JSONObject().put("id", "tower").put("name", "Beacon").put("category", "Landmark")
@@ -51,7 +60,7 @@ internal fun ToolMap(
     val selected = markers.find { it.getString("id") == store["pick$sheet"] } ?: markers.first()
     val pinned = store["location"]
     if (locationOnly) {
-        Text(pinned.ifBlank { "Select a point on Tide Isles and pin its location." })
+        Text(pinned.ifBlank { "Select a point and pin its location." })
         return
     }
     var zoom by remember(sheet) { mutableStateOf(store["z$sheet"].toFloatOrNull() ?: 1f) }
@@ -84,15 +93,20 @@ internal fun ToolMap(
         store["pick$sheet"] = id
     }
     val layer = store["grid"] == "yes"
-    Text("Tide Isles · synthetic map")
-    FlowRow {
-        ToolButton(region) { store["region"] = if (region == "Delta") "Ridge" else "Delta" }
-        ToolButton(area) { store["area"] = if (area == "Quay") "Reef" else "Quay" }
-        ToolButton(floor) { store["floor"] = if (floor == "Surface") "Vault" else "Surface" }
-        ToolButton("Grid") { store.toggle("grid") }
+    if (circuit == null) {
+        Text("Tide Isles · synthetic map")
+        FlowRow {
+            ToolButton(region) { store["region"] = if (region == "Delta") "Ridge" else "Delta" }
+            ToolButton(area) { store["area"] = if (area == "Quay") "Reef" else "Quay" }
+            ToolButton(floor) { store["floor"] = if (floor == "Surface") "Vault" else "Surface" }
+            ToolButton("Grid") { store.toggle("grid") }
+        }
+    } else {
+        Text("Real layout · approximate · © Tomislav Bacinger (MIT)")
     }
+    val frame = if (circuit == null) Modifier.fillMaxWidth().height(160.dp) else Modifier.fillMaxWidth().aspectRatio(1f)
     Canvas(
-        Modifier.fillMaxWidth().height(160.dp).clipToBounds()
+        frame.clipToBounds()
             .pointerInput(sheet) {
                 detectTransformGestures { _, pan, factor, _ ->
                     move(-pan.x / size.width / zoom, -pan.y / size.height / zoom, factor)
@@ -113,41 +127,57 @@ internal fun ToolMap(
             u: Float,
             v: Float,
         ) = Offset(((u - x) * zoom + .5f) * size.width, ((v - y) * zoom + .5f) * size.height)
-        drawRect(if (floor == "Vault") Color(0xff312d48) else Color(0xff143a51))
-        val seed = kotlin.random.Random(sheet.hashCode())
-        // All geometry lives in sheet coordinates so that a resize cannot displace a landmark.
-        val colors = listOf(0xff245a70, 0xff347e87, 0xffd4bb85, 0xff549476, 0xff246a61, 0xff184f50)
-
-        fun island(
-            u: Float,
-            v: Float,
-            radius: Float,
-        ) {
-            val phase = seed.nextDouble() * 6.28
-            val coastline =
-                List(80) { index ->
-                    val a = index * Math.PI / 40
-                    val r = radius * (1 + .19 * sin(3 * a + phase) + .13 * cos(5 * a) + .05 * sin(13 * a + phase))
-                    Offset((r * cos(a)).toFloat(), (1.4 * r * sin(a)).toFloat())
-                }
-            colors.forEachIndexed { level, color ->
-                val contour = Path()
-                val scale = 1.2f - level * .16f
-                coastline.forEachIndexed { index, offset ->
-                    val pos = point(u + offset.x * scale, v + offset.y * scale)
-                    if (index == 0) contour.moveTo(pos.x, pos.y) else contour.lineTo(pos.x, pos.y)
-                }
-                contour.close()
-                drawPath(contour, Color(color))
+        if (circuit != null) {
+            drawRect(Color(0xff17191e))
+            val route = Path()
+            for (i in 0 until circuit.length()) {
+                val coord = circuit.getJSONArray(i)
+                val at = point(coord.getDouble(0).toFloat(), coord.getDouble(1).toFloat())
+                if (i == 0) route.moveTo(at.x, at.y) else route.lineTo(at.x, at.y)
             }
-        }
-        island(.37f, .38f, .15f)
-        island(.7f, .72f, .14f)
-        island(.79f, .23f, .06f)
-        island(.19f, .82f, .07f)
-        repeat(16) { index ->
-            val f = index / 16f
-            drawCircle(Color(0xfff9db9d), 1.5.dp.toPx(), point(.4f + .3f * f, .35f + .37f * f + .045f * sin(f * 6.28f)))
+            drawPath(route, Color(0xffff5050), style = androidx.compose.ui.graphics.drawscope.Stroke(4.dp.toPx()))
+        } else {
+            drawRect(if (floor == "Vault") Color(0xff312d48) else Color(0xff143a51))
+            val seed = kotlin.random.Random(sheet.hashCode())
+            // All geometry lives in sheet coordinates so that a resize cannot displace a landmark.
+            val colors = listOf(0xff245a70, 0xff347e87, 0xffd4bb85, 0xff549476, 0xff246a61, 0xff184f50)
+
+            fun island(
+                u: Float,
+                v: Float,
+                radius: Float,
+            ) {
+                val phase = seed.nextDouble() * 6.28
+                val coastline =
+                    List(80) { index ->
+                        val a = index * Math.PI / 40
+                        val r =
+                            radius * (1 + .19 * sin(3 * a + phase) + .13 * cos(5 * a) + .05 * sin(13 * a + phase))
+                        Offset((r * cos(a)).toFloat(), (1.4 * r * sin(a)).toFloat())
+                    }
+                colors.forEachIndexed { level, color ->
+                    val contour = Path()
+                    val scale = 1.2f - level * .16f
+                    coastline.forEachIndexed { index, offset ->
+                        val pos = point(u + offset.x * scale, v + offset.y * scale)
+                        if (index == 0) contour.moveTo(pos.x, pos.y) else contour.lineTo(pos.x, pos.y)
+                    }
+                    contour.close()
+                    drawPath(contour, Color(color))
+                }
+            }
+            island(.37f, .38f, .15f)
+            island(.7f, .72f, .14f)
+            island(.79f, .23f, .06f)
+            island(.19f, .82f, .07f)
+            repeat(16) { index ->
+                val f = index / 16f
+                drawCircle(
+                    Color(0xfff9db9d),
+                    1.5.dp.toPx(),
+                    point(.4f + .3f * f, .35f + .37f * f + .045f * sin(f * 6.28f)),
+                )
+            }
         }
         if (layer) {
             for (i in 0..10) {
@@ -188,6 +218,18 @@ internal fun ToolMap(
     }
     for (field in listOf("name", "category")) {
         OutlinedTextField(selected.getString(field), { edit(field, it) }, label = { Text(field) })
+    }
+    if (circuit != null) {
+        OutlinedTextField(
+            selected.optString("note"),
+            { edit("note", it) },
+            label = { Text("Line, brake or hazard notes") },
+        )
+        FlowRow {
+            listOf("Sector", "Corner", "Braking", "Overtake", "Hazard", "Position").forEach { item ->
+                ToolButton(item) { edit("category", item) }
+            }
+        }
     }
     Text(selected.optString("status", "Unvisited"))
     FlowRow {

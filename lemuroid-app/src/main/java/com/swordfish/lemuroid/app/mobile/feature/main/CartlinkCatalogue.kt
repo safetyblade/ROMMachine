@@ -116,6 +116,7 @@ internal object CartlinkCatalogue {
                 when (id) {
                     "splitrecord" -> ToolV1.entries.toSet()
                     "arcade-scores" -> arcadeTools.values.toSet()
+                    "trackrecords" -> raceTools.values.toSet()
                     else -> emptySet()
                 },
             id = id, displayName = name, summary = summary, iconRes = icon,
@@ -154,7 +155,7 @@ internal object CartlinkCatalogue {
             spec(
                 "trackrecords",
                 "TrackRecords",
-                "Circuits, layouts, cars and reference times across 9 racing games.",
+                "Race Engineer, circuit diagrams, vehicles and lap records.",
                 R.drawable.cartlink_tracks,
             ),
             spec(

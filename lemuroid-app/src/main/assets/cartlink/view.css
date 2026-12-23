@@ -31,3 +31,4 @@ td:last-child {text-align:right;color:var(--ink)}
 output {display:block;font-weight:bold;margin-top:8px}
 @media(max-height:400px) {header,main{padding-block:6px} nav{margin-top:6px}}
 body[data-site=arcade-scores]{--bg:#141416;--panel:#242427;--line:#454548;--ink:#ffad43;--muted:#bebdc2}
+body[data-site=trackrecords]{--bg:#111317;--panel:#1f2228;--ink:#ff615d;--line:#393e47;--muted:#b4bbc4}
