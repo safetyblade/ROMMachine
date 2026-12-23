@@ -30,3 +30,4 @@ td {padding:10px;border-bottom:1px solid var(--line);font-variant-numeric:tabula
 td:last-child {text-align:right;color:var(--ink)}
 output {display:block;font-weight:bold;margin-top:8px}
 @media(max-height:400px) {header,main{padding-block:6px} nav{margin-top:6px}}
+body[data-site=arcade-scores]{--bg:#141416;--panel:#242427;--line:#454548;--ink:#ffad43;--muted:#bebdc2}

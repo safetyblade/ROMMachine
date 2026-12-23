@@ -63,3 +63,26 @@ export interface SessionV1<Run,Game,Category,Route> {
     attempts:Array<Run & {kind:"practice"|"abandoned";routeId:string;segment:number;target?:number}>;
   };
 }
+
+/** Explicit per-game document. Never passed on the reference message port. */
+export interface ArcadeSessionV1 {
+  format: "arcade.session";
+  version: 1;
+  game: { id: string; title: string; guide: object; platforms: string[] };
+  config: Record<string, unknown>;
+  scores: ArcadeScoreV1[];
+  personalBests: ArcadeScoreV1[];
+  practice: ArcadeRowV1[];
+  matches: ArcadeRowV1[];
+  challenges: ArcadeRowV1[];
+  achievements: ArcadeRowV1[];
+}
+export interface ArcadeRowV1 { id: string; gameId: string; [key: string]: unknown }
+export interface ArcadeScoreV1 extends ArcadeRowV1 {
+  player: string;
+  score: number;
+  date: string;
+  platform?: string | null;
+  edition?: string | null;
+  rules?: string | null;
+}

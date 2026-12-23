@@ -112,7 +112,12 @@ internal object CartlinkCatalogue {
     ): CartlinkCompanionSpec {
         val host = origins.getValue(id)
         return CartlinkCompanionSpec(
-            toolsV1 = if (id == "splitrecord") ToolV1.entries.toSet() else emptySet(),
+            toolsV1 =
+                when (id) {
+                    "splitrecord" -> ToolV1.entries.toSet()
+                    "arcade-scores" -> arcadeTools.values.toSet()
+                    else -> emptySet()
+                },
             id = id, displayName = name, summary = summary, iconRes = icon,
             trustedOrigin = "https://$host/",
             entryUrl = "https://$host" + if (id == "splitrecord") SPLIT_ENTRY else "/cartlink/index.html",
@@ -143,7 +148,7 @@ internal object CartlinkCatalogue {
             spec(
                 "arcade-scores",
                 "Arcade Scores",
-                "50 arcade guides with scoring tables, play tips and practice checklists.",
+                "Arcade guides, scorekeeping, challenges and practice tools.",
                 R.drawable.cartlink_arcade,
             ),
             spec(

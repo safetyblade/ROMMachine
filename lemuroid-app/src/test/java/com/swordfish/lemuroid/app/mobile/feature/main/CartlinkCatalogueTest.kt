@@ -162,7 +162,7 @@ class CartlinkCatalogueTest {
     fun generatedPayloads() {
         val input = requireNotNull(javaClass.getResourceAsStream("/cartlink/all.json"))
         val messages = JSONArray(input.bufferedReader().use { it.readText() })
-        assertEquals(469, messages.length())
+        assertEquals(789, messages.length())
         for (i in 0 until messages.length()) {
             val msg = messages.getJSONObject(i)
             val spec = requireNotNull(CartlinkRegistry.byId(msg.getString("companionId")))

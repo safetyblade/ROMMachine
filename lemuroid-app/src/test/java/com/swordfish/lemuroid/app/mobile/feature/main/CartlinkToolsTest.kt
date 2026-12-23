@@ -115,4 +115,57 @@ class CartlinkToolsTest {
             assertEquals(2, route.best(data)?.getJSONArray("splits")?.length())
         }
     }
+
+    @Test
+    fun arcadeOfflinePinAndSession() {
+        assertEquals("tetris-gb", CartlinkCatalogue.match("arcade-scores", "gb", "Tetris"))
+        assertEquals("tetris-nes", CartlinkCatalogue.match("arcade-scores", "nes", "Tetris"))
+        val prefs = compose.activity.getSharedPreferences("as-test", 0)
+        prefs.edit().clear().commit()
+        compose.setContent {
+            CompositionLocalProvider(LocalCartlinkCardPreferences provides prefs) {
+                MaterialTheme {
+                    Column(Modifier.verticalScroll(rememberScrollState())) {
+                        ArcadeTools(CartlinkCard.Checklist("as-game-seed-1", emptyList()), arcadeTools.values.toSet())
+                    }
+                }
+            }
+        }
+
+        fun tap(label: String) {
+            compose.onNodeWithText(label).performScrollTo().performClick()
+        }
+        tap("+1")
+        tap("Save score 1")
+        tap("Choose pins")
+        tap("Pin Lives")
+        tap("Pin Stopwatch")
+        tap("Pin Challenge")
+        tap("Done")
+        tap("Confirm criteria met")
+        compose.onNodeWithText("Stopwatch").performScrollTo()
+        compose.waitForIdle()
+        compose.runOnIdle {
+            val view = compose.activity.window.decorView
+            val format = android.graphics.Bitmap.Config.ARGB_8888
+            val bitmap = android.graphics.Bitmap.createBitmap(view.width, view.height, format)
+            view.draw(android.graphics.Canvas(bitmap))
+            val file = java.io.File("build/reports/arcade-pin.png")
+            file.parentFile?.mkdirs()
+            file.outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+            val reopened = ToolStore(prefs, "arcade.v1.game-seed-1.")
+            val input = requireNotNull(javaClass.getResourceAsStream("/cartlink/arcade-session.json"))
+            val imported = input.bufferedReader().use { arcadeImport(it.readText(), "ikaruga") }
+            assertEquals(2, imported.getJSONArray("matches").length())
+            assertEquals(300, imported.getJSONArray("scores").getJSONObject(1).getInt("score"))
+            val data = arcadeImport(reopened["data"], "game-seed-1")
+            data.put("config", JSONObject().put("Score", reopened["Score"]))
+            data.put("personalBests", data.getJSONArray("scores"))
+            java.io.File("build/reports/arcade-session.json").writeText(data.toString())
+            assertEquals(1, data.getJSONArray("scores").getJSONObject(0).getInt("score"))
+            assertEquals(1, data.getJSONArray("achievements").length())
+            assertEquals("yes", reopened["pinLives"])
+            assertTrue(runCatching { arcadeImport(reopened["data"], "other") }.isFailure)
+        }
+    }
 }
