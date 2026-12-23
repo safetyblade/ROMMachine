@@ -1,0 +1,85 @@
+diff --git a/core/hw/pvr/Renderer_if.cpp b/core/hw/pvr/Renderer_if.cpp
+index 3d4c0a47e7..09e5e24de8 100644
+--- a/core/hw/pvr/Renderer_if.cpp
++++ b/core/hw/pvr/Renderer_if.cpp
+@@ -38,6 +38,7 @@ static bool pend_rend;
+ static bool rendererEnabled = true;
+ 
+ static bool presented;
++static bool vblankSeen;
+ static u32 fbAddrHistory[2] { 1, 1 };
+ 
+ class PvrMessageQueue
+@@ -45,7 +46,7 @@ class PvrMessageQueue
+ 	using lock_guard = std::lock_guard<std::mutex>;
+ 
+ public:
+-	enum MessageType { NoMessage = -1, Render, RenderFramebuffer, Present, Stop };
++	enum MessageType { NoMessage = -1, Render, RenderFramebuffer, Present, Stop, VBlank };
+ 	struct Message
+ 	{
+ 		Message() = default;
+@@ -185,6 +186,9 @@ class PvrMessageQueue
+ 		case Present:
+ 			present();
+ 			return true;
++		case VBlank:
++			vblankSeen = true;
++			return true;
+ 		case Stop:
+ 		case NoMessage:
+ 		default:
+@@ -290,6 +294,15 @@ bool rend_single_frame(const bool& enabled)
+ 
+ 	const int timeout = SPG_CONTROL.isPAL() ? 23 : 20;
+ 	presented = false;
++	if (config::VblankPacing)
++	{
++		// One vblank per call, drawn or not
++		vblankSeen = false;
++		while (enabled && !vblankSeen)
++			if (!pvrQueue.waitAndExecute(timeout))
++				break;
++		return presented;
++	}
+ 	while (enabled && !presented)
+ 		if (!pvrQueue.waitAndExecute(timeout))
+ 			return false;
+@@ -628,6 +641,9 @@ void rend_vblank()
+ 	check_framebuffer_write();
+ 	emu.vblank();
+ 	swapIntervalDetector.vblank();
++	if (config::VblankPacing && config::ThreadedRendering)
++		// Only one can be queued, so the emu thread waits here for the frontend
++		pvrQueue.enqueue(PvrMessageQueue::VBlank);
+ }
+ 
+ void check_framebuffer_write()
+diff --git a/shell/libretro/libretro.cpp b/shell/libretro/libretro.cpp
+index c5f781aa58..1117ca1432 100644
+--- a/shell/libretro/libretro.cpp
++++ b/shell/libretro/libretro.cpp
+@@ -1305,7 +1305,9 @@ void retro_run()
+ 
+ 	is_dupe = true;
+ 	try {
+-		if (config::ThreadedRendering)
++		if (config::ThreadedRendering && config::VblankPacing)
++			is_dupe = !emu.render();
++		else if (config::ThreadedRendering)
+ 		{
+ 			// Render
+ 			for (int i = 0; i < 5 && is_dupe; i++)
+diff --git a/shell/libretro/libretro_core_options.h b/shell/libretro/libretro_core_options.h
+index 81c631fbbf..a1806db944 100644
+--- a/shell/libretro/libretro_core_options.h
++++ b/shell/libretro/libretro_core_options.h
+@@ -648,7 +648,7 @@ struct retro_core_option_v2_definition option_defs_us[] = {
+       CORE_OPTION_NAME "_vblank_pacing",
+       "Vblank Pacing",
+       NULL,
+-      "Each frame the frontend runs emulates exactly one vblank, whether or not the game drew. For frontends that pace the core by its frame rate rather than by blocking on audio; without it, loading screens that draw nothing run several vblanks per frame and their sound arrives in bursts. Needs Threaded Rendering disabled.",
++      "Each frame the frontend runs emulates exactly one vblank, whether or not the game drew. For frontends that pace the core by its frame rate rather than by blocking on audio; without it, loading screens that draw nothing run several vblanks per frame and their sound arrives in bursts, and with Threaded Rendering a game drawing at 30 fps runs at double speed.",
+       NULL,
+       "performance",
+       {
