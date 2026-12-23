@@ -260,6 +260,10 @@
       {
         "id": "rpg",
         "label": "RPGs"
+      },
+      {
+        "id": "reference",
+        "label": "Library"
       }
     ],
     "v": 2,
@@ -278,11 +282,55 @@
     "query": "",
     "offset": 0,
     "requestId": 2,
-    "total": 1,
+    "total": 229,
     "results": [
       {
         "id": "r0",
         "title": "Pokémon Trading Card Game · Game Boy Color · 2000 · Card games"
+      },
+      {
+        "id": "r1",
+        "title": "Bulbasaur · Pokémon Trading Card Game · Game Boy Color"
+      },
+      {
+        "id": "r2",
+        "title": "Ivysaur · Pokémon Trading Card Game · Game Boy Color"
+      },
+      {
+        "id": "r3",
+        "title": "Venusaur · Pokémon Trading Card Game · Game Boy Color"
+      },
+      {
+        "id": "r4",
+        "title": "Venusaur · Pokémon Trading Card Game · Game Boy Color"
+      },
+      {
+        "id": "r5",
+        "title": "Caterpie · Pokémon Trading Card Game · Game Boy Color"
+      },
+      {
+        "id": "r6",
+        "title": "Metapod · Pokémon Trading Card Game · Game Boy Color"
+      },
+      {
+        "id": "r7",
+        "title": "Butterfree · Pokémon Trading Card Game · Game Boy Color"
+      },
+      {
+        "id": "r8",
+        "title": "Weedle · Pokémon Trading Card Game · Game Boy Color"
+      },
+      {
+        "id": "r9",
+        "title": "Kakuna · Pokémon Trading Card Game · Game Boy Color"
+      },
+      {
+        "id": "r10",
+        "title": "Beedrill · Pokémon Trading Card Game · Game Boy Color"
+      },
+      {
+        "id": "r11",
+        "title": "Ekans · Pokémon Trading Card Game · Game Boy Color"
       }
     ],
     "v": 2,
@@ -293,7 +341,7 @@
     "companionId": "deckbench",
     "title": "Pokémon Trading Card Game",
     "subtitle": "Game Boy Color · 2000 · Card games",
-    "body": "A deck is exactly 60 cards, built from the cards you have won and collected. There is no separate copy limit in the video game beyond what your collection holds.",
+    "body": "Deck of exactly 60 cards with at least one Basic Pokémon. Four copies per name across printings, except basic Energy. Double Colorless Energy counts toward the limit.",
     "attributes": [
       {
         "k": "Platform",
@@ -314,6 +362,10 @@
       {
         "k": "Maximum cards",
         "v": "60"
+      },
+      {
+        "k": "Copies per card",
+        "v": "4"
       }
     ],
     "interactive": {

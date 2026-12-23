@@ -25,9 +25,15 @@ function build() {
   const arcade=data.site==='arcade-scores', racing=data.site==='trackrecords';
   const groups=arcade ? {games:'Guides',points:'Scoring',play:'Strategy',traps:'Traps'} :
     racing ? {games:'Games',tracks:'Tracks',cars:'Cars',bests:'Reference times'} :
-    {card:'Card games',rpg:'RPGs'};
+    {card:'Card games',rpg:'RPGs',reference:'Library'};
   kinds=Object.entries({all:'All',...groups}).map(([id,label])=>({id,label}));
   query.placeholder=arcade?'Find a game or scoring tip':racing?'Find a track, car or target':'Find a game, console or rule';
+  if(data.site==='deckbench'&&!el('reveal')){
+    const input=node('input'),label=node('label','Reveal spoilers ');
+    input.type='checkbox';input.id='reveal';input.style.width='auto';label.append(input);
+    query.after(label);
+    input.onchange=()=>{const id=game.value;game.replaceChildren();build();game.value=id;offset=0;showList();};
+  }
   game.add(new Option('All games ('+data.games.length+')',''));
   records=[];
   for(const g of data.games) {
@@ -66,6 +72,13 @@ function build() {
       const stats=[['Platform',system],['Players',g.players],['Year',g.year],['Minimum cards',f.deckMin],['Maximum cards',f.deckMax],['Copies per card',f.maxCopies]];
       add(g.category,g.title,system+' · '+g.year+' · '+groups[g.category],f.summary,[['Rules',[g.rules]]],
           stats.filter(pair=>pair[1]!=null).map(([k,v])=>[k,String(v)]),f.deckMin?'deck':null);
+      for(const x of g.refs){
+        if(x.spoiler&&!el('reveal').checked)continue;
+        const fields=Object.entries(x.stats).filter(([,v])=>String(v)).map(([k,v])=>[k,String(v)]);
+        if(x.materials)fields.push(['Materials',x.materials.map(m=>m.name+' × '+m.count).join(', ')]);
+        add('reference',x.name,g.title+' · '+system,x.kind+' · '+g.edition,[],fields);
+        records[records.length-1].ref=x;
+      }
     }
   }
 }
@@ -158,6 +171,12 @@ function openRecord(r) {
   const back=action('Back to results',()=>{showList();(el('results').children[offset?1:0]||query).focus();});
   const pin=action('Pin reference',()=>send('reference',card(r)),'primary');
   actions.append(back,pin);
+  if(data.site==='deckbench'){
+    for(const mode of r.game.workshops)actions.append(action('Pin '+(mode==='card'?'Card':'RPG')+' Workshop',()=>send('reference',{
+      companionId:data.site,title:short(r.game.title,80),subtitle:mode==='card'?'Card Workshop':'RPG Workshop',body:'Manual tools · '+r.game.edition,
+      interactive:{kind:'checklist',id:'db-'+r.game.id,entries:[{id:'mode',label:mode},{id:'ref',label:r.ref?.id||'none'}]}
+    }),'primary'));
+  }
   if(data.site==='arcade-scores' && data.version===1){
     actions.append(action('Pin tools',()=>send('reference',{
       companionId:data.site,title:short(r.game.title,80),subtitle:'Arcade Scores',body:'Choose instruments in the pin.',
@@ -196,6 +215,7 @@ function openRecord(r) {
     }),'primary'));
     host.append(box,node('p',g.guide));
   }
+  if(r.ref)host.append(node("small",r.ref.source));
   tool(r,host);
   if(r.stats.length){
     const table=node('table');

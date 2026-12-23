@@ -516,12 +516,14 @@ trackrecords|sasrt|pc|Sonic & All-Stars Racing Transformed
 trackrecords|neo||Neo Drift Out: New Technology
 trackrecords|ctgp-r|wii|CTGP Revolution
 deckbench|pokemon-tcg-gbc|gbc|Pokémon Trading Card Game
+deckbench|pokemon-tcg-gbc|gbc|Pokémon Card GB
+deckbench|pokemon-tcg-gbc|gbc|Pokémon TCG
 deckbench|pokemon-card-gb2|gbc|Pokémon Card GB2: Here Comes Team GR!
 deckbench|yugioh-dark-duel-stories|gbc|Yu-Gi-Oh! Dark Duel Stories
 deckbench|monster-rancher-battle-card-gb|gbc|Monster Rancher Battle Card GB
 deckbench|trade-and-battle-card-hero|gbc|Trade & Battle: Card Hero
-deckbench|card-fighters-clash|ngp|SNK vs. Capcom: Card Fighters' Clash
-deckbench|card-fighters-2|ngp|SNK vs. Capcom: Card Fighters 2 — Expand Edition
+deckbench|card-fighters-clash|ngc|SNK vs. Capcom: Card Fighters' Clash
+deckbench|card-fighters-2|ngc|SNK vs. Capcom: Card Fighters 2 — Expand Edition
 deckbench|yugioh-forbidden-memories|psx|Yu-Gi-Oh! Forbidden Memories
 deckbench|digimon-digital-card-battle|psx|Digimon Digital Card Battle
 deckbench|monster-rancher-battle-card-psx|psx|Monster Rancher Battle Card Game
@@ -609,14 +611,16 @@ deckbench|mario-and-luigi-bowsers-inside-story|nds|Mario & Luigi: Bowser's Insid
 deckbench|pokemon-heartgold-and-soulsilver|nds|Pokémon HeartGold and SoulSilver
 deckbench|defenders-of-oasis|gg|Defenders of Oasis
 deckbench|final-fantasy-7|psx|Final Fantasy VII
+deckbench|final-fantasy-7|psx|Final Fantasy 7
+deckbench|final-fantasy-7|psx|FFVII
 deckbench|final-fantasy-9|psx|Final Fantasy IX
 deckbench|chrono-cross|psx|Chrono Cross
 deckbench|xenogears|psx|Xenogears
 deckbench|suikoden-2|psx|Suikoden II
 deckbench|ys-book-1-and-2|pce|Ys Book I & II
 deckbench|cosmic-fantasy-2|pce|Cosmic Fantasy 2
-deckbench|biomotor-unitron|ngp|Biomotor Unitron
-deckbench|final-fantasy-wonderswan|ws|Final Fantasy (WonderSwan Color)
+deckbench|biomotor-unitron|ngc|Biomotor Unitron
+deckbench|final-fantasy-wonderswan|wsc|Final Fantasy (WonderSwan Color)
 deckbench|pokemon-x-and-y|3ds|Pokémon X and Y
 deckbench|bravely-default|3ds|Brave Default: Flying Fairy
 deckbench|shin-megami-tensei-4|3ds|Shin Megami Tensei IV
@@ -647,4 +651,152 @@ deckbench|xenoblade-chronicles-x|wiiu|Xenoblade Chronicles X
 deckbench|tokyo-mirage-sessions-fe|wiiu|Tokyo Mirage Sessions #FE
 deckbench|persona-4-golden|vita|Persona 4 Golden
 deckbench|ys-memories-of-celceta|vita|Ys: Memories of Celceta
+deckbench|dw2|nes|Dragon Warrior II
+deckbench|dw2|nes|Dragon Quest II
+deckbench|dw4|nes|Dragon Warrior IV
+deckbench|ff2-fc|nes|Final Fantasy II (Japan)
+deckbench|ff2-fc|nes|Final Fantasy 2
+deckbench|ff3-fc|nes|Final Fantasy III (Japan)
+deckbench|mother|nes|Mother (EarthBound Beginnings, Japan)
+deckbench|secret-mana|snes|Secret of Mana
+deckbench|bof2|snes|Breath of Fire II
+deckbench|lufia2|snes|Lufia II: Rise of the Sinistrals
+deckbench|terranigma|snes|Terranigma
+deckbench|dq5-sfc|snes|Dragon Quest V (Japan)
+deckbench|so-sfc|snes|Star Ocean (Japan)
+deckbench|buck|md|Buck Rogers: Countdown to Doomsday
+deckbench|starflight|md|Starflight
+deckbench|fflegend|gb|The Final Fantasy Legend
+deckbench|fflegend3|gb|Final Fantasy Legend III
+deckbench|sword-hope|gb|The Sword of Hope
+deckbench|dwm|gbc|Dragon Warrior Monsters
+deckbench|magi|gbc|Magi-Nation
+deckbench|demon-slayer|gbc|Revelations: The Demon Slayer
+deckbench|dawn-souls|gba|Final Fantasy I & II: Dawn of Souls
+deckbench|ff5a|gba|Final Fantasy V Advance
+deckbench|ff6a|gba|Final Fantasy VI Advance
+deckbench|frlg|gba|Pokémon FireRed and LeafGreen
+deckbench|riviera|gba|Riviera: The Promised Land
+deckbench|swordcraft|gba|Summon Night: Swordcraft Story
+deckbench|hybrid-heaven|n64|Hybrid Heaven
+deckbench|aidyn|n64|Aidyn Chronicles: The First Mage
+deckbench|miracle-warriors|sms|Miracle Warriors: Seal of the Dark Lord
+deckbench|ys-sms|sms|Ys: The Vanished Omens
+deckbench|vp-lenneth|psp|Valkyrie Profile: Lenneth
+deckbench|radiant-mythology|psp|Tales of the World: Radiant Mythology
+deckbench|so-first|psp|Star Ocean: First Departure
+deckbench|lunar-harmony|psp|Lunar: Silver Star Harmony
+deckbench|ff3ds|nds|Final Fantasy III (DS remake)
+deckbench|ff4ds|nds|Final Fantasy IV (DS remake)
+deckbench|dq4ds|nds|Dragon Quest IV: Chapters of the Chosen
+deckbench|dq5ds|nds|Dragon Quest V: Hand of the Heavenly Bride
+deckbench|dq6ds|nds|Dragon Quest VI: Realms of Revelation
+deckbench|bw|nds|Pokémon Black and White
+deckbench|historia|nds|Radiant Historia
+deckbench|eo3|nds|Etrian Odyssey III: The Drowned City
+deckbench|ff8|psx|Final Fantasy VIII
+deckbench|suikoden|psx|Suikoden
+deckbench|bof4|psx|Breath of Fire IV
+deckbench|dragoon|psx|The Legend of Dragoon
+deckbench|parasite|psx|Parasite Eve
+deckbench|vagrant|psx|Vagrant Story
+deckbench|legend-heroes|pce|Dragon Slayer: The Legend of Heroes
+deckbench|ys3|pce|Ys III: Wanderers from Ys
+deckbench|exile|pce|Exile
+deckbench|dark-arms|ngc|Dark Arms: Beast Buster 1999
+deckbench|ff2-ws|wsc|Final Fantasy II (WonderSwan)
+deckbench|romancing-ws|wsc|Romancing SaGa (WonderSwan)
+deckbench|oras|3ds|Pokémon Omega Ruby and Alpha Sapphire
+deckbench|eo4|3ds|Etrian Odyssey IV: Legends of the Titan
+deckbench|abyss3d|3ds|Tales of the Abyss (3DS)
+deckbench|dq7ds|3ds|Dragon Quest VII: Fragments of the Forgotten Past (3DS)
+deckbench|dq8ds|3ds|Dragon Quest VIII (3DS)
+deckbench|yokai|3ds|Yo-kai Watch
+deckbench|fantasy-life|3ds|Fantasy Life
+deckbench|evolution|dc|Evolution: The World of Sacred Device
+deckbench|time-stalkers|dc|Time Stalkers
+deckbench|crystal-gc|gc|Final Fantasy Crystal Chronicles
+deckbench|xd|gc|Pokémon XD: Gale of Darkness
+deckbench|evolution-worlds|gc|Evolution Worlds
+deckbench|kh2|ps2|Kingdom Hearts II
+deckbench|persona3|ps2|Persona 3
+deckbench|rogue-galaxy|ps2|Rogue Galaxy
+deckbench|dark-cloud2|ps2|Dark Cloud 2
+deckbench|xenosaga1|ps2|Xenosaga Episode I
+deckbench|so3|ps2|Star Ocean: Till the End of Time
+deckbench|jade|xbox|Jade Empire
+deckbench|kotor2|xbox|Star Wars: Knights of the Old Republic II
+deckbench|sudeki|xbox|Sudeki
+deckbench|tos-dawn|wii|Tales of Symphonia: Dawn of the New World
+deckbench|arc-rise|wii|Arc Rise Fantasia
+deckbench|opoona|wii|Opoona
+deckbench|sonata360|xbox360|Eternal Sonata
+deckbench|undiscovery|xbox360|Infinite Undiscovery
+deckbench|so4|xbox360|Star Ocean: The Last Hope
+deckbench|ff13-360|xbox360|Final Fantasy XIII (Xbox 360)
+deckbench|sonata3|ps3|Eternal Sonata (PS3)
+deckbench|white-knight|ps3|White Knight Chronicles
+deckbench|graces|ps3|Tales of Graces f
+deckbench|resonance|ps3|Resonance of Fate
+deckbench|conception2|vita|Conception II: Children of the Seven Stars
+deckbench|demon-gaze|vita|Demon Gaze
+deckbench|hollow-fragment|vita|Sword Art Online: Hollow Fragment
+deckbench|hearts-r|vita|Tales of Hearts R
+deckbench|culdcept|ps2|Culdcept
+deckbench|culdcept-ds|nds|Culdcept DS
+deckbench|culdcept-saga|xbox360|Culdcept Saga
+deckbench|culdcept-revolt|3ds|Culdcept Revolt
+deckbench|dbz-hd|nds|Dragon Ball Z: Harukanaru Densetsu
+deckbench|magic12-ps3|ps3|Magic: Duels of the Planeswalkers 2012
+deckbench|magic12-xbox360|xbox360|Magic: Duels of the Planeswalkers 2012
+deckbench|magic13-ps3|ps3|Magic: Duels of the Planeswalkers 2013
+deckbench|magic13-xbox360|xbox360|Magic: Duels of the Planeswalkers 2013
+deckbench|mmbn|gba|Mega Man Battle Network
+deckbench|mmbn2|gba|Mega Man Battle Network 2
+deckbench|mmbn3b|gba|Mega Man Battle Network 3 Blue
+deckbench|mmbn3w|gba|Mega Man Battle Network 3 White
+deckbench|fe7|gba|Fire Emblem: The Blazing Blade
+deckbench|fe7|gba|Fire Emblem
+deckbench|fe8|gba|Fire Emblem: The Sacred Stones
+deckbench|fe9|gc|Fire Emblem: Path of Radiance
+deckbench|fe10|wii|Fire Emblem: Radiant Dawn
+deckbench|fe11|nds|Fire Emblem: Shadow Dragon
+deckbench|fe13|3ds|Fire Emblem Awakening
+deckbench|fe14b|3ds|Fire Emblem Fates: Birthright
+deckbench|fe14c|3ds|Fire Emblem Fates: Conquest
+deckbench|fe15|3ds|Fire Emblem Echoes: Shadows of Valentia
+deckbench|disgaea|ps2|Disgaea: Hour of Darkness
+deckbench|disgaea2|ps2|Disgaea 2: Cursed Memories
+deckbench|disgaea3|ps3|Disgaea 3: Absence of Justice
+deckbench|disgaea4|ps3|Disgaea 4: A Promise Unforgotten
+deckbench|wa|psx|Wild Arms
+deckbench|wa2|psx|Wild Arms 2
+deckbench|wa3|ps2|Wild Arms 3
+deckbench|mh|ps2|Monster Hunter
+deckbench|mhfu|psp|Monster Hunter Freedom Unite
+deckbench|mhtri|wii|Monster Hunter Tri
+deckbench|mh4u|3ds|Monster Hunter 4 Ultimate
+deckbench|mhgen|3ds|Monster Hunter Generations
+deckbench|fft|psx|Final Fantasy Tactics
+deckbench|ffta|gba|Final Fantasy Tactics Advance
+deckbench|ffta2|nds|Final Fantasy Tactics A2: Grimoire of the Rift
+deckbench|ff10-2|ps2|Final Fantasy X-2
+deckbench|ff12|ps2|Final Fantasy XII
+deckbench|smt3|ps2|Shin Megami Tensei: Nocturne
+deckbench|smt-sj|nds|Shin Megami Tensei: Strange Journey
+deckbench|ps3-gen|md|Phantasy Star III
+deckbench|dqmj|nds|Dragon Quest Monsters: Joker
+deckbench|dqmj2|nds|Dragon Quest Monsters: Joker 2
+deckbench|suiko3|ps2|Suikoden III
+deckbench|suiko4|ps2|Suikoden IV
+deckbench|suiko5|ps2|Suikoden V
+deckbench|grandia|psx|Grandia
+deckbench|grandia3|ps2|Grandia III
+deckbench|ys7|psp|Ys Seven
+deckbench|ysfel|psp|Ys: The Oath in Felghana
+deckbench|tierkreis|nds|Suikoden Tierkreis
+deckbench|eo|nds|Etrian Odyssey
+deckbench|eo2|nds|Etrian Odyssey II: Heroes of Lagaard
+deckbench|skyrim-xbox360|xbox360|The Elder Scrolls V: Skyrim
+deckbench|skyrim-ps3|ps3|The Elder Scrolls V: Skyrim
 """

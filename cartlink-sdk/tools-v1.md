@@ -29,3 +29,7 @@ Export one personal route from SplitRecord Routes. Pin a route in CARTDECK, enab
 ## Test evidence
 
 [Timer and checkpoint](../docs/companion-02a/Native-timer.png) and [Tide Isles](../docs/companion-02a/Tide-Isles.png) were rendered under Robolectric in an isolated ComponentActivity with dark Material styling. Neither screenshot shows a running emulator. For host checks run CartlinkToolsTest and CartlinkCatalogueTest. The packaged provider can be exercised with scripts/qa/cartlink/splitrecord_browser.py.
+
+## DeckBench
+
+The bundled workspace selects a workshop via the existing checklist contract. A db- prefix plus the edition ID selects a trusted offline game. Entries mode and ref carry a supported workshop and a local reference ID or none. The native panel exposes only instruments in the game's tool list and requires the host grant. It shares the cartridge/profile preference scope and SimpleClock countdown. Version 1 deckbench.session documents are explicit user exports. No new commands, network APIs or gameplay inputs are added.

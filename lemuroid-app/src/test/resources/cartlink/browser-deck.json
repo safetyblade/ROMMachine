@@ -1,0 +1,58 @@
+{
+  "gameId": "pokemon-tcg-gbc",
+  "version": 1,
+  "format": "deckbench.session",
+  "decks": [
+    {
+      "id": "mxzqdars-r058pg0q6bn",
+      "name": "Garden opener",
+      "kind": "deck",
+      "gameId": "pokemon-tcg-gbc",
+      "cards": [
+        {
+          "name": "Bulbasaur",
+          "count": 4,
+          "ref": "Bulbasaur"
+        },
+        {
+          "name": "Grass Energy",
+          "count": 56,
+          "ref": "GrassEnergy"
+        }
+      ],
+      "note": "",
+      "fields": {},
+      "createdAt": "2026-12-23T06:07:13.864Z"
+    },
+    {
+      "id": "mxzqdbvw-8pbmaur9b5",
+      "name": "Garden opener copy",
+      "kind": "deck",
+      "gameId": "pokemon-tcg-gbc",
+      "cards": [
+        {
+          "name": "Bulbasaur",
+          "count": 4,
+          "ref": "Bulbasaur"
+        },
+        {
+          "name": "Grass Energy",
+          "count": 56,
+          "ref": "GrassEnergy"
+        }
+      ],
+      "note": "",
+      "fields": {},
+      "createdAt": "2026-12-23T06:07:13.864Z"
+    }
+  ],
+  "owned": {
+    "Bulbasaur": 1
+  },
+  "wishlist": [
+    "Bulbasaur"
+  ],
+  "checks": [],
+  "notes": "",
+  "tools": {}
+}
