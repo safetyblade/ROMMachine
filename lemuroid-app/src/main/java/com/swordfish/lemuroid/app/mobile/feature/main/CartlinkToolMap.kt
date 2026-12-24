@@ -59,6 +59,40 @@ internal fun ToolMap(
         }
     val selected = markers.find { it.getString("id") == store["pick$sheet"] } ?: markers.first()
     val pinned = store["location"]
+    if (miniMode) {
+        if (pinned.isNotBlank())Text(pinned)
+        Text(selected.optString("name"))
+        if (!LocalGlance.current) {
+            if (circuit != null && !locationOnly) {
+                Canvas(Modifier.fillMaxWidth().height(80.dp)) {
+                    val route = Path()
+                    val side = minOf(size.width, size.height)
+                    for (i in 0 until circuit.length()) {
+                        val coord = circuit.getJSONArray(i)
+                        val px = (size.width - side) / 2 + coord.getDouble(0).toFloat() * side
+                        val py = coord.getDouble(1).toFloat() * side
+                        if (i == 0)route.moveTo(px, py) else route.lineTo(px, py)
+                    }
+                    drawPath(route, Color.White, style = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx()))
+                    drawCircle(
+                        Color.Yellow,
+                        4.dp.toPx(),
+                        Offset(
+                            (size.width - side) / 2 + selected.getDouble("x").toFloat() * side,
+                            selected.getDouble("y").toFloat() * side,
+                        ),
+                    )
+                }
+                Text("© Tomislav Bacinger (MIT)")
+            }
+            MiniNav(
+                markers.indexOf(selected),
+                markers.size,
+                "waypoint",
+            ) { store["pick$sheet"] = markers[it].getString("id") }
+        }
+        return
+    }
     if (locationOnly) {
         Text(pinned.ifBlank { "Select a point and pin its location." })
         return

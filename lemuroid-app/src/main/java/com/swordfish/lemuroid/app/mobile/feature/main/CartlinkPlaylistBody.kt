@@ -79,7 +79,21 @@ internal fun CartlinkPlaylistBody(
         entry?.combo?.trainer?.takeIf {
             reference.companionId == CartlinkRegistry.FIGHTDEX_ID && host?.edition == card.edition
         }
-    var step by remember(stateKey, progress.index) { mutableStateOf(0) }
+    val cursor = "step-$stateKey"
+    var step by remember(stateKey, progress.index) {
+        val restored = store?.getString(cursor, null)?.split(":").orEmpty()
+        val index = restored.getOrNull(1)?.toIntOrNull() ?: 0
+        val indices = entry?.combo?.steps?.indices ?: IntRange.EMPTY
+        val valid = restored.firstOrNull() == progress.index.toString() && index in indices
+        mutableStateOf(if (valid) index else 0)
+    }
+    androidx.compose.runtime.LaunchedEffect(store, cursor, step, progress.index) {
+        if (step == 0) {
+            store?.edit()?.remove(cursor)?.apply()
+        } else {
+            store?.edit()?.putString(cursor, "${progress.index}:$step")?.apply()
+        }
+    }
     var auto by remember(stateKey) { mutableStateOf(false) }
     var reverse by remember(stateKey) { mutableStateOf(false) }
     var capture by remember(stateKey) { mutableStateOf<String?>(null) }
@@ -203,6 +217,23 @@ internal fun CartlinkPlaylistBody(
                 add("Matched ${progress.matched} · Manual ${progress.manual} · Skipped ${progress.skipped}")
             }
         CartlinkInfoPanel(reference, details)
+        if (entry != null && !LocalGlance.current) {
+            androidx.compose.foundation.layout.Row {
+                ToolButton("Back step") {
+                    manual()
+                    step = (step - 1).coerceAtLeast(0)
+                }
+                ToolButton("Advance") {
+                    manual()
+                    if (step + 1 == entry.combo.steps.size) {
+                        step = 0
+                        saveProgress(progress.complete(card, false).encode())
+                    } else {
+                        step++
+                    }
+                }
+            }
+        }
         return
     }
     Text(

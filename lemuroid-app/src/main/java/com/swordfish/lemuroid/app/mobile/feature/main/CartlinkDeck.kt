@@ -215,6 +215,62 @@ private fun DeckPanel(
         pins.put("Checklist", true)
         save()
     }
+    if (miniMode) {
+        MiniPages(allowed.filter(::pinned), s) { tool ->
+            when (tool) {
+                "Life" -> Counter(t.obj("life"), "Life", save)
+                "Resources", "Multiplayer" -> {
+                    val items = t.list(if (tool == "Resources")"resources" else "players").rows().toList()
+                    val i = s["cursor$tool"].toIntOrNull()?.takeIf { it in items.indices } ?: 0
+                    if (items.isEmpty()) {
+                        Text("Add $tool in More")
+                    } else {
+                        Counter(items[i], items[i].optString("name"), save)
+                        if (!LocalGlance.current) MiniNav(i, items.size, tool) { s["cursor$tool"] = it.toString() }
+                    }
+                }
+                "Checklist", "Crafting", "Status" -> {
+                    val effect = tool == "Status"
+                    val items = (if (effect)t.list("effects") else doc.list("checks")).rows().toList()
+                    val i = s["cursor$tool"].toIntOrNull()?.takeIf { it in items.indices } ?: 0
+                    if (items.isEmpty()) {
+                        Text("Add $tool in More")
+                    } else {
+                        val current = items[i]
+                        if (effect) {
+                            val turns = current.number("turns")
+                            Text(current.optString("name") + " · " + if (turns > 0)"$turns turns" else "Expired")
+                            if (!LocalGlance.current) {
+                                FlowRow {
+                                    for (delta in listOf(-1, 1)) {
+                                        ToolButton(if (delta > 0)"Extend" else "Advance") {
+                                            current.put("turns", (turns + delta).coerceIn(0, 999999))
+                                            save()
+                                        }
+                                    }
+                                }
+                            }
+                        } else {
+                            Text("${items.count { it.optBoolean("done") }}/${items.size} complete")
+                            val done = current.optBoolean("done")
+                            if (!LocalGlance.current) {
+                                ToolButton((if (done)"✓ " else "○ ") + current.optString("text")) {
+                                    current.put("done", !done)
+                                    save()
+                                }
+                            }
+                        }
+                        if (!LocalGlance.current) MiniNav(i, items.size, tool) { s["cursor$tool"] = it.toString() }
+                    }
+                }
+                "Turn", "Dice" -> ManualTool(tool, t, save)
+                "Notes" -> Text(doc.optString("notes").take(96).ifEmpty { "Add notes in More" })
+                "Countdown" -> SimpleClock(s, ToolV1.COUNTDOWN)
+                else -> Text("$tool · " + g.getString("title") + " · More for details")
+            }
+        }
+        return
+    }
     Text(g.getString("title") + " · Manual")
     ToolButton(if (setup) "Done" else "Choose instruments") { setup = !setup }
     if (setup) {
@@ -500,6 +556,7 @@ private fun Counter(
         save()
     }
     Text("$label · $value / $max")
+    if (LocalGlance.current)return
     FlowRow {
         ToolButton("− $label") { change(value - step) }
         ToolButton("+ $label") { change(value + step) }
@@ -507,11 +564,14 @@ private fun Counter(
             if (history.length() > 0) o.put("value", history.remove(history.length() - 1))
             save()
         }
-        ToolButton("Reset $label") {
-            o.put("value", max).put("history", JSONArray())
-            save()
+        if (!miniMode) {
+            ToolButton("Reset $label") {
+                o.put("value", max).put("history", JSONArray())
+                save()
+            }
         }
     }
+    if (miniMode)return
     Field(o, "max", "Maximum (20) ", save, true)
     Field(o, "step", "Damage or recovery (1) ", save, true)
     Text(history.strings().takeLast(10).joinToString(" → "))
@@ -534,6 +594,7 @@ private fun ManualTool(
                 "Turn $turn · Round " + ((turn - 1) / players.size.coerceAtLeast(1) + 1) + " " +
                     players.getOrNull(i)?.optString("name").orEmpty(),
             )
+            if (LocalGlance.current)return
             FlowRow {
                 ToolButton("Next turn") {
                     t.put("turn", turn + 1)
@@ -567,20 +628,29 @@ private fun ManualTool(
             }
         }
         "Dice" -> {
-            Text("Companion dice")
-            Field(t, "sides", "Sides (6) ", save, true)
-            Field(t, "dice", "Dice (1) ", save, true)
-            Field(t, "modifier", "Modifier", save)
-            val rolls = t.list("rolls")
-            ToolButton("Roll") {
-                val sides = t.number("sides", 6).coerceAtLeast(2)
-                val values = List(t.number("dice", 1).coerceIn(1, 50)) { (1..sides).random() }
-                val mod = t.optString("modifier").toIntOrNull()?.coerceIn(-999999, 999999) ?: 0
-                rolls.put("$values + ($mod) = " + (values.sum() + mod))
-                if (rolls.length() > 30) rolls.remove(0)
-                save()
+            if (miniMode)Text("${t.number("dice",1)}d${t.number("sides",6)}")
+            if (!miniMode) {
+                Text("Companion dice")
+                Field(t, "sides", "Sides (6) ", save, true)
+                Field(t, "dice", "Dice (1) ", save, true)
+                Field(t, "modifier", "Modifier", save)
             }
-            rolls.strings().takeLast(5).forEach { Text(it) }
+            val rolls = t.list("rolls")
+            if (!LocalGlance.current) {
+                ToolButton("Roll") {
+                    val sides = t.number("sides", 6).coerceAtLeast(2)
+                    val values = List(t.number("dice", 1).coerceIn(1, 50)) { (1..sides).random() }
+                    val mod = t.optString("modifier").toIntOrNull()?.coerceIn(-999999, 999999) ?: 0
+                    rolls.put("$values + ($mod) = " + (values.sum() + mod))
+                    if (rolls.length() > 30) rolls.remove(0)
+                    save()
+                }
+            }
+            if (miniMode) {
+                Text(rolls.strings().lastOrNull()?.substringAfterLast(" = ").orEmpty())
+            } else {
+                rolls.strings().takeLast(5).forEach { Text(it) }
+            }
         }
     }
 }

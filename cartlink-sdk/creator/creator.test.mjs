@@ -39,3 +39,20 @@ test("byte and record limits apply to exports",()=>{
  const p=newPack();p.records=Array.from({length:5001},(_,i)=>newRecord("r-"+i));assert.ok(validatePack(p).some(e=>e.where==="Records"));
  const large=newPack();large.records=Array.from({length:5000},(_,i)=>({...newRecord("r-"+i),body:"😀".repeat(200)}));assert.ok(validatePack(large).some(e=>e.where==="Pack size"));
 });
+
+test("driver dashboard accepts existing tools with optional Mini preferences",async()=>{
+ const {templateRecord,declareTools}=await import("./model.mjs")
+ const p=newPack()
+ const r=templateRecord("Driver Dashboard")
+ p.records=[r]
+ declareTools(p)
+ const previous=parsePack(serializePack(p))
+ assert.deepEqual(previous.records[0].interactive.tools.map(x=>x.type),
+   ["countdown","counter","counter","notes","checklist","calculator"])
+ Object.assign(r.interactive.tools[0],{shortLabel:"Time",icon:"time",compact:"read",presentation:"micro",group:"A"})
+ const after=parsePack(serializePack(p))
+ assert.deepEqual(previous.instruments,after.instruments)
+ assert.equal(after.records[0].interactive.tools[0].shortLabel,"Time")
+ r.interactive.tools[0].icon="file:///x"
+ assert.throws(()=>serializePack(p))
+})

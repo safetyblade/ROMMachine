@@ -132,6 +132,7 @@ export function calculate(operation,a,b){
 }
 
 export const templates={
+ "Driver Dashboard":["countdown","counter","counter","notes","checklist","calculator"],
  "General companion":["notes","counter"],
  "Fighting combos":"combo",
  "RPG battle":["health","resource","turn","status","checklist"],
@@ -151,6 +152,16 @@ export function templateRecord(name,records=[]){
  r.title=name;r.category=Array.isArray(types)?"Panel":"Guide";r.body="Illustrative example · edit these settings for your game."
  if(Array.isArray(types)){
   r.interactive={kind:"panel",id:r.id,tools:types.map(type=>newInstrument(type,type,({resource:"Mana",health:"Health",turn:"Turn",checklist:"Encounter",split:"Route splits",lap:"Lap timer",score:"Scorekeeper"})[type]))}
+  if(name==="Driver Dashboard"){
+   const [clock,drops,fare,note,checks,calc]=r.interactive.tools
+   Object.assign(clock,{label:"Time left",presets:[90,120,180]})
+   Object.assign(drops,{id:"drop-offs",label:"Drop-offs",target:10,unit:""})
+   Object.assign(fare,{id:"fare",label:"Fare",max:999999,step:10,down:10,target:500,unit:"$"})
+   delete drops.unit
+   Object.assign(checks,{label:"Challenges",points:["Complete a drop-off","Reach the fare goal"]})
+   note.label="Driver notes";calc.label="Fare calculator"
+   r.body="Track time, drop-offs and fares during a run."
+  }
  }else if(types!=="reference")r.interactive=newInteractive(types,r.id)
  return r
 }

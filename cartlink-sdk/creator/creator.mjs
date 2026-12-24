@@ -86,6 +86,14 @@ function instrumentEditor(root,c){
  const box=element("details",undefined,"item-row instrument");box.open=i===0
  box.append(element("summary",(i+1)+"  ·  "+x.label+"  /  "+x.type))
  const actions=element("div",undefined,"actions")
+ if(i>0)actions.append(button("Make primary",()=>{c.tools.splice(i,1);c.tools.unshift(x);change()}))
+ const hints=element("details")
+ hints.append(element("summary","Mini presentation · optional"))
+ hints.append(field("Short label",x.shortLabel||"",v=>{if(v.trim())x.shortLabel=v;else delete x.shortLabel;changed()},{max:18}))
+ for(const [key,name,options] of [["icon","Icon",["time","health","score","goal"]],["group","Group",["A","B","C"]],["compact","Mini controls",["actions","read"]],["presentation","Preferred view (primary)",["micro","mini","expanded"]]]){
+   hints.append(field(name,x[key]||"Automatic",v=>{if(v==="Automatic")delete x[key];else x[key]=v;changed()},{options:["Automatic",...options]}))
+ }
+ box.append(hints)
  for(const [name,delta] of [["Earlier",-1],["Later",1],["Remove",0]]){
  const b=button(name,()=>{c.tools.splice(i,1);if(delta)c.tools.splice(i+delta,0,x);change()})
  b.disabled=i+delta<0||i+delta>=c.tools.length;actions.append(b)
@@ -113,15 +121,29 @@ function instrumentEditor(root,c){
 }
 function previewPanel(root,c){
  previewState.instruments??=Object.create(null)
- for(const x of c.tools){
+ const mode=$("mode").value, compact=["portrait","landscape","float","micro"].includes(mode)
+ const columns=mode==="landscape"?3:mode==="float"?1:2
+ const groups=new Map()
+ for(const x of c.tools){const k=x.group||"A";if(!groups.has(k))groups.set(k,[]);groups.get(k).push(x)}
+ const pages=[]
+ for(const items of groups.values())for(let i=0;i<items.length;i+=columns)pages.push(items.slice(i,i+columns))
+ const n=Math.min(previewState.page||0,Math.max(0,pages.length-1))
+ const grid=element("div",undefined,compact?"mini-grid":"")
+ root.append(grid)
+ for(const x of compact?pages[n]||[]:c.tools){
  const box=element("section",undefined,"sample")
  const state=previewState.instruments[x.id]??={fold:x.collapsed}
- box.append(previewAction((state.fold?"▸ ":"▾ ")+x.label,()=>state.fold=!state.fold))
- if(!state.fold){
+ const label=({time:"◷ ",health:"♥ ",score:"★ ",goal:"✓ "})[x.icon]||""
+ if(compact)box.append(element("strong",label+(x.shortLabel||x.label)))
+ else box.append(previewAction((state.fold?"▸ ":"▾ ")+x.label,()=>state.fold=!state.fold))
+ if(compact&&(mode==="micro"||state.fold||x.compact==="read")){
+ const value="initial" in x?state[0]??x.initial:x.points?x.points[0]:x.presets?x.presets[0]+" s":x.type==="notes"?state.note||"Notes":x.type==="turn"?"Turn "+((state.turn||0)+1):x.type==="dice"?x.count+"d"+x.sides:x.type==="status"?x.turns+" turns":x.type==="calculator"?"0":"0:00.00"
+ box.append(element("p",value))
+ }else if(!state.fold){
  if("initial"in x){
  for(const [i,label] of (x.players||[x.label]).entries()){
  const n=state[i]??x.initial
- box.append(element("strong",label+" · "+n+" "+(x.unit||"")),previewAction("−"+(x.down??x.step),()=>state[i]=Math.max(x.min,n-(x.down??x.step))),previewAction("+"+x.step,()=>state[i]=Math.min(x.max,n+x.step)))
+ box.append(element("strong",(compact&&!x.players?"":label+" · ")+n+" "+(x.unit||"")),previewAction("−"+(x.down??x.step),()=>state[i]=Math.max(x.min,n-(x.down??x.step))),previewAction("+"+x.step,()=>state[i]=Math.min(x.max,n+x.step)))
  }
  }else if(x.type==="turn"){
  const n=state.turn||0
@@ -131,9 +153,15 @@ function previewPanel(root,c){
  else if(x.type==="notes")box.append(field("Preview note",state.note,v=>state.note=v))
  else if(x.type==="dice")box.append(element("p",x.count+"d"+x.sides+" + "+x.modifier))
  else if(x.type==="calculator")box.append(element("p","Left · "+x.operation+" · Right"))
+ else if(compact)box.append(element("p",x.presets?x.presets[0]+" s":"0:00.00"),previewAction(state.run?"Pause":"Start",()=>state.run=!state.run))
  else box.append(element("strong",x.presets?x.presets.join(" / ")+" seconds":"0:00.00"),element("p",x.points?.join(" → ")||"Start · Pause · Reset"))
  }
- root.append(box)
+ grid.append(box)
+ }
+ if(compact&&pages.length>1){
+ const nav=element("div",undefined,"mini-nav")
+ nav.append(previewAction("‹",()=>previewState.page=(n+pages.length-1)%pages.length),element("span",(n+1)+" / "+pages.length),previewAction("›",()=>previewState.page=(n+1)%pages.length))
+ root.append(nav)
  }
 }
 
@@ -178,6 +206,7 @@ function previewAction(text,fn){return button(text,()=>{fn();renderPreview()})}
 function renderPreview(){
   const root=$("card-preview"),r=pack.records[selected];root.replaceChildren();if(!r){root.append(element("p","Select a record to preview."));return}
   if(previewRecord!==r){previewRecord=r;previewState={}}
+  if(r.interactive?.kind==="panel"&&["portrait","landscape","float","micro"].includes($("mode").value)){previewPanel(root,r.interactive);return}
   root.append(element("h3",r.title||"Untitled"),element("small",r.category||"Reference","muted"),element("p",r.body||"Reference text"));
   for(const a of r.attributes||[])root.append(element("p",String(a.k??"")+": "+String(a.v??"")));
   const c=r.interactive;if(!c)return;
@@ -235,7 +264,7 @@ $("search").oninput=$("filter").onchange=()=>{page=0;renderLibrary()};$("prev").
 $("add-record").onclick=()=>{if(pack.records.length>=5000){notice("Maximum 5,000 records.");return}const r=newRecord(nextId(pack.records,"record"));pack.records.push(r);selected=pack.records.length-1;page=Math.floor(selected/pageSize);$("search").value="";$("filter").value="";changed({list:true});renderEditor()};
 $("duplicate").onclick=()=>{if(!pack.records[selected]||pack.records.length>=5000)return;pack.records.push(duplicateRecord(pack.records[selected],pack.records));selected=pack.records.length-1;page=Math.floor(selected/pageSize);$("search").value="";$("filter").value="";changed({list:true});renderEditor()};
 $("delete").onclick=()=>{if(pack.records[selected]&&confirm("Delete this record?")){pack.records.splice(selected,1);selected=Math.max(0,Math.min(selected,pack.records.length-1));changed({list:true});renderEditor()}};
-$("mode").onchange=()=>{$("preview-stage").className="stage "+$("mode").value};
+$("mode").onchange=()=>{$("preview-stage").className="stage "+$("mode").value;previewState.page=0;renderPreview()};
 $("validate").onclick=()=>{renderValidation();notice($("validation-summary").textContent)};
 for(const name of Object.keys(templates))$("template").append(new Option(name,name))
 $("apply-template").onclick=()=>{
