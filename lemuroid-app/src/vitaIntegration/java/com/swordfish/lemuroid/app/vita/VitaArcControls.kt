@@ -21,6 +21,7 @@ import com.swordfish.lemuroid.app.shared.game.MotionArcCapabilityRegistry
 import com.swordfish.lemuroid.app.shared.game.VitaControlContract
 import com.swordfish.lemuroid.app.shared.game.viewmodel.MotionArcNativeSession
 import com.swordfish.lemuroid.app.shared.game.viewmodel.PivotArcHeldInputGate
+import com.swordfish.lemuroid.app.shared.game.viewmodel.dispatchPadKitDirection
 import com.swordfish.lemuroid.app.shared.game.vita.VitaViewportGeometry
 import com.swordfish.lemuroid.lib.library.SystemID
 import com.swordfish.lemuroid.lib.library.db.entity.Game
@@ -52,6 +53,7 @@ internal class VitaArcControls(
     private var layoutGeneration by mutableStateOf(0)
     private val pressedVirtualKeys = mutableSetOf<Int>()
     private var releasing = false
+    private var activeSticks = 0
     private var allocation: VitaViewportGeometry.Allocation? = null
     private var gripChassis = false
     private var lastRootAperture: Rect? = null
@@ -231,6 +233,11 @@ internal class VitaArcControls(
             return
         }
         if (next == allocation) {
+            // SDL can relayout the guest to full-screen without changing the requested aperture.
+            if (!hasViewport && !guest.isLayoutRequested && !front.isLayoutRequested) {
+                if (!matches(guest, next.guest)) guest.layoutParams = params(next.guest)
+                if (!matches(front, next.front)) front.layoutParams = params(next.front)
+            }
             syncFrontVisibility()
             return
         }
@@ -241,6 +248,12 @@ internal class VitaArcControls(
         onRearBounds(Rect(next.rear.left, next.rear.top, next.rear.right, next.rear.bottom))
         syncFrontVisibility()
         host.ensureOverlayUiOrder()
+    }
+
+    fun reconcileViewport() {
+        if (!closed && !hasViewport && deck.isLaidOut) {
+            lastRootAperture?.let { placeGuest(it, gripChassis) }
+        }
     }
 
     private fun matches(
@@ -305,6 +318,7 @@ internal class VitaArcControls(
         releasing = true
         try {
             gate.clear()
+            activeSticks = 0
             pressedVirtualKeys.toList().forEach { sendButton(it, false) }
             sendStick(1, 0f, 0f)
             sendStick(2, 0f, 0f)
@@ -345,7 +359,10 @@ internal class VitaArcControls(
     }
 
     private fun input(events: List<InputEvent>) {
-        if (!virtualInputReady()) return
+        if (!virtualInputReady()) {
+            if (pressedVirtualKeys.isNotEmpty() || activeSticks != 0) release()
+            return
+        }
         for (event in events) {
             when (event) {
                 is InputEvent.Button ->
@@ -354,8 +371,8 @@ internal class VitaArcControls(
                     } else if (!gate.setSource(event.id, "vita-touch", event.pressed)) {
                         sendButton(event.id, event.pressed)
                     }
-                is InputEvent.ContinuousDirection -> direction(event.id, event.direction.x, event.direction.y)
-                is InputEvent.DiscreteDirection -> direction(event.id, event.direction.x, event.direction.y)
+                is InputEvent.ContinuousDirection -> dispatchPadKitDirection(event.id, event.direction, ::direction)
+                is InputEvent.DiscreteDirection -> dispatchPadKitDirection(event.id, event.direction, ::direction)
             }
         }
     }
@@ -368,10 +385,10 @@ internal class VitaArcControls(
         if (source == 0) {
             sendButton(KeyEvent.KEYCODE_DPAD_LEFT, x < -.5f)
             sendButton(KeyEvent.KEYCODE_DPAD_RIGHT, x > .5f)
-            sendButton(KeyEvent.KEYCODE_DPAD_UP, y > .5f)
-            sendButton(KeyEvent.KEYCODE_DPAD_DOWN, y < -.5f)
+            sendButton(KeyEvent.KEYCODE_DPAD_UP, y < -.5f)
+            sendButton(KeyEvent.KEYCODE_DPAD_DOWN, y > .5f)
         } else if (source in 1..2) {
-            sendStick(source, x, -y)
+            sendStick(source, x, y)
         }
     }
 
@@ -381,7 +398,8 @@ internal class VitaArcControls(
         y: Float,
     ) {
         if (closed || (!virtualInputReady() && (x != 0f || y != 0f))) return
-        if (!x.isFinite() || !y.isFinite()) return
+        if (!x.isFinite() || !y.isFinite()) return sendStick(source, 0f, 0f)
+        activeSticks = if (x != 0f || y != 0f) activeSticks or source else activeSticks and source.inv()
         val axis = (source - 1) * 2
         overlay.setAxis(axis, (x.coerceIn(-1f, 1f) * 32767).toInt().toShort())
         overlay.setAxis(axis + 1, (y.coerceIn(-1f, 1f) * 32767).toInt().toShort())

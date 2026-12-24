@@ -5,6 +5,16 @@ import org.junit.Test
 
 class WiiuScreenSelectionTest {
     @Test
+    fun unacknowledgedPulseStopsAndReturnsPointerOwnership() {
+        var selection = WiiuScreenSelection(2)
+        var pulses = 0
+        repeat(60) { selection = selection.observe(1) { pulses++ } }
+        assertEquals(1, pulses)
+        assertEquals(true, selection.unavailable)
+        assertEquals(0, selection.target)
+    }
+
+    @Test
     fun allNativeDestinationsWaitForChangedFrameAndNeverRepeatAPulse() {
         for (start in 1..3) for (target in 1..3) {
             var request = WiiuScreenSelection(target)

@@ -74,7 +74,10 @@ internal object VitaControllerGeometry {
                     landscape,
                     directionSize = directionSize,
                 )
-            fit != null && clearRear(it, fit.controls.values)
+            if (fit == null) return@fitVitaAperture false
+            val targets = if (grip) fit.controls.values + fit.dock.targets.values else fit.controls.values
+            targets.none { target -> target.intersects(it.inset(if (landscape) 4f else 1.5f)) } &&
+                clearRear(it, targets)
         }
     }
 }

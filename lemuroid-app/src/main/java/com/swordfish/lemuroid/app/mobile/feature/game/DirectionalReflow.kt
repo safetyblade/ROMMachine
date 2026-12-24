@@ -160,15 +160,29 @@ internal object DirectionalReflow {
         val seats = profile?.seats.orEmpty().associateBy { it.id }
         val reserved = listOf(viewport.inset(6f)) + joint?.dockFootprint.orEmpty() + joint?.futureFaces.orEmpty().values
         val movable = controls.keys.filter { it.startsWith("Hold") || seats[it]?.holdOf != null }.toSet()
+
+        fun grow(
+            id: String,
+            factor: Float,
+            movableKeys: Set<String>,
+        ) {
+            val bounds =
+                joint?.island?.regions?.firstOrNull {
+                    controls.getValue(id).inside(it)
+                } ?: if (joint != null) return else panel
+            fit(controls, visuals, id, factor, bounds, reserved, movableKeys)
+        }
+        val goal = choice.multiplier ?: 1.5f
         for (id in controls.keys) {
             if (id == "CDirection") continue
             val analog = id == "Analog" || seats[id]?.analog == true
             if (!analog && id !in setOf("D", "Cursor") && seats[id]?.direction == null) continue
-            val bounds =
-                joint?.island?.regions?.firstOrNull {
-                    controls.getValue(id).inside(it)
-                } ?: if (joint != null) continue else panel
-            fit(controls, visuals, id, if (analog) 1.25f else choice.multiplier ?: 1.5f, bounds, reserved, movable)
+            grow(id, if (analog) 1.25f else goal, movable)
+        }
+        // Only move whole Classic sticks after their normal enlargement so neither loses diameter.
+        if (seats["Start"]?.label == "+" && controls.keys.containsAll(listOf("D", "AnalogL", "AnalogR"))) {
+            val remaining = source.controls.getValue("D").width * goal / controls.getValue("D").width
+            if (remaining > 1.001f) grow("D", remaining, movable + setOf("AnalogL", "AnalogR"))
         }
         return source.copy(controls = controls, visuals = visuals)
     }

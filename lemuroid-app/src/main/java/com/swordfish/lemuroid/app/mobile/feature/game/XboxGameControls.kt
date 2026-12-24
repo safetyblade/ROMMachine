@@ -666,7 +666,8 @@ internal fun XboxGameControls(
                     landscape && !physicalControllerConnected && !isTv &&
                         (
                             authoredStandard || (
-                                hardwareBorder && arc?.mode == ArcControlMode.STANDARD_GRIPARC &&
+                                (hardwareBorder || hostSystem == SystemID.WII_U) &&
+                                    arc?.mode == ArcControlMode.STANDARD_GRIPARC &&
                                     (standalone || roomyLandscape)
                             )
                         )

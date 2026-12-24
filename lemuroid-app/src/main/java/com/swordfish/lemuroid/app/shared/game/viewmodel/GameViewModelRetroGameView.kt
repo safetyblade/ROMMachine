@@ -730,11 +730,37 @@ class GameViewModelRetroGameView(
             currentState.wideCode?.let { result.setCheat(0, true, it, false) }
             coreFrameMs = android.os.SystemClock.elapsedRealtime() - launchStarted
             reportCoreFrameObserved = true
+            val vmuOptions =
+                if (systemCoreConfig.coreID == CoreID.FLYCAST_MODERN) {
+                    runCatching {
+                        val variables = result.getVariables().associate { it.key to it.value }
+                        val mode =
+                            when (variables["reicast_per_content_vmus"]) {
+                                "All VMUs" -> "all per-content"
+                                "VMU A1" -> "A1 per-content"
+                                "disabled" -> "shared"
+                                else -> "unknown"
+                            }
+                        val slot =
+                            variables["reicast_device_port1_slot1"]?.takeIf {
+                                it in setOf("None", "VMU", "Purupuru", "DreamPotato")
+                            } ?: "unknown"
+                        val data = currentState.gameData
+                        val mounted =
+                            withContext(Dispatchers.IO) {
+                                FlycastVmuReceipt.mounted(data.savesDirectory, data.systemDirectory)
+                            }
+                        "Flycast $mode A1=$slot · $mounted"
+                    }.getOrDefault("VMU mount unknown")
+                } else {
+                    null
+                }
             val firstFrameFields =
                 buildMap {
                     put("actualEngine", systemCoreConfig.coreID.coreName)
                     if (currentState.wideCode != null) put("widescreenPatch", "requested")
                     if (system.id == SystemID.NDS) put("runtimeReceipt", launchEvidence())
+                    vmuOptions?.let { put("runtimeReceipt", it) }
                 }
             withContext(Dispatchers.IO) {
                 if (mod != null) {

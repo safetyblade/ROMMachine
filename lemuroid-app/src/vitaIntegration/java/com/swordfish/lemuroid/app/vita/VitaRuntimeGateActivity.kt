@@ -872,6 +872,7 @@ class VitaGameplayActivity : Emulator() {
         val game = intent.getSerializableExtra("cartdeck.game") as? Game ?: return
         arcControls?.let { current ->
             current.setPhysicalControllerConnected(arcPhysicalDevice != null)
+            if (arcResumed && hasWindowFocus() && !cartdeckMenuOpen) current.reconcileViewport()
             return
         }
         if (!arcResumed || !hasWindowFocus() || arcInstallFailed ||

@@ -3,13 +3,16 @@ package com.swordfish.lemuroid.app.mobile.feature.main
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.filled.KeyboardArrowRight
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -20,8 +23,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import org.json.JSONObject
 
@@ -76,6 +77,17 @@ internal object MiniLayout {
 }
 
 @Composable
+internal fun MiniArrow(
+    forward: Boolean,
+    label: String,
+    action: () -> Unit,
+) {
+    IconButton(onClick = action, modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)) {
+        Icon(if (forward) Icons.Default.KeyboardArrowRight else Icons.Default.KeyboardArrowLeft, label)
+    }
+}
+
+@Composable
 internal fun MiniNav(
     index: Int,
     count: Int,
@@ -90,24 +102,9 @@ internal fun MiniNav(
     ) {
         fun move(delta: Int) = change((index + count + delta) % count)
 
-        @Composable fun arrow(
-            label: String,
-            glyph: String,
-            delta: Int,
-        ) {
-            TextButton(
-                onClick = { move(delta) },
-                modifier =
-                    Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)
-                        .semantics { contentDescription = "$label $name" },
-                contentPadding = PaddingValues(0.dp),
-            ) {
-                Text(glyph, style = MaterialTheme.typography.titleLarge)
-            }
-        }
-        arrow("Previous", "‹", -1)
+        MiniArrow(false, "Previous $name") { move(-1) }
         Text("${index + 1}/$count", style = MaterialTheme.typography.labelMedium)
-        arrow("Next", "›", 1)
+        MiniArrow(true, "Next $name") { move(1) }
     }
 }
 

@@ -422,6 +422,13 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
                                 XboxGameMenu(
                                     screenOptions = {
                                         androidx.compose.material3.Text("Current output · ${presentedScreenLabel()}")
+                                        if (screenSelection.unavailable) {
+                                            androidx.compose.material3.Text(
+                                                "Screen switch unavailable. Retry after gameplay resumes.",
+                                            )
+                                        } else if (screenSelection.target != 0) {
+                                            androidx.compose.material3.Text("Pending · resume to apply")
+                                        }
                                         for ((index, label) in listOf(
                                             "TV screen",
                                             "GamePad screen",
@@ -618,14 +625,26 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
                             clearGamePadPointer()
                             presentedScreens = screens
                         }
-                        if (screenSelection.target != 0 && !menuOpen && loaded && started &&
-                            report.contains("screen_switch_pending=0")
-                        ) {
+                        if (screenSelection.target != 0 && !menuOpen && loaded && started && hostForeground) {
+                            val settled = report.contains("screen_switch_pending=0")
                             screenSelection =
-                                screenSelection.observe(screens) {
+                                screenSelection.observe(if (settled) screens else 0) {
                                     clearGamePadPointer()
                                     nativeToggleScreen()
                                 }
+                            if (screenSelection.target == 0) {
+                                val feedback =
+                                    if (screenSelection.unavailable) {
+                                        "Screen switch unavailable · ${presentedScreenLabel()}"
+                                    } else {
+                                        "Applied · ${presentedScreenLabel()}"
+                                    }
+                                android.widget.Toast.makeText(
+                                    this@WiiuVulkanRuntimeProbeActivity,
+                                    feedback,
+                                    android.widget.Toast.LENGTH_SHORT,
+                                ).show()
+                            }
                         }
                         if (appliedControllerDevice != applied) {
                             clearGamePadPointer()

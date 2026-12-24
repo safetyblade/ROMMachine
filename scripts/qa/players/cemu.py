@@ -85,7 +85,34 @@ bool touch(int x, int y=0) {
  assert(tx>2000 && tx<2070 && ty>1950 && ty<2040);
  return true;
 }
+#include <unordered_map>
+#include <string>
+struct Session { std::unordered_map<std::string,std::string> options; } session;
+std::atomic<int> requested_resolution{}, layout_registration{};
+""" + function('static const char* resolutionValue(') + """
+bool env(unsigned command,void *data){
+ auto* s=&session;
+ switch(command){
+ """ + runner[runner.index('case RETRO_ENVIRONMENT_GET_CORE_OPTIONS_VERSION:'):runner.index('case RETRO_ENVIRONMENT_GET_VARIABLE_UPDATE:')] + """
+ default:return false;
+ }
+}
 int main(){
+ retro_core_option_v2_definition defs[1]{};
+ retro_core_options_v2 plain{nullptr,defs};
+ retro_core_options_v2_intl intl{nullptr,nullptr};
+ assert(!env(RETRO_ENVIRONMENT_SET_CORE_OPTIONS_V2_INTL,&intl));
+ intl.us=&plain;
+ for(bool wrapped:{true,false}){
+  session.options.clear();
+  if(wrapped)assert(env(RETRO_ENVIRONMENT_SET_CORE_OPTIONS_V2_INTL,&intl));
+  else assert(env(RETRO_ENVIRONMENT_SET_CORE_OPTIONS_V2,&plain));
+  retro_variable tab{"cemu_next_screen_layout_button",nullptr};
+  assert(env(RETRO_ENVIRONMENT_GET_VARIABLE,&tab) && std::string(tab.value)=="Tab");
+  retro_variable count{"cemu_number_of_screen_layouts",nullptr};
+  assert(env(RETRO_ENVIRONMENT_GET_VARIABLE,&count) && std::string(count.value)=="3");
+ }
+
  s_screen_layout_count=3;
  for (unsigned mask:{1u,2u,3u,1u}){
   assert(cartdeck_screen_visibility()==mask);

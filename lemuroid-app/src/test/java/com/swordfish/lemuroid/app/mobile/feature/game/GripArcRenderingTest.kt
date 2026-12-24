@@ -80,6 +80,93 @@ class GripArcRenderingTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 
     @Test
+    fun vitaLandscapeTracksIndependentPointersAndNeutralAfterRelease() {
+        val safe = fixtureSafe(true)
+        val preferred = PivotArcBounds(138f, 25f, 582f, 274.75f)
+        val inventory = VitaControlContract.inventory()
+        val glass =
+            checkNotNull(
+                VitaControllerGeometry.fit(
+                    inventory,
+                    safe,
+                    preferred,
+                    true,
+                    null,
+                    null,
+                    PivotArcSettings(),
+                    grip = true,
+                ),
+            )
+        val layout = checkNotNull(StandaloneGripArcLayout.resolveStandalone(inventory, safe, glass, true))
+        val targets = layout.controls.values + layout.dock.targets.values
+        assertTrue(targets.none { it.intersects(glass.inset(4f)) })
+        val pressed = mutableSetOf<Int>()
+        val sticks = mutableMapOf<Int, Offset>()
+        compose.setContent {
+            CompositionLocalProvider(
+                LocalDensity provides Density(1f),
+                LocalLemuroidPadTheme provides LemuroidPadTheme(),
+            ) {
+                Box(Modifier.requiredSize(740.dp, 360.dp).testTag("vita-chord")) {
+                    PadKit(
+                        onInputEvents = { events ->
+                            for (event in events) when (event) {
+                                is InputEvent.Button -> {
+                                    if (event.pressed) pressed.add(event.id) else pressed.remove(event.id)
+                                }
+                                is InputEvent.ContinuousDirection -> {
+                                    dispatchPadKitDirection(event.id, event.direction) { id, x, y ->
+                                        sticks[id] = Offset(x, y)
+                                    }
+                                }
+                                else -> Unit
+                            }
+                        },
+                        hapticFeedbackType = HapticFeedbackType.NONE,
+                        simulatedState = remember { mutableStateOf(InputState()) },
+                        simulatedControlIds = remember { mutableStateOf(emptySet()) },
+                    ) {
+                        GripArcCombinedControls(layout, standalone = true)
+                    }
+                }
+            }
+        }
+
+        fun center(key: String) = layout.controls.getValue(key).let { Offset(it.centerX, it.centerY) }
+        val deck = compose.onNodeWithTag("vita-chord")
+        val left = center("AnalogL")
+        deck.performTouchInput {
+            down(7, left)
+            moveTo(7, left + Offset(20f, 18f))
+            down(3, center("A"))
+            down(11, center("B"))
+        }
+        compose.runOnIdle {
+            assertTrue("chord $pressed", pressed.size >= 2)
+            assertTrue(sticks.getValue(1).getDistance() > 0f)
+        }
+        deck.performTouchInput { up(7) }
+        compose.runOnIdle {
+            assertEquals(Offset.Zero, sticks.getValue(1))
+            assertTrue(pressed.size >= 2)
+        }
+        deck.performTouchInput { up(3) }
+        compose.runOnIdle { assertEquals(1, pressed.size) }
+        deck.performTouchInput { up(11) }
+        compose.runOnIdle { assertTrue(pressed.isEmpty()) }
+        deck.performTouchInput {
+            down(9, left)
+            moveTo(9, left + Offset(18f, 12f))
+            down(4, center("A"))
+            cancel()
+        }
+        compose.runOnIdle {
+            assertTrue(pressed.isEmpty())
+            assertEquals(Offset.Zero, sticks.getValue(1))
+        }
+    }
+
+    @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun standalonePortraitFixturesUseTheProductionRenderer() = renderStandaloneFixtures(false)
 

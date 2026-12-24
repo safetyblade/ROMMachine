@@ -20,9 +20,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -867,6 +869,15 @@ internal fun Consult(
                 var pending by remember { mutableStateOf<CartlinkSearchProtocol.Request?>(null) }
                 var reading by remember { mutableStateOf(false) }
                 val focus = androidx.compose.ui.platform.LocalFocusManager.current
+                val ime = WindowInsets.ime
+                val density = androidx.compose.ui.platform.LocalDensity.current
+                val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+                // Hardware Back can reach the activity while the embedded search field owns the IME.
+                BackHandler(enabled = ime.getBottom(density) > 0) {
+                    keyboard?.hide()
+                    browser?.clearFocus()
+                    focus.clearFocus()
+                }
                 var searchResults by remember { mutableStateOf<CartlinkSearchEvent.Results?>(null) }
                 var searchRetry by remember { mutableStateOf(0) }
 
@@ -1375,6 +1386,25 @@ internal fun Consult(
                                                 emptyMap(),
                                                 "".byteInputStream(),
                                             )
+                                        }
+
+                                        override fun onRenderProcessGone(
+                                            view: WebView,
+                                            detail: android.webkit.RenderProcessGoneDetail,
+                                        ): Boolean {
+                                            if (browser !== view) return true
+                                            browser = null
+                                            port = null
+                                            handshake.dispose()
+                                            ready = false
+                                            failed = true
+                                            val reason = if (detail.didCrash()) "stopped" else "was closed by Android"
+                                            errorDetail = "${currentSpec.displayName} $reason. Retry."
+                                            android.util.Log.w("CARTLINK", "${currentSpec.id} renderer $reason")
+                                            (view.parent as? android.view.ViewGroup)?.removeView(view)
+                                            view.destroy()
+                                            observation?.disposed()
+                                            return true
                                         }
 
                                         override fun onReceivedError(

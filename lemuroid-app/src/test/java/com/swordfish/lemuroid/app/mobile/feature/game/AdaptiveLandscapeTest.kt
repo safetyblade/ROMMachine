@@ -50,6 +50,8 @@ class AdaptiveLandscapeTest {
                 TouchControllerID.DESMUME,
                 TouchControllerID.NINTENDO_3DS,
             )) {
+                val threeDS = controller == TouchControllerID.NINTENDO_3DS
+                val glass = checkNotNull(DualDeck.glass(safe, null, threeDS = threeDS))
                 val inventory = checkNotNull(StandaloneGripArcLayout.inventoryFor(controller))
                 val deck =
                     checkNotNull(
