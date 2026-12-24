@@ -29,4 +29,46 @@ class FlycastVmuReceiptTest {
         assertEquals("128KiB 199/200 free", FlycastVmuReceipt.inspect(file))
         assertArrayEquals(card, file.readBytes())
     }
+
+    @Test fun primeAllMaplePortsWithoutInventingHardwarePlayers() {
+        val ports = mutableListOf<Pair<Int, Int>>()
+        ControllerPlan.initializeFlycast { port, type -> ports.add(port to type) }
+        assertEquals(listOf(0 to 1, 1 to 0, 2 to 0, 3 to 0), ports)
+    }
+
+    @Test fun onlyKnownDivergentAutomaticSnapshotsAreHeldBack() {
+        val card = ByteArray(131072)
+        val root = 255 * 512
+        card.fill(0x55, root, root + 16)
+        card[root + 70] = 254.toByte()
+        card[root + 72] = 1
+        val first = 2274503
+        val state = ByteArray(first + card.size + 512)
+        state[0] = 0x56
+        state[1] = 3
+        state.fill(10, first, first + 25)
+        state[first + 5] = 0
+        state[first + 6] = 0
+        assertEquals("no-vmu", FlycastResume.conflict(state, card))
+        state[first] = 1
+        state[first + 1] = 0
+        card.copyInto(state, first + 2)
+        assertEquals(null, FlycastResume.conflict(state, card))
+        card[42] = 1
+        assertEquals("different-vmu", FlycastResume.conflict(state, card))
+        val buffered = ByteArray(state.size)
+        buffered[0] = 0x56
+        buffered[1] = 3
+        buffered[2274418] = 4
+        buffered[2274418 + 12 + 4] = 2
+        buffered[2274418 + 16 + 8 + 63 + 2] = 1
+        buffered[first + 8 + 4] = 1
+        state.copyInto(buffered, first + 20, first, first + card.size + 2)
+        assertEquals("different-vmu", FlycastResume.conflict(buffered, card))
+        buffered[2274418 + 3] = 1
+        assertEquals(null, FlycastResume.conflict(buffered, card))
+        state[0] = 0
+        assertEquals(null, FlycastResume.conflict(state, card))
+        assertEquals(null, FlycastResume.conflict(byteArrayOf(), card))
+    }
 }

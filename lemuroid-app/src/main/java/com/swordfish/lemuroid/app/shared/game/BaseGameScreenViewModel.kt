@@ -457,7 +457,7 @@ class BaseGameScreenViewModel(
         }
         viewModelScope.launch {
             gameData.quickSaveData?.let {
-                saves.restoreAutoSaveAsync(it)
+                saves.restoreAutoSaveAsync(it, gameData.savesDirectory, gameData.systemDirectory)
             }
         }
         return result

@@ -21,6 +21,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import timber.log.Timber
+import java.io.File
 import kotlin.math.roundToInt
 
 class GameViewModelSaves(
@@ -37,6 +38,8 @@ class GameViewModelSaves(
     private val onStateRestored: () -> Unit,
 ) {
     private var currentQuickSave: SaveState? = null
+
+    @Volatile private var protectAutoState = false
 
     data class SaveSnapshot(
         val sram: ByteArray,
@@ -100,7 +103,14 @@ class GameViewModelSaves(
     suspend fun captureSaveSnapshot(useEmulationThread: Boolean): SaveSnapshot? {
         val retroGameView = retroGameView.retroGameView ?: return null
         val sramState = retroGameView.serializeSRAM(useEmulationThread)
-        val autoSaveState = if (isAutoSaveEnabled()) getCurrentSaveState(useEmulationThread) else null
+        val autoSaveState =
+            if (!protectAutoState && isAutoSaveEnabled()) {
+                getCurrentSaveState(
+                    useEmulationThread,
+                )
+            } else {
+                null
+            }
         return SaveSnapshot(sramState, autoSaveState)
     }
 
@@ -136,14 +146,37 @@ class GameViewModelSaves(
     }
 
     // On some cores unserialize fails with no reason. So we need to try multiple times.
-    suspend fun restoreAutoSaveAsync(saveState: SaveState) {
+    suspend fun restoreAutoSaveAsync(
+        saveState: SaveState,
+        saveRoot: File,
+        systemRoot: File,
+    ) {
         // PPSSPP and Mupen64 initialize some state while rendering the first frame, so we have to wait before restoring
         // the autosave. Do not change thread here. Stick to the GL one to avoid issues with PPSSPP.
         if (!isAutoSaveEnabled()) return
 
         try {
             retroGameView.waitGLEvent<GLRetroView.GLRetroEvents.FrameRendered>()
-            restoreQuickSave(saveState)
+            val flycast = systemCoreConfig.coreID == CoreID.FLYCAST_MODERN
+            if (flycast) {
+                protectAutoState = true
+                val conflict =
+                    withContext(Dispatchers.IO) {
+                        FlycastVmuReceipt.conflict(saveRoot, systemRoot, saveState.state)
+                    }
+                if (conflict != null) {
+                    retroGameView.recordFlycastResume("cold-$conflict")
+                    withContext(Dispatchers.IO) {
+                        statesManager.preserveFlycastResume(game, systemCoreConfig.stateNamespace)
+                    }
+                    protectAutoState = false
+                    sideEffects.showToast(appContext.getString(R.string.game_flycast_resume_preserved))
+                    return
+                }
+            }
+            val restored = restoreQuickSave(saveState)
+            if (flycast && restored) protectAutoState = false
+            if (flycast) retroGameView.recordFlycastResume(if (restored) "auto-restored" else "auto-rejected")
         } catch (e: Throwable) {
             Timber.e(e, "Error while loading auto-save")
         }
@@ -183,13 +216,12 @@ class GameViewModelSaves(
     }
 
     // Now that we wait for the first rendered frame this is probably no longer needed, but we'll keep it just to be sure
-    private suspend fun restoreQuickSave(saveState: SaveState) {
-        var times = 10
-
-        while (!loadSaveState(saveState) && times > 0) {
+    private suspend fun restoreQuickSave(saveState: SaveState): Boolean {
+        repeat(10) {
+            if (loadSaveState(saveState)) return true
             delay(200)
-            times--
         }
+        return loadSaveState(saveState)
     }
 
     private fun loadSaveState(saveState: SaveState): Boolean {

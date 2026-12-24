@@ -12,10 +12,45 @@ internal object FlycastVmuReceipt {
         saveRoot: File,
         systemRoot: File,
     ): String {
+        val mounts = mutableMapOf<String, String>()
+        forEachCard(saveRoot, systemRoot) { slot, scope, fd ->
+            mounts[slot] = if (slot == "A1") "$scope ${inspect(fd)}" else scope
+        }
+        return mounts.toSortedMap().entries.joinToString(", ") { "${it.key} ${it.value}" }
+            .ifBlank { "No open VMU observed" }
+    }
+
+    fun conflict(
+        saveRoot: File,
+        systemRoot: File,
+        state: ByteArray,
+    ): String? {
+        var first: File? = null
+        var count = 0
+        forEachCard(saveRoot, systemRoot) { slot, _, fd ->
+            if (slot == "A1") {
+                first = fd
+                count++
+            }
+        }
+        val card = first ?: return null
+        if (count != 1) return null
+        val image =
+            RandomAccessFile(card, "r").use {
+                if (it.length() != 131072L) return null
+                ByteArray(131072).also(it::readFully)
+            }
+        return FlycastResume.conflict(state, image)
+    }
+
+    private fun forEachCard(
+        saveRoot: File,
+        systemRoot: File,
+        visit: (String, String, File) -> Unit,
+    ) {
         val save = saveRoot.canonicalFile
         val shared = File(systemRoot, "dc").canonicalFile
-        val descriptors = File("/proc/self/fd").listFiles() ?: return "VMU mount unknown"
-        val mounts = mutableMapOf<String, String>()
+        val descriptors = File("/proc/self/fd").listFiles() ?: return
         for (fd in descriptors) {
             val path = runCatching { Os.readlink(fd.path) }.getOrNull() ?: continue
             val file = File(path)
@@ -26,11 +61,8 @@ internal object FlycastVmuReceipt {
                     shared -> "shared"
                     else -> continue
                 }
-            // Inspect the open handle rather than reopening a possibly replaced path.
-            mounts[slot] = if (slot == "A1") "$scope ${inspect(fd)}" else scope
+            visit(slot, scope, fd)
         }
-        return mounts.toSortedMap().entries.joinToString(", ") { "${it.key} ${it.value}" }
-            .ifBlank { "No open VMU observed" }
     }
 
     internal fun inspect(card: File): String =

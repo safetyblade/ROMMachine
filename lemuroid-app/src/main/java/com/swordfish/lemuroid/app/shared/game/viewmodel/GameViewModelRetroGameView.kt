@@ -146,7 +146,14 @@ class GameViewModelRetroGameView(
     }
 
     private var bootLayout: String? = null
-    private var resumeRoute = "unknown"
+
+    @Volatile private var resumeRoute = "unknown"
+
+    @Volatile private var flycastMount: String? = null
+
+    fun recordFlycastResume(route: String) {
+        resumeRoute = route
+    }
 
     @Volatile var controllerBindings = "pending"
     var controllerDevices = "none"
@@ -167,7 +174,7 @@ class GameViewModelRetroGameView(
         return "mode=$resumeRoute attachedMs=${attachedMs ?: "unknown"} coreFrameMs=${coreFrameMs ?: "unknown"} " +
             "view=${view?.width}x${view?.height} pads=$padCount portChanges=$portChanges " +
             "keySubmitMs=${firstKeyDispatchMs ?: "unknown"} layout=${bootLayout ?: "default"} " +
-            "viewport=${viewport ?: "unknown"}"
+            "viewport=${viewport ?: "unknown"}" + flycastMount?.let { " $it" }.orEmpty()
     }
 
     private val observesPerformance = systemCoreConfig.coreID in setOf(CoreID.DOLPHIN_MODERN, CoreID.PLAY_MODERN)
@@ -694,6 +701,21 @@ class GameViewModelRetroGameView(
             },
         )
         lifecycle.lifecycle.addObserver(result)
+        if (systemCoreConfig.coreID == CoreID.FLYCAST_MODERN) {
+            // GLRetroView creates the core in ON_CREATE and loads content on surface attachment.
+            // Register after its own observer and before handing the view to the layout.
+            lifecycle.lifecycle.addObserver(
+                object : DefaultLifecycleObserver {
+                    override fun onCreate(owner: LifecycleOwner) {
+                        owner.lifecycle.removeObserver(this)
+                        val ports = result.getControllers()
+                        if (ports.size >= 4 && ports[0].any { it.id == 1 }) {
+                            ControllerPlan.initializeFlycast(result::setControllerType)
+                        }
+                    }
+                },
+            )
+        }
 
         if (BuildConfig.DEBUG && system.id != SystemID.NDS) {
             runCatching {
@@ -760,7 +782,10 @@ class GameViewModelRetroGameView(
                     put("actualEngine", systemCoreConfig.coreID.coreName)
                     if (currentState.wideCode != null) put("widescreenPatch", "requested")
                     if (system.id == SystemID.NDS) put("runtimeReceipt", launchEvidence())
-                    vmuOptions?.let { put("runtimeReceipt", it) }
+                    vmuOptions?.let {
+                        flycastMount = it
+                        put("runtimeReceipt", it)
+                    }
                 }
             withContext(Dispatchers.IO) {
                 if (mod != null) {
