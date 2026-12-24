@@ -26,7 +26,7 @@ class FlycastVmuReceiptTest {
             card[254 * 512 + i * 2 + 1] = 0xff.toByte()
         }
         file.writeBytes(card)
-        assertEquals("128KiB 199/200 free", FlycastVmuReceipt.inspect(file))
+        assertEquals("128KiB 199 of 200 free", FlycastVmuReceipt.inspect(file))
         assertArrayEquals(card, file.readBytes())
     }
 

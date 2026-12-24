@@ -78,7 +78,7 @@ internal object FlycastVmuReceipt {
                 val capacity = word(512 + 80)
                 if (word(512 + 70) != 254 || word(512 + 72) != 1 || capacity !in 1..253) return "custom format"
                 val free = (0 until capacity).count { word(it * 2) == 0xfffc }
-                "128KiB $free/$capacity free"
+                "128KiB $free of $capacity free"
             }
         }.getOrDefault("read unavailable")
 }

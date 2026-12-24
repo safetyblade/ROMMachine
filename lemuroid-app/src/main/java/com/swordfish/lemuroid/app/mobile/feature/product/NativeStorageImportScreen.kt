@@ -31,6 +31,7 @@ import com.swordfish.lemuroid.lib.saves.CartridgeSaveBinding
 import com.swordfish.lemuroid.lib.saves.safesave.HollycastVmu
 import com.swordfish.lemuroid.lib.saves.safesave.NativeStorageImports
 import com.swordfish.lemuroid.lib.saves.safesave.SaveStorageLease
+import com.swordfish.lemuroid.lib.saves.safesave.VmuDirectory
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -314,45 +315,41 @@ internal fun NativeStorageImportScreen(
                                 SafeSaveBrandCard {
                                     Text("No recognised save targets. No new directory will be guessed.")
                                 }
-                            else ->
-                                LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    if (kind == NativeStorageImports.Family.DREAMCAST) {
-                                        item {
-                                            HollycastPanel(
-                                                available,
-                                            )
-                                        }
+                            else -> {
+                                val actions: @Composable (NativeStorageImports.Target) -> Unit = { item ->
+                                    androidx.compose.foundation.layout.Row(
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        TextButton(enabled = !busy, onClick = {
+                                            selected = item
+                                            if (initialDocument != null) {
+                                                uri = initialDocument
+                                            } else {
+                                                open.launch(
+                                                    arrayOf("application/zip", "application/octet-stream", "*/*"),
+                                                )
+                                            }
+                                        }) { Text("Import here") }
+                                        TextButton(enabled = !busy, onClick = {
+                                            exportTarget = item
+                                            val name = item.relativePath.substringAfterLast('/')
+                                            export.launch(if (item.family.directory) "$name.zip" else name)
+                                        }) { Text("Export target") }
                                     }
-                                    items(available) { item ->
-                                        SafeSaveBrandCard {
-                                            val prefix = if (item.systemRoot) "Shared system VMU: " else ""
-                                            Text(prefix + item.relativePath, color = palette.creamInk)
-                                            androidx.compose.foundation.layout.Row(
-                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                            ) {
-                                                TextButton(onClick = {
-                                                    selected = item
-                                                    if (initialDocument != null) {
-                                                        uri = initialDocument
-                                                    } else {
-                                                        open.launch(
-                                                            arrayOf(
-                                                                "application/zip",
-                                                                "application/octet-stream",
-                                                                "*/*",
-                                                            ),
-                                                        )
-                                                    }
-                                                }) { Text("Import here") }
-                                                TextButton(onClick = {
-                                                    exportTarget = item
-                                                    val name = item.relativePath.substringAfterLast('/')
-                                                    export.launch(if (item.family.directory) "$name.zip" else name)
-                                                }) { Text("Export target") }
+                                }
+                                if (kind == NativeStorageImports.Family.DREAMCAST) {
+                                    HollycastPanel(available, actions)
+                                } else {
+                                    LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        items(available) { item ->
+                                            SafeSaveBrandCard {
+                                                Text(item.relativePath, color = palette.creamInk)
+                                                actions(item)
                                             }
                                         }
                                     }
                                 }
+                            }
                         }
                     }
                 }
@@ -434,7 +431,10 @@ private suspend fun exportExistingNative(
 }
 
 @Composable
-private fun HollycastPanel(slots: List<NativeStorageImports.Target>) {
+private fun HollycastPanel(
+    slots: List<NativeStorageImports.Target>,
+    actions: @Composable (NativeStorageImports.Target) -> Unit,
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
@@ -511,43 +511,108 @@ private fun HollycastPanel(slots: List<NativeStorageImports.Target>) {
                 }
             }
         }
-    SafeSaveBrandCard {
-        Text("Hollycast · HCSAVE v1")
-        Text(
-            "Export up to eight VMUs. Replacing a shared VMU affects all its games.",
-        )
-        TextButton(enabled = !busy, onClick = { open.launch(arrayOf("*/*")) }) { Text("Open HCSAVE bundle") }
-        cards.keys.forEach {
-                name ->
-            TextButton(enabled = !busy, onClick = { entry = name }) { Text(if (name == entry)"✓ $name" else name) }
-        }
-        slots.forEach { slot ->
-            TextButton(enabled = !busy, onClick = {
-                selected =
-                    when {
-                        slot in selected -> selected - slot
-                        cards.isNotEmpty() -> listOf(slot)
-                        selected.size < 8 -> selected + slot
-                        else -> selected
+    var reports by remember { mutableStateOf(mapOf<NativeStorageImports.Target, VmuDirectory.Report>()) }
+    var revision by remember { mutableStateOf(0) }
+    var repairTarget by remember { mutableStateOf<NativeStorageImports.Target?>(null) }
+    LaunchedEffect(slots, revision) {
+        reports =
+            withContext(Dispatchers.IO) {
+                runCatching {
+                    checkOwner(context)
+                    checkNotNull(SaveStorageLease.acquire(context)).use {
+                        slots.associateWith { NativeStorageImports.inspectVmu(context, it) }
                     }
-            }) { Text((if (slot in selected)"✓ " else "") + slot.relativePath) }
+                }.getOrDefault(emptyMap())
+            }
+    }
+
+    LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        item {
+            SafeSaveBrandCard {
+                Text("Hollycast · HCSAVE v1")
+                if (cards.isEmpty()) {
+                    Text("Select up to eight cards for a bundle, or manage each card below.")
+                    TextButton(enabled = !busy, onClick = { open.launch(arrayOf("*/*")) }) {
+                        Text("Open HCSAVE bundle")
+                    }
+                    TextButton(enabled = !busy && selected.isNotEmpty(), onClick = {
+                        save.launch("Dreamcast.hcsave")
+                    }) { Text("Export selected VMUs (${selected.size}/8)") }
+                } else {
+                    cards.forEach { (name, bytes) ->
+                        val label = remember(bytes) { VmuDirectory.inspect(bytes).label }
+                        TextButton(enabled = !busy, onClick = { entry = name }) {
+                            Text((if (name == entry) "✓ " else "") + "$label · $name")
+                        }
+                    }
+                    TextButton(enabled = !busy, onClick = {
+                        cards = emptyMap()
+                        selected = emptyList()
+                        status = ""
+                    }) { Text("Cancel import") }
+                }
+                if (busy || status.isNotBlank()) Text(if (busy) "Checking VMU storage…" else status)
+            }
         }
-        if (cards.isEmpty()) {
-            TextButton(enabled = !busy && selected.isNotEmpty(), onClick = {
-                save.launch("Dreamcast.hcsave")
-            }) { Text("Export selected VMUs") }
-        } else {
-            TextButton(
-                enabled = !busy && selected.size == 1,
-                onClick = { confirm = true },
-            ) { Text("Review replacement") }
-            TextButton(enabled = !busy, onClick = {
-                cards = emptyMap()
-                selected = emptyList()
-                status = ""
-            }) { Text("Cancel import") }
+        items(slots) { slot ->
+            val report = reports[slot]
+            SafeSaveBrandCard {
+                val scopeName = if (slot.systemRoot) "Shared VMU" else "Game VMU"
+                Text("$scopeName · ${slot.relativePath.substringAfterLast('/')}")
+                report?.let { Text(it.label) }
+                if (cards.isEmpty()) {
+                    if (!busy) actions(slot)
+                    if (report?.repair != null) {
+                        TextButton(enabled = !busy, onClick = { repairTarget = slot }) {
+                            Text("Repair save links")
+                        }
+                    }
+                    TextButton(enabled = !busy && (slot in selected || selected.size < 8), onClick = {
+                        selected = if (slot in selected) selected - slot else selected + slot
+                    }) { Text(if (slot in selected) "✓ In bundle" else "Add to bundle") }
+                } else {
+                    TextButton(enabled = !busy, onClick = {
+                        selected = listOf(slot)
+                        confirm = true
+                    }) { Text("Review replacement") }
+                }
+            }
         }
-        Text(if (busy)"Checking VMU storage…" else status)
+    }
+    repairTarget?.let { slot ->
+        val proposal = reports[slot]?.repair
+        AlertDialog(
+            onDismissRequest = { repairTarget = null },
+            title = { Text("Repair save links?") },
+            text = {
+                Text(
+                    "The save checksum matches. SafeSave will back up ${slot.relativePath.substringAfterLast('/')} " +
+                        "and restore missing allocation entries without changing the saved game data.",
+                )
+            },
+            dismissButton = { TextButton(onClick = { repairTarget = null }) { Text("Cancel") } },
+            confirmButton = {
+                TextButton(enabled = proposal != null && !busy, onClick = {
+                    repairTarget = null
+                    runTransfer {
+                        checkNotNull(SaveStorageLease.acquire(context)) { "Close games and save sync first" }.use {
+                            checkOwner(context)
+                            val bytes = NativeStorageImports.inspectVmu(context, slot).repair
+                            check(bytes != null && bytes.contentEquals(proposal)) { "Card changed. Reopen SafeSave." }
+                            val stage = File.createTempFile("vmu-", ".bin", context.cacheDir.canonicalFile)
+                            try {
+                                stage.writeBytes(bytes)
+                                NativeStorageImports.importExisting(context, slot, stage)
+                            } finally {
+                                stage.delete()
+                            }
+                        }
+                        revision++
+                        "Save links repaired. SafeSave retained the previous card."
+                    }
+                }) { Text("Back up and repair") }
+            },
+        )
     }
     if (confirm && selected.size == 1) {
         val slot = selected.single()
@@ -572,6 +637,7 @@ private fun HollycastPanel(slots: List<NativeStorageImports.Target>) {
                         }
                         cards = emptyMap()
                         selected = emptyList()
+                        revision++
                         "VMU replaced. SafeSave retained the previous card."
                     } finally {
                         stage.delete()

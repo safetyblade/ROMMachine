@@ -52,3 +52,57 @@ with tempfile.TemporaryDirectory() as tmp:
                    input=code, text=True, check=True)
     subprocess.run([binary], check=True, timeout=5)
 print('Flycast PAL/NTSC full/half cadence and stopped loop passed')
+
+# Compile the real VMU write cases. Open an independent reader while the writer
+# remains mounted, as an Android pause or process stop can precede fclose.
+maple = (src / 'core/hw/maple/maple_devs.cpp').read_text()
+start = maple.index('virtual bool fullSave()', maple.index('struct maple_sega_vmu'))
+full = maple[start:maple.index('\n\t}', start)+3]
+start = maple.index('if (file != nullptr)', maple.index('rptr(&flash_data[write_adr]'))
+phase = maple[start:maple.index('return MDRS_DeviceReply;', start)]
+probe = r"""
+#include <cstdio>
+#include <cassert>
+#include <cstring>
+#define ERROR_LOG(...) ((void)0)
+constexpr bool MDRE_FileError = false;
+struct Card {
+    std::FILE *file;
+    unsigned char flash_data[131072]{};
+    bool fullSaveNeeded = false;
+""" + full + r"""
+    bool write(unsigned write_adr, unsigned write_len) {
+""" + phase + r"""
+        return true;
+    }
+};
+int main() {
+    Card c;
+    c.file = std::fopen("synthetic.bin", "wb+");
+    assert(c.file && c.fullSave());
+    auto verify = [&] {
+        unsigned char bytes[131072];
+        auto *reader = std::fopen("synthetic.bin", "rb");
+        assert(reader && std::fread(bytes, sizeof bytes, 1, reader) == 1);
+        std::fclose(reader);
+        assert(!std::memcmp(bytes, c.flash_data, sizeof bytes));
+    };
+    verify();
+    for (int n=0; n<4; ++n) {
+        unsigned offset = 254 * 512 + n * 128;
+        std::memset(c.flash_data + offset, 0x50 + n, 128);
+        assert(c.write(offset, 128));
+        verify();
+    }
+    c.fullSaveNeeded = true;
+    c.flash_data[131071] = 0xab;
+    assert(c.write(0, 128));
+    verify();
+    std::fclose(c.file);
+}
+"""
+with tempfile.TemporaryDirectory() as tmp:
+    binary = Path(tmp) / 'vmu'
+    subprocess.run(['c++', '-x', 'c++', '-', '-o', binary], input=probe, text=True, check=True)
+    subprocess.run([binary], cwd=tmp, check=True, timeout=5)
+print('Flycast VMU full save and all four FAT phases visible before close')
