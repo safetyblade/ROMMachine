@@ -100,6 +100,7 @@ public final class NativeApp {
     public static native void onNativeSurfaceCreated();
     public static native void onNativeSurfaceChanged(Surface surface, int width, int height);
     public static native void onNativeSurfaceDestroyed();
+    public static native int getDiscTiming();
     public static native String getGameSerial();
     public static native String getGameCRC();
     public static native void setSetting(String section, String key, String type, String value);

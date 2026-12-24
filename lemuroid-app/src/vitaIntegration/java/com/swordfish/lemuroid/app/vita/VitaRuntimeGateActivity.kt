@@ -860,6 +860,13 @@ class VitaGameplayActivity : Emulator() {
 
     private fun refreshArcControls() {
         val overlay = getmOverlay() ?: return
+        val holder = cartdeckGuestSurface()?.holder
+        if (observedSurface !== holder) {
+            observedSurface?.removeCallback(presentationEvents)
+            observedSurface = holder
+            holder?.addCallback(presentationEvents)
+            requestPresentation("bound")
+        }
         if (arcFallback || quitRequested || isFinishing || isDestroyed) return
         if (arcControls?.boundToCurrentViews() == false) {
             releaseGameplayInputs()
@@ -1117,6 +1124,7 @@ class VitaGameplayActivity : Emulator() {
             return
         }
         cartdeckMenuOpen = true
+        requestPresentation("menu")
         refreshArcVisibility()
         try {
             startActivityForResult(
@@ -1460,6 +1468,45 @@ class VitaGameplayActivity : Emulator() {
     private var loading: ComposeView? = null
     private var stage by mutableStateOf(VitaStartup.Stage.ENGINE)
     private var firstFrame = false
+    private var pendingPresentation = true
+    private var measuredAgain = false
+    private var observedSurface: android.view.SurfaceHolder? = null
+    private val presentationEvents =
+        object : android.view.SurfaceHolder.Callback {
+            override fun surfaceCreated(holder: android.view.SurfaceHolder) = requestPresentation("created")
+
+            override fun surfaceChanged(
+                holder: android.view.SurfaceHolder,
+                format: Int,
+                width: Int,
+                height: Int,
+            ) = requestPresentation("changed ${width}x$height")
+
+            override fun surfaceDestroyed(holder: android.view.SurfaceHolder) = requestPresentation("destroyed")
+        }
+
+    private fun requestPresentation(reason: String) {
+        if (quitRequested || isDestroyed) return
+        pendingPresentation = true
+        measuredAgain = false
+        val guest = cartdeckGuestSurface() ?: return
+        GameSessionCheckpoint(this).observe(
+            fields =
+                mapOf(
+                    "nativePresentation" to
+                        "$reason attached=${guest.isAttachedToWindow} shown=${guest.isShown} " +
+                        "view=${guest.width}x${guest.height} aligned=${arcControls?.hasViewport}",
+                ),
+        )
+        guest.post {
+            if (arcResumed && !quitRequested && !cartdeckMenuOpen && guest === cartdeckGuestSurface()) {
+                arcControls?.reconcileViewport()
+                refreshArcVisibility()
+                guest.postInvalidateOnAnimation()
+            }
+        }
+    }
+
     private var runtimeFailure: String? = null
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
@@ -1485,9 +1532,21 @@ class VitaGameplayActivity : Emulator() {
     ) {
         val surface = cartdeckGuestSurface()
         val aligned =
-            surface != null && surface.holder.surface.isValid &&
+            surface != null && surface.isAttachedToWindow && surface.isShown && surface.holder.surface.isValid &&
                 (arcFallback || arcControls?.hasViewport == true)
         val presented = aligned && running && NativeLib.cartdeckPresented(surface.width, surface.height)
+        if (firstFrame) {
+            if (presented) {
+                pendingPresentation = false
+                GameSessionCheckpoint(this).observe(
+                    fields = mapOf("nativePresentation" to "Vulkan resumed ${surface.width}x${surface.height}"),
+                )
+            } else if (!measuredAgain && running && !aligned && surface?.isShown == true && !arcFallback) {
+                measuredAgain = true
+                arcControls?.rebindLayout()
+            }
+            return
+        }
         val next = startup.stage(active, running, aligned, presented)
         if (stage != next) {
             stage = next
@@ -1495,6 +1554,7 @@ class VitaGameplayActivity : Emulator() {
         }
         if (next == VitaStartup.Stage.PRESENTED) {
             firstFrame = true
+            pendingPresentation = false
             gameplayCapture.mount()
             GameSessionCheckpoint(this).observe(
                 "VITA_FIRST_FRAME",
@@ -1549,7 +1609,9 @@ class VitaGameplayActivity : Emulator() {
                     refreshArcControls()
                     refreshArcVisibility()
                 }
-                if (!firstFrame && arcResumed) checkPresentation(active, running)
+                if (pendingPresentation && arcResumed && !cartdeckMenuOpen && hasWindowFocus()) {
+                    checkPresentation(active, running)
+                }
                 handler.postDelayed(this, 250)
             }
         }
@@ -1590,7 +1652,9 @@ class VitaGameplayActivity : Emulator() {
         audioFocus.acquire(audioSelection.behaviour)
         applyAudioGain()
         applyControllerPresentation()
-        arcControls?.rebindLayout()
+        // A menu return with an unchanged viewport must not tear down the composed guest deck.
+        if (arcControls?.hasViewport == false) arcControls?.rebindLayout()
+        requestPresentation("resume")
         shortcuts.start()
         arcPresence.start { devices ->
             shortcuts.retainDevices(devices.map { it.id }.toSet())
@@ -1657,6 +1721,8 @@ class VitaGameplayActivity : Emulator() {
     }
 
     override fun onDestroy() {
+        observedSurface?.removeCallback(presentationEvents)
+        observedSurface = null
         arcResumed = false
         shortcuts.stop()
         arcPresence.stop()

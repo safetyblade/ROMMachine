@@ -41,6 +41,7 @@ SHADERC_DEPS = {
 WRAPPER = pathlib.Path("platforms/android/gradlew")
 REQUIRED_JNI = (
     "Java_kr_co_iefriends_pcsx2_NativeApp_initialize",
+    "Java_kr_co_iefriends_pcsx2_NativeApp_getDiscTiming",
     "Java_kr_co_iefriends_pcsx2_NativeApp_runVMThread",
     "Java_kr_co_iefriends_pcsx2_NativeApp_onNativeSurfaceChanged",
     "Java_kr_co_iefriends_pcsx2_NativeApp_onNativeSurfaceDestroyed",
@@ -396,6 +397,15 @@ def execute(args):
     shaderc = stage_shaderc_dependencies(source)
     notices = collect_notices(source)
     ipu_patch = patch_ipu(source)
+    # Only the Android bridge changes. The pinned CDVD scheduler owns the acceleration policy.
+    bridge = source / "platforms/android/app/src/main/cpp/native-lib.cpp"
+    timing = pathlib.Path(__file__).resolve().parent / "patches/armsx2-timing.inc"
+    run(sys.executable, timing.parent.parent / "check_armsx2_timing.py", source)
+    if "SettingsWrapBitBool(fastCDVD)" not in (source / "pcsx2/Pcsx2Config.cpp").read_text():
+        raise ValueError("Missing fastCDVD option")
+    with bridge.open("a") as out:
+        out.write("\n" + timing.read_text())
+    timing_patch = {"path": timing.name, "sha256": sha256(timing)}
     rust_linker_patch = patch_rust_linker(source)
     binaries = root / "verified"
     binaries.mkdir()
@@ -407,7 +417,7 @@ def execute(args):
         "rust_toolchain": rust,
         "submodules": submodules.splitlines(),
         "shaderc_dependencies": shaderc,
-        "source_patches": [rust_linker_patch, ipu_patch],
+        "source_patches": [rust_linker_patch, ipu_patch, timing_patch],
         "notices": notices,
         "notice_count": len(notices),
         "artifacts": [],

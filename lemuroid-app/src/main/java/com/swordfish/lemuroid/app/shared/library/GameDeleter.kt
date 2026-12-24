@@ -2,14 +2,19 @@ package com.swordfish.lemuroid.app.shared.library
 
 import android.content.Context
 import android.net.Uri
+import android.provider.DocumentsContract
 import androidx.room.withTransaction
 import com.swordfish.lemuroid.app.gemrating.GemAchievementLedger
 import com.swordfish.lemuroid.app.gemrating.GemActivityStats
 import com.swordfish.lemuroid.app.gemrating.GemLocalCorrections
 import com.swordfish.lemuroid.app.gemrating.GemRatingLocalStore
+import com.swordfish.lemuroid.app.mobile.feature.cartvault.Editions
 import com.swordfish.lemuroid.app.mobile.feature.cartvault.VaultVisibility
+import com.swordfish.lemuroid.lib.game.rii.Riivolution
+import com.swordfish.lemuroid.lib.library.DiscReferences
 import com.swordfish.lemuroid.lib.library.covers.CustomCoverManager
 import com.swordfish.lemuroid.lib.library.db.RetrogradeDatabase
+import com.swordfish.lemuroid.lib.library.db.entity.DataFile
 import com.swordfish.lemuroid.lib.library.db.entity.Game
 import com.swordfish.lemuroid.lib.library.db.entity.RetiredCartridge
 import com.swordfish.lemuroid.lib.saves.CartridgeSaveBinding
@@ -28,8 +33,7 @@ import java.io.IOException
  * owner asked for. Hiding a game only changes its visibility.
  *
  * Order is the safety contract:
- * 1. Remove a single unshared source. Providers expose no safe rollback for
- *    a sequence of deletes, so grouped media must be kept intact.
+ * 1. Preflight all owners and grants. Only revalidated GDI sets permit multiple deletes.
  * 2. Remove the library row in a transaction (data files cascade). Keep a retired
  *    identity when retaining progress, so reimport can reconnect to it.
  * 3. For explicitly requested progress deletion, per-cartridge records (saves, GEM receipts, achievements, ratings,
@@ -58,21 +62,12 @@ class GameDeleter(
             val current =
                 database.gameDao().selectByCartridgeId(game.cartridgeId)
                     ?: throw IOException("The game is no longer in the library")
-            val dataFiles = database.dataFileDao().selectDataFilesForGame(current.id)
-            check(dataFiles.all { it.fileUri == current.fileUri }) { "Grouped media cannot be removed safely" }
-            check(!database.dataFileDao().isSharedSource(current.fileUri, current.id)) {
-                "This file belongs to another cartridge"
+            check(current.id == game.id && current.fileUri == game.fileUri && current.fileName == game.fileName) {
+                "Cartridge changed. Reopen it before deleting."
             }
-            // PREP-10 Step 2 (re-scoped): non-destructive pre-flight, so a refusal —
-            // most commonly a SAF folder that is still read-only — is explained before
-            // any delete is attempted. The verified-gone check below is unchanged.
-            check(deleteProbe.canDelete(Uri.parse(current.fileUri))) {
-                "Storage cannot delete this game file yet. If it lives in a SAF library " +
-                    "folder, grant write access to that folder and try again."
-            }
-            check(sourceDeleter.delete(Uri.parse(current.fileUri))) {
-                "Storage did not confirm deletion of the game file"
-            }
+            val managed = managedDirectory(current)
+            if (managed == null) deleteMedia(current)
+            check(managed == null || !deleteProgress) { "Keep progress selected for installed editions." }
             database.withTransaction {
                 database.retiredCartridgeDao().deleteByCartridgeId(current.cartridgeId)
                 if (!deleteProgress) {
@@ -82,11 +77,120 @@ class GameDeleter(
                 }
                 database.gameDao().delete(listOf(current))
             }
+            if (managed != null && managed.exists() && !managed.deleteRecursively()) {
+                throw IOException("Edition removed. Some installation files remain in managed storage.")
+            }
             // PREP-10 Step 5: cleanup failures are returned, not only logged, so the
             // caller can name the record types that could not be cleaned up.
             val failures = if (deleteProgress) cleanupCartridgeRecords(current, vaultVisibility) else emptyList()
             GameDeleteResult(cleanupFailures = failures)
         }
+
+    private fun managedDirectory(game: Game): File? {
+        val root = appContext.noBackupFilesDir.canonicalFile
+        val editions = Editions(appContext, database)
+        val directory =
+            when {
+                Riivolution.installed(game) -> Riivolution.directory(root, game)
+                editions.owns(game) -> requireNotNull(editions.file(game).parentFile)
+                else -> return null
+            }
+        check(directory == directory.canonicalFile && directory.parentFile?.parentFile == root) {
+            "Installation path changed. Review this edition in CARTVAULT."
+        }
+        // Do not follow links out of an installation during recursive cleanup.
+        check(
+            directory.walkTopDown().onFail {
+                    _,
+                    error,
+                ->
+                throw error
+            }.all { !java.nio.file.Files.isSymbolicLink(it.toPath()) },
+        )
+        return directory
+    }
+
+    private fun deleteMedia(game: Game) {
+        val dao = database.dataFileDao()
+        val source = Uri.parse(game.fileUri).buildUpon().fragment(null).build()
+        val files = dao.selectDataFilesForGame(game.id).filter { it.fileUri.substringBefore('#') != source.toString() }
+        val targets =
+            if (game.systemId == "dc" && game.fileName.endsWith(".gdi", true) && game.fileUri == source.toString() &&
+                files.isNotEmpty()
+            ) {
+                discTracks(game, source, files) + source
+            } else {
+                check(files.isEmpty()) { "Grouped media cannot be removed safely. Hide from Shelf to keep the files." }
+                listOf(source)
+            }
+        for (uri in targets) {
+            check(!dao.anotherOwner(uri.toString(), game.id)) {
+                "Another cartridge uses this file. Hide from Shelf to keep the shared media."
+            }
+            check(deleteProbe.canDelete(uri)) {
+                "In cartridge management, grant write access to the same library folder and retry."
+            }
+        }
+        targets.forEachIndexed { i, uri ->
+            check(sourceDeleter.delete(uri)) {
+                "Deleted $i of ${targets.size} files. Check folder permissions and refresh."
+            }
+        }
+    }
+
+    private fun discTracks(
+        game: Game,
+        source: Uri,
+        files: List<DataFile>,
+    ): List<Uri> {
+        val error = "GDI tracks changed or are incomplete. Refresh the library and check the disc folder."
+        val text =
+            appContext.contentResolver.openInputStream(source)?.bufferedReader()?.use {
+                val buffer = CharArray(65537)
+                var size = 0
+                while (size < buffer.size) {
+                    val count = it.read(buffer, size, buffer.size - size)
+                    if (count < 0) break
+                    check(count > 0) { error }
+                    size += count
+                }
+                check(size < buffer.size) { error }
+                String(buffer, 0, size)
+            } ?: throw IOException(error)
+        val expected = checkNotNull(DiscReferences.parse(game.fileName, text)) { error }
+        val names = files.map { it.fileName }
+        check(
+            expected.size == files.size && expected.map {
+                DiscReferences.resolve(it, names)
+            }.toSet() == names.toSet(),
+        ) { error }
+        return files.map { file ->
+            val uri = Uri.parse(file.fileUri)
+            check(
+                uri.fragment == null && uri.scheme == source.scheme && uri.authority == source.authority &&
+                    file.fileName.substringAfterLast('.').lowercase() in setOf("bin", "raw", "wav", "iso"),
+            ) { error }
+            when (uri.scheme) {
+                "file" ->
+                    check(
+                        File(requireNotNull(source.path)).parentFile?.resolve(file.fileName)?.path == uri.path,
+                    ) { error }
+                "content" -> {
+                    check(
+                        DocumentsContract.getTreeDocumentId(source) == DocumentsContract.getTreeDocumentId(uri),
+                    ) { error }
+                    val columns = arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+                    check(
+                        appContext.contentResolver.query(uri, columns, null, null, null)?.use {
+                            it.moveToFirst() && it.getString(0) == file.fileName
+                        } == true,
+                    ) { error }
+                }
+                else -> throw IOException(error)
+            }
+            uri
+        }.also { check(it.distinct().size == it.size) { error } }
+    }
 
     /** Returns the labels of the record types whose cleanup failed (inert orphans). */
     private fun cleanupCartridgeRecords(

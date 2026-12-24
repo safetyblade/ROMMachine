@@ -27,6 +27,7 @@ object DiscFamilyStager {
             requested: String,
             depth: Int,
         ) {
+            checkStagingActive()
             if (depth > 2 || planned.size >= 512) {
                 throw IOException(
                     "Disc family exceeds the supported flat playlist limits",
@@ -85,6 +86,7 @@ object DiscFamilyStager {
                 )
             }
 
+            checkStagingActive()
             if (directory.exists()) {
                 if (!directory.renameTo(backupDirectory)) {
                     throw IOException("Could not protect the previous disc cache")

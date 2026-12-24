@@ -193,8 +193,11 @@ class GameLoader(
                         runCatching {
                             val useVFS = systemCoreConfig.supportsLibretroVFS && directLoad
                             val dataFiles = retrogradeDatabase.dataFileDao().selectDataFilesForGame(game.id)
-                            lemuroidLibrary.getGameFiles(game, dataFiles, useVFS)
+                            kotlinx.coroutines.runInterruptible {
+                                lemuroidLibrary.getGameFiles(game, dataFiles, useVFS)
+                            }
                         }.getOrElse {
+                            if (it is kotlinx.coroutines.CancellationException) throw it
                             if (system.id == SystemID.DREAMCAST &&
                                 game.fileName.substringAfterLast('.', "").lowercase(java.util.Locale.US) in
                                 setOf("gdi", "cue", "m3u")
@@ -208,7 +211,6 @@ class GameLoader(
                                 )
                             }
                             if (it is Error || it is GameLoaderException) throw it
-                            if (it is kotlinx.coroutines.CancellationException) throw it
                             throw GameLoaderException(MediaStageFailure.classify(it), it)
                         }
                     }
@@ -231,11 +233,16 @@ class GameLoader(
 
                 val quickSaveData =
                     runCatching {
-                        if (modified && explicitRestart && !loadSave) {
+                        val coldOnly =
+                            modified &&
+                                com.swordfish.lemuroid.lib.game.rii.WiiResumeRecovery.coldOnly(
+                                    appContext.noBackupFilesDir, game.cartridgeId,
+                                )
+                        if (modified && explicitRestart && !loadSave && !coldOnly) {
                             activeStates.preserveWiiResume(game, systemCoreConfig.stateNamespace)
                         }
                         val canResume =
-                            loadSave && systemCoreConfig.statesSupported &&
+                            !coldOnly && loadSave && systemCoreConfig.statesSupported &&
                                 !activeCoherency.shouldDiscardAutoSaveState(
                                     game,
                                     systemCoreConfig.coreID,

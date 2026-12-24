@@ -36,6 +36,8 @@ import androidx.compose.ui.unit.dp
 import com.swordfish.lemuroid.app.mobile.feature.game.CartdeckViewportPolicy
 import com.swordfish.lemuroid.app.shared.game.AuthenticDisplayBridge
 import com.swordfish.lemuroid.app.shared.game.ColourTreatment
+import com.swordfish.lemuroid.app.shared.game.DiscSpeedProfile
+import com.swordfish.lemuroid.app.shared.game.DiscTimingPreferences
 import com.swordfish.lemuroid.app.shared.game.DisplayEngineOptions
 import com.swordfish.lemuroid.app.shared.game.DisplaySettingsStore
 import com.swordfish.lemuroid.app.shared.game.DualScreen
@@ -423,6 +425,27 @@ fun DisplaySettingsScreen(
                                 )
                             }.fold({ "Saved. Reopen the game to apply." }, { "Patch setting was not saved." })
                         }
+                }
+            }
+        }
+        if (!libretro && cartridge != null && selectedEngine?.host == NativeEngineRegistry.Host.ARMSX2_ANDROID &&
+            system == com.swordfish.lemuroid.lib.library.SystemID.PLAYSTATION_2
+        ) {
+            val timing = remember(context) { DiscTimingPreferences(context) }
+            var request by remember(cartridge) { mutableStateOf(timing.requested(system, cartridge)) }
+            Text("Disc loading", style = MaterialTheme.typography.titleMedium)
+            Text("This cartridge only. Reopen to apply. Read-ahead is managed by the engine.")
+            Text(DiscTimingPreferences.FAST_LOADING_WARNING)
+            for (profile in DiscSpeedProfile.values()) {
+                val label = if (profile == DiscSpeedProfile.FAST_LOADING) "Accelerated" else "Accurate (default)"
+                GameMenuLink(label + if (request.timing == profile) " · saved" else "", enabled = editable) {
+                    val next = request.copy(timing = profile)
+                    if (timing.store(system, cartridge, next)) {
+                        request = next
+                        message = "Reopen this game to apply disc timing."
+                    } else {
+                        message = "Could not save disc timing."
+                    }
                 }
             }
         }

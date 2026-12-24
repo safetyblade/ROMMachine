@@ -1553,7 +1553,22 @@ class MainActivity :
                     title = { Text("Delete game media permanently?") },
                     text = {
                         androidx.compose.foundation.layout.Column {
-                            Text(game.displayName() + " will be removed from its storage provider.")
+                            Text(game.displayName())
+                            Text(
+                                when {
+                                    game.fileUri.startsWith("cartdeck-rii:") || game.fileName.startsWith("edition-") ->
+                                        "Remove this installation only. The original game stays."
+                                    game.fileUri.contains(
+                                        "#",
+                                    ) -> "Delete the source archive only if no other cartridge uses it."
+                                    game.fileName.endsWith(
+                                        ".gdi",
+                                        true,
+                                    ) -> "Delete the GDI and its verified, unshared tracks."
+                                    else -> "Delete the source file from storage."
+                                },
+                            )
+                            Text("To keep all files, cancel and choose Hide from Shelf.")
                             Text("Keep saves and cartridge records unless you select the option below.")
                             androidx.compose.foundation.layout.Row {
                                 androidx.compose.material3.Checkbox(
@@ -1609,7 +1624,13 @@ class MainActivity :
                                     }
                                 } else {
                                     refreshMessages.showSnackbar(
-                                        "Could not delete the game. Check it before trying again.",
+                                        when (val cause = result.exceptionOrNull()) {
+                                            is SecurityException -> "Grant folder write access in CARTVAULT."
+                                            is java.io.FileNotFoundException -> "Reconnect storage and refresh."
+                                            is IllegalStateException, is java.io.IOException ->
+                                                cause.message ?: "Check storage access and refresh the library."
+                                            else -> "Deletion stopped. Check the cartridge in CARTVAULT and refresh."
+                                        },
                                     )
                                 }
                             }

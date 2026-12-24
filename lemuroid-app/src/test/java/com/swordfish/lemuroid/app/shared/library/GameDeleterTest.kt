@@ -49,6 +49,113 @@ class GameDeleterTest {
         get() = ApplicationProvider.getApplicationContext()
 
     @Test
+    fun verifiedGdiDeletionChecksEveryGrantBeforeRemovingTracksAndRetiresOnlySelectedCartridge() =
+        runBlocking {
+            withLibrary { _, db, _ ->
+                val folder = File(context.cacheDir, UUID.randomUUID().toString()).apply { mkdirs() }
+                val disc =
+                    File(folder, "Fighter.gdi").apply {
+                        writeText("2\n1 0 4 2352 \"Track One.BIN\" 0\n2 4500 0 2352 track02.raw 0")
+                    }
+                val other = File(folder, "other.bin").apply { writeText("other") }
+                val game =
+                    Game(
+                        fileName = disc.name,
+                        fileUri = Uri.fromFile(disc).toString(),
+                        title = "Fighter",
+                        systemId = "dc",
+                        developer = null,
+                        coverFrontUrl = null,
+                        lastIndexedAt = 1,
+                    )
+                val current = game.copy(id = db.gameDao().insert(listOf(game)).single().toInt())
+                val tracks =
+                    listOf(
+                        "Track One.BIN",
+                        "track02.raw",
+                    ).map { File(folder, it).apply { writeText("track") } }
+                db.dataFileDao().insert(
+                    tracks.map {
+                        DataFile(
+                            gameId = current.id,
+                            fileName = it.name,
+                            fileUri = Uri.fromFile(it).toString(),
+                            lastIndexedAt = 1,
+                            path = null,
+                        )
+                    },
+                )
+                val delete = com.swordfish.lemuroid.lib.storage.AndroidGameSourceDeleter(context)
+                assertThrows(IllegalStateException::class.java) {
+                    runBlocking {
+                        deleter(
+                            db,
+                            delete,
+                        ) { it != Uri.fromFile(tracks.last()) }.delete(current, deleteProgress = false)
+                    }
+                }
+                assertTrue((tracks + disc).all { it.exists() })
+                deleter(db, delete).delete(current, deleteProgress = false)
+                assertTrue((tracks + disc).none { it.exists() })
+                assertTrue(other.isFile)
+                assertEquals(game.cartridgeId, db.retiredCartridgeDao().selectAll().single().cartridgeId)
+                assertTrue(db.gameDao().selectByCartridgeId(game.cartridgeId) == null)
+            }
+        }
+
+    @Test
+    fun sharedArchiveMembersDoNotConferPermissionToDeleteTheContainer() =
+        runBlocking {
+            withLibrary { _, db, _ ->
+                val games =
+                    listOf("one", "two").map { name ->
+                        Game(
+                            fileName = "$name.gba",
+                            fileUri = "file:///set.7z#cartdeck-archive-entry:$name.gba",
+                            title = name,
+                            systemId = "gba",
+                            developer = null,
+                            coverFrontUrl = null,
+                            lastIndexedAt = 1,
+                        )
+                    }
+                val row = games.first().copy(id = db.gameDao().insert(games).first().toInt())
+                assertThrows(IllegalStateException::class.java) {
+                    runBlocking { deleter(db, { error("unexpected removal") }).delete(row, deleteProgress = false) }
+                }
+                assertEquals(2, db.gameDao().selectShelfGames().first().size)
+            }
+        }
+
+    @Test
+    fun managedRemovalDeletesOnlyItsOwnDirectory() =
+        runBlocking {
+            withLibrary { _, db, _ ->
+                for (mod in listOf(true, false)) {
+                    val id = UUID.randomUUID().toString()
+                    val root = if (mod) "riivolution" else "cartpatch"
+                    val dir = File(context.noBackupFilesDir.canonicalFile, "$root/$id").apply { mkdirs() }
+                    val payload = File(dir, "edition-$id.gba").apply { writeText("edition") }
+                    val game =
+                        Game(
+                            fileName = if (mod) "Mod.json" else payload.name,
+                            fileUri = if (mod) "cartdeck-rii://installed/$id" else Uri.fromFile(payload).toString(),
+                            title = root,
+                            systemId = if (mod) "wii" else "gba",
+                            developer = null,
+                            coverFrontUrl = null,
+                            lastIndexedAt = 1,
+                            cartridgeId = id,
+                        )
+                    val row = game.copy(id = db.gameDao().insert(listOf(game)).single().toInt())
+                    deleter(db, { error("unexpected source removal") }).delete(row, deleteProgress = false)
+                    assertFalse(dir.exists())
+                    assertTrue(db.gameDao().selectByCartridgeId(id) == null)
+                }
+            }
+        }
+
+    @Test
     fun deletedGameStaysGoneAcrossRescanAndIdentityIsNotResurrected() =
         runBlocking {
             withLibrary { library, db, provider ->

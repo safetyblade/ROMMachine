@@ -934,6 +934,9 @@ internal fun Consult(
                     }
                     val receipts = CartlinkDelivery(context, workspace, currentSpec.id, nonce)
                     val builtIn = CartlinkRegistry.byId(currentSpec.id) != null
+                    val persistentSearch = currentSpec.id == CartlinkRegistry.FIGHTDEX_ID
+                    val messages = CartlinkBurst(160)
+                    val pins = CartlinkBurst(24)
                     var remaining = 160
                     var remainingPins = 24
                     channels[0].setWebMessageCallback(
@@ -948,7 +951,9 @@ internal fun Consult(
                                     payload == "ready/2/$nonce" ||
                                         (currentSpec.id == CartlinkRegistry.POKEDECK_ID && payload == "ready/1/$nonce")
                                 if (!handshake.accept(channels[0], acknowledged)) return
-                                if (--remaining < 0 || settings(context, game).name != workspace ||
+                                val now = android.os.SystemClock.elapsedRealtime()
+                                val allowed = if (persistentSearch) messages.accept(now) else --remaining >= 0
+                                if (!allowed || settings(context, game).name != workspace ||
                                     !activeProfileMayUseCompanion(context)
                                 ) {
                                     errorDetail = "The CARTLINK session ended. Resume and reopen the companion."
@@ -1090,7 +1095,8 @@ internal fun Consult(
                                 ) {
                                     return reject("Search is not connected. Reopen CARTLINK.")
                                 }
-                                if (--remainingPins < 0) return reject("Pin limit reached. Reopen CARTLINK.")
+                                val allowPin = if (persistentSearch) pins.accept(now) else --remainingPins >= 0
+                                if (!allowPin) return reject("Pin limit reached. Reopen CARTLINK.")
                                 if (!eligible(context, game) ||
                                     CartlinkPreferencesStore.activeCompanion(context, game)?.id != currentSpec.id
                                 ) {

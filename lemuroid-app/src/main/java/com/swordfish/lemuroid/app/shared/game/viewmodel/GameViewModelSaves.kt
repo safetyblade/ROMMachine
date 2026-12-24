@@ -7,6 +7,8 @@ import com.swordfish.lemuroid.app.shared.game.GameSessionCheckpoint
 import com.swordfish.lemuroid.app.shared.game.PS2LaunchJournal
 import com.swordfish.lemuroid.common.graphics.GraphicsUtils
 import com.swordfish.lemuroid.common.graphics.takeScreenshot
+import com.swordfish.lemuroid.lib.game.rii.Riivolution
+import com.swordfish.lemuroid.lib.game.rii.WiiResumeRecovery
 import com.swordfish.lemuroid.lib.library.CoreID
 import com.swordfish.lemuroid.lib.library.GameSystem
 import com.swordfish.lemuroid.lib.library.SystemCoreConfig
@@ -165,7 +167,7 @@ class GameViewModelSaves(
                         FlycastVmuReceipt.conflict(saveRoot, systemRoot, saveState.state)
                     }
                 if (conflict != null) {
-                    retroGameView.recordFlycastResume("cold-$conflict")
+                    retroGameView.recordResume("cold-$conflict")
                     withContext(Dispatchers.IO) {
                         statesManager.preserveFlycastResume(game, systemCoreConfig.stateNamespace)
                     }
@@ -174,9 +176,15 @@ class GameViewModelSaves(
                     return
                 }
             }
+            val modified = Riivolution.installed(game)
+            if (modified) protectAutoState = true
             val restored = restoreQuickSave(saveState)
+            if (modified) {
+                protectAutoState = !restored
+                retroGameView.recordResume(if (restored) "auto-restored" else "auto-rejected")
+            }
             if (flycast && restored) protectAutoState = false
-            if (flycast) retroGameView.recordFlycastResume(if (restored) "auto-restored" else "auto-rejected")
+            if (flycast) retroGameView.recordResume(if (restored) "auto-restored" else "auto-rejected")
         } catch (e: Throwable) {
             Timber.e(e, "Error while loading auto-save")
         }
@@ -197,7 +205,11 @@ class GameViewModelSaves(
     }
 
     private suspend fun isAutoSaveEnabled(): Boolean {
-        return systemCoreConfig.statesSupported && settingsManager.autoSave()
+        if (!systemCoreConfig.statesSupported || !settingsManager.autoSave()) return false
+        return !Riivolution.installed(game) ||
+            !withContext(Dispatchers.IO) {
+                WiiResumeRecovery.coldOnly(appContext.noBackupFilesDir, game.cartridgeId)
+            }
     }
 
     private suspend fun takeScreenshotPreview(index: Int) {

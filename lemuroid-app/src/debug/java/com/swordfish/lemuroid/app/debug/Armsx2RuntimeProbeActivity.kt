@@ -50,6 +50,8 @@ import com.swordfish.lemuroid.app.mobile.feature.gamemenu.resumeFailureFeedback
 import com.swordfish.lemuroid.app.shared.cartvault.GameplayCapture
 import com.swordfish.lemuroid.app.shared.game.BaseGameActivity
 import com.swordfish.lemuroid.app.shared.game.CartdeckLoadingScreen
+import com.swordfish.lemuroid.app.shared.game.DiscSpeedProfile
+import com.swordfish.lemuroid.app.shared.game.DiscTimingPreferences
 import com.swordfish.lemuroid.app.shared.game.EngineShutdownDeadline
 import com.swordfish.lemuroid.app.shared.game.GameProcessLock
 import com.swordfish.lemuroid.app.shared.game.GameSessionCheckpoint
@@ -152,6 +154,9 @@ class Armsx2RuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callback {
     private var image: File? = null
     private var loaded = false
     private var widescreen = false
+    private var fastDisc = false
+    private var measuredDisc: Pair<String, String>? = null
+    private var effectiveDisc = "pending"
     private var wideMatch by mutableStateOf(false)
     private var checkedDisc: Pair<String, String>? = null
     private var ready = false
@@ -595,6 +600,11 @@ class Armsx2RuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callback {
                     // Patch.cpp resolves the live serial and ELF CRC. Let gsAspectRatio select
                     // the game aspect only when a matching native patch requests it.
                     NativeApp.setSetting("EmuCore", "EnableWideScreenPatches", "bool", widescreen.toString())
+                    fastDisc = game?.cartridgeId?.takeIf { it.isNotBlank() }?.let { id ->
+                        DiscTimingPreferences(applicationContext).requested(SystemID.PLAYSTATION_2, id).timing ==
+                            DiscSpeedProfile.FAST_LOADING
+                    } == true
+                    NativeApp.setSetting("EmuCore/Speedhacks", "fastCDVD", "bool", fastDisc.toString())
                     NativeApp.setFmvAspectRatio(if (widescreen)2 else 0)
                     NativeApp.setCustomVulkanDriver("", "", "", "")
                     val renderer = NativeSmartVisual.armsx2Renderer(this@Armsx2RuntimeProbeActivity, game?.cartridgeId)
@@ -643,6 +653,13 @@ class Armsx2RuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callback {
                         gemStats.sample(frames.toLong(), hostForeground && !menu && !failed && !leaving)
                         val driverStatus = NativeApp.getCustomDriverStatus()
                         val disc = NativeApp.getGameSerial() to NativeApp.getGameCRC()
+                        if (frames > 0 && disc != measuredDisc && NativeApp.hasActiveVM()) {
+                            val actual = withContext(Dispatchers.IO) { NativeApp.getDiscTiming() }
+                            if (actual in 0..1) {
+                                effectiveDisc = if (actual == 1) "accelerated" else "accurate"
+                                measuredDisc = disc
+                            }
+                        }
                         if (widescreen && checkedDisc != disc) {
                             checkedDisc = disc
                             wideMatch =
@@ -653,6 +670,7 @@ class Armsx2RuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callback {
                                 }
                         }
                         report = "engine=${engine?.id}\ndriver_selection=STOCK\n" + driverStatus +
+                            "\nfastCDVD_requested=$fastDisc timing_effective=$effectiveDisc read_ahead=engine" +
                             "\nps2_serial=${disc.first} crc=${disc.second}" +
                             "\nwide_patch_requested=$widescreen bundled_match=$wideMatch" +
                             "\npresented_frames=$frames\n" + NativeApp.getPerfSnapshot() +

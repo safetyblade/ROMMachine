@@ -21,6 +21,44 @@ import org.robolectric.annotation.Config
 @Config(sdk = [28], application = Application::class)
 class CartlinkProviderIntegrationTest {
     @Test
+    fun repeatedSearchSurvivesLongSessionsWithoutAllowingFloods() {
+        val budget = CartlinkBurst(160)
+        repeat(500) { assertTrue(budget.accept(it * 500L)) }
+        val burst = CartlinkBurst(24)
+        repeat(24) { assertTrue(burst.accept(10)) }
+        assertFalse(burst.accept(60009))
+        assertTrue(burst.accept(60010))
+    }
+
+    @Test
+    fun fightdexMenuPinWhileGameplayIsDetachedSurvivesQuotedWorkspaceAndRestoresVisibility() {
+        val context = RuntimeEnvironment.getApplication()
+        for (system in listOf("dc", "vita", "ps2")) {
+            val game =
+                Game(
+                    id = 7, fileName = "Fighter", fileUri = "file:///Fighter", title = "Fighter",
+                    systemId = system, developer = null, coverFrontUrl = null, lastIndexedAt = 2L,
+                    cartridgeId = "detached-$system",
+                )
+            CartlinkPreferencesStore.save(context, game, CartlinkCartridgePrefs().withAssignedCompanion("fightdex"))
+            val key = settings(context, game).name
+            val host = CompanionState().also { it.bindWorkspace(context, game, key) }
+            host.hidden = true
+            host.fullyHidden = true
+            val menu = CompanionState().also { it.bindWorkspace(context, game, key) }
+            repeat(8) {
+                val card = CartlinkReference("fightdex", "Move $it", "\"".repeat(2400))
+                assertTrue(menu.commitPin(card))
+            }
+            host.reload(context, game)
+            assertEquals("Move 7", host.reference?.title)
+            assertEquals(8, host.pinCount)
+            assertFalse(host.hidden)
+            assertFalse(host.fullyHidden)
+        }
+    }
+
+    @Test
     fun fightdexBuilderNegotiatesSearchBeforePinningWithoutDuplicatingThePicker() {
         for (pageSearch in listOf(false, true)) {
             val mode = CartlinkSearchProtocol.mode(CartlinkRegistry.FIGHTDEX_ID, pageSearch)

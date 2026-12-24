@@ -316,6 +316,9 @@ private fun TiltControls(
     onResult: KFunction1<Intent.() -> Unit, Unit>,
 ) {
     Column {
+        if (gameMenuRequest.coreConfig.coreID == com.swordfish.lemuroid.lib.library.CoreID.CITRA) {
+            Text("3DS motion sensors unavailable in this engine. Tilt here controls ordinary buttons or sticks only.")
+        }
         if (gameMenuRequest.allTiltConfigurations.isNotEmpty()) {
             val tiltConfigurationEntries =
                 gameMenuRequest.allTiltConfigurations

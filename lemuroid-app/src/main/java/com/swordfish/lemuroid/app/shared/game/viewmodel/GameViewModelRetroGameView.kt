@@ -151,7 +151,7 @@ class GameViewModelRetroGameView(
 
     @Volatile private var flycastMount: String? = null
 
-    fun recordFlycastResume(route: String) {
+    fun recordResume(route: String) {
         resumeRoute = route
     }
 
@@ -792,7 +792,7 @@ class GameViewModelRetroGameView(
                     Riivolution.report(
                         appContext.noBackupFilesDir,
                         mod,
-                        "Dolphin $selectedVersion • descriptor v1 • isolated NAND • first frame received. " +
+                        "Dolphin $selectedVersion • descriptor v1 • isolated NAND • $resumeRoute • first frame. " +
                             "Verify modified content in game.",
                     )
                 }

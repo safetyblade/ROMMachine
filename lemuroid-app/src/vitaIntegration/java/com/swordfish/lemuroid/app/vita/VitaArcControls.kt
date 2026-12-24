@@ -160,7 +160,10 @@ internal class VitaArcControls(
         }
 
     private val surfaceLayoutListener =
-        View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> syncFrontVisibility() }
+        View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            syncFrontVisibility()
+            if (!hasViewport && lastRootAperture != null) deck.post { reconcileViewport() }
+        }
     private val deckLayoutListener =
         View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
             if (deck.isLaidOut && !closed) lastRootAperture?.let { placeGuest(it, gripChassis) }

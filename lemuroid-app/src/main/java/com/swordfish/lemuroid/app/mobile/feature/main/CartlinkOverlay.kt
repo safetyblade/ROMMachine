@@ -98,6 +98,7 @@ internal class CompanionState {
     private var index by mutableStateOf(0)
     private var workspace: SharedPreferences? = null
     private var workspaceKey: String? = null
+    private var seenPin: Long? = null
     private var followCard by mutableStateOf<CartlinkReference?>(null)
     private var followEnabled = false
     private var followDismissed = false
@@ -235,7 +236,11 @@ internal class CompanionState {
         game: Game,
         key: String,
     ) {
-        if (workspaceKey == key) return
+        if (workspaceKey == key) {
+            if (seenPin != workspace?.getLong("lastPin", 0L)) reload(context, game)
+            return
+        }
+        if (workspaceKey != null) seenPin = null
         val initial = if (workspaceKey == null) reference else null
         if (workspaceKey != null) {
             fullyHidden = false
@@ -254,7 +259,8 @@ internal class CompanionState {
             } else {
                 runCatching {
                     val raw = workspace?.getString("cards", "[]") ?: "[]"
-                    require(raw.length <= 70_000)
+                    // Eight individually bounded JSON cards can more than double when quoted in the array.
+                    require(raw.length <= 8 * (4 * CartlinkRegistry.MAX_V2_PAYLOAD_BYTES + 4) + 2)
                     val array = JSONArray(raw)
                     (0 until minOf(array.length(), 8)).mapNotNull {
                         CartlinkReference.fromJson(array.optString(it))
@@ -273,6 +279,15 @@ internal class CompanionState {
                 }.getOrDefault(emptyList())
             }
         index = (workspace?.getInt("index", 0) ?: 0).coerceAtMost(cards.lastIndex).coerceAtLeast(0)
+        val marker = workspace?.getLong("lastPin", 0L)
+        if (assigned == CartlinkRegistry.FIGHTDEX_ID && reference != null && seenPin != null && marker != seenPin) {
+            fullyHidden = false
+            hidden = false
+            locked = false
+            followSelected = false
+            clearFollow()
+        }
+        seenPin = marker
         if (assigned == CartlinkRegistry.POKEDECK_ID) {
             val saved = PokemonSaved(context, key)
             if (!saved.migrated) {
@@ -289,8 +304,9 @@ internal class CompanionState {
     }
 
     fun commitPin(card: CartlinkReference): Boolean {
-        reference = card
         val store = workspace ?: return false
+        if (CartlinkReference.fromJson(card.toJson()) == null) return false
+        reference = card
         return store.edit().putLong("lastPin", System.nanoTime()).commit() &&
             JSONArray(store.getString("cards", "[]")).optString(index) == card.toJson()
     }
