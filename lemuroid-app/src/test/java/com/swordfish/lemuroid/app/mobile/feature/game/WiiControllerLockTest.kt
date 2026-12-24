@@ -26,7 +26,7 @@ class WiiControllerLockTest {
     }
 
     @Test
-    fun lockedGripTransformsWholeZonesWithoutRearrangingOrGrowingSeats() {
+    fun originalGripTransformsWholeZonesWithoutRearrangingOrGrowingSeats() {
         for (landscape in listOf(false, true)) {
             val safe =
                 if (landscape) PivotArcBounds(8f, 8f, 732f, 352f) else PivotArcBounds(8f, 8f, 352f, 700f)
@@ -46,8 +46,22 @@ class WiiControllerLockTest {
                     checkNotNull(
                         StandaloneGripArcLayout.resolveStandaloneBaseline(inventory, safe, viewport, landscape),
                     )
+                val automatic =
+                    checkNotNull(
+                        StandaloneGripArcLayout.resolveStandalone(inventory, safe, viewport, landscape),
+                    )
+                assertTrue(automatic.controls.getValue("D").width > base.controls.getValue("D").width)
+                assertTrue(automatic.visuals.getValue("D").w > base.visuals.getValue("D").w)
                 val actual =
-                    checkNotNull(StandaloneGripArcLayout.resolveStandalone(inventory, safe, viewport, landscape))
+                    checkNotNull(
+                        StandaloneGripArcLayout.resolveStandalone(
+                            inventory,
+                            safe,
+                            viewport,
+                            landscape,
+                            directionSize = GripArcDirectionSize.ORIGINAL,
+                        ),
+                    )
                 assertEquals(base, actual)
                 return actual
             }

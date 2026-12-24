@@ -203,6 +203,57 @@ class CartlinkProviderIntegrationTest {
     }
 
     @Test
+    fun manualRumbleRosesAndSpawnPinsRestoreTheCurrentCardOnSeparateCartridges() {
+        val context = RuntimeEnvironment.getApplication()
+        val spec = CartlinkRegistry.fightdex
+        val rows = JSONArray(requireNotNull(javaClass.getResource("/cartlink/fight.json")).readText())
+        val saved = rows.getJSONObject(rows.length() - 1)
+        val playlist = saved.getJSONObject("interactive")
+        assertEquals("sc2", playlist.getString("edition"))
+        val combo = playlist.getJSONArray("entries").getJSONObject(0).getJSONObject("combo")
+        for ((platform, name) in listOf("ps2" to "Rumble Roses", "xbox" to "Soulcalibur II")) {
+            val game =
+                Game(
+                    id = 3, fileName = name, fileUri = "file:///$platform", title = name, systemId = platform,
+                    developer = null, coverFrontUrl = null, lastIndexedAt = 2L, cartridgeId = "new-pins-$platform",
+                )
+            CartlinkPreferencesStore.save(context, game, CartlinkCartridgePrefs().withAssignedCompanion(spec.id))
+            val key = settings(context, game).name
+            val state = CompanionState()
+            state.bindWorkspace(context, game, key)
+            val delivery = CartlinkDelivery(context, key, spec.id, nonce)
+            val basic =
+                JSONObject(saved.toString()).apply {
+                    remove("interactive")
+                    put("title", "$name reference")
+                    put("body", "Manual practice")
+                }
+            val messages =
+                if (platform == "ps2") {
+                    listOf(basic)
+                } else {
+                    listOf(
+                        saved,
+                        basic,
+                        JSONObject(basic.toString()).put("interactive", combo),
+                    )
+                }
+            for (message in messages) {
+                state.hidden = true
+                state.fullyHidden = true
+                val pin = requireNotNull(CartlinkProtocol.parseMessage(message.toString(), nonce, spec))
+                assertTrue(state.commitPin(pin) && delivery.saved(pin))
+                assertFalse(state.hidden || state.fullyHidden)
+                val reopened = CompanionState()
+                reopened.bindWorkspace(context, game, key)
+                assertEquals(pin, reopened.displayReference)
+                assertTrue(delivery.drawn(requireNotNull(reopened.displayReference)))
+            }
+            if (platform == "xbox") assertTrue(state.otherPins().any { it.interactiveCard == playlist.toString() })
+        }
+    }
+
+    @Test
     fun libraryIsNonceBoundPersistentAndIsolated() {
         val context = RuntimeEnvironment.getApplication()
 

@@ -63,6 +63,7 @@ internal fun XboxGameMenu(
     supportDiagnostic: (() -> String?)? = null,
     supportReportFactory: (() -> SupportReport)? = null,
     audio: (@Composable () -> Unit)? = null,
+    screenOptions: @Composable () -> Unit = {},
     controls: @Composable () -> Unit,
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -124,6 +125,8 @@ internal fun XboxGameMenu(
                 showCartlink.value -> "CARTLINK"
                 route == GameMenuRoute.HOME -> "Game menu"
                 route == GameMenuRoute.CONTROLS -> "Controls"
+                route == GameMenuRoute.APPEARANCE -> "Appearance"
+                route == GameMenuRoute.GRAPHICS -> "Graphics"
                 route == GameMenuRoute.DISPLAY -> "Display"
                 route == GameMenuRoute.AUDIO -> "Audio"
                 route == GameMenuRoute.STATES -> "Save & Load"
@@ -180,7 +183,8 @@ internal fun XboxGameMenu(
                                 ),
                             extras = {
                                 if (safeResume && onRestart != null) RestartGameLink(onRestart)
-                                GameMenuLink("Appearance") { showAppearance.value = true }
+                                GameMenuLink("Graphics") { nav.navigateToRoute(GameMenuRoute.GRAPHICS) }
+                                GameMenuLink("Appearance") { nav.navigateToRoute(GameMenuRoute.APPEARANCE) }
                                 if (cartlinkAvailable && game != null) {
                                     val activeCompanion =
                                         androidx.compose.runtime.remember(game.cartridgeId, showCartlink.value) {
@@ -221,7 +225,31 @@ internal fun XboxGameMenu(
                         )
                     }
                     composable(GameMenuRoute.CONTROLS) { controls() }
-                    composable(GameMenuRoute.DISPLAY) { DisplaySettingsScreen(game, libretroHost = false) }
+                    composable(GameMenuRoute.DISPLAY) {
+                        Column(Modifier.verticalScroll(rememberScrollState())) {
+                            screenOptions()
+                            DisplaySettingsScreen(
+                                game,
+                                libretroHost = false,
+                                scrollable = false,
+                                initialSection = "Display",
+                            )
+                        }
+                    }
+                    composable(GameMenuRoute.APPEARANCE) {
+                        Column(Modifier.verticalScroll(rememberScrollState())) {
+                            GameMenuLink("Customise controller") { showAppearance.value = true }
+                            DisplaySettingsScreen(
+                                game,
+                                libretroHost = false,
+                                scrollable = false,
+                                initialSection = "Appearance",
+                            )
+                        }
+                    }
+                    composable(GameMenuRoute.GRAPHICS) {
+                        DisplaySettingsScreen(game, libretroHost = false, initialSection = "Graphics")
+                    }
                     if (audio != null) composable(GameMenuRoute.AUDIO) { audio() }
                     composable(GameMenuRoute.STATES) {
                         Column(Modifier.verticalScroll(rememberScrollState())) {
@@ -247,6 +275,12 @@ internal fun XboxGameMenu(
                                 }
                                 recovery()
                             }
+                            DisplaySettingsScreen(
+                                game,
+                                libretroHost = false,
+                                scrollable = false,
+                                initialSection = "Advanced",
+                            )
                             GameMenuLink("Diagnostics") { nav.navigateToRoute(GameMenuRoute.DIAGNOSTICS) }
                             if (capabilities.rollback) GameMenuLink("Previous Engine", onClick = onPreviousEngine)
                             GameMenuLink("Troubleshooting") { nav.navigateToRoute(GameMenuRoute.TROUBLESHOOTING) }

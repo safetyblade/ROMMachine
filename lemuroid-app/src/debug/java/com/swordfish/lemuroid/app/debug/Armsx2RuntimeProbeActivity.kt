@@ -97,6 +97,7 @@ import java.io.FileOutputStream
 
 /** CARTDECK's opt-in in-process ARMSX2 host; Play! remains independently selectable. */
 class Armsx2RuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callback {
+    private val companionState = com.swordfish.lemuroid.app.mobile.feature.main.CompanionState()
     private val gameplayCapture by lazy {
         GameplayCapture(
             this,
@@ -330,42 +331,63 @@ class Armsx2RuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callback {
                         ),
                     ) {
                         Box(Modifier.fillMaxSize()) {
-                            XboxGameControls(
-                                ::touchInput,
-                                settings,
-                                TouchControllerID.PSX_DUALSHOCK,
-                                pivotSystem = SystemID.PLAYSTATION_2,
-                                pivotGate = pivotGate,
-                                nativeMotionArc = motionArc,
-                                nativeMotionArcHost = MotionArcCapabilityRegistry.Host.ARMSX2,
-                                onTogglePivotHold = { code ->
-                                    if (ready && started && !menu && hostForeground && !leaving) {
-                                        pivotGate.toggleHold(code)
-                                    }
-                                },
-                                physicalControllerConnected = connected,
-                                presentationAspect =
-                                    NativeViewportPolicy.presentationAspect(
-                                        NativeViewportPolicy.Host.ARMSX2,
-                                        if (wideMatch)16f / 9f else null,
-                                    ),
-                                game = game,
-                                canUseGrip = { ready && started && !menu && hostForeground && !leaving },
-                                onGripMenu = ::openMenu,
-                            ) { viewport ->
-                                viewportAudit.request(viewport.width(), viewport.height())
-                                if (viewport.width() > 0 && viewport.height() > 0) {
-                                    val old = surface.layoutParams as FrameLayout.LayoutParams
-                                    if (old.width != viewport.width() || old.height != viewport.height() ||
-                                        old.leftMargin != viewport.left || old.topMargin != viewport.top
-                                    ) {
-                                        surface.layoutParams =
-                                            FrameLayout.LayoutParams(viewport.width(), viewport.height()).apply {
-                                                leftMargin = viewport.left
-                                                topMargin = viewport.top
-                                            }
+                            val play: @androidx.compose.runtime.Composable () -> Unit = {
+                                XboxGameControls(
+                                    ::touchInput,
+                                    settings,
+                                    TouchControllerID.PSX_DUALSHOCK,
+                                    pivotSystem = SystemID.PLAYSTATION_2,
+                                    pivotGate = pivotGate,
+                                    nativeMotionArc = motionArc,
+                                    nativeMotionArcHost = MotionArcCapabilityRegistry.Host.ARMSX2,
+                                    onTogglePivotHold = { code ->
+                                        if (ready && started && !menu && hostForeground && !leaving) {
+                                            pivotGate.toggleHold(code)
+                                        }
+                                    },
+                                    physicalControllerConnected = connected,
+                                    presentationAspect =
+                                        NativeViewportPolicy.presentationAspect(
+                                            NativeViewportPolicy.Host.ARMSX2,
+                                            if (wideMatch)16f / 9f else null,
+                                        ),
+                                    game = game,
+                                    canUseGrip = { ready && started && !menu && hostForeground && !leaving },
+                                    onGripMenu = ::openMenu,
+                                ) { viewport ->
+                                    viewportAudit.request(viewport.width(), viewport.height())
+                                    if (viewport.width() > 0 && viewport.height() > 0) {
+                                        val old = surface.layoutParams as FrameLayout.LayoutParams
+                                        if (old.width != viewport.width() || old.height != viewport.height() ||
+                                            old.leftMargin != viewport.left || old.topMargin != viewport.top
+                                        ) {
+                                            surface.layoutParams =
+                                                FrameLayout.LayoutParams(viewport.width(), viewport.height()).apply {
+                                                    leftMargin = viewport.left
+                                                    topMargin = viewport.top
+                                                }
+                                        }
                                     }
                                 }
+                            }
+                            val current = game
+                            if (current == null) {
+                                play()
+                            } else {
+                                com.swordfish.lemuroid.app.mobile.feature.main.ReferenceOverlay(
+                                    current,
+                                    companionState,
+                                    enabled =
+                                        com.swordfish.lemuroid.app.mobile.feature.main.eligible(
+                                            this@Armsx2RuntimeProbeActivity,
+                                            current,
+                                        ),
+                                    play = play,
+                                    open = {
+                                        companionState.consult = true
+                                        openMenu()
+                                    },
+                                )
                             }
                             if (!menu && message.isNotEmpty() && !failed) {
                                 CartdeckLoadingScreen(message, title = game?.displayName(), onCancel = {
@@ -374,6 +396,11 @@ class Armsx2RuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callback {
                             }
                             if (menu) {
                                 XboxGameMenu(
+                                    openCompanion = companionState.consult,
+                                    onPin = {
+                                        companionState.reference = it
+                                        companionState.hidden = false
+                                    },
                                     game = game,
                                     title = game?.displayName() ?: "PlayStation 2",
                                     engineInfo = engine?.let { "ARMSX2 ${it.id}" } ?: "ARMSX2 startup needs attention",
@@ -920,6 +947,7 @@ class Armsx2RuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callback {
     }
 
     private fun closeMenu() {
+        companionState.consult = false
         physicalMapping.discard()
         if (!menu || failed || leaving) return
         loadTriggerPressure()

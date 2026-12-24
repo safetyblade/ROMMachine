@@ -1684,12 +1684,14 @@ class VitaCartdeckMenuActivity : ComponentActivity() {
                 controls = true,
                 states = true,
                 display = titleId != null,
+                advanced = true,
                 audio = true,
                 reporting = true,
             )
         setContent {
             GameMenuTheme {
                 var page by rememberSaveable { mutableStateOf<GameMenuAction?>(null) }
+                var section by rememberSaveable { mutableStateOf("Display") }
                 val available = eligible(this@VitaCartdeckMenuActivity, game)
                 var consult by rememberSaveable { mutableStateOf(intent.getBooleanExtra("cartlink.open", false)) }
                 if (consult && available) {
@@ -1710,9 +1712,13 @@ class VitaCartdeckMenuActivity : ComponentActivity() {
                 GameMenuPanel(
                     title = game.displayName(),
                     console = "PlayStation Vita",
-                    page = page?.label ?: "Game menu",
+                    page = if (page == GameMenuAction.DISPLAY) section else page?.label ?: "Game menu",
                     canGoBack = page != null,
-                    onBack = { if (page == null) finish() else page = null },
+                    onBack = {
+                        if (page == null) finish()
+                        section = "Display"
+                        page = null
+                    },
                     onResume = ::finish,
                 ) {
                     if (page == null) {
@@ -1723,7 +1729,16 @@ class VitaCartdeckMenuActivity : ComponentActivity() {
                                 finish()
                             }
                             RestartGameLink { exitGame(true) }
-                            GameMenuAppearanceLink()
+                            if (titleId != null) {
+                                for (option in listOf("Appearance", "Graphics")) {
+                                    GameMenuLink(option) {
+                                        section = option
+                                        page = GameMenuAction.DISPLAY
+                                    }
+                                }
+                            } else {
+                                GameMenuAppearanceLink()
+                            }
                             GameMenuLink("Help Centre") {
                                 startActivity(
                                     com.swordfish.lemuroid.app.mobile.feature.help.HelpCentreActivity.intent(
@@ -1746,9 +1761,24 @@ class VitaCartdeckMenuActivity : ComponentActivity() {
                             when (page) {
                                 GameMenuAction.DISPLAY ->
                                     titleId?.let {
-                                        Display(it)
-                                        DisplaySettingsScreen(game, libretroHost = false, scrollable = false)
+                                        if (section == "Graphics") Display(it)
+                                        if (section == "Appearance") GameMenuAppearanceLink()
+                                        DisplaySettingsScreen(
+                                            game,
+                                            libretroHost = false,
+                                            scrollable = false,
+                                            initialSection = section,
+                                        )
                                     }
+                                GameMenuAction.ADVANCED -> {
+                                    GameMenuLink("Report a Problem") { report(game) }
+                                    DisplaySettingsScreen(
+                                        game,
+                                        libretroHost = false,
+                                        scrollable = false,
+                                        initialSection = "Advanced",
+                                    )
+                                }
                                 GameMenuAction.CONTROLS -> Controls(game)
                                 GameMenuAction.AUDIO -> LibretroGameplayAudioSettings(game)
                                 GameMenuAction.STATES ->

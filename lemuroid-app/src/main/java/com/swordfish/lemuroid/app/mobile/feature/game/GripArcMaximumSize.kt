@@ -107,17 +107,31 @@ internal object GripArcMaximumSize {
         return baseline.copy(controls = controls, visuals = visuals, seats = seats)
     }
 
-    /** An explicit choice changes only digital direction targets; other approved controls remain fitted. */
+    /** Recover the authored D-pad before applying an explicit multiplier. */
     fun withDirectionSize(
         baseline: GripArcCombinedPlacement,
         automatic: GripArcCombinedPlacement,
         landscape: Boolean,
         choice: GripArcDirectionSize,
     ): GripArcCombinedPlacement {
-        val multiplier = choice.multiplier ?: return automatic
         if (!supportsDirectionSize(baseline.native.controller)) return automatic
+        if (choice == GripArcDirectionSize.ORIGINAL && baseline === automatic) return baseline
         val geometry = automatic.standaloneGeometry ?: return automatic
         val panel = if (landscape) geometry.safe else automatic.dock.housing
+        if (choice != GripArcDirectionSize.ORIGINAL) {
+            val source =
+                if (choice == GripArcDirectionSize.AUTO) {
+                    automatic
+                } else {
+                    withDirectionSize(
+                        baseline,
+                        automatic,
+                        landscape,
+                        GripArcDirectionSize.ORIGINAL,
+                    )
+                }
+            return DirectionalReflow.grip(source, panel, geometry.viewport, choice)
+        }
         val controls = automatic.controls.toMutableMap()
         val visuals = automatic.visuals.toMutableMap()
         for (control in baseline.native.controls.filter { it.kind == NativeControlKind.DPAD }) {
@@ -125,22 +139,8 @@ internal object GripArcMaximumSize {
             val original = baseline.controls.getValue(key)
             val originalVisual = baseline.visuals.getValue(key)
 
-            fun fits(candidate: PivotArcBounds): Boolean {
-                val clearance = candidate.inset(1f)
-                return candidate.inside(panel, tolerance = 0f) &&
-                    !clearance.intersects(geometry.viewport.inset(1.5f)) &&
-                    automatic.dock.targets.values.none { clearance.intersects(it) } &&
-                    controls.none { (other, bounds) -> other != key && clearance.intersects(bounds) }
-            }
-            // The baseline seat is a subset of the accepted automatic target.
-            var low = 0f
-            var high = minOf(original.width, original.height) * (multiplier - 1f) / 2f
-            repeat(14) {
-                val mid = (low + high) / 2f
-                if (fits(original.inset(mid))) low = mid else high = mid
-            }
-            controls[key] = original.inset(low)
-            visuals[key] = PivotArcSize(originalVisual.w + 2f * low, originalVisual.h + 2f * low)
+            controls[key] = original
+            visuals[key] = originalVisual
         }
         val seats =
             baseline.native.controls.groupBy { it.seat }.mapValues { (_, members) ->
