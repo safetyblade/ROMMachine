@@ -75,22 +75,30 @@ class CartpatchTest {
                     RetrogradeDatabase::class.java,
                 ).allowMainThreadQueries().build()
             try {
-                val editions = Editions(context, db)
+                val alias =
+                    object : android.content.ContextWrapper(context) {
+                        override fun getNoBackupFilesDir() = File(context.noBackupFilesDir, ".")
+                    }
+                val editions = Editions(alias, db)
                 val original = temp.newFile().apply { writeText("ABC") }
                 val delta = temp.newFile().apply { writeBytes(ips()) }
                 val console = GameSystem.all().first { "gba" in it.supportedExtensions }.id.dbname
 
+                val session = PatchSession(context)
+                val source = Uri.fromFile(original)
+                val change = Uri.fromFile(delta)
+                val reviewed = session.stageBase(source, "sample.gba") {}
+                val pick = session.stagePackage(change, "sample.ips") { _, _ -> }.single()
+
                 suspend fun publish() =
                     editions.publish(
-                        Uri.fromFile(
-                            original,
-                        ),
-                        Uri.fromFile(delta), "gba", console, "Edition", null, null, {
-                            File(it.path!!).inputStream()
-                        }, {},
+                        source, change, "gba", console, "Edition", null, null, session, {}, pick, reviewed,
                     )
                 editions.recover()
                 val game = publish()
+                val oldPath = File(alias.noBackupFilesDir, "cartpatch/${game.cartridgeId}/${game.fileName}")
+                assertFalse(oldPath.canonicalFile == oldPath.absoluteFile)
+                assertEquals(editions.file(game), editions.file(game.copy(fileUri = Uri.fromFile(oldPath).toString())))
                 assertEquals("AZC", editions.file(game).readText())
                 assertTrue(runCatching { publish() }.isFailure)
                 val dir = editions.file(game).parentFile!!
@@ -184,13 +192,18 @@ class CartpatchTest {
                                 it[10] = 89
                             },
                     )
-                val inspected = PatchInputs.base(original.name, bytes.inputStream()) {}
+                var opens = 0
+                val session =
+                    PatchSession(context) {
+                        check(++opens <= 2) { "Provider access expired" }
+                        File(it.path!!).inputStream()
+                    }
+                val inspected = session.stageBase(Uri.fromFile(original), original.name) {}
                 assertEquals(console, inspected.detected)
-                val patch = inspect(delta).last()
-                val dir = temp.newFolder()
-                delta.inputStream().use { PatchInputs.read(it, "ZIP", dir, patch) { _, _ -> } }
-                val output = File(dir, "output")
-                PatchDecoder().decode(original, File(dir, "patch"), output) { true }
+                val patch = session.stagePackage(Uri.fromFile(delta), "bundle.zip") { _, _ -> }.last()
+                val (input, deltaFile) = session.inputs(Uri.fromFile(original), Uri.fromFile(delta), inspected, patch)
+                val output = File(temp.newFolder(), "output")
+                PatchDecoder().decode(input, deltaFile, output) { true }
                 assertEquals(89, output.readBytes()[66].toInt())
                 if (gc && GameSystem.all().none { it.id.dbname == "gc" }) {
                     assertTrue(systems("iso").none { it.id.dbname == "gc" })
@@ -202,11 +215,17 @@ class CartpatchTest {
                     cancel: Boolean = false,
                 ) = editions.publish(
                     Uri.fromFile(original), Uri.fromFile(delta), ext, console, "Test edition", null, null,
-                    { File(it.path!!).inputStream() }, {
+                    session, {
                         if (cancel && it.startsWith("Verifying")) throw kotlinx.coroutines.CancellationException()
                     }, pick, inspected,
                 )
                 assertTrue(runCatching { publish(patch.copy(hash = "changed")) }.isFailure)
+                val good = deltaFile.readBytes()
+                deltaFile.writeBytes(good.reversedArray())
+                val reason = runCatching { publish() }.exceptionOrNull()?.message.orEmpty()
+                assertTrue(reason, reason.contains("two.ips"))
+                assertFalse(File(editions.root, "incoming").exists())
+                deltaFile.writeBytes(good)
                 assertTrue(
                     runCatching {
                         publish(
@@ -216,6 +235,10 @@ class CartpatchTest {
                 )
                 assertFalse(File(editions.root, "incoming").exists())
                 val game = publish()
+                assertEquals(2, opens)
+                session.close()
+                assertFalse(input.exists())
+                assertFalse(deltaFile.exists())
                 assertEquals(89, editions.file(game).readBytes()[66].toInt())
                 assertTrue(original.readBytes().contentEquals(bytes))
                 Editions(context, db).recover()

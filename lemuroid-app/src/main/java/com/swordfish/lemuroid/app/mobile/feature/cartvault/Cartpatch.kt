@@ -105,15 +105,22 @@ internal fun InputStream.digestTo(
 }
 
 internal class Editions(context: Context, val db: RetrogradeDatabase) {
-    val root = File(context.noBackupFilesDir, "cartpatch")
+    private val originalRoot = File(context.noBackupFilesDir, "cartpatch")
+    val root = File(context.noBackupFilesDir.canonicalFile, "cartpatch")
     private val dao = db.gameDao()
 
     fun file(game: Game): File {
-        require(UUID.fromString(game.cartridgeId).toString() == game.cartridgeId)
+        require(UUID.fromString(game.cartridgeId).toString() == game.cartridgeId) { "Invalid cartridge identity." }
         val ext = File(game.fileName).extension
-        require(ext in formats && game.fileName == "edition-${game.cartridgeId}.$ext")
+        require(ext in formats && game.fileName == "edition-${game.cartridgeId}.$ext") {
+            "Invalid managed filename for ${game.displayName()}."
+        }
         return File(File(root, game.cartridgeId), game.fileName).also {
-            require(Uri.fromFile(it).toString() == game.fileUri && it.canonicalFile == it.absoluteFile)
+            val alias = File(File(originalRoot, game.cartridgeId), game.fileName)
+            require(game.fileUri in setOf(Uri.fromFile(it).toString(), Uri.fromFile(alias).toString())) {
+                "The managed location for ${game.displayName()} changed."
+            }
+            require(it.canonicalFile == it.absoluteFile) { "Unsafe managed path for ${game.displayName()}." }
         }
     }
 
@@ -121,7 +128,9 @@ internal class Editions(context: Context, val db: RetrogradeDatabase) {
 
     // An unregistered directory may be detached. Only reclaim work with our pending marker.
     suspend fun recover() {
-        check(root.isDirectory || root.mkdirs())
+        check((root.isDirectory || root.mkdirs()) && root.canonicalFile == root) {
+            "Cannot access private cartridge storage."
+        }
         for (dir in root.listFiles().orEmpty()) {
             if (dir.canonicalFile != dir.absoluteFile) continue
             if (dir.name == "incoming") {
@@ -151,12 +160,13 @@ internal class Editions(context: Context, val db: RetrogradeDatabase) {
         title: String,
         base: Game?,
         previous: Game?,
-        open: (Uri) -> InputStream,
+        session: PatchSession,
         report: (String) -> Unit,
-        choice: PatchChoice? = null,
-        reviewed: PatchBase? = null,
+        selected: PatchChoice,
+        original: PatchBase,
     ): Game {
-        require(title.isNotBlank() && systems(ext).any { it.id.dbname == system })
+        report("Checking cartridge settings")
+        require(title.isNotBlank() && systems(ext).any { it.id.dbname == system }) { "Check the title and console." }
         require(source != delta) { "Choose a separate patch file." }
         if (base != null) {
             val current = dao.selectByCartridgeId(base.cartridgeId)
@@ -166,7 +176,7 @@ internal class Editions(context: Context, val db: RetrogradeDatabase) {
         }
         val job = currentCoroutineContext()
         val work = File(root, "incoming")
-        check(work.mkdir())
+        check(work.mkdir()) { "Cannot create private installation folder. Check storage and retry." }
         var last = ""
 
         fun tick(
@@ -181,32 +191,35 @@ internal class Editions(context: Context, val db: RetrogradeDatabase) {
             }
         }
         try {
-            val input = File(work, "base")
-            val patch = File(work, "patch")
-            check(work.usableSpace > 65 * MB) { "Insufficient staging storage" }
-            if (reviewed != null && choice != null) {
-                check(work.usableSpace >= choice.needed(reviewed)) { "Free more space before installing." }
+            val (input, patch) = session.inputs(source, delta, original, selected)
+            check(work.usableSpace >= selected.needed(original)) { "Free more space before installing." }
+
+            fun verify(
+                file: File,
+                label: String,
+                size: Long,
+                hash: String,
+            ) {
+                val stage = "Checking staged $label"
+                report(stage)
+                val missing = "Private copy unavailable or changed. Select $label again."
+                check(file.isFile && file.length() == size) { missing }
+                val actual = file.inputStream().use { it.digestTo(null) { n -> tick(stage, n) } }
+                check(actual == hash) { missing }
             }
-            report("Validating original")
-            val src = open(source).use { it.digestTo(input) { n -> tick("Reading original", n) } }
+            verify(input, original.name, original.size, original.sha256)
             checkRaw(input)
-            val original =
-                reviewed ?: input.inputStream().use {
-                    PatchInputs.base("base.$ext", it) { job.ensureActive() }
-                }
-            require(original.sha256 == src) { "The original changed. Select it again." }
-            val selected =
-                open(delta).use {
-                    PatchInputs.read(it, choice?.label ?: "patch", work, choice, ::tick).single()
-                }
-            require(choice == null || selected == choice) { "Patch changed. Select the modification again." }
+            verify(patch, selected.label, selected.bytes, selected.hash)
+            val src = original.sha256
             val diff = selected.hash
+            report("Matching ${selected.label} to ${original.name}")
             val problem = selected.mismatch(original)
             require(problem == null) { problem.orEmpty() }
             require(original.detected == null || original.detected == system) { "Select the detected console." }
             require((system == "gc") == (original.detected == "gc")) { "Check the GameCube disc header." }
             require(selected.remix == null || (ext == "z64" && system == "n64")) { "Select a USA Z64 game." }
             check(work.usableSpace >= selected.target + 64 * MB) { "Insufficient output storage." }
+            report("Preparing managed cartridge · $title")
             val id = previous?.cartridgeId ?: editionId(system, src, diff)
             val name = "edition-$id.$ext"
             val live = File(root, id)
@@ -234,9 +247,9 @@ internal class Editions(context: Context, val db: RetrogradeDatabase) {
                 },
             ) { "This edition is already installed" }
             val out = File(work, name)
-            report("Applying ${selected.format}")
+            report("Applying ${selected.label}")
             PatchDecoder().decode(input, patch, out) { offset ->
-                tick("Applying patch", offset)
+                tick("Applying ${selected.label}", offset)
                 job.isActive
             }
             report("Verifying output")
@@ -268,7 +281,7 @@ internal class Editions(context: Context, val db: RetrogradeDatabase) {
             }
             val digest = out.inputStream().use { it.digestTo(null) { n -> tick("Verifying output", n) } }
             require(digest != src) { "Patch made no changes" }
-            check(input.delete() && patch.delete())
+            report("Writing cartridge receipt · $title")
             File(work, "receipt").writeText(listOf(system, src, diff, digest).joinToString("\n"))
             if (previous == null) File(work, "registering").writeText(id)
             job.ensureActive()
@@ -278,7 +291,7 @@ internal class Editions(context: Context, val db: RetrogradeDatabase) {
                 val backup = File(root, "$id.old")
                 if (live.exists()) check(previous != null && live.renameTo(backup))
                 try {
-                    check(work.renameTo(live))
+                    check(work.renameTo(live)) { "Cannot publish $title. Check free space and retry." }
                     if (previous == null) check(dao.insert(listOf(game)).single() > 0)
                 } catch (e: Throwable) {
                     if (!work.exists()) live.renameTo(work)

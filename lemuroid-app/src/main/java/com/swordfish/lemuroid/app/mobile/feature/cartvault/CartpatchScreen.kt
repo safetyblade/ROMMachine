@@ -101,7 +101,7 @@ private fun problem(e: Throwable) =
         is java.io.IOException -> "Check local file access and free space. ${e.message.orEmpty()}"
         else ->
             e.message?.takeUnless { it.startsWith("Failed requirement") || it.startsWith("Check failed") }
-                ?: "Invalid or incomplete patch. Check the game revision and download the patch again."
+                ?: "This step failed (${e.javaClass.simpleName}). Check the selected files and retry."
     }
 
 @Composable
@@ -117,7 +117,7 @@ internal fun Cartpatch(
     home: () -> Unit,
 ) {
     val context = LocalContext.current
-    if (database == null || !enabled) {
+    if (database == null) {
         Column(Modifier.padding(16.dp)) {
             TextButton(onClick = home) { Text("‹ Back to CARTVAULT") }
             Text("Open CARTPATCH after the library refresh finishes.")
@@ -149,7 +149,13 @@ internal fun Cartpatch(
     val scroll = rememberScrollState()
     LaunchedEffect(step, failed) { scroll.scrollTo(0) }
 
-    fun open(uri: Uri) = resolver.openInputStream(uri) ?: throw java.io.FileNotFoundException()
+    val session = remember(context) { PatchSession(context) }
+    androidx.compose.runtime.DisposableEffect(session) {
+        onDispose {
+            val running = job
+            if (running == null) session.close() else running.invokeOnCompletion { session.close() }
+        }
+    }
 
     fun label(uri: Uri) =
         runCatching {
@@ -169,6 +175,7 @@ internal fun Cartpatch(
         job =
             scope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
                 try {
+                    if (manage) check(enabled) { "Wait for the library refresh to finish and retry." }
                     if (manage) check(authorise()) { "Installation was not authorised." }
                     withContext(Dispatchers.IO) {
                         if (manage) {
@@ -202,30 +209,35 @@ internal fun Cartpatch(
         operation("Checking original") {
             val task = currentCoroutineContext()
             val fileName = game?.fileName ?: label(uri)
+            status = "Reading original · $fileName"
+            var suffix = ""
+            var detected = ""
             val original =
-                open(uri).use { stream ->
-                    PatchInputs.base(fileName, stream) {
-                        task.ensureActive()
-                        if (it % MB < 131072) status = "Checking original · ${it / MB} MiB"
-                    }
+                session.stageBase(uri, fileName, { original ->
+                    suffix =
+                        when (original.detected) {
+                            "gc" -> if (fileName.endsWith(".iso", true)) "iso" else "gcm"
+                            "n64" -> "z64"
+                            else -> File(fileName).extension.lowercase()
+                        }
+                    val options =
+                        systems(suffix).filter {
+                            (original.detected == null || it.id.dbname == original.detected) &&
+                                (game == null || it.id.dbname == game.systemId) &&
+                                (previous == null || it.id.dbname == previous?.systemId) &&
+                                (it.id.dbname != "gc" || original.detected == "gc")
+                        }
+                    require(
+                        options.isNotEmpty(),
+                    ) { "No compatible console for $fileName. Choose an enabled single-file game." }
+                    detected = options.singleOrNull()?.id?.dbname.orEmpty()
+                }) {
+                    task.ensureActive()
+                    if (it % MB < 131072) status = "Reading $fileName · ${it / MB} MiB"
                 }
-            val suffix =
-                when (original.detected) {
-                    "gc" -> if (fileName.endsWith(".iso", true)) "iso" else "gcm"
-                    "n64" -> "z64"
-                    else -> File(fileName).extension.lowercase()
-                }
-            val options =
-                systems(suffix).filter {
-                    (original.detected == null || it.id.dbname == original.detected) &&
-                        (game == null || it.id.dbname == game.systemId) &&
-                        (previous == null || it.id.dbname == previous?.systemId) &&
-                        (it.id.dbname != "gc" || original.detected == "gc")
-                }
-            require(options.isNotEmpty()) { "No compatible console for $fileName. Choose an enabled single-file game." }
             info = original
             ext = suffix
-            system = options.singleOrNull()?.id?.dbname.orEmpty()
+            system = detected
             base = game
             source = uri
             status = ""
@@ -248,25 +260,19 @@ internal fun Cartpatch(
         rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
             if (uri != null) {
                 operation("Opening modification") {
-                    val dir = File(context.cacheDir, "cartpatch-${java.util.UUID.randomUUID()}")
-                    check(dir.mkdir()) { "Unable to create temporary storage." }
-                    try {
-                        val task = currentCoroutineContext()
-                        val found =
-                            open(uri).use { input ->
-                                PatchInputs.read(input, label(uri), dir) { action, n ->
-                                    task.ensureActive()
-                                    val next = "$action · ${n / MB} MiB"
-                                    if (status != next) status = next
-                                }
-                            }
-                        choices = found
-                        delta = uri
-                        status = ""
-                        if (found.size == 1) choose(found.single())
-                    } finally {
-                        dir.deleteRecursively()
-                    }
+                    val task = currentCoroutineContext()
+                    val fileName = label(uri)
+                    status = "Opening modification · $fileName"
+                    val found =
+                        session.stagePackage(uri, fileName) { action, n ->
+                            task.ensureActive()
+                            val next = "$action · $fileName · ${n / MB} MiB"
+                            if (status != next) status = next
+                        }
+                    choices = found
+                    delta = uri
+                    status = ""
+                    if (found.size == 1) choose(found.single())
                 }
             }
         }
@@ -283,6 +289,7 @@ internal fun Cartpatch(
     }
 
     fun start(old: Game?) {
+        session.close()
         previous = old
         info = null
         base = null
@@ -300,6 +307,7 @@ internal fun Cartpatch(
     fun back() {
         status = ""
         failed = false
+        if (step == 1) session.close()
         if (step == 4 || step == 0) step = 0 else step--
     }
     BackHandler(job != null || step != 0) { if (job == null) back() }
@@ -550,10 +558,11 @@ internal fun Cartpatch(
                                 operation("Installing", true) {
                                     result =
                                         editions.publish(
-                                            source!!, delta!!, ext, system, name, base, previous, ::open,
-                                            { status = it }, selected, original,
+                                            source!!, delta!!, ext, system, name, base, previous, session,
+                                            { status = it }, checkNotNull(selected), checkNotNull(original),
                                         )
                                     status = ""
+                                    session.close()
                                     step = 4
                                 }
                             4 -> done?.let(play)
@@ -564,7 +573,13 @@ internal fun Cartpatch(
                                 "Create patched cartridge",
                                 "Choose base file",
                                 "Choose patch or ZIP",
-                                if (previous == null) "Install cartridge" else "Update cartridge",
+                                if (failed) {
+                                    "Retry installation"
+                                } else if (previous == null) {
+                                    "Install cartridge"
+                                } else {
+                                    "Update cartridge"
+                                },
                                 "Play Now",
                             )[step],
                         )

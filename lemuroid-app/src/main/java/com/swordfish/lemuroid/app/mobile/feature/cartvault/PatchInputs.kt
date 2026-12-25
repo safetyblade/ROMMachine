@@ -37,8 +37,7 @@ internal data class PatchChoice(
             else -> null
         }
 
-    fun needed(base: PatchBase) =
-        base.size + bytes + maxOf(archiveBytes, target, if (format == "IPS") base.size else 0L) + 65 * MB
+    fun needed(base: PatchBase) = maxOf(target, if (format == "IPS") base.size else 0L) + 65 * MB
 
     fun mismatch(base: PatchBase): String? =
         when {
@@ -64,6 +63,7 @@ internal object PatchInputs {
     fun base(
         name: String,
         input: InputStream,
+        output: java.io.OutputStream? = null,
         tick: (Long) -> Unit,
     ): PatchBase {
         val sha = MessageDigest.getInstance("SHA-1")
@@ -77,6 +77,7 @@ internal object PatchInputs {
             if (n < 0) break
             require(n > 0 && size + n <= OUTPUT_LIMIT) { "Base unreadable or larger than 8 GiB." }
             if (size < head.size) bytes.copyInto(head, size.toInt(), 0, minOf(n, head.size - size.toInt()))
+            output?.write(bytes, 0, n)
             size += n
             sha.update(bytes, 0, n)
             crc.update(bytes, 0, n)
@@ -122,7 +123,7 @@ internal object PatchInputs {
         input: InputStream,
         name: String,
         folder: File,
-        selected: PatchChoice? = null,
+        retain: (PatchChoice, File) -> Unit = { _, _ -> },
         tick: (String, Long) -> Unit,
     ): List<PatchChoice> {
         val packed = File(folder, "package.tmp")
@@ -143,9 +144,10 @@ internal object PatchInputs {
         require(magic !in setOf(0x377abcaf, 0x52617221)) { "Extract the 7z or RAR first, then select its patch." }
         require(magic != 0x504b0506) { "This ZIP is empty. Choose a package containing a patch." }
         if (magic != 0x504b0304) {
-            require(selected?.entry == null) { "Package changed. Select the ZIP again." }
             check(packed.renameTo(patch)) { "Cannot stage patch. Check available storage." }
-            return listOf(inspect(patch, name, null, hash, 0))
+            val raw = inspect(patch, name, null, hash, 0)
+            retain(raw, patch)
+            return listOf(raw)
         }
         val results = mutableListOf<PatchChoice>()
         val names = mutableSetOf<String>()
@@ -160,7 +162,7 @@ internal object PatchInputs {
                         path.removeSuffix("/").split('/').all { it.isNotEmpty() && it != "." && it != ".." } &&
                         path.none { it.isISOControl() } && names.add(path.lowercase()),
                 ) { "ZIP contains an unsafe or duplicate path." }
-                if (e.isDirectory || (selected != null && path != selected.entry)) continue
+                if (e.isDirectory) continue
                 if (path.substringAfterLast('.', "").lowercase() in
                     setOf("exe", "bat", "cmd", "sh", "com", "dll", "app", "ps1", "js", "py")
                 ) {
@@ -176,12 +178,16 @@ internal object PatchInputs {
                     expanded += e.size
                     require(expanded <= 1024 * MB && results.size < 64) { "ZIP contains too much patch data." }
                     val crc = CRC32()
-                    val digest = copy(java.util.zip.CheckedInputStream(stream, crc), patch, "Extracting patch", e.size)
+                    val label = path.substringAfterLast('/')
+                    val digest = copy(java.util.zip.CheckedInputStream(stream, crc), patch, "Extracting $label", e.size)
+                    tick("Checking $label", patch.length())
                     require(
                         patch.length() == e.size && crc.value == e.crc,
                     ) { "Damaged ZIP entry. Obtain a fresh copy." }
                     try {
-                        results += inspect(patch, path.substringAfterLast('/'), path, digest, packed.length())
+                        val item = inspect(patch, label, path, digest, packed.length())
+                        retain(item, patch)
+                        results += item
                     } catch (bad: IllegalArgumentException) {
                         errors += bad.message.orEmpty()
                     } catch (_: java.io.EOFException) {
@@ -190,6 +196,7 @@ internal object PatchInputs {
                 }
             }
         }
+        if (patch.exists() && results.isNotEmpty() && !patch.delete()) error("Cannot clear patch scratch file.")
         check(packed.delete()) { "Could not release temporary storage." }
         require(results.isNotEmpty()) { errors.firstOrNull() ?: "No supported patch found inside this ZIP." }
         return results.sortedBy { it.label.contains("PAL60", true) }
