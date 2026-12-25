@@ -817,3 +817,16 @@ The integration candidate reconciles PC-FINAL source `5a96167b805d800c51d0734048
 ## Continuous Android review · #329 and #504
 
 See the [surface register](PERFSUP-504-SURFACES.md) and [offline Help matrix](PERFSUP-504-FAQ.md). These supplement prior checkpoints and preserve outstanding physical verification.
+
+## CUSTOM-SHELF-02 • Owner acceptance pending
+
+The verified starting candidate is APK 94179073 on PR #502, source b265f24ab29903f4b4860a006f56e455e3be9f4a. This checkpoint changes only mobile Shelf interactions and cosmetic design handling. Existing PERFSUP obligations in #329 remain open.
+
+| Work | Implementation and evidence | Remaining acceptance |
+|---|---|---|
+| SHELF-MGMT-01R | Previously only Edit section exposed the hidden-by-default banner and multi-section headings lacked a banner. Manage Shelf now opens a section selector from both action bars. Individual sections keep optional pattern, icon, accent and local photo settings in the existing store. ShelfOrganisationTest and DesignPackageTest exercise the dialog, normal browsing, independent styles and storage reload. | Real document grants, restart, upgraded collection, touch and controller |
+| SHELF-MENU-01 | The large preview remains. Full Setup and long press use a single sheet. Existing settings and actions are grouped with quick movement, favourite, controls and flip. CartridgeExperienceTest, CartridgeV1RepairTest and ShelfOrganisationTest cover the routes and confirm action. | Physical focus return, remote input, per-game Resume eligibility and Junior restrictions |
+| DESIGN-PACK-01 | [Portable v1 contract](../../design/custom-shelf-02/DESIGN-PACK.md). Bounded canonical offline archive with native previews and explicit add-as-new. Tests cover content URI import, portable decal, round trip, invalid inputs and preserving the active design. | Cross-device Android save, share and import, cancel and reapply |
+| DESIGN-CATALOGUE-01 | [Production intake](../../design/custom-shelf-02/README.md). All 21 inventory targets are enforced against Android identifiers. Three live section recipes reuse existing art. Quick remains fixed at 12. | Roxy artwork, authored presets and review of future native adapters |
+
+No issue closure or merge is implied by the automated results. The device checklist is limited to these changes and upgrade continuity.

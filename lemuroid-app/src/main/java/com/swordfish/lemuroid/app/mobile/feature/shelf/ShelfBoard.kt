@@ -539,12 +539,22 @@ fun ShelfBoard(
                                     .padding(vertical = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Text(
-                                    item.section.title,
-                                    Modifier.weight(1f),
-                                    color = readableColor(colors.sectionText, listOf(colors.roomBackdrop), 4.5f),
-                                    style = MaterialTheme.typography.titleMedium,
-                                )
+                                if (layout.sections.size > 1 && item.section.banner?.enabled == true) {
+                                    androidx.compose.foundation.layout.Box(Modifier.weight(1f)) {
+                                        SectionBanner(
+                                            item.section.title,
+                                            item.section.banner,
+                                            layout.appearance.highContrast,
+                                        )
+                                    }
+                                } else {
+                                    Text(
+                                        item.section.title,
+                                        Modifier.weight(1f),
+                                        color = readableColor(colors.sectionText, listOf(colors.roomBackdrop), 4.5f),
+                                        style = MaterialTheme.typography.titleMedium,
+                                    )
+                                }
                                 if (arrange && layout.sections.size > 1) {
                                     TextButton(
                                         onClick = { onSectionEdit(item.section) },

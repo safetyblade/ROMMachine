@@ -132,6 +132,9 @@ internal fun encode(layout: ShelfLayout): String =
                                 JSONObject().apply {
                                     put("id", profile.id)
                                     put("name", profile.name)
+                                    profile.playerBanner?.let { put("playerBanner", it) }
+                                    profile.carty?.let { put("carty", it) }
+                                    profile.sectionStyle?.let { put("sectionStyle", styleJson(it)) }
                                     put("baseEdition", profile.baseEdition)
                                     put("custom", JSONObject(profile.custom))
                                     put("patternId", profile.patternId)
@@ -165,6 +168,7 @@ internal fun encode(layout: ShelfLayout): String =
                                         put("accent", banner.accent)
                                         put("icon", banner.icon)
                                         put("compact", banner.compact)
+                                        put("pattern", banner.pattern)
                                         banner.image?.let { put("image", it) }
                                     },
                                 )
@@ -216,6 +220,9 @@ internal fun decode(json: String): ShelfLayout {
                         NamedAppearance(
                             id = record.getString("id"),
                             name = record.getString("name"),
+                            playerBanner = record.optString("playerBanner").ifBlank { null },
+                            carty = record.optString("carty").ifBlank { null },
+                            sectionStyle = record.optJSONObject("sectionStyle")?.let(::readStyle),
                             baseEdition = record.getString("baseEdition"),
                             custom = overrides.keys().asSequence().associateWith { overrides.getLong(it) },
                             patternId = record.optString("patternId", CartdeckSurfaceDesign.PATTERN_NONE),
@@ -278,6 +285,7 @@ internal fun decode(json: String): ShelfLayout {
                                     uri.startsWith("content://")
                                 },
                                 it.optBoolean("compact", true),
+                                it.optString("pattern").takeIf(CartdeckSurfaceDesign::validPattern) ?: "none",
                             )
                         },
                     presentation = CartridgeFacing.entries.firstOrNull { it.name == section.optString("presentation") },

@@ -261,7 +261,7 @@ internal object CartdeckSurfaceVectors {
                     ),
                     SurfaceVectorPrim.PathPrim("M0 24H64M0 60H64", false, true, 1.0f, false, 1.0f),
                 ),
-        )
+        ) + ProductionRecipes.patterns.associate { it.first to it.third }
 
     val engravings: Map<String, List<SurfaceVectorPrim>> =
         mapOf(
@@ -396,5 +396,5 @@ internal object CartdeckSurfaceVectors {
                     ),
                     SurfaceVectorPrim.PathPrim("M10 7V18M15 7V18", false, true, 2.0f, false, 1.0f),
                 ),
-        )
+        ) + ProductionRecipes.stamps.associate { it.first to it.third }
 }

@@ -276,7 +276,22 @@ class CartridgeExperienceTest {
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun capturesCartridgeFrontAndProgressiveSetup() {
-        detail(cartridge(2, "Xbox fixture", "xbox"))
+        val record = cartridge(2, "Xbox fixture", "xbox")
+        val key = com.swordfish.lemuroid.app.mobile.feature.shelf.shelfGameKey(record.systemId, record.fileUri)
+        val shelf =
+            com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfLayout().reconcile(
+                mapOf(key to "Xbox"),
+            ).createSection("Arcade")
+        compose.setContent {
+            CartridgeLibraryTheme {
+                CartridgeDetail(record, {}, {}, { _, _ -> }, {}, extras = { game, close, page, navigate ->
+                    com.swordfish.lemuroid.app.mobile.feature.main.MainGameContextActions(
+                        game, page, navigate, close,
+                        shelf.sections, { _, _ -> }, true, {}, { _, _ -> }, {}, { _, _ -> }, {}, onShelfFlip = {},
+                    )
+                })
+            }
+        }
         val directory = File("build/reports/cartridge-setup").apply { mkdirs() }
 
         fun capture(
@@ -309,6 +324,10 @@ class CartridgeExperienceTest {
         val dialog = ShadowDialog.getLatestDialog()
         assertTrue("Setup must have a visible native dialog", dialog?.isShowing == true)
         capture(dialog.window!!.decorView, "setup.png")
+        compose.onNodeWithText("Flip cartridge").assertIsEnabled()
+        compose.onNodeWithText("Move to section").performSemanticsAction(SemanticsActions.OnClick)
+        settleSheet()
+        compose.onNodeWithText("Arcade").assertIsEnabled()
     }
 
     private fun settleSheet() {
@@ -319,7 +338,7 @@ class CartridgeExperienceTest {
     }
 
     private fun openSetup() {
-        compose.onNodeWithText("Setup").assertIsDisplayed().performClick()
+        compose.onNodeWithText("Full Setup").assertIsDisplayed().performClick()
         settleSheet()
         compose.onNodeWithTag("cartridge_setup").assertIsDisplayed()
     }
@@ -364,7 +383,7 @@ class CartridgeExperienceTest {
         openSetup()
         compose.onNodeWithText("Emulator").assertExists()
         compose.onNodeWithText("Controls").assertExists()
-        compose.onNodeWithText("Cartridge artwork").assertExists()
+        compose.onNodeWithText("Cartridge appearance").assertExists()
         compose.onNodeWithText("Close Setup").performClick()
         compose.onNodeWithText("Open").assertIsEnabled()
         compose.onNodeWithText("Upload / replace image").assertDoesNotExist()

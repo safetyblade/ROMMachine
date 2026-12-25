@@ -55,6 +55,7 @@ fun ShelfToolbar(
 
 @Composable
 fun SectionEditor(
+    savedStyles: List<ShelfBanner> = emptyList(),
     section: ShelfSection?,
     onDismiss: () -> Unit,
     onEdit: ((ShelfLayout) -> ShelfLayout) -> Unit,
@@ -70,6 +71,7 @@ fun SectionEditor(
                 OutlinedTextField(value = title, onValueChange = {
                     title = it.take(80)
                 }, label = { Text("Section name") }, singleLine = true)
+                BannerOptions(title, banner, savedStyles) { banner = it }
                 Text("Cartridge presentation")
                 Row {
                     listOf(null to "Mixed", CartridgeFacing.FRONT to "Face", CartridgeFacing.SPINE to "Spine").forEach {
@@ -78,7 +80,7 @@ fun SectionEditor(
                     }
                 }
                 Text("Mixed uses your individual flips. Flipping one cartridge restores Mixed.")
-                BannerOptions(title, banner) { banner = it }
+
                 if (section != null) {
                     TextButton(onClick = {
                         onEdit { it.moveSection(section.id, -1) }

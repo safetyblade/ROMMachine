@@ -4,15 +4,23 @@ import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.view.KeyEvent
+import android.view.View
+import android.view.ViewGroup
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -26,7 +34,11 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.swipe
 import com.swordfish.lemuroid.app.mobile.feature.home.HomeScreen
 import com.swordfish.lemuroid.app.mobile.feature.home.HomeViewModel
+import com.swordfish.lemuroid.app.mobile.feature.main.CartridgeDetail
+import com.swordfish.lemuroid.app.mobile.feature.main.FullCartridgeSetup
+import com.swordfish.lemuroid.app.mobile.feature.main.MainGameContextActions
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.CartridgeLibraryTheme
+import com.swordfish.lemuroid.app.shared.profile.CartProfileIdentity
 import com.swordfish.lemuroid.lib.library.db.entity.Game
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -73,24 +85,71 @@ class ShelfOrganisationTest {
                 ),
         )
     private var layout by mutableStateOf(start)
+    private var previewGame by mutableStateOf<Game?>(null)
+    private var directGame by mutableStateOf<Game?>(null)
+    private var opened by mutableStateOf<ShelfSection?>(null)
     private var edit by mutableStateOf(false)
     private lateinit var input: androidx.compose.ui.input.InputModeManager
+    private lateinit var dialogInput: androidx.compose.ui.input.InputModeManager
     private val undo = ArrayDeque<ShelfLayout>()
 
     private fun show() {
         ui.setContent {
             input = androidx.compose.ui.platform.LocalInputModeManager.current
             CartridgeLibraryTheme(layout.appearance) {
+                opened?.let {
+                        section ->
+                    SectionEditor(section = section, onDismiss = { opened = null }, onEdit = { layout = it(layout) })
+                }
+                val close = {
+                    previewGame = null
+                    directGame = null
+                }
+                val actions: @androidx.compose.runtime.Composable (
+                    Game,
+                    () -> Unit,
+                    String?,
+                    (String) -> Unit,
+                ) -> Unit = { record, exit, group, go ->
+                    dialogInput = androidx.compose.ui.platform.LocalInputModeManager.current
+                    MainGameContextActions(
+                        record, group, go, exit, layout.sections, { _, section ->
+                            layout = layout.moveCell(record.id.toString(), section)
+                        }, false, {
+                        }, { _, _ -> }, {
+                        }, { _, _ -> }, {},
+                        onShelfFlip = { layout = layout.flipCartridge(shelfGameKey(it.systemId, it.fileUri)) },
+                    )
+                }
+                directGame?.let { FullCartridgeSetup(it, close, close, { _, _ -> }, {}, null, actions) }
                 HomeScreen(
                     state = HomeViewModel.UIState(libraryGames = games, indexInProgress = false),
-                    onGameClicked = { error("unexpected launch") }, onGameLongClick = {}, onOpenCoreSelection = {},
+                    onGameClicked = {
+                        check(!edit)
+                        previewGame = it
+                    },
+                    onGameLongClick = {
+                        check(!edit)
+                        directGame = it
+                    }, onOpenCoreSelection = {},
                     onEnableNotificationsClicked = {}, onEnableMicrophoneClicked = {}, onSetDirectoryClicked = {},
+                    onSectionEdit = { opened = it },
                     shelfLayout = layout, arrange = edit, onToggleArrangeShelf = { edit = !edit },
                     onEdit = {
                         undo.addLast(layout)
                         layout = it(layout)
                     },
                 )
+                previewGame?.let {
+                    CartridgeDetail(
+                        it,
+                        close,
+                        { error("unexpected launch") },
+                        { _, _ -> },
+                        {},
+                        extras = actions,
+                    )
+                }
             }
         }
         ui.onNodeWithText("Arcade").performClick()
@@ -113,6 +172,77 @@ class ShelfOrganisationTest {
             file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
             bitmap.recycle()
         }
+    }
+
+    @Test fun independentBannersInNormalBrowsing() {
+        show()
+        ui.runOnIdle {
+            layout =
+                layout.copy(
+                    sections =
+                        layout.sections.mapIndexed {
+                                i,
+                                it,
+                            ->
+                            it.copy(banner = SectionDesigns.styles.values.elementAt(i))
+                        },
+                )
+        }
+        ui.onNodeWithText("★  Arcade").assertIsDisplayed()
+        capture("custom-arcade")
+        ui.onNodeWithText("Racing").performClick()
+        ui.onNodeWithText("◆  Racing").assertIsDisplayed()
+        capture("custom-racing")
+        ui.onNodeWithText("Manage Shelf").performClick()
+        ui.onNodeWithText("Section banners").assertIsDisplayed()
+    }
+
+    @Test fun incomingDesignNeedsExplicitSave() {
+        val uri = android.net.Uri.parse("content://designs/test.cartdeckdesign")
+        val bytes = DesignPackage.write(PortableDesign("Demo", ShelfAppearance(), CartProfileIdentity()))
+        org.robolectric.Shadows.shadowOf(ui.activity.contentResolver).registerInputStream(uri, bytes.inputStream())
+        var incoming by mutableStateOf<android.net.Uri?>(uri)
+        var added by mutableStateOf<NamedAppearance?>(null)
+        val before = ShelfAppearance().saveNewProfile("Original")
+        var stored = before
+        ui.setContent {
+            CartridgeLibraryTheme {
+                DesignTransfer(
+                    DesignExchange(incoming, { incoming = null }, emptyList(), { saved ->
+                        stored = stored.copy(profiles = stored.profiles + saved)
+                    }),
+                    before,
+                    CartProfileIdentity(),
+                ) { added = it }
+            }
+        }
+        ui.waitUntil(10000) { ui.onAllNodesWithText("Save new design").fetchSemanticsNodes().isNotEmpty() }
+        ui.onNodeWithText("Demo").assertIsDisplayed()
+        assertEquals(before, stored)
+        ui.onNodeWithText("Save new design").performSemanticsAction(SemanticsActions.OnClick)
+        ui.waitUntil(10000) { added != null }
+        assertEquals("Demo", added!!.name)
+        assertEquals(before.copy(profiles = before.profiles + added!!), stored)
+    }
+
+    @Test fun twoRoutesToSetup() {
+        show()
+        game(2).performClick()
+        ui.onNodeWithText("Full Setup").assertIsDisplayed().performClick()
+        ui.onNodeWithText("Flip cartridge").assertIsDisplayed()
+        ui.onNodeWithText("Close Setup").performSemanticsAction(SemanticsActions.OnClick)
+        ui.onNodeWithText("Open").assertIsDisplayed()
+        ui.runOnIdle { previewGame = null }
+        game(2).performTouchInput { longClick() }
+        ui.onNodeWithText("Open").assertDoesNotExist()
+        ui.onNodeWithText("Move to section").assertIsDisplayed()
+        ui.runOnIdle { dialogInput.requestInputMode(androidx.compose.ui.input.InputMode.Keyboard) }
+        val flip = ui.onNodeWithText("Flip cartridge")
+        val move = ui.onNodeWithText("Move to section")
+        move.performSemanticsAction(SemanticsActions.RequestFocus)
+        move.assertIsFocused().performKeyInput { pressKey(Key.DirectionRight) }
+        flip.assertIsFocused().performKeyInput { pressKey(Key.DirectionCenter) }
+        game(2, "front").assertIsDisplayed()
     }
 
     @Test fun touch() {
@@ -224,5 +354,79 @@ class ShelfOrganisationTest {
             assertEquals(cells.toSet(), layout.sections.flatMap { it.cells }.toSet())
         }
         capture("edge")
+    }
+
+    @Test fun banner() {
+        show()
+        ui.runOnIdle { edit = true }
+        ui.waitForIdle()
+        ui.mainClock.autoAdvance = false
+
+        fun advance() {
+            repeat(20) {
+                ui.mainClock.advanceTimeBy(32)
+                org.robolectric.Shadows.shadowOf(
+                    android.os.Looper.getMainLooper(),
+                ).idleFor(java.time.Duration.ofMillis(32))
+            }
+        }
+
+        fun viewRoot(v: View): ViewRootForTest? {
+            if (v is ViewRootForTest) return v
+            if (v is ViewGroup) for (i in 0 until v.childCount) viewRoot(v.getChildAt(i))?.let { return it }
+            return null
+        }
+
+        fun nodes(n: SemanticsNode): List<SemanticsNode> = listOf(n) + n.children.flatMap { nodes(it) }
+
+        fun tap(label: String) {
+            advance()
+            ui.runOnUiThread {
+                val decor =
+                    if (opened == null) {
+                        ui.activity.window.decorView
+                    } else {
+                        org.robolectric.shadows.ShadowDialog.getLatestDialog()!!.window!!.decorView
+                    }
+                val all = nodes(viewRoot(decor)!!.semanticsOwner.rootSemanticsNode)
+                val buttons = all.filter { it.config.getOrNull(SemanticsActions.OnClick) != null }
+                val btn =
+                    buttons.firstOrNull {
+                        it.config.getOrNull(SemanticsProperties.Text)?.any {
+                                t ->
+                            t.text == label
+                        } == true
+                    } ?: error("missing $label in " + buttons.map { it.config.getOrNull(SemanticsProperties.Text) })
+                assertTrue(btn.config[SemanticsActions.OnClick].action!!.invoke())
+            }
+            advance()
+        }
+        tap("Edit section")
+        tap("Show banner")
+        tap("♥")
+        tap("Pine")
+        tap("Use taller banner")
+        ui.runOnUiThread {
+            val v = org.robolectric.shadows.ShadowDialog.getLatestDialog()!!.window!!.decorView
+            val bitmap = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888)
+            v.draw(Canvas(bitmap))
+            val file = File("build/reports/shelf-edit/banner-editor.png")
+            file.parentFile!!.mkdirs()
+            file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            bitmap.recycle()
+        }
+        tap("Save")
+        assertEquals("♥", layout.sections[1].banner!!.icon)
+        assertEquals("Pine", layout.sections[1].banner!!.accent)
+        assertEquals(false, layout.sections[1].banner!!.compact)
+        tap("Edit section")
+        tap("Disable banner")
+        tap("Save")
+        assertEquals(false, layout.sections[1].banner!!.enabled)
+        tap("Edit section")
+        tap("Reset banner")
+        tap("Save")
+        assertEquals(start, layout)
+        ui.mainClock.autoAdvance = true
     }
 }

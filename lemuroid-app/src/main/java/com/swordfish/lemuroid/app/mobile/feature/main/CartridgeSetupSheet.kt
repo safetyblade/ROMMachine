@@ -5,6 +5,7 @@ import android.content.ClipboardManager
 import android.graphics.Bitmap
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -13,6 +14,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -24,7 +26,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -57,6 +65,7 @@ internal fun CartridgeSetupSheet(
     onChangeCover: () -> Unit,
     onResetCover: () -> Unit,
     emulator: @Composable () -> Unit,
+    management: (@Composable (String?, (String) -> Unit) -> Unit)? = null,
     onUseOnlineCover: (suspend (Game, Bitmap) -> Boolean)? = null,
 ) {
     var section by rememberSaveable(game.id) { mutableStateOf<String?>(null) }
@@ -67,31 +76,68 @@ internal fun CartridgeSetupSheet(
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     ) {
         Column(
-            Modifier.testTag("cartridge_setup").fillMaxWidth().verticalScroll(rememberScrollState()).padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            Modifier.testTag("cartridge_setup").fillMaxWidth().onPreviewKeyEvent { event ->
+                if (section != null && event.key in listOf(Key.Back, Key.Escape, Key.ButtonB)) {
+                    if (event.type == KeyEventType.KeyUp) section = null
+                    true
+                } else {
+                    false
+                }
+            }.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Text("Cartridge Setup", style = MaterialTheme.typography.headlineSmall)
-            Text(game.displayName(), style = MaterialTheme.typography.titleMedium)
-            TextButton(onClick = { if (section == null) onDismiss() else section = null }) {
-                Text(if (section == null) "Close Setup" else "Back to Setup")
+            androidx.activity.compose.BackHandler(enabled = section != null) { section = null }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Full Setup", style = MaterialTheme.typography.headlineSmall)
+                    Text(game.displayName(), style = MaterialTheme.typography.titleMedium)
+                }
+                TextButton(onClick = { if (section == null) onDismiss() else section = null }) {
+                    Text(if (section == null) "Close Setup" else "Back to Setup")
+                }
             }
+            if (section == null) management?.invoke(null) { section = it }
             if (section == null) {
                 (
-                    listOf("Emulator", "Controls", "Display", "Cartridge artwork", "Advanced / Troubleshooting") +
+                    listOfNotNull(
+                        "Emulator",
+                        if (management == null) "Controls" else null,
+                        "Display",
+                        "Cartridge artwork",
+                        if (management != null) "Cartridge management" else null,
+                        "Advanced / Troubleshooting",
+                        if (management != null) "More actions" else null,
+                    ) +
                         if (system.id == SystemID.PLAYSTATION_3) listOf("Manage Saves / PS3 users") else emptyList()
-                ).forEach {
-                        name ->
-                    TextButton(
-                        onClick = { section = name },
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 48.dp)
-                                .testTag("cartridge_setup_section_$name"),
-                    ) { Text(name) }
+                ).chunked(2).forEach { pair ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        pair.forEach { name ->
+                            OutlinedButton(
+                                onClick = {
+                                    section = name
+                                },
+                                modifier =
+                                    Modifier.weight(
+                                        1f,
+                                    ).heightIn(min = 48.dp).testTag("cartridge_setup_section_$name"),
+                            ) {
+                                Text(
+                                    when (name) {
+                                        "Cartridge artwork" -> "Cartridge appearance"
+                                        "Advanced / Troubleshooting" -> "Advanced"
+                                        else -> name
+                                    },
+                                )
+                            }
+                        }
+                    }
                 }
             } else {
-                Text(section.orEmpty(), style = MaterialTheme.typography.titleLarge)
+                Text(
+                    if (section == "Cartridge artwork") "Cartridge appearance" else section.orEmpty(),
+                    style = MaterialTheme.typography.titleLarge,
+                )
+                management?.invoke(section) { section = it }
                 when (section) {
                     "Emulator" -> {
                         emulator()
@@ -112,7 +158,7 @@ internal fun CartridgeSetupSheet(
                             TextButton(
                                 onClick = { artworkOpen = true },
                                 modifier = Modifier.heightIn(min = 48.dp),
-                            ) { Text("Get artwork") }
+                            ) { Text("Search for covers") }
                         }
                         TextButton(onClick = onChangeCover, modifier = Modifier.heightIn(min = 48.dp)) {
                             Text("Upload / replace image")

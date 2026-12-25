@@ -1,0 +1,717 @@
+{
+  "type": "object",
+  "required": [
+    "version",
+    "entries"
+  ],
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "entries": {
+      "type": "array",
+      "items": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "kind",
+              "id",
+              "title",
+              "icon",
+              "accent",
+              "pattern"
+            ],
+            "properties": {
+              "kind": {
+                "const": "section"
+              },
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9-]{0,47}$"
+              },
+              "title": {
+                "type": "string",
+                "pattern": "^[a-zA-Z0-9][a-zA-Z0-9 &.,:+'-]{0,47}$"
+              },
+              "icon": {
+                "enum": [
+                  "",
+                  "⚡",
+                  "★",
+                  "♥",
+                  "●",
+                  "◆",
+                  "♫"
+                ]
+              },
+              "accent": {
+                "enum": [
+                  "Theme",
+                  "Berry",
+                  "Ocean",
+                  "Amber",
+                  "Pine"
+                ]
+              },
+              "pattern": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9-]{0,47}$"
+              }
+            },
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "required": [
+              "kind",
+              "id",
+              "title",
+              "base",
+              "colours",
+              "pattern",
+              "stamp",
+              "finish",
+              "description"
+            ],
+            "properties": {
+              "kind": {
+                "const": "designer"
+              },
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9-]{0,47}$"
+              },
+              "title": {
+                "type": "string",
+                "pattern": "^[a-zA-Z0-9][a-zA-Z0-9 &.,:+'-]{0,47}$"
+              },
+              "base": {
+                "enum": [
+                  "original",
+                  "pink",
+                  "green"
+                ]
+              },
+              "colours": {
+                "type": "object",
+                "minProperties": 1,
+                "propertyNames": {
+                  "pattern": "^[a-zA-Z]+$"
+                },
+                "additionalProperties": {
+                  "type": "string",
+                  "pattern": "^#[0-9A-F]{6}$"
+                }
+              },
+              "pattern": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9-]{0,47}$"
+              },
+              "stamp": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9-]{0,47}$"
+              },
+              "finish": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9-]{0,47}$"
+              },
+              "description": {
+                "type": "string",
+                "pattern": "^[a-zA-Z0-9][a-zA-Z0-9 &.,:+'-]{0,47}$"
+              }
+            },
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "required": [
+              "kind",
+              "id",
+              "title",
+              "start",
+              "end",
+              "accent",
+              "pattern",
+              "description"
+            ],
+            "properties": {
+              "kind": {
+                "const": "player"
+              },
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9-]{0,47}$"
+              },
+              "title": {
+                "type": "string",
+                "pattern": "^[a-zA-Z0-9][a-zA-Z0-9 &.,:+'-]{0,47}$"
+              },
+              "start": {
+                "type": "string",
+                "pattern": "^#[0-9A-F]{6}$"
+              },
+              "end": {
+                "type": "string",
+                "pattern": "^#[0-9A-F]{6}$"
+              },
+              "accent": {
+                "type": "string",
+                "pattern": "^#[0-9A-F]{6}$"
+              },
+              "pattern": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9-]{0,47}$"
+              },
+              "description": {
+                "type": "string",
+                "pattern": "^[a-zA-Z0-9][a-zA-Z0-9 &.,:+'-]{0,47}$"
+              }
+            },
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "required": [
+              "kind",
+              "id",
+              "title",
+              "mode",
+              "colour",
+              "intensity",
+              "finish",
+              "zones"
+            ],
+            "properties": {
+              "kind": {
+                "const": "lighting"
+              },
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9-]{0,47}$"
+              },
+              "title": {
+                "type": "string",
+                "pattern": "^[a-zA-Z0-9][a-zA-Z0-9 &.,:+'-]{0,47}$"
+              },
+              "mode": {
+                "enum": [
+                  "static",
+                  "feedback",
+                  "controller",
+                  "off"
+                ]
+              },
+              "colour": {
+                "type": "string",
+                "pattern": "^#[0-9A-F]{6}$"
+              },
+              "intensity": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100
+              },
+              "finish": {
+                "enum": [
+                  "solid",
+                  "neon",
+                  "glow"
+                ]
+              },
+              "zones": {
+                "type": "array",
+                "uniqueItems": true,
+                "minItems": 1,
+                "items": {
+                  "enum": [
+                    "screen",
+                    "side-rails",
+                    "control-wells",
+                    "shelf-rail"
+                  ]
+                }
+              }
+            },
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "required": [
+              "kind",
+              "id",
+              "title",
+              "start",
+              "end"
+            ],
+            "properties": {
+              "kind": {
+                "const": "finish"
+              },
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9-]{0,47}$"
+              },
+              "title": {
+                "type": "string",
+                "pattern": "^[a-zA-Z0-9][a-zA-Z0-9 &.,:+'-]{0,47}$"
+              },
+              "start": {
+                "type": "string",
+                "pattern": "^#[0-9A-F]{6}$"
+              },
+              "end": {
+                "type": "string",
+                "pattern": "^#[0-9A-F]{6}$"
+              }
+            },
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "required": [
+              "kind",
+              "id",
+              "title",
+              "colours"
+            ],
+            "properties": {
+              "kind": {
+                "const": "hardware"
+              },
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9-]{0,47}$"
+              },
+              "title": {
+                "type": "string",
+                "pattern": "^[a-zA-Z0-9][a-zA-Z0-9 &.,:+'-]{0,47}$"
+              },
+              "colours": {
+                "type": "object",
+                "minProperties": 1,
+                "propertyNames": {
+                  "pattern": "^[a-zA-Z]+$"
+                },
+                "additionalProperties": {
+                  "type": "string",
+                  "pattern": "^#[0-9A-F]{6}$"
+                }
+              }
+            },
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "required": [
+              "kind",
+              "id",
+              "title",
+              "colours"
+            ],
+            "properties": {
+              "kind": {
+                "const": "cartridges"
+              },
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9-]{0,47}$"
+              },
+              "title": {
+                "type": "string",
+                "pattern": "^[a-zA-Z0-9][a-zA-Z0-9 &.,:+'-]{0,47}$"
+              },
+              "colours": {
+                "type": "object",
+                "minProperties": 1,
+                "propertyNames": {
+                  "pattern": "^[a-zA-Z]+$"
+                },
+                "additionalProperties": {
+                  "type": "string",
+                  "pattern": "^#[0-9A-F]{6}$"
+                }
+              }
+            },
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "required": [
+              "kind",
+              "id",
+              "title",
+              "colours"
+            ],
+            "properties": {
+              "kind": {
+                "const": "shelf"
+              },
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9-]{0,47}$"
+              },
+              "title": {
+                "type": "string",
+                "pattern": "^[a-zA-Z0-9][a-zA-Z0-9 &.,:+'-]{0,47}$"
+              },
+              "colours": {
+                "type": "object",
+                "minProperties": 1,
+                "propertyNames": {
+                  "pattern": "^[a-zA-Z]+$"
+                },
+                "additionalProperties": {
+                  "type": "string",
+                  "pattern": "^#[0-9A-F]{6}$"
+                }
+              }
+            },
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "required": [
+              "kind",
+              "id",
+              "title",
+              "colours"
+            ],
+            "properties": {
+              "kind": {
+                "const": "interface"
+              },
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9-]{0,47}$"
+              },
+              "title": {
+                "type": "string",
+                "pattern": "^[a-zA-Z0-9][a-zA-Z0-9 &.,:+'-]{0,47}$"
+              },
+              "colours": {
+                "type": "object",
+                "minProperties": 1,
+                "propertyNames": {
+                  "pattern": "^[a-zA-Z]+$"
+                },
+                "additionalProperties": {
+                  "type": "string",
+                  "pattern": "^#[0-9A-F]{6}$"
+                }
+              }
+            },
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "required": [
+              "kind",
+              "id",
+              "title",
+              "path",
+              "filled"
+            ],
+            "properties": {
+              "kind": {
+                "const": "pattern"
+              },
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9-]{0,47}$"
+              },
+              "title": {
+                "type": "string",
+                "pattern": "^[a-zA-Z0-9][a-zA-Z0-9 &.,:+'-]{0,47}$"
+              },
+              "path": {
+                "type": "string",
+                "maxLength": 2048,
+                "pattern": "^M[MLHVZCQ0-9 .,\\-]+$"
+              },
+              "filled": {
+                "type": "boolean"
+              }
+            },
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "required": [
+              "kind",
+              "id",
+              "title",
+              "path",
+              "filled"
+            ],
+            "properties": {
+              "kind": {
+                "const": "stamp"
+              },
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9-]{0,47}$"
+              },
+              "title": {
+                "type": "string",
+                "pattern": "^[a-zA-Z0-9][a-zA-Z0-9 &.,:+'-]{0,47}$"
+              },
+              "path": {
+                "type": "string",
+                "maxLength": 2048,
+                "pattern": "^M[MLHVZCQ0-9 .,\\-]+$"
+              },
+              "filled": {
+                "type": "boolean"
+              }
+            },
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "required": [
+              "kind",
+              "id",
+              "title",
+              "adapter"
+            ],
+            "properties": {
+              "kind": {
+                "const": "standard"
+              },
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9-]{0,47}$"
+              },
+              "title": {
+                "type": "string",
+                "pattern": "^[a-zA-Z0-9][a-zA-Z0-9 &.,:+'-]{0,47}$"
+              },
+              "adapter": {
+                "type": "string",
+                "pattern": "^[A-Z][A-Z0-9_]{0,63}$"
+              }
+            },
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "required": [
+              "kind",
+              "id",
+              "title",
+              "adapter"
+            ],
+            "properties": {
+              "kind": {
+                "const": "junior"
+              },
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9-]{0,47}$"
+              },
+              "title": {
+                "type": "string",
+                "pattern": "^[a-zA-Z0-9][a-zA-Z0-9 &.,:+'-]{0,47}$"
+              },
+              "adapter": {
+                "type": "string",
+                "pattern": "^[A-Z][A-Z0-9_]{0,63}$"
+              }
+            },
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "required": [
+              "kind",
+              "id",
+              "title",
+              "adapter"
+            ],
+            "properties": {
+              "kind": {
+                "const": "body"
+              },
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9-]{0,47}$"
+              },
+              "title": {
+                "type": "string",
+                "pattern": "^[a-zA-Z0-9][a-zA-Z0-9 &.,:+'-]{0,47}$"
+              },
+              "adapter": {
+                "type": "string",
+                "pattern": "^[A-Z][A-Z0-9_]{0,63}$"
+              }
+            },
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "required": [
+              "kind",
+              "id",
+              "title",
+              "adapter"
+            ],
+            "properties": {
+              "kind": {
+                "const": "expression"
+              },
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9-]{0,47}$"
+              },
+              "title": {
+                "type": "string",
+                "pattern": "^[a-zA-Z0-9][a-zA-Z0-9 &.,:+'-]{0,47}$"
+              },
+              "adapter": {
+                "type": "string",
+                "pattern": "^[A-Z][A-Z0-9_]{0,63}$"
+              }
+            },
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "required": [
+              "kind",
+              "id",
+              "title",
+              "adapter"
+            ],
+            "properties": {
+              "kind": {
+                "const": "accessory"
+              },
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9-]{0,47}$"
+              },
+              "title": {
+                "type": "string",
+                "pattern": "^[a-zA-Z0-9][a-zA-Z0-9 &.,:+'-]{0,47}$"
+              },
+              "adapter": {
+                "type": "string",
+                "pattern": "^[A-Z][A-Z0-9_]{0,63}$"
+              }
+            },
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "required": [
+              "kind",
+              "id",
+              "title",
+              "adapter"
+            ],
+            "properties": {
+              "kind": {
+                "const": "decal"
+              },
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9-]{0,47}$"
+              },
+              "title": {
+                "type": "string",
+                "pattern": "^[a-zA-Z0-9][a-zA-Z0-9 &.,:+'-]{0,47}$"
+              },
+              "adapter": {
+                "type": "string",
+                "pattern": "^[A-Z][A-Z0-9_]{0,63}$"
+              }
+            },
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "required": [
+              "kind",
+              "id",
+              "title",
+              "adapter"
+            ],
+            "properties": {
+              "kind": {
+                "const": "background"
+              },
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9-]{0,47}$"
+              },
+              "title": {
+                "type": "string",
+                "pattern": "^[a-zA-Z0-9][a-zA-Z0-9 &.,:+'-]{0,47}$"
+              },
+              "adapter": {
+                "type": "string",
+                "pattern": "^[A-Z][A-Z0-9_]{0,63}$"
+              }
+            },
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "required": [
+              "kind",
+              "id",
+              "title",
+              "adapter"
+            ],
+            "properties": {
+              "kind": {
+                "const": "icon"
+              },
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9-]{0,47}$"
+              },
+              "title": {
+                "type": "string",
+                "pattern": "^[a-zA-Z0-9][a-zA-Z0-9 &.,:+'-]{0,47}$"
+              },
+              "adapter": {
+                "type": "string",
+                "pattern": "^[A-Z][A-Z0-9_]{0,63}$"
+              }
+            },
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "required": [
+              "kind",
+              "id",
+              "title",
+              "adapter"
+            ],
+            "properties": {
+              "kind": {
+                "const": "colourway"
+              },
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9-]{0,47}$"
+              },
+              "title": {
+                "type": "string",
+                "pattern": "^[a-zA-Z0-9][a-zA-Z0-9 &.,:+'-]{0,47}$"
+              },
+              "adapter": {
+                "type": "string",
+                "pattern": "^[A-Z][A-Z0-9_]{0,63}$"
+              }
+            },
+            "additionalProperties": false
+          }
+        ]
+      }
+    }
+  },
+  "additionalProperties": false
+}

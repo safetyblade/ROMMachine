@@ -985,5 +985,5 @@ internal object CartdeckApprovedCatalogue {
                     texturePatternId = "grid-and-apex",
                     textureOpacity = 0.09f,
                 ),
-        )
+        ) + ProductionRecipes.finishes.associateBy { it.id }
 }

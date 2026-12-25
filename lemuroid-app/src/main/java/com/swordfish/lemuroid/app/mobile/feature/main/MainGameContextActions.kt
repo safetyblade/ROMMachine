@@ -1,398 +1,213 @@
 package com.swordfish.lemuroid.app.mobile.feature.main
 
-import android.content.Intent
-import android.graphics.Bitmap
-import android.net.Uri
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeContent
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.BottomSheetDefaults
-import androidx.compose.material3.Divider
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.SheetState
-import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.swordfish.lemuroid.R
-import com.swordfish.lemuroid.app.mobile.feature.gamemenu.ControllerSettingsActivity
-import com.swordfish.lemuroid.app.mobile.shared.compose.ui.LemuroidGameTexts
-import com.swordfish.lemuroid.app.mobile.shared.compose.ui.LemuroidSmallGameImage
+import com.swordfish.lemuroid.app.mobile.feature.shelf.shelfGameKey
 import com.swordfish.lemuroid.lib.library.db.entity.Game
-import timber.log.Timber
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MainGameContextActions(
-    selectedGameState: MutableState<Game?>,
+    selectedGame: Game,
+    group: String?,
+    navigate: (String) -> Unit,
+    dismiss: () -> Unit,
+    sections: List<com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfSection>,
+    onMove: (Game, String) -> Unit,
     shortcutSupported: Boolean,
-    onGamePlay: (Game) -> Unit,
     onGameRestart: (Game) -> Unit,
     onFavoriteToggle: (Game, Boolean) -> Unit,
     onCreateShortcut: (Game) -> Unit,
     onSetCustomName: (Game, String) -> Unit,
     onClearCustomName: (Game) -> Unit,
-    onSetCustomCoverUri: (Game, String) -> Unit,
-    onClearCustomCoverUri: (Game) -> Unit,
     onOpenCartridgeManagement: ((Game) -> Unit)? = null,
     onCreateModified: ((Game) -> Unit)? = null,
     onOpenVault: (() -> Unit)? = null,
     onHideFromShelf: ((Game) -> Unit)? = null,
     onDeleteGame: ((Game) -> Unit)? = null,
     onShelfFlip: ((Game) -> Unit)? = null,
-    onUseOnlineCover: (suspend (Game, Bitmap) -> Boolean)? = null,
 ) {
-    val modalSheetState = rememberModalBottomSheetState(true)
-    val selectedGame = selectedGameState.value
-
-    LaunchedEffect(selectedGame) {
-        if (selectedGame != null) {
-            modalSheetState.show()
-        } else {
-            modalSheetState.hide()
-        }
-    }
-
-    if (selectedGame != null) {
-        ModalBottomSheet(
-            sheetState = modalSheetState,
-            onDismissRequest = { selectedGameState.value = null },
-        ) {
-            ContextActionContent(
-                selectedGame = selectedGame,
-                onGamePlay = onGamePlay,
-                selectedGameState = selectedGameState,
-                onGameRestart = onGameRestart,
-                onFavoriteToggle = onFavoriteToggle,
-                shortcutSupported = shortcutSupported,
-                onCreateShortcut = onCreateShortcut,
-                onSetCustomName = onSetCustomName,
-                onClearCustomName = onClearCustomName,
-                onSetCustomCoverUri = onSetCustomCoverUri,
-                onClearCustomCoverUri = onClearCustomCoverUri,
-                onOpenCartridgeManagement = onOpenCartridgeManagement,
-                onCreateModified = onCreateModified,
-                onOpenVault = onOpenVault,
-                onHideFromShelf = onHideFromShelf,
-                onDeleteGame = onDeleteGame,
-                onShelfFlip = onShelfFlip,
-                onUseOnlineCover = onUseOnlineCover,
-            )
-        }
-    }
-}
-
-@Composable
-private fun ContextActionContent(
-    selectedGame: Game,
-    onGamePlay: (Game) -> Unit,
-    selectedGameState: MutableState<Game?>,
-    onGameRestart: (Game) -> Unit,
-    onFavoriteToggle: (Game, Boolean) -> Unit,
-    shortcutSupported: Boolean,
-    onCreateShortcut: (Game) -> Unit,
-    onSetCustomName: (Game, String) -> Unit,
-    onClearCustomName: (Game) -> Unit,
-    onSetCustomCoverUri: (Game, String) -> Unit,
-    onClearCustomCoverUri: (Game) -> Unit,
-    onOpenCartridgeManagement: ((Game) -> Unit)?,
-    onCreateModified: ((Game) -> Unit)?,
-    onOpenVault: (() -> Unit)?,
-    onHideFromShelf: ((Game) -> Unit)?,
-    onDeleteGame: ((Game) -> Unit)?,
-    onShelfFlip: ((Game) -> Unit)? = null,
-    onUseOnlineCover: (suspend (Game, Bitmap) -> Boolean)?,
-) {
-    val context = LocalContext.current
     var showCustomNameDialog by remember { mutableStateOf(false) }
-    var searchingCovers by rememberSaveable(selectedGame.id) { mutableStateOf(false) }
-
-    val imagePickerLauncher =
-        rememberLauncherForActivityResult(
-            contract = ActivityResultContracts.GetContent(),
-        ) { uri: Uri? ->
-            if (uri != null) {
-                try {
-                    context.contentResolver.takePersistableUriPermission(
-                        uri,
-                        android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION,
-                    )
-                } catch (e: SecurityException) {
-                    Timber.e(e, "Failed to persist read URI permission for custom cover")
+    if (group == null) {
+        val key = shelfGameKey(selectedGame.systemId, selectedGame.fileUri)
+        val origin = sections.firstOrNull { section -> section.cells.any { it.gameKey == key } }
+        Row(Modifier.fillMaxWidth()) {
+            TextButton(
+                onClick = {
+                    navigate("Move to section")
+                },
+                enabled = origin != null && sections.size > 1,
+                modifier =
+                    Modifier.weight(
+                        1f,
+                    ),
+            ) { Text("Move to section") }
+            TextButton(
+                onClick = {
+                    onShelfFlip?.invoke(selectedGame)
+                    dismiss()
+                },
+                enabled = origin != null && onShelfFlip != null,
+                modifier =
+                    Modifier.weight(
+                        1f,
+                    ),
+            ) { Text("Flip cartridge") }
+        }
+        Row(Modifier.fillMaxWidth()) {
+            TextButton(onClick = {
+                onFavoriteToggle(selectedGame, !selectedGame.isFavorite)
+                dismiss()
+            }, modifier = Modifier.weight(1f)) { Text(if (selectedGame.isFavorite) "Unfavourite" else "Favourite") }
+            TextButton(onClick = { navigate("Controls") }, modifier = Modifier.weight(1f)) { Text("Controls") }
+        }
+    } else {
+        when (group) {
+            "Move to section" -> {
+                val key = shelfGameKey(selectedGame.systemId, selectedGame.fileUri)
+                val origin = sections.firstOrNull { section -> section.cells.any { it.gameKey == key } }
+                sections.forEach { section ->
+                    TextButton(enabled = origin != null && origin.id != section.id, onClick = {
+                        onMove(selectedGame, section.id)
+                        dismiss()
+                    }, modifier = Modifier.fillMaxWidth()) {
+                        Text(
+                            section.title + if (section.id == origin?.id) " · Current" else "",
+                        )
+                    }
                 }
-                onSetCustomCoverUri(selectedGame, uri.toString())
-                selectedGameState.value = null
+            }
+            "Cartridge management" -> {
+                if (onCreateModified != null &&
+                    com.swordfish.lemuroid.app.mobile.feature.cartvault.patchable(selectedGame)
+                ) {
+                    ContextActionEntry(
+                        label = "Create modified cartridge",
+                        icon = R.drawable.cartdeck_brand_cartvault,
+                        onClick = {
+                            dismiss()
+                            onCreateModified(selectedGame)
+                        },
+                    )
+                }
+                if (onOpenVault != null) {
+                    ContextActionEntry(
+                        label = "Manage in CARTVAULT",
+                        icon = R.drawable.cartdeck_brand_cartvault,
+                        onClick = {
+                            dismiss()
+                            onOpenVault()
+                        },
+                    )
+                }
+
+                if (onOpenCartridgeManagement != null) {
+                    ContextActionEntry(
+                        label = "Storage and files",
+                        icon = R.drawable.cartdeck_action_edit,
+                        onClick = {
+                            dismiss()
+                            onOpenCartridgeManagement(selectedGame)
+                        },
+                    )
+                }
+            }
+            "More actions" -> {
+                ContextActionEntry(
+                    label = stringResource(id = R.string.game_context_menu_restart),
+                    icon = R.drawable.cartdeck_action_refresh,
+                    onClick = {
+                        onGameRestart(selectedGame)
+                        dismiss()
+                    },
+                )
+                if (shortcutSupported) {
+                    ContextActionEntry(
+                        label = stringResource(id = R.string.game_context_menu_create_shortcut),
+                        icon = R.drawable.cartdeck_action_controller,
+                        onClick = {
+                            onCreateShortcut(selectedGame)
+                            dismiss()
+                        },
+                    )
+                }
+
+                if (onHideFromShelf != null) {
+                    ContextActionEntry(
+                        label = "Hide from Shelf",
+                        icon = R.drawable.cartdeck_action_close,
+                        onClick = {
+                            dismiss()
+                            onHideFromShelf(selectedGame)
+                        },
+                    )
+                }
+                if (onDeleteGame != null) {
+                    ContextActionEntry(
+                        label = "Delete game",
+                        icon = R.drawable.cartdeck_action_close,
+                        onClick = {
+                            dismiss()
+                            onDeleteGame(selectedGame)
+                        },
+                    )
+                }
+            }
+            "Cartridge artwork" -> {
+                if (selectedGame.customName != null) {
+                    ContextActionEntry(
+                        label = stringResource(id = R.string.game_context_menu_remove_custom_name),
+                        icon = R.drawable.cartdeck_action_close,
+                        onClick = {
+                            onClearCustomName(selectedGame)
+                            dismiss()
+                        },
+                    )
+                }
+                run {
+                    ContextActionEntry(
+                        label =
+                            if (selectedGame.customName != null) {
+                                "Edit custom name"
+                            } else {
+                                stringResource(
+                                    id = R.string.game_context_menu_add_custom_name,
+                                )
+                            },
+                        icon = R.drawable.cartdeck_action_edit,
+                        onClick = {
+                            showCustomNameDialog = true
+                        },
+                    )
+                }
             }
         }
-
-    Column(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .windowInsetsPadding(WindowInsets.safeContent.only(WindowInsetsSides.Bottom)),
-    ) {
-        ContextActionHeader(game = selectedGame)
-        Divider()
-        ContextActionEntry(
-            label = stringResource(id = R.string.game_context_menu_resume),
-            icon = R.drawable.cartdeck_action_play,
-            onClick = {
-                onGamePlay(selectedGame)
-                selectedGameState.value = null
-            },
-        )
-        ContextActionEntry(
-            label = stringResource(id = R.string.game_context_menu_restart),
-            icon = R.drawable.cartdeck_action_refresh,
-            onClick = {
-                onGameRestart(selectedGame)
-                selectedGameState.value = null
-            },
-        )
-        ContextActionEntry(
-            label = "Controls",
-            icon = R.drawable.cartdeck_action_controller,
-            onClick = {
-                selectedGameState.value = null
-                context.startActivity(
-                    Intent(context, ControllerSettingsActivity::class.java).putExtra("cartdeck.game", selectedGame),
-                )
-            },
-        )
-
-        if (onCreateModified != null &&
-            com.swordfish.lemuroid.app.mobile.feature.cartvault.patchable(selectedGame)
-        ) {
-            ContextActionEntry(
-                label = "Create modified cartridge",
-                icon = R.drawable.cartdeck_brand_cartvault,
-                onClick = {
-                    selectedGameState.value = null
-                    onCreateModified(selectedGame)
-                },
-            )
-        }
-        if (onOpenVault != null) {
-            ContextActionEntry(
-                label = "Manage in CARTVAULT",
-                icon = R.drawable.cartdeck_brand_cartvault,
-                onClick = {
-                    selectedGameState.value = null
-                    onOpenVault()
-                },
-            )
-        }
-
-        if (onHideFromShelf != null) {
-            ContextActionEntry(
-                label = "Hide from Shelf",
-                icon = R.drawable.cartdeck_action_close,
-                onClick = {
-                    selectedGameState.value = null
-                    onHideFromShelf(selectedGame)
-                },
-            )
-        }
-        if (onDeleteGame != null) {
-            ContextActionEntry(
-                label = "Delete game",
-                icon = R.drawable.cartdeck_action_close,
-                onClick = {
-                    selectedGameState.value = null
-                    onDeleteGame(selectedGame)
-                },
-            )
-        }
-
-        if (onShelfFlip != null) {
-            ContextActionEntry(label = "Flip cartridge", icon = R.drawable.cartdeck_action_edit, onClick = {
-                selectedGameState.value = null
-                onShelfFlip(selectedGame)
-            })
-        }
-        if (onOpenCartridgeManagement != null) {
-            ContextActionEntry(
-                label = "Cartridge management",
-                icon = R.drawable.cartdeck_action_edit,
-                onClick = {
-                    selectedGameState.value = null
-                    onOpenCartridgeManagement(selectedGame)
-                },
-            )
-        }
-
-        if (selectedGame.isFavorite) {
-            ContextActionEntry(
-                label = stringResource(id = R.string.game_context_menu_remove_from_favorites),
-                icon = R.drawable.cartdeck_action_favourite,
-                onClick = {
-                    onFavoriteToggle(selectedGame, false)
-                    selectedGameState.value = null
-                },
-            )
-        } else {
-            ContextActionEntry(
-                label = stringResource(id = R.string.game_context_menu_add_to_favorites),
-                icon = R.drawable.cartdeck_action_favourite_selected,
-                onClick = {
-                    onFavoriteToggle(selectedGame, true)
-                    selectedGameState.value = null
-                },
-            )
-        }
-
-        if (shortcutSupported) {
-            ContextActionEntry(
-                label = stringResource(id = R.string.game_context_menu_create_shortcut),
-                icon = R.drawable.cartdeck_action_controller,
-                onClick = {
-                    onCreateShortcut(selectedGame)
-                    selectedGameState.value = null
-                },
-            )
-        }
-
-        if (selectedGame.customName != null) {
-            ContextActionEntry(
-                label = stringResource(id = R.string.game_context_menu_remove_custom_name),
-                icon = R.drawable.cartdeck_action_close,
-                onClick = {
-                    onClearCustomName(selectedGame)
-                    selectedGameState.value = null
-                },
-            )
-        } else {
-            ContextActionEntry(
-                label = stringResource(id = R.string.game_context_menu_add_custom_name),
-                icon = R.drawable.cartdeck_action_edit,
-                onClick = {
-                    showCustomNameDialog = true
-                },
-            )
-        }
-
-        ContextActionEntry(
-            label = "Search for covers",
-            icon = R.drawable.cartdeck_action_cover,
-            onClick = {
-                if (onUseOnlineCover != null) searchingCovers = true else imagePickerLauncher.launch("image/*")
-            },
-        )
-        if (selectedGame.customCoverUri != null) {
-            ContextActionEntry(
-                label = "Upload / replace image",
-                icon = R.drawable.cartdeck_action_cover,
-                onClick = { imagePickerLauncher.launch("image/*") },
-            )
-            ContextActionEntry(
-                label = stringResource(id = R.string.game_context_menu_remove_custom_artwork),
-                icon = R.drawable.cartdeck_action_close,
-                onClick = {
-                    onClearCustomCoverUri(selectedGame)
-                    selectedGameState.value = null
-                },
-            )
-        } else {
-            ContextActionEntry(
-                label = stringResource(id = R.string.game_context_menu_add_custom_artwork),
-                icon = R.drawable.cartdeck_action_cover,
-                onClick = {
-                    imagePickerLauncher.launch("image/*")
-                },
-            )
-        }
     }
-
-    if (searchingCovers && onUseOnlineCover != null) {
-        CoverArtworkPicker(
-            game = selectedGame,
-            onUse = { game, image ->
-                onUseOnlineCover(game, image).also { saved ->
-                    if (saved) selectedGameState.value = null
-                }
-            },
-            onDismiss = { searchingCovers = false },
-            onLocal = {
-                searchingCovers = false
-                imagePickerLauncher.launch("image/*")
-            },
-        )
-    }
-
     if (showCustomNameDialog) {
         CustomNameDialog(
-            initialName = selectedGame.fileName,
+            initialName = selectedGame.customName ?: selectedGame.fileName,
             onDismiss = { showCustomNameDialog = false },
             onConfirm = { newName ->
                 showCustomNameDialog = false
                 onSetCustomName(selectedGame, newName)
-                selectedGameState.value = null
+                dismiss()
             },
-        )
-    }
-}
-
-@Composable
-private fun ContextActionHeader(game: Game) {
-    Row(
-        modifier =
-            Modifier.padding(
-                start = 16.dp,
-                top = 8.dp,
-                bottom = 8.dp,
-                end = 16.dp,
-            ),
-    ) {
-        LemuroidSmallGameImage(
-            modifier =
-                Modifier
-                    .width(40.dp)
-                    .height(40.dp)
-                    .align(Alignment.CenterVertically),
-            game = game,
-        )
-        LemuroidGameTexts(
-            modifier =
-                Modifier
-                    .weight(1f)
-                    .padding(start = 8.dp),
-            game = game,
         )
     }
 }
@@ -420,23 +235,6 @@ private fun ContextActionEntry(
         Text(
             modifier = Modifier.padding(start = 16.dp),
             text = label,
-        )
-    }
-}
-
-@Composable
-@OptIn(ExperimentalMaterial3Api::class)
-private fun FakeScrim(modalSheetState: SheetState) {
-    AnimatedVisibility(
-        visible = modalSheetState.targetValue != SheetValue.Hidden,
-        enter = fadeIn(),
-        exit = fadeOut(),
-    ) {
-        Box(
-            modifier =
-                Modifier
-                    .fillMaxSize()
-                    .background(BottomSheetDefaults.ScrimColor),
         )
     }
 }

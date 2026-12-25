@@ -255,6 +255,32 @@ internal fun HomeScreen(
                 },
             )
         }
+    var showBanners by remember { mutableStateOf(false) }
+    if (showBanners) {
+        androidx.compose.material3.AlertDialog(onDismissRequest = {
+            showBanners = false
+        }, title = { Text("Section banners") }, text = {
+            androidx.compose.foundation.lazy.LazyColumn {
+                items(layout.sections.size) { i ->
+                    val section = layout.sections[i]
+                    TextButton(onClick = {
+                        showBanners = false
+                        onSectionEdit(section)
+                    }, modifier = Modifier.fillMaxWidth()) {
+                        if (section.banner?.enabled == true) {
+                            com.swordfish.lemuroid.app.mobile.feature.shelf.SectionBanner(
+                                section.title,
+                                section.banner,
+                                layout.appearance.highContrast,
+                            )
+                        } else {
+                            Text(section.title)
+                        }
+                    }
+                }
+            }
+        }, confirmButton = { TextButton(onClick = { showBanners = false }) { Text("Back") } })
+    }
     val shelfStates = rememberSaveableStateHolder()
     val recentGame = state.recentGames.firstOrNull()
     UnifiedShelfChrome(modifier, games, arrange) { query, shelfModifier, openFilters ->
@@ -302,6 +328,7 @@ internal fun HomeScreen(
                             saveSyncEnabled = saveSyncEnabled,
                             operationsInProgress = operationsInProgress || state.indexInProgress,
                             arrangingShelf = arrange,
+                            onBanners = { showBanners = true },
                             shelfAvailable = shelfAvailable,
                             onAdd = onSetDirectoryClicked,
                             onContinue = { recentGame?.let(onGameClicked) },
@@ -437,6 +464,7 @@ internal fun HomeScreen(
                     saveSyncEnabled = saveSyncEnabled,
                     operationsInProgress = operationsInProgress || state.indexInProgress,
                     arrangingShelf = arrange,
+                    onBanners = { showBanners = true },
                     shelfAvailable = shelfAvailable,
                     onAdd = onSetDirectoryClicked,
                     onContinue = { recentGame?.let(onGameClicked) },
@@ -478,6 +506,7 @@ internal fun FloatingShelfActionPill(
     onFilter: () -> Unit,
     onToggleArrangeShelf: () -> Unit,
     onRefreshLibrary: () -> Unit,
+    onBanners: () -> Unit = {},
     onCustomisationStudio: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -555,6 +584,10 @@ internal fun FloatingShelfActionPill(
                     expanded = manageExpanded,
                     onDismissRequest = { manageExpanded = false },
                 ) {
+                    DropdownMenuItem(text = { Text("Section banners") }, enabled = shelfAvailable, onClick = {
+                        manageExpanded = false
+                        onBanners()
+                    })
                     if (continueGame != null) {
                         DropdownMenuItem(
                             text = {
@@ -641,6 +674,7 @@ internal fun CompactShelfActionBar(
     onFilter: () -> Unit,
     onToggleArrangeShelf: () -> Unit,
     onRefreshLibrary: () -> Unit,
+    onBanners: () -> Unit = {},
     onCustomisationStudio: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -703,6 +737,10 @@ internal fun CompactShelfActionBar(
                     expanded = manageExpanded,
                     onDismissRequest = { manageExpanded = false },
                 ) {
+                    DropdownMenuItem(text = { Text("Section banners") }, enabled = shelfAvailable, onClick = {
+                        manageExpanded = false
+                        onBanners()
+                    })
                     DropdownMenuItem(
                         text = {
                             val titleRes =

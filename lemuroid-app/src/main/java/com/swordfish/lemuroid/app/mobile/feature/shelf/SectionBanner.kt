@@ -25,6 +25,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -65,8 +68,24 @@ internal fun SectionBanner(
         } else {
             Box(Modifier.size(height))
         }
+        if (!highContrast && banner.pattern != "none") {
+            Box(
+                Modifier.matchParentSize().drawBehind {
+                    drawCartdeckSurfaceDesign(
+                        banner.pattern,
+                        "none",
+                        Rect(Offset.Zero, size),
+                        emptyList(),
+                        Color.White.copy(alpha = .32f),
+                        Color.White,
+                        18.dp.toPx(),
+                        0f,
+                    )
+                },
+            )
+        }
         Text(
-            "${banner.icon}  $title",
+            "${banner.icon}  $title".trim(),
             modifier =
                 Modifier.background(if (highContrast) scheme.surface else color ?: scheme.primaryContainer)
                     .padding(horizontal = 12.dp, vertical = 4.dp),
@@ -89,6 +108,7 @@ internal fun SectionBanner(
 internal fun BannerOptions(
     title: String,
     banner: ShelfBanner?,
+    saved: List<ShelfBanner>,
     change: (ShelfBanner?) -> Unit,
 ) {
     val context = LocalContext.current
@@ -104,16 +124,34 @@ internal fun BannerOptions(
                     }.isFailure
             }
         }
+    Text("Section banner", style = MaterialTheme.typography.titleMedium)
+    Row(Modifier.horizontalScroll(rememberScrollState())) {
+        TextButton(onClick = { change(ShelfBanner(icon = "")) }) { Text("Plain") }
+        saved.forEachIndexed {
+                index,
+                style,
+            ->
+            TextButton(onClick = { change(style) }) { Text("Saved style ${index + 1}") }
+        }
+        SectionDesigns.styles.forEach { (name, style) -> TextButton(onClick = { change(style) }) { Text(name) } }
+    }
     TextButton(onClick = { change((banner ?: ShelfBanner()).copy(enabled = banner?.enabled != true)) }) {
-        Text(if (banner?.enabled == true)"Disable banner" else "Show banner")
+        Text(if (banner?.enabled == true) "Disable banner" else "Show banner")
     }
     if (banner == null) return
     if (banner.enabled) {
         SectionBanner(title, banner)
+        Text("Pattern")
+        Row(Modifier.horizontalScroll(rememberScrollState())) {
+            CartdeckSurfaceDesign.patterns.forEach {
+                    (id, name) ->
+                FilterChip(banner.pattern == id, { change(banner.copy(pattern = id)) }, { Text(name) })
+            }
+        }
         Text("Icon")
         Row(Modifier.horizontalScroll(rememberScrollState())) {
-            listOf("★", "◆", "♥", "♫", "⚡", "●").forEach { icon ->
-                FilterChip(banner.icon == icon, { change(banner.copy(icon = icon)) }, { Text(icon) })
+            listOf("", "★", "◆", "♥", "♫", "⚡", "●").forEach { icon ->
+                FilterChip(banner.icon == icon, { change(banner.copy(icon = icon)) }, { Text(icon.ifEmpty { "None" }) })
             }
         }
         Text("Accent")
@@ -124,7 +162,7 @@ internal fun BannerOptions(
         }
         TextButton(onClick = {
             change(banner.copy(compact = !banner.compact))
-        }) { Text(if (banner.compact)"Use taller banner" else "Use compact banner") }
+        }) { Text(if (banner.compact) "Use taller banner" else "Use compact banner") }
         TextButton(onClick = { picker.launch(arrayOf("image/*")) }) { Text("Choose banner image") }
         if (error) Text("Choose a local image that allows lasting access.", color = MaterialTheme.colorScheme.error)
         if (banner.image != null) {
@@ -134,4 +172,8 @@ internal fun BannerOptions(
         }
     }
     TextButton(onClick = { change(null) }) { Text("Reset banner") }
+}
+
+internal object SectionDesigns {
+    val styles = ProductionRecipes.sections.associate { it.second to it.third }
 }

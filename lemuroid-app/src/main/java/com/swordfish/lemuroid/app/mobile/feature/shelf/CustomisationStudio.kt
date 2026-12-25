@@ -233,7 +233,7 @@ object CartdeckBannerCatalogue {
                 0xFFF4DA73L,
                 CartdeckSurfaceDesign.PATTERN_GRID_AND_APEX,
             ),
-        )
+        ) + ProductionRecipes.players
 
     fun byId(id: String?): CartdeckPlayerBanner = banners.firstOrNull { it.id == id } ?: banners.first()
 }
@@ -595,6 +595,7 @@ internal fun CustomisationStudioDialog(
     onDismiss: () -> Unit,
     onSave: (ShelfAppearance) -> Unit,
     initialDestination: StudioDestination = StudioDestination.HOME,
+    exchange: DesignExchange? = null,
     initialCreatorDomain: CreatorDomain = CreatorDomain.HARDWARE,
     playerName: String = "Owner",
     playerKind: ProfileKind = ProfileKind.MANAGER,
@@ -609,7 +610,7 @@ internal fun CustomisationStudioDialog(
             onDismiss = onDismiss,
             onSave = onSave,
             initialDestination = initialDestination,
-            initialCreatorDomain = initialCreatorDomain,
+            initialCreatorDomain = initialCreatorDomain, exchange = exchange,
             playerName = playerName,
             playerKind = playerKind,
             playerIdentity = playerIdentity,
@@ -626,6 +627,7 @@ internal fun CustomisationStudioScreen(
     onDismiss: () -> Unit,
     onSave: (ShelfAppearance) -> Unit,
     initialDestination: StudioDestination = StudioDestination.HOME,
+    exchange: DesignExchange? = null,
     initialCreatorDomain: CreatorDomain = CreatorDomain.HARDWARE,
     playerName: String = "Owner",
     playerKind: ProfileKind = ProfileKind.MANAGER,
@@ -800,6 +802,8 @@ internal fun CustomisationStudioScreen(
         patternId = item.patternId
         stampId = item.stampId
         finishId = item.finishId
+        bannerId = item.playerBanner ?: bannerId
+        if (canEditIdentity) item.carty?.let { CartProfileIdentity.decode(it) }?.let { cartyDraft = it }
         decal = item.decal
         lighting = item.lighting
         modified = false
@@ -863,6 +867,8 @@ internal fun CustomisationStudioScreen(
                                 finishId = finishId,
                                 decal = decal,
                                 lighting = lighting,
+                                playerBanner = bannerId,
+                                carty = cartyDraft.encode(),
                                 updatedAt = System.currentTimeMillis(),
                             )
                         } else {
@@ -965,7 +971,13 @@ internal fun CustomisationStudioScreen(
 
                 val workspaceContent: @Composable () -> Unit = {
                     when (destination) {
-                        StudioDestination.HOME ->
+                        StudioDestination.HOME -> {
+                            if (exchange != null && playerKind != ProfileKind.JUNIOR) {
+                                DesignTransfer(exchange, draft, cartyDraft) { saved ->
+                                    named.add(saved)
+                                    appliedBaseline = appliedBaseline.copy(profiles = appliedBaseline.profiles + saved)
+                                }
+                            }
                             StudioHomeContent(
                                 playerName = playerName,
                                 playerKind = playerKind,
@@ -989,7 +1001,7 @@ internal fun CustomisationStudioScreen(
                                         }
                                     },
                             )
-
+                        }
                         StudioDestination.QUICK ->
                             StudioQuickEditionsContent(
                                 appliedAppearance = appliedBaseline,
@@ -1065,6 +1077,11 @@ internal fun CustomisationStudioScreen(
                                 onFullPreview = {
                                     previousBeforeFullPreview = destination
                                     destination = StudioDestination.FULL_PREVIEW
+                                },
+                                onRecipe = { colours ->
+                                    overrides.putAll(colours)
+                                    modified = true
+                                    statusMessage = null
                                 },
                                 onSelectBaseEdition = { baseEd ->
                                     edition = baseEd
@@ -1567,7 +1584,7 @@ internal fun CustomisationStudioScreen(
                             } else {
                                 val item =
                                     NamedAppearance(
-                                        name = typedName.trim(),
+                                        name = typedName.trim(), playerBanner = bannerId, carty = cartyDraft.encode(),
                                         baseEdition = edition,
                                         custom = overrides.toMap(),
                                         patternId = patternId,
@@ -1694,7 +1711,11 @@ private fun StudioHomeContent(
     val cards =
         listOf(
             Triple(StudioDestination.QUICK, "Quick", "12 factory colour editions"),
-            Triple(StudioDestination.DESIGNER, "Designer", "15 themed & heritage collections"),
+            Triple(
+                StudioDestination.DESIGNER,
+                "Designer",
+                "${CartdeckCuratedDesigns.designerCollections.size} themed & heritage collections",
+            ),
             Triple(StudioDestination.CREATOR, "Creator", "Individual colours, materials & lighting"),
             Triple(StudioDestination.MY_CARTY, "My CARTY", "Expanded character builder & presets"),
             Triple(StudioDestination.PLAYER_BANNERS, "Player banners", "12 coordinated profile banners"),
@@ -2098,6 +2119,7 @@ private fun StudioCreatorWorkshopContent(
     previewMode: StudioPreviewMode,
     onPreviewMode: (StudioPreviewMode) -> Unit,
     onFullPreview: () -> Unit,
+    onRecipe: (Map<String, Long>) -> Unit,
     onSelectBaseEdition: (String) -> Unit,
     onPickColour: (String) -> Unit,
     onResetRole: (String) -> Unit,
@@ -2133,6 +2155,19 @@ private fun StudioCreatorWorkshopContent(
         }
     }
 
+    val recipes =
+        when (domain) {
+            CreatorDomain.HARDWARE -> ProductionRecipes.hardware
+            CreatorDomain.CARTRIDGES -> ProductionRecipes.cartridges
+            CreatorDomain.INTERFACE -> ProductionRecipes.ui
+            CreatorDomain.SHELF -> ProductionRecipes.shelf
+            else -> emptyList()
+        }
+    if (recipes.isNotEmpty()) {
+        Row(Modifier.horizontalScroll(rememberScrollState())) {
+            recipes.forEach { (_, name, colours) -> TextButton(onClick = { onRecipe(colours) }) { Text(name) } }
+        }
+    }
     when (domain) {
         CreatorDomain.HARDWARE,
         CreatorDomain.CARTRIDGES,
@@ -2294,6 +2329,14 @@ private fun StudioCreatorWorkshopContent(
         }
 
         CreatorDomain.LIGHTING -> {
+            if (ProductionRecipes.lighting.isNotEmpty()) {
+                Row(Modifier.horizontalScroll(rememberScrollState())) {
+                    ProductionRecipes.lighting.forEach {
+                            (_, name, value) ->
+                        TextButton(onClick = { onUpdateLighting(value) }) { Text(name) }
+                    }
+                }
+            }
             val lighting = draft.lighting
             Text(
                 "Hardware-style shell and shelf lighting; never modifies game pixels.",

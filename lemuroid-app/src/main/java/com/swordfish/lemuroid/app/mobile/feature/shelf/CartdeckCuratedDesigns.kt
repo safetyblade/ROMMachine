@@ -219,13 +219,15 @@ object CartdeckCuratedDesigns {
 
     /** All 15 Designer collections (4 existing + 5 CUSTOM-03 + 6 CUSTOM-03B Heritage). */
     val designerCollections: List<CartdeckCuratedDesign> =
-        legacyDesigns.filter { it.id != LIGHT_ID } + CartdeckApprovedCatalogue.designerCollectionDesigns
+        legacyDesigns.filter { it.id != LIGHT_ID } + CartdeckApprovedCatalogue.designerCollectionDesigns +
+            ProductionRecipes.designers
 
     /** All 24 immutable curated/factory designs addressable by curatedDesignId. */
     val designs: List<CartdeckCuratedDesign> =
         legacyDesigns +
             CartdeckApprovedCatalogue.factoryEditionDesigns +
-            CartdeckApprovedCatalogue.designerCollectionDesigns
+            CartdeckApprovedCatalogue.designerCollectionDesigns +
+            ProductionRecipes.designers
 
     /** Ordered list of all 12 Quick edition IDs (3 legacy base editions + Light + 8 CUSTOM-02 editions). */
     val quickEditionIds: List<String> =

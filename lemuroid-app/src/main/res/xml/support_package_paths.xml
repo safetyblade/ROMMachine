@@ -2,4 +2,5 @@
 <paths>
     <cache-path name="support-packages" path="support-packages/" />
     <cache-path name="shared-screenshots" path="shared-screenshots/" />
+    <cache-path name="shared-designs" path="shared-designs/" />
 </paths>

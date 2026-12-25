@@ -77,7 +77,7 @@ object CartdeckSurfaceDesign {
             PATTERN_SENTINEL_PANELS to "Sentinel panels",
             PATTERN_CRYSTAL_FILIGREE to "Crystal filigree",
             PATTERN_GRID_AND_APEX to "Grid & apex",
-        )
+        ).apply { ProductionRecipes.patterns.forEach { put(it.first, it.second) } }
 
     val stamps =
         linkedMapOf(
@@ -98,7 +98,7 @@ object CartdeckSurfaceDesign {
             STAMP_FUSION_CORE to "Fusion core",
             STAMP_ETERNITY_PRISM to "Eternity prism",
             STAMP_APEX_TRACK to "Apex track",
-        )
+        ).apply { ProductionRecipes.stamps.forEach { put(it.first, it.second) } }
 
     val finishes: LinkedHashMap<String, String> =
         linkedMapOf(FINISH_NONE to "Standard matte").apply {

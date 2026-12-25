@@ -106,6 +106,7 @@ import com.swordfish.lemuroid.app.shared.library.LibraryIndexWork
 import com.swordfish.lemuroid.app.shared.main.BusyActivity
 import com.swordfish.lemuroid.app.shared.main.GameLaunchTaskHandler
 import com.swordfish.lemuroid.app.shared.profile.DeviceParentCredentialVerifier
+import com.swordfish.lemuroid.app.shared.profile.ProfileRuntimeResolver
 import com.swordfish.lemuroid.app.shared.settings.SettingsInteractor
 import com.swordfish.lemuroid.app.shared.setup.SetupGuidanceSection
 import com.swordfish.lemuroid.app.shared.setup.UnifiedSetupScreen
@@ -117,6 +118,8 @@ import com.swordfish.lemuroid.ext.feature.review.ReviewManager
 import com.swordfish.lemuroid.lib.android.RetrogradeComponentActivity
 import com.swordfish.lemuroid.lib.bios.BiosManager
 import com.swordfish.lemuroid.lib.core.CoresSelection
+import com.swordfish.lemuroid.lib.game.rii.Riivolution
+import com.swordfish.lemuroid.lib.game.rii.WiiResumeRecovery
 import com.swordfish.lemuroid.lib.injection.PerActivity
 import com.swordfish.lemuroid.lib.library.MetaSystemID
 import com.swordfish.lemuroid.lib.library.NativeGameSystems
@@ -125,6 +128,7 @@ import com.swordfish.lemuroid.lib.library.db.RetrogradeDatabase
 import com.swordfish.lemuroid.lib.library.db.entity.Game
 import com.swordfish.lemuroid.lib.preferences.SharedPreferencesHelper
 import com.swordfish.lemuroid.lib.saves.CartridgeSaveBinding
+import com.swordfish.lemuroid.lib.saves.ProfileSaveStorage
 import com.swordfish.lemuroid.lib.savesync.SaveSyncManager
 import com.swordfish.lemuroid.lib.storage.DirectoriesManager
 import dagger.Provides
@@ -175,6 +179,56 @@ class MainActivity :
     @Inject
     lateinit var gameLauncher: GameLauncher
 
+    @Inject lateinit var stateFiles: com.swordfish.lemuroid.lib.saves.StatesManager
+
+    @Inject lateinit var gameSettings: com.swordfish.lemuroid.app.mobile.feature.settings.SettingsManager
+
+    private suspend fun canResumeCartridge(game: Game): Boolean =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching {
+                val system = com.swordfish.lemuroid.lib.library.GameSystem.findById(game.systemId)
+                if (system.nativeBackend != null || !gameSettings.autoSave()) return@runCatching false
+                val engine =
+                    com.swordfish.lemuroid.app.shared.game.engine.EngineSelectionPreferences(
+                        applicationContext,
+                    ).select(game, coresSelection.getCoreConfigForSystem(system)).engine
+                val config = engine.config ?: return@runCatching false
+                if (!config.statesSupported ||
+                    (
+                        Riivolution.installed(game) &&
+                            WiiResumeRecovery.coldOnly(noBackupFilesDir, game.cartridgeId)
+                    )
+                ) {
+                    return@runCatching false
+                }
+                val active =
+                    ProfileRuntimeResolver.activeIdentity(
+                        applicationContext,
+                    )
+                val manager =
+                    if (active is ProfileRuntimeResolver.ActiveIdentity.SecondaryProfile &&
+                        ProfileSaveStorage.supportsCandidate(system.id, config.coreID) &&
+                        config.stateNamespace == config.coreID.coreName
+                    ) {
+                        val storage =
+                            ProfileSaveStorage(
+                                filesDir,
+                                active.profileId,
+                                game.cartridgeId,
+                                system.id,
+                                config.coreID,
+                            )
+                        com.swordfish.lemuroid.lib.saves.StatesManager(
+                            com.swordfish.lemuroid.lib.storage.DirectoriesManager(applicationContext),
+                            profileStorage = storage,
+                        )
+                    } else {
+                        stateFiles
+                    }
+                manager.getAutoSaveInfo(game, config.coreID, config.stateNamespace).exists
+            }.getOrDefault(false)
+        }
+
     private var skipStartup: (() -> Unit)? = null
 
     // Wave 3 Phase B / Commission 003 (A1): the parent credential verifier must register before
@@ -184,12 +238,27 @@ class MainActivity :
 
     private val achievementReturn = MutableStateFlow(0)
     private val achievementWindowFocused = MutableStateFlow(false)
+    private val incomingDesign = MutableStateFlow<android.net.Uri?>(null)
+
+    private fun acceptDesign(intent: Intent) {
+        if (intent.action == Intent.ACTION_VIEW &&
+            intent.data?.scheme == "content" &&
+            (
+                intent.type == "application/vnd.cartdeck.design" ||
+                    intent.data?.lastPathSegment.orEmpty().endsWith(".cartdeckdesign", true)
+            )
+        ) {
+            incomingDesign.value = intent.data
+        }
+    }
+
     private val pendingHelpTarget = MutableStateFlow<String?>(null)
     private val cartridgeNavigation = CartridgeNavigationMotion()
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        acceptDesign(intent)
         intent.getStringExtra(com.swordfish.lemuroid.app.mobile.feature.help.HelpCentreActivity.EXTRA_HELP_TARGET)
             ?.takeIf { it.isNotBlank() }
             ?.let { pendingHelpTarget.value = it }
@@ -243,6 +312,7 @@ class MainActivity :
             SystemBarStyle.dark(Color.TRANSPARENT),
         )
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) acceptDesign(intent)
         parentCredentialVerifier = DeviceParentCredentialVerifier(this)
         if (savedInstanceState == null) {
             lifecycleScope.launch {
@@ -395,15 +465,6 @@ class MainActivity :
                 arrangingShelf.value = false
             }
 
-            val selectedGameState =
-                remember {
-                    mutableStateOf<Game?>(null)
-                }
-
-            val onGameLongClick = { game: Game ->
-                selectedGameState.value = game
-            }
-
             val gemCartridgeId = rememberSaveable { mutableStateOf<String?>(null) }
             val patchBaseId = rememberSaveable { mutableStateOf<String?>(null) }
             val cartvaultInitialPage = rememberSaveable { mutableStateOf("home") }
@@ -428,8 +489,18 @@ class MainActivity :
                 coverGameId.value = null
                 pickupSource.value = null
             }
+            val directSetup = rememberSaveable { mutableStateOf(false) }
+            val onGameLongClick = {
+                    game: Game ->
+                if (coverGameId.value == null) {
+                    directSetup.value = true
+                    coverGameId.value = game.id
+                }
+                Unit
+            }
             val onGameClick = { game: Game ->
                 if (coverGameId.value == null) {
+                    directSetup.value = false
                     pickupSource.value = geometry.cells[game.id]
                     coverGameId.value = game.id
                 }
@@ -530,7 +601,7 @@ class MainActivity :
                     !recoveryOpen.value &&
                     !infoDialogDisplayed.value &&
                     coverGameId.value == null &&
-                    selectedGameState.value == null &&
+
                     deleteCandidate.value == null &&
                     !mainUIState.operationInProgress
             val gemRoster =
@@ -658,6 +729,15 @@ class MainActivity :
             val inJuniorSession =
                 profileHost.activeProfile?.kind == com.swordfish.lemuroid.app.shared.profile.ProfileKind.JUNIOR
 
+            val designUri = incomingDesign.collectAsState().value
+            LaunchedEffect(designUri, shelfReady, inJuniorSession) {
+                if (inJuniorSession) {
+                    incomingDesign.value = null
+                } else if (designUri != null && shelfReady) {
+                    studioDestination.value = StudioDestination.HOME
+                    editingAppearance.value = true
+                }
+            }
             val requestAuthenticatedJuniorExit: () -> Unit = {
                 lifecycleScope.launch {
                     val (outcome, grant) =
@@ -1437,6 +1517,10 @@ class MainActivity :
             if (creatingSection.value || editingSection.value != null) {
                 SectionEditor(
                     section = editingSection.value,
+                    savedStyles =
+                        shelfState.layout?.appearance?.profiles.orEmpty().mapNotNull {
+                            it.sectionStyle
+                        }.distinct(),
                     onDismiss = {
                         creatingSection.value = false
                         editingSection.value = null
@@ -1456,7 +1540,22 @@ class MainActivity :
                         )
                 ShelfAppearanceEditor(
                     appearance = shelfState.layout.appearance,
-                    onDismiss = { editingAppearance.value = false },
+                    exchange =
+                        com.swordfish.lemuroid.app.mobile.feature.shelf.DesignExchange(
+                            designUri,
+                            { incomingDesign.value = null },
+                            shelfState.layout.sections.mapNotNull {
+                                it.banner?.takeIf {
+                                        b ->
+                                    b.enabled
+                                }?.copy(image = null)
+                            }.distinct(),
+                            shelfViewModel::importDesign,
+                        ),
+                    onDismiss = {
+                        editingAppearance.value = false
+                        incomingDesign.value = null
+                    },
                     onSave = { newAppearance ->
                         shelfViewModel.edit(recordUndo = false) { it.copy(appearance = newAppearance) }
                     },
@@ -1502,6 +1601,86 @@ class MainActivity :
                 CartridgeDetailHost(
                     gameId = id,
                     database = retrogradeDb,
+                    resumeAvailable = { game -> canResumeCartridge(game) },
+                    directSetup = directSetup.value && !inJuniorSession,
+                    extras =
+                        if (inJuniorSession) {
+                            null
+                        } else {
+                            { record, close, group, navigate ->
+                                MainGameContextActions(
+                                    onShelfFlip =
+                                        if (currentRoute == MainRoute.HOME && shelfReady && !arrangingShelf.value) {
+                                            { game ->
+                                                val key =
+                                                    com.swordfish.lemuroid.app.mobile.feature.shelf.shelfGameKey(
+                                                        game.systemId,
+                                                        game.fileUri,
+                                                    )
+                                                shelfViewModel.edit { it.flipCartridge(key) }
+                                            }
+                                        } else {
+                                            null
+                                        },
+                                    selectedGame = record, dismiss = close, group = group, navigate = navigate,
+                                    sections = shelfState.layout?.sections.orEmpty(),
+                                    onMove = { game, sectionId ->
+                                        val key =
+                                            com.swordfish.lemuroid.app.mobile.feature.shelf.shelfGameKey(
+                                                game.systemId,
+                                                game.fileUri,
+                                            )
+                                        shelfViewModel.edit { current ->
+                                            val cell =
+                                                current.sections.flatMap { it.cells }.firstOrNull { it.gameKey == key }
+                                            if (cell == null || current.sections.none { it.id == sectionId }) {
+                                                current
+                                            } else {
+                                                current.moveCell(
+                                                    cell.id,
+                                                    sectionId,
+                                                )
+                                            }
+                                        }
+                                    },
+                                    shortcutSupported = gameInteractor.supportShortcuts(),
+                                    onGameRestart = { launchIfPermitted(it, true) },
+                                    onFavoriteToggle = { game: Game, isFavorite: Boolean ->
+                                        gameInteractor.onFavoriteToggle(game, isFavorite)
+                                    },
+                                    onCreateShortcut = { gameInteractor.onCreateShortcut(it) },
+                                    onSetCustomName = { game, name -> gameInteractor.onSetCustomName(game, name) },
+                                    onClearCustomName = { game -> gameInteractor.onClearCustomName(game) },
+                                    onOpenVault = { navController.navigateToRoute(MainRoute.CARTVAULT) },
+                                    onHideFromShelf = { game ->
+                                        refreshScope.launch {
+                                            if (vaultVisibility.setHidden(game.cartridgeId, true)) {
+                                                val undo =
+                                                    refreshMessages.showSnackbar(
+                                                        "Hidden from Shelf",
+                                                        actionLabel = "Undo",
+                                                    )
+                                                if (undo == SnackbarResult.ActionPerformed) {
+                                                    vaultVisibility.setHidden(game.cartridgeId, false)
+                                                }
+                                            } else {
+                                                refreshMessages.showSnackbar("Could not hide cartridge.")
+                                            }
+                                        }
+                                    },
+                                    onDeleteGame =
+                                        if (mainUIState.operationInProgress) {
+                                            null
+                                        } else {
+                                            { game -> deleteCandidate.value = game }
+                                        },
+                                    onCreateModified = createModified,
+                                    onOpenCartridgeManagement = { game ->
+                                        navController.navigate("library/cartridge/${game.cartridgeId}")
+                                    },
+                                )
+                            }
+                        },
                     sourceBounds = pickupSource.value,
                     onDismiss = dismissCover,
                     onOpen = { game ->
@@ -1518,58 +1697,6 @@ class MainActivity :
                     onUseOnlineCover = gameInteractor::useOnlineCover,
                 )
             }
-
-            MainGameContextActions(
-                onShelfFlip =
-                    if (currentRoute == MainRoute.HOME && shelfReady && !arrangingShelf.value) {
-                        { game ->
-                            val key =
-                                com.swordfish.lemuroid.app.mobile.feature.shelf.shelfGameKey(
-                                    game.systemId,
-                                    game.fileUri,
-                                )
-                            shelfViewModel.edit { it.flipCartridge(key) }
-                        }
-                    } else {
-                        null
-                    },
-                selectedGameState = selectedGameState,
-                shortcutSupported = gameInteractor.supportShortcuts(),
-                onGamePlay = { launchIfPermitted(it, false) },
-                onGameRestart = { launchIfPermitted(it, true) },
-                onFavoriteToggle = { game: Game, isFavorite: Boolean ->
-                    gameInteractor.onFavoriteToggle(game, isFavorite)
-                },
-                onCreateShortcut = { gameInteractor.onCreateShortcut(it) },
-                onSetCustomName = { game, name -> gameInteractor.onSetCustomName(game, name) },
-                onClearCustomName = { game -> gameInteractor.onClearCustomName(game) },
-                onSetCustomCoverUri = { game, uri -> gameInteractor.onSetCustomCoverUri(game, uri) },
-                onClearCustomCoverUri = { game -> gameInteractor.onClearCustomCoverUri(game) },
-                onUseOnlineCover = gameInteractor::useOnlineCover,
-                onOpenVault = { navController.navigateToRoute(MainRoute.CARTVAULT) },
-                onHideFromShelf = { game ->
-                    refreshScope.launch {
-                        if (vaultVisibility.setHidden(game.cartridgeId, true)) {
-                            val undo = refreshMessages.showSnackbar("Hidden from Shelf", actionLabel = "Undo")
-                            if (undo == SnackbarResult.ActionPerformed) {
-                                vaultVisibility.setHidden(game.cartridgeId, false)
-                            }
-                        } else {
-                            refreshMessages.showSnackbar("Could not hide cartridge.")
-                        }
-                    }
-                },
-                onDeleteGame =
-                    if (mainUIState.operationInProgress) {
-                        null
-                    } else {
-                        { game -> deleteCandidate.value = game }
-                    },
-                onCreateModified = createModified,
-                onOpenCartridgeManagement = { game ->
-                    navController.navigate("library/cartridge/${game.cartridgeId}")
-                },
-            )
 
             deleteCandidate.value?.let { game ->
                 val deleteProgress = remember(game.cartridgeId) { mutableStateOf(false) }

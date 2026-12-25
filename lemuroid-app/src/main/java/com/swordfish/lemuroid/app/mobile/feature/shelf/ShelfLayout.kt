@@ -23,6 +23,7 @@ data class ShelfBanner(
     val accent: String = "Theme",
     val image: String? = null,
     val compact: Boolean = true,
+    val pattern: String = "none",
 )
 
 data class ShelfSection(
@@ -49,6 +50,9 @@ data class NamedAppearance(
     val decal: CartdeckPersonalDecal? = null,
     val lighting: CartdeckLighting = CartdeckLighting(),
     val finishId: String = CartdeckSurfaceDesign.FINISH_NONE,
+    val playerBanner: String? = null,
+    val carty: String? = null,
+    val sectionStyle: ShelfBanner? = null,
 )
 
 /**
@@ -100,7 +104,7 @@ data class ShelfAppearance(
             stampId = profile.stampId,
             finishId = profile.finishId,
             decal = profile.decal,
-            lighting = profile.lighting,
+            lighting = profile.lighting, bannerId = profile.playerBanner ?: bannerId,
         )
     }
 
@@ -126,7 +130,7 @@ data class ShelfAppearance(
                 finishId = finishId,
                 decal = decal,
                 lighting = lighting,
-                createdAt = now,
+                playerBanner = bannerId, createdAt = now,
                 updatedAt = now,
             )
         return copy(profiles = profiles + profile, activeProfileId = profile.id, curatedDesignId = null)
