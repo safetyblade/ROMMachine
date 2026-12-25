@@ -19,6 +19,7 @@ PATCHES=(
     "$ROOT/scripts/ci/patches/libretrodroid-gameplay-audio.patch"
     "$ROOT/scripts/ci/patches/libretrodroid-smartvisual-authentic.patch"
     "$ROOT/scripts/ci/patches/libretrodroid-cartlink-gba-memory.patch"
+    "$ROOT/scripts/ci/patches/libretrodroid-dolphin-presentation.patch"
 )
 for patch in "${PATCHES[@]}"; do
     [[ -f "$patch" ]] || { echo "Missing required host patch: $patch" >&2; exit 1; }

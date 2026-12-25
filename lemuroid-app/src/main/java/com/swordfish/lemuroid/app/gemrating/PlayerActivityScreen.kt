@@ -25,8 +25,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
+import com.swordfish.lemuroid.app.mobile.shared.compose.ui.CoverPicture
+import com.swordfish.lemuroid.app.mobile.shared.compose.ui.cartridgeArtworkRequest
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.cartridgeSystemLabel
+import com.swordfish.lemuroid.app.mobile.shared.compose.ui.coverPlacement
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.shelfPresentationTitle
 import com.swordfish.lemuroid.lib.library.db.entity.Game
 import kotlinx.coroutines.Dispatchers
@@ -44,7 +46,7 @@ fun PlayerActivityRoute(
         value = withContext(Dispatchers.IO) { runCatching { PlayerActivityService(context).load(games) } }
     }
     val summary = result?.getOrNull()
-    val covers = remember(games) { games.associate { it.cartridgeId to it.displayCoverUrl() } }
+    val covers = remember(games) { games.associateBy { it.cartridgeId } }
     val now = remember(summary) { System.currentTimeMillis() }
     val format = PlayerActivityPresentation
     val days = remember(summary) { format.dailyTotals(summary?.history.orEmpty()) }
@@ -122,8 +124,9 @@ fun PlayerActivityRoute(
                             val console = cartridgeSystemLabel(row.systemId).ifBlank { "Game" }
                             val art = covers[row.cartridgeId]
                             Surface(Modifier.size(56.dp, 72.dp), shape = MaterialTheme.shapes.small) {
-                                if (art != null) {
-                                    AsyncImage(model = art, contentDescription = null)
+                                if (art?.displayCoverUrl() != null) {
+                                    val request = remember(art) { cartridgeArtworkRequest(context, art, 0, true) }
+                                    CoverPicture(request, coverPlacement(art.cartridgeId)) {}
                                 } else {
                                     Box(contentAlignment = Alignment.Center) { Text(console) }
                                 }

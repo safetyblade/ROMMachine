@@ -7,12 +7,14 @@ import com.swordfish.lemuroid.lib.storage.scanner.NextGenDiscIdentity
 import java.io.DataInputStream
 import java.util.zip.ZipInputStream
 
-/** Only select a single bundled, verified Gecko group. Dolphin matches it again at runtime. */
+/** Only select a single bundled, verified Gecko or Action Replay group. Dolphin matches it again at runtime. */
 internal object DolphinWidePatch {
+    data class Match(val disc: String, val revision: Int, val code: String?)
+
     fun lookup(
         context: Context,
         files: RomFiles,
-    ): String? =
+    ): Match? =
         runCatching {
             val header = ByteArray(32)
             when (files) {
@@ -28,7 +30,9 @@ internal object DolphinWidePatch {
             require(id.matches(Regex("[A-Z0-9]{6}")))
             ZipInputStream(context.assets.open("cartdeck/dolphin-modern-assets.zip").buffered()).use { zip ->
                 val match = generateSequence { zip.nextEntry }.firstOrNull { it.name == "GameSettings/$id.ini" }
-                if (match == null) null else parse(zip.bufferedReader().readText())
+                val revision = header[7].toInt() and 255
+                val code = if (match == null) null else parse(zip.bufferedReader().readText())
+                Match(id, revision, code)
             }
         }.getOrNull()
 
@@ -48,11 +52,15 @@ internal object DolphinWidePatch {
                     current = null
                     val name = line.drop(1).substringBefore(" [").trim()
                     if (name !in titles) continue
-                    if (section == "[Gecko_RetroAchievements_Verified]") verified.add(name)
-                    if (section == "[Gecko]") {
-                        if (name in groups) return null
+                    when (section) {
+                        "[Gecko_RetroAchievements_Verified]" -> verified.add("Gecko:$name")
+                        "[AR_RetroAchievements_Verified]" -> verified.add("ActionReplay:$name")
+                    }
+                    if (section == "[Gecko]" || section == "[ActionReplay]") {
+                        val group = section.trim('[', ']') + ":" + name
+                        if (group in groups) return null
                         current = mutableListOf()
-                        groups[name] = current
+                        groups[group] = current
                     }
                 }
                 line.isNotEmpty() && !line.startsWith("*") -> current?.add(line.uppercase())

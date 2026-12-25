@@ -51,7 +51,6 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
@@ -68,7 +67,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.toSize
-import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.swordfish.lemuroid.R
 import com.swordfish.lemuroid.app.mobile.feature.shelf.CartdeckCuratedDesigns
@@ -896,6 +894,7 @@ fun CartridgeFront(
         title = game.displayName(),
         systemId = game.systemId,
         artwork = request,
+        placement = coverPlacement(game.cartridgeId),
         modifier = modifier,
         pink = pink,
         showWordmark = showWordmark,
@@ -913,6 +912,7 @@ internal fun CatalogueCartridgeFront(
         title,
         systemId,
         null,
+        CoverPlacement(),
         modifier,
         LocalShelfAppearance.current.edition == "pink",
         cataloguePreview = true,
@@ -925,6 +925,7 @@ private fun CartridgeFrontArtwork(
     title: String,
     systemId: String,
     artwork: ImageRequest?,
+    placement: CoverPlacement = CoverPlacement(),
     modifier: Modifier,
     pink: Boolean,
     cataloguePreview: Boolean = false,
@@ -1159,14 +1160,7 @@ private fun CartridgeFrontArtwork(
                     CartridgeFallbackApertureArt(palette = palette, modifier = Modifier.fillMaxSize())
                 }
                 // Installed cartridges retain custom > indexed > fallback artwork without distortion.
-                AsyncImage(
-                    model = artwork,
-                    contentDescription = null,
-                    contentScale = ContentScale.Fit,
-                    onSuccess = { coverLoaded = true },
-                    onError = { coverLoaded = false },
-                    modifier = Modifier.fillMaxSize(),
-                )
+                CoverPicture(artwork, placement) { coverLoaded = it }
             }
         }
 

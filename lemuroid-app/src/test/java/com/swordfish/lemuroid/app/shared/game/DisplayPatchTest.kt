@@ -41,4 +41,27 @@ class DisplayPatchTest {
         org.junit.Assert.assertNull(DolphinWidePatch.parse(code + code + verified))
         org.junit.Assert.assertNull(DolphinWidePatch.parse(code + "invalid\n" + verified))
     }
+
+    @Test fun pokemonXdUsNeedsItsOwnActionReplayVerification() {
+        val group = "[ActionReplay]\n$16:9 Widescreen\n044ED860 3FC962F9\n"
+        val verified = "[AR_RetroAchievements_Verified]\n$16:9 Widescreen\n"
+        org.junit.Assert.assertEquals("044ED860 3FC962F9", DolphinWidePatch.parse(group + verified))
+        org.junit.Assert.assertNull(DolphinWidePatch.parse(group + verified.replace("AR_", "Gecko_")))
+        org.junit.Assert.assertNull(
+            DolphinWidePatch.parse(
+                group + verified + group.replace("ActionReplay", "Gecko") + verified.replace("AR_", "Gecko_"),
+            ),
+        )
+    }
+
+    @Test fun changingBundledCodeDoesNotResumePatchedGuestRam() {
+        val policy = DolphinPresentation
+        assertTrue(policy.skipResume(true, "off", false))
+        assertTrue(policy.skipResume(null, "off", false))
+        assertTrue(policy.skipResume(false, "on", true))
+        assertFalse(policy.skipResume(null, null, false))
+        assertFalse(policy.skipResume(false, "off", false))
+        assertFalse(policy.skipResume(true, "on", true))
+        assertFalse(policy.skipResume(false, "on", false))
+    }
 }

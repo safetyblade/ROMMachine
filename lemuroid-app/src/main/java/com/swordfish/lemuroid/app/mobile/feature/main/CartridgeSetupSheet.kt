@@ -106,6 +106,8 @@ internal fun CartridgeSetupSheet(
                     "Controls" -> CartridgeControlChoices(game)
                     "Manage Saves / PS3 users" -> com.swordfish.lemuroid.app.mobile.feature.settings.ps3.Ps3Management()
                     "Cartridge artwork" -> {
+                        com.swordfish.lemuroid.app.mobile.shared.compose.ui.CoverEditor(game)
+                        com.swordfish.lemuroid.app.mobile.feature.help.TopicHelp("cover_artwork", "Artwork help")
                         if (onUseOnlineCover != null) {
                             TextButton(
                                 onClick = { artworkOpen = true },

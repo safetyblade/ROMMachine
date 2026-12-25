@@ -137,6 +137,7 @@ class GameViewModelSaves(
         snapshot.autoSave?.let {
             try {
                 statesManager.setAutoSave(game, systemCoreConfig.coreID, it, systemCoreConfig.stateNamespace)
+                retroGameView.recordProjection()
                 recordSave("WRITE_COMPLETED", "AUTO_STATE")
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
@@ -251,7 +252,10 @@ class GameViewModelSaves(
         }
 
         val restored = retroGameView.unserializeState(saveState.state)
-        if (restored && systemCoreConfig.coreID == CoreID.DOLPHIN_MODERN) onStateRestored()
+        if (restored && systemCoreConfig.coreID == CoreID.DOLPHIN_MODERN) {
+            this.retroGameView.submitProjection(retroGameView)
+            onStateRestored()
+        }
         return restored
     }
 

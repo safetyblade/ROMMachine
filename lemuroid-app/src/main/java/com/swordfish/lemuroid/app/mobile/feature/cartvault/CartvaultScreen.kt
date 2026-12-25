@@ -113,7 +113,7 @@ internal fun CartvaultScreen(
                 return@Surface
             }
             if (page == "screenshots") {
-                ScreenshotGallery { page = "home" }
+                ScreenshotGallery(games) { page = "home" }
                 return@Surface
             }
             if (page == "patch") {
@@ -319,6 +319,7 @@ internal fun CartvaultScreen(
                                 )
                             }
                         "library", "sources" -> {
+                            com.swordfish.lemuroid.app.mobile.feature.help.TopicHelp("archive_help", "Archive help")
                             Text("Game Library", style = MaterialTheme.typography.titleLarge)
                             Text(
                                 "Choose your local ROM directory or refresh Shelf without altering manual sections.",
@@ -352,7 +353,7 @@ internal fun CartvaultScreen(
     }
 }
 
-private data class VaultDestination(
+internal data class VaultDestination(
     val title: String,
     val description: String,
     val icon: Int,
@@ -378,7 +379,7 @@ private fun VaultDestinationRow(
 }
 
 @Composable
-private fun VaultDestinationTile(
+internal fun VaultDestinationTile(
     destination: VaultDestination,
     modifier: Modifier,
     onOpen: (String) -> Unit,

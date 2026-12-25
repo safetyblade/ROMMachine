@@ -16,6 +16,7 @@ import com.swordfish.lemuroid.app.mobile.feature.settings.SettingsManager
 import com.swordfish.lemuroid.app.shared.game.CoreOptionRefresh
 import com.swordfish.lemuroid.app.shared.game.DisplayEngineOptions
 import com.swordfish.lemuroid.app.shared.game.DisplaySettingsStore
+import com.swordfish.lemuroid.app.shared.game.DolphinPresentation
 import com.swordfish.lemuroid.app.shared.game.DolphinWidePatch
 import com.swordfish.lemuroid.app.shared.game.DualGlass
 import com.swordfish.lemuroid.app.shared.game.DualScreen
@@ -177,6 +178,80 @@ class GameViewModelRetroGameView(
             "viewport=${viewport ?: "unknown"}" + flycastMount?.let { " $it" }.orEmpty()
     }
 
+    @Volatile private var matchedCode: String? = null
+
+    @Volatile private var patchRequested = false
+
+    @Volatile private var submitted = false
+
+    @Volatile private var bootScale = "default"
+
+    internal fun submitProjection(view: GLRetroView) {
+        val code = matchedCode ?: return
+        view.queueEvent {
+            if (matchedCode == code) {
+                view.setCheat(0, true, code, false)
+                submitted = true
+            }
+        }
+    }
+
+    @Volatile private var patchIdentity = "unchecked"
+
+    @Volatile private var preferenceEvidence = ""
+
+    private fun updateEvidence(
+        snapshot: DisplaySettingsStore.Snapshot,
+        namespace: String,
+    ) {
+        if (systemCoreConfig.coreID != CoreID.DOLPHIN_MODERN) return
+
+        fun source(key: String): String {
+            val id = "$namespace:$key"
+            return when (id) {
+                in snapshot.own.engineOptions -> "game"
+                in snapshot.effective.engineOptions -> "inherited"
+                else -> "default"
+            }
+        }
+        val requested = snapshot.effective.engineOptions["$namespace:${DolphinPresentation.SCALE}"]
+        val pending = requested != null && requested != bootScale
+        val change = (snapshot.own.engineOptions[DolphinPresentation.PATCH] == "on") != patchRequested
+        preferenceEvidence =
+            "scale_request=${requested ?: "default"} scale_source=${source(DolphinPresentation.SCALE)} " +
+            "aspect_source=${source(DolphinPresentation.ASPECT)} hack_source=${source(DolphinPresentation.HACK)} " +
+            "reopen_scale=$pending reopen_patch=$change"
+    }
+
+    private fun displayReport(): String? {
+        if (systemCoreConfig.coreID != CoreID.DOLPHIN_MODERN) return null
+        val bounds = retroGameView?.viewport
+        val aperture = bounds?.let { "${it.width()}x${it.height()}" } ?: "unknown"
+        return "boot_scale=$bootScale aperture_fraction=$aperture $preferenceEvidence"
+    }
+
+    private fun patchReport(): String? {
+        if (systemCoreConfig.coreID != CoreID.DOLPHIN_MODERN) return null
+        val match =
+            if (!patchRequested) {
+                "unchecked"
+            } else if (matchedCode == null) {
+                "none"
+            } else {
+                "verified_group"
+            }
+        return "disc=$patchIdentity launch_request=$patchRequested match=$match submitted=$submitted visual=unknown"
+    }
+
+    // A quick state can contain guest RAM written by a previous code. Never delete
+    // the snapshot. Reboot if its recorded projection differs from this launch.
+    private var receiptKey: String? = null
+
+    internal fun recordProjection() {
+        val key = receiptKey ?: return
+        appContext.getSharedPreferences("dolphin-projection", 0).edit().putBoolean(key, matchedCode != null).apply()
+    }
+
     private val observesPerformance = systemCoreConfig.coreID in setOf(CoreID.DOLPHIN_MODERN, CoreID.PLAY_MODERN)
     private val perfProbe = com.swordfish.lemuroid.app.shared.game.GameplayPerformanceProbe()
 
@@ -186,6 +261,10 @@ class GameViewModelRetroGameView(
             coreFrameObserved = reportCoreFrameObserved,
             graphics = reportGraphics,
             launchEvidence = launchEvidence(),
+            displayEvidence = displayReport(),
+            geometryEvidence =
+                if (systemCoreConfig.coreID == CoreID.DOLPHIN_MODERN) DolphinPresentation.hostReport() else null,
+            patchEvidence = patchReport(),
             controllerEvidence = "$controllerDevices $controllerBindings",
             reportedOptions = LibretroEngineReport.safeOptions(options.map { it.key to it.value }),
             coreVideoTiming =
@@ -492,8 +571,8 @@ class GameViewModelRetroGameView(
                         val requestWide =
                             systemCoreConfig.coreID == CoreID.DOLPHIN_MODERN &&
                                 !Riivolution.installed(gameData.game) &&
-                                launchDisplay.own.engineOptions["native:dolphin:wide_patch"] == "on"
-                        val wideCode =
+                                launchDisplay.own.engineOptions[DolphinPresentation.PATCH] == "on"
+                        val group =
                             if (requestWide) {
                                 withContext(Dispatchers.IO) {
                                     DolphinWidePatch.lookup(applicationContext, gameData.gameFiles)
@@ -501,6 +580,27 @@ class GameViewModelRetroGameView(
                             } else {
                                 null
                             }
+                        val wideCode = group?.code
+                        patchIdentity = group?.let { "${it.disc}_rev${it.revision}" } ?: "unchecked"
+                        patchRequested = requestWide
+                        matchedCode = wideCode
+                        submitted = false
+                        val dolphin = systemCoreConfig.coreID == CoreID.DOLPHIN_MODERN
+                        val projectionKey =
+                            if (dolphin && !Riivolution.installed(gameData.game)) {
+                                "${gameData.game.cartridgeId}:${gameData.savesDirectory.absolutePath}"
+                            } else {
+                                null
+                            }
+                        receiptKey = projectionKey
+                        val changedProjection =
+                            projectionKey != null && gameData.quickSaveData != null &&
+                                run {
+                                    val saved = applicationContext.getSharedPreferences("dolphin-projection", 0)
+                                    val prior = saved.all[projectionKey] as? Boolean
+                                    val choice = launchDisplay.own.engineOptions[DolphinPresentation.PATCH]
+                                    DolphinPresentation.skipResume(prior, choice, wideCode != null)
+                                }
                         if (requestWide && wideCode == null) {
                             withContext(Dispatchers.Main) {
                                 android.widget.Toast.makeText(
@@ -542,6 +642,7 @@ class GameViewModelRetroGameView(
                         bootLayout = dual?.value?.replace('/', '-')
                         resumeRoute =
                             when {
+                                changedProjection -> "cold-projection-change"
                                 !requestLoadSave -> "restart"
                                 gameData.quickSaveData != null -> "auto-available"
                                 else -> "cold"
@@ -555,20 +656,32 @@ class GameViewModelRetroGameView(
                                 wideCode?.let { CoreVariable("dolphin_cheats_enabled", "enabled") },
                                 wideCode?.let { CoreVariable("dolphin_cheats_import", "enabled") },
                             )
-                        val priorityKeys = priorityOverrides.map { it.key }.toSet()
+                        val projectionOptions =
+                            if (dolphin) {
+                                DolphinPresentation.options(system.id, display.engineOptions, displayNamespace)
+                            } else {
+                                emptyList()
+                            }
+                        val priorityKeys = (priorityOverrides + projectionOptions).map { it.key }.toSet()
                         val startupOverrides =
-                            smartVisualStartup.filterNot { it.key in priorityKeys } + priorityOverrides
+                            smartVisualStartup.filterNot { it.key in priorityKeys } +
+                                priorityOverrides + projectionOptions
                         val launchData =
-                            if (startupOverrides.isEmpty()) {
+                            if (startupOverrides.isEmpty() && !changedProjection) {
                                 gameData
                             } else {
                                 val keys = startupOverrides.map { it.key }.toSet()
                                 gameData.copy(
+                                    quickSaveData = if (changedProjection) null else gameData.quickSaveData,
                                     coreVariables =
                                         (gameData.coreVariables.filterNot { it.key in keys } + startupOverrides)
                                             .toTypedArray(),
                                 )
                             }
+                        bootScale =
+                            launchData.coreVariables.firstOrNull { it.key == DolphinPresentation.SCALE }?.value
+                                ?: "default"
+                        updateEvidence(launchDisplay, displayNamespace)
                         val retroViewData =
                             buildRetroViewData(
                                 applicationContext,
@@ -749,7 +862,7 @@ class GameViewModelRetroGameView(
             result.getGLRetroEvents()
                 .filter { it.javaClass.simpleName == "CoreFrameRendered" }
                 .first()
-            currentState.wideCode?.let { result.setCheat(0, true, it, false) }
+            submitProjection(result)
             coreFrameMs = android.os.SystemClock.elapsedRealtime() - launchStarted
             reportCoreFrameObserved = true
             val vmuOptions =
@@ -1140,6 +1253,7 @@ class GameViewModelRetroGameView(
                 DisplaySettingsStore(appContext).readSafely(launchedGame?.cartridgeId)
             }
         if (system.id == SystemID.NDS && dualGlass.value?.measured != true) return
+        updateEvidence(snapshot, namespace)
         val display = snapshot.effective
         val dual =
             dualGlass.value?.let {
@@ -1163,7 +1277,14 @@ class GameViewModelRetroGameView(
             options.filterNot { it.key in keys || it.key == pointerOverride?.key } +
                 overrides.filterNot { it.key == pointerOverride?.key } + listOfNotNull(pointerOverride)
         val refresh = CoreOptionRefresh.recoveryRefresh(system.id, desired)
-        updateCoreVariables(CoreOptionRefresh.changed(refresh, current))
+        val live =
+            if (systemCoreConfig.coreID == CoreID.DOLPHIN_MODERN) {
+                val projection = DolphinPresentation.options(system.id, display.engineOptions, namespace)
+                DolphinPresentation.refresh(system.id, DolphinPresentation.reconcile(refresh, projection))
+            } else {
+                refresh
+            }
+        updateCoreVariables(CoreOptionRefresh.changed(live, current))
         if (system.id == SystemID.WII) {
             wiiPointerMode.value =
                 desired.firstOrNull {

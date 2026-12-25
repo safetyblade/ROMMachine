@@ -1,5 +1,7 @@
 package com.swordfish.lemuroid.app.shared.game
 
+import com.swordfish.lemuroid.lib.core.CoreVariable
+import com.swordfish.lemuroid.lib.library.SystemID
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -212,5 +214,28 @@ class DisplaySettingsStoreTest {
         assertTrue(runCatching { first.set(null, "alignment", "stretch") }.isFailure)
         assertTrue(runCatching { first.set(null, "quality", "99") }.isFailure)
         assertTrue(runCatching { first.set("", "hd", "true") }.isFailure)
+    }
+
+    @Test fun dolphinReopenAndLiveRefreshKeepSeparateGeometryAndResolution() {
+        val root = temporary.newFolder()
+        val store = DisplaySettingsStore(root)
+        val policy = DolphinPresentation
+        store.setEngineOption(null, "gc", policy.ASPECT, "1", setOf("1", "2"))
+        store.setEngineOption("xd", "gc", policy.ASPECT, "2", setOf("1", "2"))
+        store.setEngineOption("xd", "gc", policy.SCALE, "3", setOf("1", "2", "3"))
+        val reopened = DisplaySettingsStore(root)
+
+        fun options(id: String) = policy.options(SystemID.GAMECUBE, reopened.read(id).effective.engineOptions, "gc")
+        val boot = policy.reconcile(listOf(CoreVariable(policy.ASPECT, "1")), options("xd"))
+        assertEquals("3", boot.single { it.key == policy.SCALE }.value)
+        assertEquals("1", options("other").single { it.key == policy.ASPECT }.value)
+        for (system in listOf(SystemID.GAMECUBE, SystemID.WII)) {
+            val live = policy.refresh(system, boot)
+            assertTrue(live.none { it.key == policy.SCALE })
+            assertEquals("2", live.single { it.key == policy.ASPECT }.value)
+            assertEquals("disabled", live.single { it.key == policy.HACK }.value)
+        }
+        assertTrue(policy.options(SystemID.WII, emptyMap(), "wii").isEmpty())
+        assertEquals(boot, policy.refresh(SystemID.N64, boot))
     }
 }

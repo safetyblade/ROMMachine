@@ -354,7 +354,7 @@ class DisplayEngineOptions(private val context: Context) {
                             key = "dolphin_efb_scale",
                             title = "Internal resolution",
                             values = listOf("1", "2", "3"),
-                            labels = listOf("Native (1×)", "2× (720p)", "3× (1080p)"),
+                            labels = listOf("Native (1×)", "2× (720p target)", "3× (1080p target)"),
                             restartRequired = true,
                         ),
                         Option(

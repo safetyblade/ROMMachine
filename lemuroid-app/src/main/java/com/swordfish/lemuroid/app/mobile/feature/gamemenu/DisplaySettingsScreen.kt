@@ -93,6 +93,15 @@ fun DisplaySettingsScreen(
         }
     val libretro = libretroHost ?: (game == null || selectedEngine?.host == NativeEngineRegistry.Host.LIBRETRO)
     val system = game?.let { GameSystem.findById(it.systemId).id }
+
+    fun gcDefault(key: String): String? {
+        if (system != com.swordfish.lemuroid.lib.library.SystemID.GAMECUBE) return null
+        return when (key) {
+            "dolphin_widescreen_hack" -> "disabled"
+            "dolphin_aspect_ratio" -> "0"
+            else -> null
+        }
+    }
     val effectsAvailable = libretro && (system == null || ShaderChooser.usesLiveShaderUpdates(system))
     val selectedConfig = coreConfig ?: selectedEngine?.config
     val namespace =
@@ -408,12 +417,22 @@ fun DisplaySettingsScreen(
     @Composable
     fun androidx.compose.foundation.layout.ColumnScope.GraphicsOptions() {
         Text("Modern graphics", style = MaterialTheme.typography.titleMedium)
+        if (system == com.swordfish.lemuroid.lib.library.SystemID.GAMECUBE) {
+            com.swordfish.lemuroid.app.mobile.feature.help.TopicHelp(
+                "gamecube_picture",
+                "Picture and widescreen help",
+                true,
+            )
+        }
         if (selectedConfig?.coreID == com.swordfish.lemuroid.lib.library.CoreID.DOLPHIN_MODERN &&
             cartridge != null && game != null && !com.swordfish.lemuroid.lib.game.rii.Riivolution.installed(game)
         ) {
             val enabled = snapshot.own.engineOptions["native:dolphin:wide_patch"] == "on"
             Text("Bundled widescreen patch", style = MaterialTheme.typography.titleMedium)
-            Text("For matching ISO or GCM discs. Uses Dolphin internal cheats after reopening the game.")
+            Text(
+                "Save in the game before switching. Reopen to apply or remove the patch on a matching " +
+                    "ISO or GCM disc. A change may skip automatic resume.",
+            )
             GameMenuLink(if (enabled) "Patch requested · Turn off" else "Off · Request patch", enabled = editable) {
                 scope.launch {
                     message =
@@ -552,10 +571,17 @@ fun DisplaySettingsScreen(
                                 else -> null
                             }
                         val valueInUse =
-                            saved ?: inherited?.takeIf { it in option.values }
+                            saved ?: gcDefault(option.key) ?: inherited?.takeIf {
+                                it in option.values
+                            }
                                 ?: selectedConfig?.defaultSettings?.firstOrNull { it.key == option.key }?.value
                         val label = valueInUse?.let { option.labels.getOrNull(option.values.indexOf(it)) ?: it }
                         val timingBadge = if (option.restartRequired)"Reopen game to apply" else "Applies live"
+                        if (option.key == "dolphin_efb_scale") {
+                            Text(
+                                "Changes detail only. Exit and reopen the game to apply.",
+                            )
+                        }
                         Text("${option.title}: ${label ?: "Core default"}", style = MaterialTheme.typography.titleSmall)
                         Text(
                             timingBadge,
@@ -684,6 +710,12 @@ fun DisplaySettingsScreen(
         }
         Text("Aspect ratio and layout", style = MaterialTheme.typography.titleMedium)
         Text("Original proportions are the default. Only verified renderer options are shown.")
+        if (system == com.swordfish.lemuroid.lib.library.SystemID.GAMECUBE) {
+            Text(
+                "Auto follows the game. Choose Force standard for a fixed 4:3 picture. Turn off the " +
+                    "geometry hack and bundled patch in Graphics for the original view.",
+            )
+        }
         val presentationOptions = engineOptions.filter { DisplayEngineOptions.isPresentationKey(it.key) }
         if (libretro && namespace != null && game != null) {
             if (presentationOptions.isEmpty()) {
@@ -712,6 +744,7 @@ fun DisplaySettingsScreen(
                         )
                         val current =
                             snapshot.effective.engineOptions["$namespace:${option.key}"]
+                                ?: gcDefault(option.key)
                                 ?: selectedConfig?.defaultSettings?.firstOrNull { it.key == option.key }?.value
                         for ((index, value) in option.values.withIndex()) {
                             val label = option.labels.getOrElse(index) { value }

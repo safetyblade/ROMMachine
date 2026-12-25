@@ -34,6 +34,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.swordfish.lemuroid.R
 import com.swordfish.lemuroid.app.gemrating.GemCatalogueIndex
 import com.swordfish.lemuroid.app.gemrating.GemCataloguePackage
 import com.swordfish.lemuroid.app.gemrating.GemCatalogueVersions
@@ -43,7 +44,11 @@ import com.swordfish.lemuroid.app.gemrating.GemGameplayFeatures
 import com.swordfish.lemuroid.app.gemrating.GemGenreTaxonomy
 import com.swordfish.lemuroid.app.gemrating.GemLocalCorrections
 import com.swordfish.lemuroid.app.gemrating.GemProductionCatalogue
+import com.swordfish.lemuroid.app.gemrating.GemRatingLocalStore
 import com.swordfish.lemuroid.app.gemrating.GemRatingRepository
+import com.swordfish.lemuroid.app.mobile.feature.cartvault.VaultDestination
+import com.swordfish.lemuroid.app.mobile.feature.cartvault.VaultDestinationTile
+import com.swordfish.lemuroid.app.mobile.feature.cartvault.VaultSection
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.CartdeckMenuRow
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.CartridgeFront
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.CatalogueCartridgeFront
@@ -301,12 +306,14 @@ internal fun GemLibraryScreen(
         searching = false
     }
 
+    var collectionParent by rememberSaveable { mutableStateOf("Menu") }
+
     fun returnToGem() {
         linkingReleaseId = null
         page =
             when (page) {
                 "Disc editions", "Search" -> "Browse"
-                "My Ratings", "Stats" -> "My Gems"
+                "My Ratings", "Stats" -> collectionParent
                 else -> "Menu"
             }
     }
@@ -319,60 +326,23 @@ internal fun GemLibraryScreen(
             ) { Text("‹ GEM") }
         }
         when (page) {
-            "Menu" -> {
-                LazyVerticalGrid(
-                    columns = GridCells.Adaptive(300.dp),
-                    modifier = Modifier.weight(1f).fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    items(
-                        listOf(
-                            "For You",
-                            "Browse",
-                            "Game Intelligence",
-                            "My Ratings",
-                            "My Gems",
-                            "Achievements",
-                            "Manage",
-                        ),
-                    ) { destination ->
-                        val title =
-                            when (destination) {
-                                "For You" -> "GemFinder"
-                                "Browse" -> "Catalogue"
-                                "Search" -> "Search & Homebrew"
-                                "Manage" -> "Manage GEM"
-                                "Stats" -> "GEM Stats & Achievements"
-                                else -> destination
-                            }
-                        CartdeckMenuRow(
-                            title = { Text(title) },
-                            onClick = {
-                                if (destination == "Browse" || destination == "Game Intelligence") {
-                                    browseCatalogue = destination == "Browse"
-                                    page = "Browse"
-                                } else {
-                                    page = destination
-                                }
-                            },
-                        )
-                    }
-                    if (onOpenPlayerActivity != null) {
-                        item(span = { GridItemSpan(maxLineSpan) }) {
-                            CartdeckMenuRow(
-                                title = { Text("Player Activity") },
-                                onClick = onOpenPlayerActivity,
-                            )
+            "Menu" ->
+                GemHome(Modifier.weight(1f), onBackToShelf, onOpenPlayerActivity != null) { destination ->
+                    when (destination) {
+                        "Player Activity" -> onOpenPlayerActivity?.invoke()
+                        "Browse", "Game Intelligence" -> {
+                            browseCatalogue = destination == "Browse"
+                            selectedId = null
+                            inspectedId = null
+                            query = ""
+                            page = "Browse"
                         }
-                    }
-                    item(span = { GridItemSpan(maxLineSpan) }) {
-                        TextButton(onClick = onBackToShelf, modifier = Modifier.gemFocusTarget()) {
-                            Text("Back to shelf")
+                        else -> {
+                            collectionParent = "Menu"
+                            page = destination
                         }
                     }
                 }
-            }
             "Manage" ->
                 GemManagementScreen(
                     onCatalogueChanged = { reloading++ },
@@ -385,8 +355,49 @@ internal fun GemLibraryScreen(
                     modifier = Modifier.weight(1f),
                 )
             "My Gems" -> {
-                CartdeckMenuRow(title = { Text("My Ratings") }, onClick = { page = "My Ratings" })
-                CartdeckMenuRow(title = { Text("Stats & Achievements") }, onClick = { page = "Stats" })
+                var ratings by remember { mutableStateOf<Result<List<GemRatingRepository.Rating>>?>(null) }
+                LaunchedEffect(Unit) {
+                    ratings =
+                        withContext(Dispatchers.IO) {
+                            runCatching {
+                                val local = GemRatingLocalStore.open(context)
+                                local.repository.snapshot(local.session).records.filter { it.score != null }
+                                    .sortedByDescending { it.score }
+                            }
+                        }
+                }
+                val installed = remember(games) { games.associateBy { it.cartridgeId } }
+                val ranked =
+                    remember(installed, ratings) { ratings?.getOrNull()?.mapNotNull { installed[it.cartridgeId] } }
+                androidx.compose.foundation.lazy.LazyColumn(Modifier.weight(1f)) {
+                    item {
+                        Text("My Gems", style = MaterialTheme.typography.titleLarge)
+                        CartdeckMenuRow(title = { Text("My Ratings") }, onClick = {
+                            collectionParent = "My Gems"
+                            page = "My Ratings"
+                        })
+                        CartdeckMenuRow(title = { Text("Stats & Achievements") }, onClick = {
+                            collectionParent = "My Gems"
+                            page = "Stats"
+                        })
+                        Text(
+                            when {
+                                ratings == null -> "Loading ratings…"
+                                ranked == null -> "Ratings unavailable for this player."
+                                ranked.isEmpty() -> "Rate an installed cartridge to see it here."
+                                else -> "Your highest rated cartridges first"
+                            },
+                        )
+                    }
+                    items(ranked.orEmpty().size) { index ->
+                        val game = requireNotNull(ranked)[index]
+                        CartdeckMenuRow(
+                            title = { Text(game.displayName()) },
+                            supporting = { Text(cartridgeSystemLabel(game.systemId)) },
+                            onClick = { onOpenCartridge(game) },
+                        )
+                    }
+                }
             }
             "My Ratings" -> GemMyRatingsScreen(games = games, modifier = Modifier.weight(1f))
             "Achievements", "Stats" -> GemStatsScreen(games = achievementGames, modifier = Modifier.weight(1f))
@@ -394,7 +405,10 @@ internal fun GemLibraryScreen(
             "Disc editions" -> GemDiscCatalogueScreen(modifier = Modifier.weight(1f))
             "For You" -> {
                 if (error) {
-                    Text("Catalogue verification failed. Your ratings and saves remain unchanged.")
+                    Column {
+                        Text("Catalogue verification failed. Your ratings and saves remain unchanged.")
+                        TextButton(onClick = { reloading++ }) { Text("Retry") }
+                    }
                 } else if (current == null) {
                     Text("Loading offline catalogue…")
                 } else {
@@ -429,12 +443,13 @@ internal fun GemLibraryScreen(
                     item(span = { GridItemSpan(maxLineSpan) }) {
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(
-                                if (selected == null) "Catalogue" else "Game Intelligence",
+                                if (selected == null && browseCatalogue) "Catalogue" else "Game Intelligence",
                                 style = MaterialTheme.typography.titleLarge,
                             )
                             if (message.isNotBlank()) Text(message)
                             if (error) {
                                 Text("Catalogue verification failed. Your cartridges and saves remain unchanged.")
+                                TextButton(onClick = { reloading++ }) { Text("Retry") }
                             } else if (current == null) {
                                 Text("Loading offline catalogue…")
                             } else {
@@ -889,3 +904,87 @@ private data class CorrectionRequest(
     val customTitle: String? = null,
     val customGenre: String = "",
 )
+
+@Composable
+internal fun GemHome(
+    modifier: Modifier,
+    back: () -> Unit,
+    activity: Boolean,
+    open: (String) -> Unit,
+) {
+    val groups =
+        listOf(
+            "Discover" to
+                listOf(
+                    VaultDestination(
+                        "GemFinder", "Find your next game",
+                        R.drawable.cartdeck_feature_gemfinder, "For You",
+                    ),
+                    VaultDestination(
+                        "Catalogue", "Explore games and editions",
+                        R.drawable.cartdeck_brand_shelf, "Browse",
+                    ),
+                    VaultDestination(
+                        "Game Intelligence", "Identify a cartridge",
+                        R.drawable.cartdeck_action_search, "Game Intelligence",
+                    ),
+                ),
+            "My Collection" to
+                listOf(
+                    VaultDestination(
+                        "My Gems", "Top rated on your Shelf",
+                        R.drawable.ic_favorite_white_16dp, "My Gems",
+                    ),
+                    VaultDestination(
+                        "My Ratings", "Review scores and DeckFit",
+                        R.drawable.cartdeck_feature_gemrating, "My Ratings",
+                    ),
+                ),
+            "Player" to
+                listOfNotNull(
+                    VaultDestination(
+                        "Achievements", "Milestones and progress",
+                        R.drawable.cartdeck_brand_gem, "Achievements",
+                    ),
+                    if (activity) {
+                        VaultDestination(
+                            "Player Activity", "History and play time",
+                            R.drawable.cartdeck_feature_deckfit, "Player Activity",
+                        )
+                    } else {
+                        null
+                    },
+                ),
+            "Management" to
+                listOf(
+                    VaultDestination(
+                        "Manage GEM", "Catalogue and preferences",
+                        R.drawable.cartdeck_brand_settings, "Manage",
+                    ),
+                ),
+        )
+    LazyVerticalGrid(
+        columns =
+            GridCells.Fixed(
+                if (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 344)1 else 2,
+            ),
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        groups.forEach { (label, actions) ->
+            item(span = { GridItemSpan(maxLineSpan) }) { VaultSection(label) }
+            items(actions, key = {
+                it.page
+            }, span = { GridItemSpan(if (it.page == "For You")maxLineSpan else maxOf(1, maxLineSpan / 2)) }) {
+                VaultDestinationTile(it, Modifier.fillMaxWidth(), open)
+            }
+        }
+        item(span = { GridItemSpan(maxLineSpan) }) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                com.swordfish.lemuroid.app.mobile.feature.help.TopicHelp("gem_discover", "GEM help")
+                TextButton(onClick = back, modifier = Modifier.gemFocusTarget()) { Text("Back to shelf") }
+            }
+        }
+    }
+}
