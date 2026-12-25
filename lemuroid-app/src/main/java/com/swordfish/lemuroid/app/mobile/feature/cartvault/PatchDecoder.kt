@@ -72,7 +72,7 @@ internal class PatchDecoder(private val maxOutputBytes: Long = 8L shl 30) {
                                 minOf(maxOutputBytes, parent.usableSpace - RESERVE),
                             ),
                         ) {
-                            "Check source and space. LZMA and FGK are unsupported."
+                            "Xdelta decoding failed. Check the original revision and patch integrity."
                         }
                     else -> error("Select a raw IPS, BPS, UPS or VCDIFF patch")
                 }
@@ -246,7 +246,7 @@ internal class PatchDecoder(private val maxOutputBytes: Long = 8L shl 30) {
         output.fd.sync()
     }
 
-    private fun variable(
+    internal fun variable(
         input: RandomAccessFile,
         end: Long,
     ): Long {

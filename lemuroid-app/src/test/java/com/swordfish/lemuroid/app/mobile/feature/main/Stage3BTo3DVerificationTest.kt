@@ -505,6 +505,55 @@ class Stage3BTo3DVerificationTest {
     }
 
     @Test
+    @Config(qualifiers = "w390dp-h844dp-port")
+    fun cartvaultPatchPhone() = patchGallery("portrait")
+
+    @Test
+    @Config(qualifiers = "w780dp-h390dp-land")
+    fun cartvaultPatchHandheld() = patchGallery("landscape")
+
+    private fun patchGallery(layout: String) {
+        val db =
+            androidx.room.Room.inMemoryDatabaseBuilder(
+                compose.activity,
+                com.swordfish.lemuroid.lib.library.db.RetrogradeDatabase::class.java,
+            ).allowMainThreadQueries().build()
+        try {
+            val games =
+                listOf("Super Smash Bros. (USA).z64", "Golden Sun.gba", "Super Mario World.sfc").mapIndexed { i, file ->
+                    sampleGames().first().copy(
+                        id = i + 1,
+                        fileName = file,
+                        fileUri = "file:///roms/$file",
+                        title = file.substringBeforeLast('.'),
+                        systemId = listOf("n64", "gba", "snes")[i],
+                        cartridgeId = "sample-$i",
+                    )
+                }
+            compose.setContent {
+                CartridgeLibraryTheme {
+                    com.swordfish.lemuroid.app.mobile.feature.cartvault.CartvaultScreen(
+                        enabled = true, games = games, onOpenGuest = {}, onOpenShelf = {}, titleDatabase = db,
+                        onOpenVitaFirmware = {}, onOpenDeviceFit = {}, onOpenDeviceSetup = {}, initialPage = "patch",
+                        visibility =
+                            com.swordfish.lemuroid.app.mobile.feature.cartvault.VaultVisibility(
+                                compose.activity,
+                            ),
+                    )
+                }
+            }
+            compose.onNodeWithText("Create patched cartridge").performClick()
+            compose.onNodeWithText("Super Smash Bros. (USA)").assertExists()
+            compose.onNodeWithText("Choose base file").assertExists()
+            capture("cartpatch-$layout")
+            compose.onNodeWithText("Back").performClick()
+            compose.onNodeWithText("Create patched cartridge").assertExists()
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
     @Config(qualifiers = "w393dp-h852dp-port")
     fun cartvaultHomeRetainsConsoleAndLibraryActions() {
         compose.setContent {

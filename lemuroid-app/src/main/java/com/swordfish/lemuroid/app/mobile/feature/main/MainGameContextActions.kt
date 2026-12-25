@@ -70,6 +70,7 @@ fun MainGameContextActions(
     onSetCustomCoverUri: (Game, String) -> Unit,
     onClearCustomCoverUri: (Game) -> Unit,
     onOpenCartridgeManagement: ((Game) -> Unit)? = null,
+    onCreateModified: ((Game) -> Unit)? = null,
     onOpenVault: (() -> Unit)? = null,
     onHideFromShelf: ((Game) -> Unit)? = null,
     onDeleteGame: ((Game) -> Unit)? = null,
@@ -104,6 +105,7 @@ fun MainGameContextActions(
                 onSetCustomCoverUri = onSetCustomCoverUri,
                 onClearCustomCoverUri = onClearCustomCoverUri,
                 onOpenCartridgeManagement = onOpenCartridgeManagement,
+                onCreateModified = onCreateModified,
                 onOpenVault = onOpenVault,
                 onHideFromShelf = onHideFromShelf,
                 onDeleteGame = onDeleteGame,
@@ -127,6 +129,7 @@ private fun ContextActionContent(
     onSetCustomCoverUri: (Game, String) -> Unit,
     onClearCustomCoverUri: (Game) -> Unit,
     onOpenCartridgeManagement: ((Game) -> Unit)?,
+    onCreateModified: ((Game) -> Unit)?,
     onOpenVault: (() -> Unit)?,
     onHideFromShelf: ((Game) -> Unit)?,
     onDeleteGame: ((Game) -> Unit)?,
@@ -190,6 +193,18 @@ private fun ContextActionContent(
             },
         )
 
+        if (onCreateModified != null &&
+            com.swordfish.lemuroid.app.mobile.feature.cartvault.patchable(selectedGame)
+        ) {
+            ContextActionEntry(
+                label = "Create modified cartridge",
+                icon = R.drawable.cartdeck_brand_cartvault,
+                onClick = {
+                    selectedGameState.value = null
+                    onCreateModified(selectedGame)
+                },
+            )
+        }
         if (onOpenVault != null) {
             ContextActionEntry(
                 label = "Manage in CARTVAULT",

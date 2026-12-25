@@ -2,41 +2,21 @@ package com.swordfish.lemuroid.app.mobile.feature.cartvault
 
 import android.content.Context
 import android.net.Uri
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Column
-import androidx.compose.material3.Button
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.platform.LocalContext
-import com.swordfish.lemuroid.app.shared.game.GameProcessLock
 import com.swordfish.lemuroid.lib.library.GameSystem
 import com.swordfish.lemuroid.lib.library.NativeGameSystems
 import com.swordfish.lemuroid.lib.library.db.RetrogradeDatabase
 import com.swordfish.lemuroid.lib.library.db.entity.Game
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.InputStream
 import java.security.MessageDigest
 import java.util.UUID
 
-private const val MB = 1048576L
+internal const val MB = 1048576L
 private val formats =
     setOf(
         "gb",
@@ -61,12 +41,21 @@ private val formats =
         "ws",
         "wsc",
         "gcm",
+        "iso",
     )
 
-private fun systems(ext: String) =
+internal fun systems(ext: String) =
     GameSystem.all().filter {
-        ext in formats && ext in it.supportedExtensions && NativeGameSystems.active(it.id.dbname)
+        ext in formats && ext in it.supportedExtensions && NativeGameSystems.active(it.id.dbname) &&
+            (ext != "iso" || it.id.dbname in setOf("gc", "ps2", "psp", "psx", "scd"))
     }
+
+internal fun patchable(game: Game): Boolean {
+    val uri = Uri.parse(game.fileUri)
+    return uri.scheme in setOf("file", "content") && uri.fragment == null &&
+        !com.swordfish.lemuroid.lib.storage.local.ArchiveReader.isArchiveUri(uri) &&
+        systems(File(game.fileName).extension.lowercase()).any { it.id.dbname == game.systemId }
+}
 
 internal fun editionId(
     system: String,
@@ -88,7 +77,7 @@ internal fun checkRaw(file: File) {
     }
 }
 
-private fun InputStream.digestTo(
+internal fun InputStream.digestTo(
     target: File?,
     tick: (Long) -> Unit,
 ): String {
@@ -111,7 +100,7 @@ private fun InputStream.digestTo(
             tick(total)
         }
     }
-    require(total > 0) { "Empty file" }
+    require(total > 0) { "The provider returned an empty file. Download it locally and retry." }
     return hash.digest().joinToString("") { "%02x".format(it) }
 }
 
@@ -164,8 +153,17 @@ internal class Editions(context: Context, val db: RetrogradeDatabase) {
         previous: Game?,
         open: (Uri) -> InputStream,
         report: (String) -> Unit,
+        choice: PatchChoice? = null,
+        reviewed: PatchBase? = null,
     ): Game {
         require(title.isNotBlank() && systems(ext).any { it.id.dbname == system })
+        require(source != delta) { "Choose a separate patch file." }
+        if (base != null) {
+            val current = dao.selectByCartridgeId(base.cartridgeId)
+            check(current?.fileUri == source.toString() && current.systemId == system && patchable(current)) {
+                "Library source changed. Select the base cartridge again."
+            }
+        }
         val job = currentCoroutineContext()
         val work = File(root, "incoming")
         check(work.mkdir())
@@ -186,9 +184,29 @@ internal class Editions(context: Context, val db: RetrogradeDatabase) {
             val input = File(work, "base")
             val patch = File(work, "patch")
             check(work.usableSpace > 65 * MB) { "Insufficient staging storage" }
+            if (reviewed != null && choice != null) {
+                check(work.usableSpace >= choice.needed(reviewed)) { "Free more space before installing." }
+            }
+            report("Validating original")
             val src = open(source).use { it.digestTo(input) { n -> tick("Reading original", n) } }
             checkRaw(input)
-            val diff = open(delta).use { it.digestTo(patch) { n -> tick("Reading patch", n) } }
+            val original =
+                reviewed ?: input.inputStream().use {
+                    PatchInputs.base("base.$ext", it) { job.ensureActive() }
+                }
+            require(original.sha256 == src) { "The original changed. Select it again." }
+            val selected =
+                open(delta).use {
+                    PatchInputs.read(it, choice?.label ?: "patch", work, choice, ::tick).single()
+                }
+            require(choice == null || selected == choice) { "Patch changed. Select the modification again." }
+            val diff = selected.hash
+            val problem = selected.mismatch(original)
+            require(problem == null) { problem.orEmpty() }
+            require(original.detected == null || original.detected == system) { "Select the detected console." }
+            require((system == "gc") == (original.detected == "gc")) { "Check the GameCube disc header." }
+            require(selected.remix == null || (ext == "z64" && system == "n64")) { "Select a USA Z64 game." }
+            check(work.usableSpace >= selected.target + 64 * MB) { "Insufficient output storage." }
             val id = previous?.cartridgeId ?: editionId(system, src, diff)
             val name = "edition-$id.$ext"
             val live = File(root, id)
@@ -216,16 +234,45 @@ internal class Editions(context: Context, val db: RetrogradeDatabase) {
                 },
             ) { "This edition is already installed" }
             val out = File(work, name)
+            report("Applying ${selected.format}")
             PatchDecoder().decode(input, patch, out) { offset ->
                 tick("Applying patch", offset)
                 job.isActive
             }
+            report("Verifying output")
             checkRaw(out)
+            require(selected.format == "IPS" || out.length() == selected.target) { "Incomplete output image." }
+            java.io.RandomAccessFile(out, "r").use { f ->
+                if (system == "gc") {
+                    f.seek(28)
+                    require(f.readInt() == 0xc2339f3d.toInt()) { "Patched GameCube header is invalid." }
+                }
+                if (ext == "z64") {
+                    require(f.readInt() == 0x80371240.toInt()) { "Output is not a big-endian Nintendo 64 image." }
+                }
+                if (selected.remix != null) {
+                    f.seek(16)
+                    val expected =
+                        if (selected.remix!!.endsWith(
+                                "PAL60",
+                            )
+                        ) {
+                            0x96d0976a2fb7654fUL.toLong()
+                        } else {
+                            0x34ee47491833c64cL
+                        }
+                    require(
+                        f.readLong() == expected,
+                    ) { "Smash Remix output header mismatch. Check the base and patch." }
+                }
+            }
             val digest = out.inputStream().use { it.digestTo(null) { n -> tick("Verifying output", n) } }
             require(digest != src) { "Patch made no changes" }
             check(input.delete() && patch.delete())
             File(work, "receipt").writeText(listOf(system, src, diff, digest).joinToString("\n"))
             if (previous == null) File(work, "registering").writeText(id)
+            job.ensureActive()
+            report("Registering cartridge")
             job.ensureActive()
             return withContext(NonCancellable) {
                 val backup = File(root, "$id.old")
@@ -246,243 +293,4 @@ internal class Editions(context: Context, val db: RetrogradeDatabase) {
             work.deleteRecursively()
         }
     }
-}
-
-@Composable
-internal fun Cartpatch(
-    games: List<Game>,
-    database: RetrogradeDatabase?,
-    enabled: Boolean,
-    authorise: suspend() -> Boolean,
-    play: (Game) -> Unit,
-    view: (Game) -> Unit,
-    shelf: () -> Unit,
-) {
-    val context = LocalContext.current
-    Text("CARTPATCH", style = MaterialTheme.typography.titleLarge)
-    if (database == null) {
-        Text("Open the library to manage cartridges.")
-        return
-    }
-    val editions = remember(database) { Editions(context, database) }
-    val resolver = context.contentResolver
-    val scope = rememberCoroutineScope()
-    var status by remember { mutableStateOf("") }
-    var job by remember { mutableStateOf<Job?>(null) }
-    var source by remember { mutableStateOf<Uri?>(null) }
-    var delta by remember { mutableStateOf<Uri?>(null) }
-    var ext by remember { mutableStateOf("") }
-    var system by remember { mutableStateOf("") }
-    var name by remember { mutableStateOf("") }
-    var fmt by remember { mutableStateOf("") }
-    var base by remember { mutableStateOf<Game?>(null) }
-    var previous by remember { mutableStateOf<Game?>(null) }
-    var result by remember { mutableStateOf<Game?>(null) }
-    var creating by remember { mutableStateOf(false) }
-    var remove by remember { mutableStateOf<Game?>(null) }
-
-    fun open(uri: Uri) = requireNotNull(resolver.openInputStream(uri)) { "Select the file again" }
-
-    fun operation(block: suspend () -> Unit) {
-        if (job != null) return
-        job =
-            scope.launch {
-                try {
-                    check(authorise()) { "Installation was not authorised" }
-                    withContext(Dispatchers.IO) {
-                        check(
-                            GameProcessLock.withIdleAccess(context) {
-                                editions.recover()
-                                block()
-                            },
-                        ) { "Close gameplay first" }
-                    }
-                } catch (e: Exception) {
-                    status = if (!isActive) "Cancelled" else e.message ?: "Invalid or truncated patch"
-                } finally {
-                    job = null
-                }
-            }
-    }
-    LaunchedEffect(editions) {
-        withContext(Dispatchers.IO) {
-            runCatching {
-                GameProcessLock.withIdleAccess(context) {
-                    editions.recover()
-                }
-            }.onFailure { status = "Check managed storage before installing." }
-        }
-    }
-
-    fun select(
-        uri: Uri,
-        label: String,
-        game: Game?,
-    ) {
-        source = uri
-        base = game
-        ext = File(label).extension.lowercase()
-        val choices = systems(ext)
-        system = game?.systemId ?: choices.singleOrNull()?.id?.dbname.orEmpty()
-        name = previous?.displayName() ?: (game?.displayName() ?: File(label).nameWithoutExtension) + " edition"
-        status = if (choices.isEmpty()) "Choose a supported raw single-file game" else label
-    }
-    val pick =
-        rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-            if (uri != null) {
-                runCatching {
-                    val label =
-                        resolver.query(uri, arrayOf("_display_name"), null, null, null)?.use {
-                            if (it.moveToFirst()) it.getString(0) else null
-                        }
-                    select(uri, requireNotNull(label), null)
-                }.onFailure { status = "Cannot read this file" }
-            }
-        }
-    val patch =
-        rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-            if (uri != null) {
-                delta = null
-                job =
-                    scope.launch {
-                        try {
-                            fmt =
-                                withContext(Dispatchers.IO) {
-                                    java.io.DataInputStream(open(uri)).use {
-                                        when (it.readInt()) {
-                                            0x55505331 -> "UPS · Forward CRC checks"
-                                            0x42505331 -> "BPS · Source and output CRC checked during install"
-                                            0x50415443 -> {
-                                                require(it.readUnsignedByte() == 72)
-                                                "IPS · Revision unverified"
-                                            }
-                                            0xd6c3c400.toInt() -> "Xdelta · Revision unverified"
-                                            else -> error("Unsupported patch")
-                                        }
-                                    }
-                                }
-                            delta = uri
-                        } catch (e: Exception) {
-                            status = "Choose a raw Xdelta, IPS, UPS or BPS patch"
-                        } finally {
-                            job = null
-                        }
-                    }
-            }
-        }
-    if (status.isNotBlank()) Text(status)
-    if (job != null) {
-        OutlinedButton(onClick = { job?.cancel() }) { Text("Cancel") }
-        return
-    }
-    if (!enabled) {
-        Text("Available after library refresh")
-        return
-    }
-    result?.let { game ->
-        Text(game.displayName(), style = MaterialTheme.typography.titleMedium)
-        Button(onClick = { play(game) }) { Text("Play Now") }
-        OutlinedButton(onClick = { view(game) }) { Text("View Cartridge") }
-        OutlinedButton(onClick = shelf) { Text("Return to Shelf") }
-        OutlinedButton(onClick = { result = null }) { Text("Manage editions") }
-        return
-    }
-
-    fun start(old: Game?) {
-        previous = old
-        creating = true
-        source = null
-        delta = null
-        status = ""
-        remove = null
-    }
-    if (!creating) {
-        Text("Offline editions · Originals and saves stay separate")
-        Text("Xdelta / VCDIFF, IPS, BPS and forward UPS. No LZMA or FGK.", style = MaterialTheme.typography.bodySmall)
-        Button(onClick = { start(null) }) { Text("Create patched cartridge") }
-        games.filter(editions::owns).forEach { game ->
-            Column {
-                Text(game.displayName(), style = MaterialTheme.typography.titleMedium)
-                OutlinedButton(onClick = { view(game) }) { Text("View Cartridge") }
-                OutlinedButton(onClick = {
-                    operation {
-                        val file = editions.file(game)
-                        val expected = File(file.parentFile, "receipt").readLines().last()
-                        val task = currentCoroutineContext()
-                        check(
-                            file.inputStream().use {
-                                it.digestTo(null) { task.ensureActive() }
-                            } == expected,
-                        ) { "Checksum changed. Repair this edition." }
-                        status = "Verified · SHA-256 $expected"
-                    }
-                }) { Text("Verify installation") }
-                OutlinedButton(onClick = { start(game) }) { Text("Repair or update") }
-                OutlinedButton(onClick = {
-                    if (remove != game) {
-                        remove = game
-                    } else {
-                        operation {
-                            val dao = database.gameDao()
-                            check(dao.selectById(game.id)?.fileUri == game.fileUri)
-                            dao.delete(listOf(game))
-                            check(editions.file(game).parentFile!!.deleteRecursively())
-                            status = "Edition removed · Saves retained"
-                        }
-                    }
-                }) { Text(if (remove == game) "Confirm removal · Keep saves" else "Remove edition") }
-            }
-        }
-        return
-    }
-    Text(
-        previous?.let {
-            "Replace ${it.displayName()} · Keep identity and saves"
-        } ?: "Create patched cartridge",
-        style = MaterialTheme.typography.titleMedium,
-    )
-    Text("Use an uncompressed single-file game. No archives, encrypted images or disc sets.")
-    OutlinedButton(onClick = { pick.launch(arrayOf("*/*")) }) { Text("Choose base file") }
-    var query by remember { mutableStateOf("") }
-    OutlinedTextField(query, { query = it }, label = { Text("Find an existing cartridge") })
-    if (query.isNotBlank()) {
-        games.filter {
-            it.displayName().contains(query, true) &&
-                File(it.fileName).extension.lowercase() in formats &&
-                Uri.parse(it.fileUri).scheme in listOf("file", "content")
-        }.take(12).forEach {
-            OutlinedButton(onClick = { select(Uri.parse(it.fileUri), it.fileName, it) }) { Text(it.displayName()) }
-        }
-    }
-    if (source != null) {
-        systems(ext).forEach { option ->
-            OutlinedButton(onClick = {
-                system = option.id.dbname
-            }) { Text((if (system == option.id.dbname)"✓ " else "") + context.getString(option.titleResId)) }
-        }
-        OutlinedButton(onClick = { patch.launch(arrayOf("*/*")) }) { Text("Choose patch") }
-        if (delta != null) {
-            Text(fmt)
-            OutlinedTextField(name, { name = it }, enabled = previous == null, label = { Text("Cartridge name") })
-            Text("Managed storage · .$ext · ${context.noBackupFilesDir.usableSpace / MB} MiB available")
-            Button(enabled = name.isNotBlank() && system.isNotBlank(), onClick = {
-                operation {
-                    result =
-                        editions.publish(
-                            source!!,
-                            delta!!,
-                            ext,
-                            system,
-                            name,
-                            base,
-                            previous,
-                            ::open,
-                        ) { status = it }
-                    status = "Installation successful"
-                    creating = false
-                }
-            }) { Text(if (previous == null)"Apply and install" else "Replace edition") }
-        }
-    }
-    OutlinedButton(onClick = { creating = false }) { Text("Cancel") }
 }

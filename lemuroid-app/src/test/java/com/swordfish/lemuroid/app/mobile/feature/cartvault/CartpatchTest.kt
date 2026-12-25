@@ -121,4 +121,108 @@ class CartpatchTest {
         assertFalse(output.exists())
         assertEquals(3L shl 30, original.length())
     }
+
+    private fun bundle(vararg entries: Pair<String, ByteArray>): File =
+        temp.newFile().apply {
+            java.util.zip.ZipOutputStream(outputStream()).use { zip ->
+                for ((name, bytes) in entries) {
+                    zip.putNextEntry(java.util.zip.ZipEntry(name))
+                    zip.write(bytes)
+                    zip.closeEntry()
+                }
+            }
+        }
+
+    private fun inspect(file: File) =
+        file.inputStream().use { stream ->
+            PatchInputs.read(stream, "opaque", temp.newFolder()) { _, _ -> }
+        }
+
+    @Test fun packageDiscoveryIsSignatureBasedAndRejectsUnsafePaths() {
+        val raw = temp.newFile().apply { writeBytes(ips()) }
+        val choices = inspect(bundle("run.exe" to ips(), "folder/a" to ips(), "b.ips" to ips()))
+        assertEquals(listOf("folder/a", "b.ips"), choices.map { it.entry })
+        assertEquals(inspect(raw).single().hash, choices.first().hash)
+        listOf("../a", "/b", "drive:c", "a/../b").forEach {
+            assertTrue(runCatching { inspect(bundle(it to ips())) }.isFailure)
+        }
+        assertTrue(runCatching { inspect(bundle("run.sh" to ips())) }.isFailure)
+        assertTrue(runCatching { inspect(bundle("a" to ips(), "A" to ips())) }.isFailure)
+        val base = PatchInputs.base("game.gba", "ABC".byteInputStream()) {}
+        assertTrue(choices.first().copy(sourceCrc = 2).mismatch(base)!!.contains("CRC32"))
+        assertTrue(choices.first().copy(requiredSource = 4).mismatch(base)!!.contains("larger"))
+    }
+
+    @Test fun selectedGameCubeIsoPatchPublishesOnlyAfterVerification() = publication(true)
+
+    @Test fun selectedZ64PatchPublishesOnlyAfterVerification() = publication(false)
+
+    private fun publication(gc: Boolean) =
+        runBlocking {
+            val context = RuntimeEnvironment.getApplication()
+            val db =
+                Room.inMemoryDatabaseBuilder(
+                    context,
+                    RetrogradeDatabase::class.java,
+                ).allowMainThreadQueries().build()
+            try {
+                val editions = Editions(context, db)
+                editions.recover()
+                val bytes = ByteArray(131072)
+                val console = if (gc) "gc" else "n64"
+                val ext = if (gc) "iso" else "z64"
+                val header = java.nio.ByteBuffer.wrap(bytes)
+                if (gc) header.putInt(28, 0xc2339f3d.toInt()) else header.putInt(0, 0x80371240.toInt())
+                val original = temp.newFile("disc.$ext").apply { writeBytes(bytes) }
+                val delta =
+                    bundle(
+                        "scripts/run.cmd" to ips(),
+                        "patches/one.ips" to ips(),
+                        "patches/two.ips" to
+                            ips().also {
+                                it[7] = 66
+                                it[10] = 89
+                            },
+                    )
+                val inspected = PatchInputs.base(original.name, bytes.inputStream()) {}
+                assertEquals(console, inspected.detected)
+                val patch = inspect(delta).last()
+                val dir = temp.newFolder()
+                delta.inputStream().use { PatchInputs.read(it, "ZIP", dir, patch) { _, _ -> } }
+                val output = File(dir, "output")
+                PatchDecoder().decode(original, File(dir, "patch"), output) { true }
+                assertEquals(89, output.readBytes()[66].toInt())
+                if (gc && GameSystem.all().none { it.id.dbname == "gc" }) {
+                    assertTrue(systems("iso").none { it.id.dbname == "gc" })
+                    return@runBlocking
+                }
+
+                suspend fun publish(
+                    pick: PatchChoice = patch,
+                    cancel: Boolean = false,
+                ) = editions.publish(
+                    Uri.fromFile(original), Uri.fromFile(delta), ext, console, "Test edition", null, null,
+                    { File(it.path!!).inputStream() }, {
+                        if (cancel && it.startsWith("Verifying")) throw kotlinx.coroutines.CancellationException()
+                    }, pick, inspected,
+                )
+                assertTrue(runCatching { publish(patch.copy(hash = "changed")) }.isFailure)
+                assertTrue(
+                    runCatching {
+                        publish(
+                            cancel = true,
+                        )
+                    }.exceptionOrNull() is kotlinx.coroutines.CancellationException,
+                )
+                assertFalse(File(editions.root, "incoming").exists())
+                val game = publish()
+                assertEquals(89, editions.file(game).readBytes()[66].toInt())
+                assertTrue(original.readBytes().contentEquals(bytes))
+                Editions(context, db).recover()
+                assertEquals(game, db.gameDao().selectByCartridgeId(game.cartridgeId))
+                assertTrue(runCatching { publish() }.isFailure)
+            } finally {
+                db.close()
+            }
+        }
 }

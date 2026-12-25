@@ -2011,6 +2011,7 @@ private fun writeGrantHeld(context: Context): Boolean {
  */
 @Composable
 internal fun CartridgeManagementDestination(
+    onCreateModified: (Game) -> Unit,
     authoriseVita: suspend () -> Boolean,
     game: Game,
     database: RetrogradeDatabase,
@@ -2146,6 +2147,13 @@ internal fun CartridgeManagementDestination(
                     Text("Import Save for ${game.displayName()}")
                 }
             }
+        }
+        if (com.swordfish.lemuroid.app.mobile.feature.cartvault.patchable(game)) {
+            androidx.compose.material3.OutlinedButton(
+                onClick = { onCreateModified(game) },
+                enabled = !busy && !deleted,
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+            ) { Text("Create modified cartridge") }
         }
         CartridgeManagementScreen(
             upgradeCard = cardModel,

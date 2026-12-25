@@ -75,6 +75,7 @@ internal fun CartvaultScreen(
     onOpenDeviceSetup: (() -> Unit)? = null,
     onOpenSystemManagement: (() -> Unit)? = null,
     initialPage: String = "home",
+    patchBaseId: String? = null,
     onInitialPageConsumed: (() -> Unit)? = null,
     librarySyncInProgress: Boolean = !enabled,
     authoriseVita: suspend () -> Boolean = { false },
@@ -87,13 +88,18 @@ internal fun CartvaultScreen(
     restartModified: ((Game) -> Unit)? = null,
 ) {
     var page by rememberSaveable { mutableStateOf(initialPage) }
+    var requestedGame by rememberSaveable { mutableStateOf(patchBaseId) }
     LaunchedEffect(initialPage) {
         if (initialPage != "home") {
             page = initialPage
+            requestedGame = patchBaseId
             onInitialPageConsumed?.invoke()
         }
     }
-    BackHandler(enabled = page != "home") { page = "home" }
+    BackHandler(enabled = page != "home") {
+        page = "home"
+        requestedGame = null
+    }
 
     val context = LocalContext.current
     com.swordfish.lemuroid.app.mobile.feature.product.CartdeckSafeSaveTheme {
@@ -108,6 +114,16 @@ internal fun CartvaultScreen(
             }
             if (page == "screenshots") {
                 ScreenshotGallery { page = "home" }
+                return@Surface
+            }
+            if (page == "patch") {
+                Cartpatch(
+                    games, titleDatabase, enabled, authoriseVita, onOpenGuest, onOpenCartridge, onOpenShelf,
+                    requestedGame, {
+                        page = "home"
+                        requestedGame = null
+                    },
+                )
                 return@Surface
             }
             val scroll = rememberScrollState()
@@ -239,16 +255,6 @@ internal fun CartvaultScreen(
                         Text("‹ Back to CARTVAULT")
                     }
                     when (page) {
-                        "patch" ->
-                            Cartpatch(
-                                games,
-                                titleDatabase,
-                                enabled,
-                                authoriseVita,
-                                onOpenGuest,
-                                onOpenCartridge,
-                                onOpenShelf,
-                            )
                         "consoles" -> {
                             VaultSection("Consoles")
                             onOpenConsoleManager?.let {

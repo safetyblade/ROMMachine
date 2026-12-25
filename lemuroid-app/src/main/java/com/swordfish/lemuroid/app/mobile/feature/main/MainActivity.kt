@@ -405,7 +405,13 @@ class MainActivity :
             }
 
             val gemCartridgeId = rememberSaveable { mutableStateOf<String?>(null) }
+            val patchBaseId = rememberSaveable { mutableStateOf<String?>(null) }
             val cartvaultInitialPage = rememberSaveable { mutableStateOf("home") }
+            val createModified = { game: Game ->
+                patchBaseId.value = game.cartridgeId
+                cartvaultInitialPage.value = "patch"
+                navController.navigateToRoute(MainRoute.CARTVAULT)
+            }
             val coverGameId = rememberSaveable { mutableStateOf<Int?>(null) }
             val geometry = LocalCartridgeGeometry.current
             val pickupSource = remember { mutableStateOf<Rect?>(null) }
@@ -901,7 +907,11 @@ class MainActivity :
                                 navController.navigate("files/${FileManagerEntry.CARTVAULT_STORAGE.name}")
                             },
                             initialPage = cartvaultInitialPage.value,
-                            onInitialPageConsumed = { cartvaultInitialPage.value = "home" },
+                            patchBaseId = patchBaseId.value,
+                            onInitialPageConsumed = {
+                                cartvaultInitialPage.value = "home"
+                                patchBaseId.value = null
+                            },
                             authoriseVita = { authoriseDevicePolicyChange(profileHost) },
                             onVitaCatalogueChanged = { explicit ->
                                 withContext(Dispatchers.IO) {
@@ -1303,6 +1313,7 @@ class MainActivity :
                         val game = gemRoster.firstOrNull { it.cartridgeId == cartridgeId }
                         if (game != null) {
                             CartridgeManagementDestination(
+                                onCreateModified = createModified,
                                 authoriseVita = { authoriseDevicePolicyChange(profileHost) },
                                 game = game,
                                 database = retrogradeDb,
@@ -1541,6 +1552,7 @@ class MainActivity :
                     } else {
                         { game -> deleteCandidate.value = game }
                     },
+                onCreateModified = createModified,
                 onOpenCartridgeManagement = { game ->
                     navController.navigate("library/cartridge/${game.cartridgeId}")
                 },
