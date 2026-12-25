@@ -866,6 +866,7 @@ fun cartridgeArtworkRequest(
 ): ImageRequest =
     ImageRequest.Builder(context)
         .data(game.displayCoverUrl())
+        .apply { if (handheldCover(game.systemId)) allowHardware(false) }
         .networkCachePolicy(if (offline) coil.request.CachePolicy.DISABLED else coil.request.CachePolicy.ENABLED)
         .memoryCacheKey("${game.id}:${game.displayCoverUrl()}:$revision")
         .memoryCachePolicy(
@@ -1160,7 +1161,7 @@ private fun CartridgeFrontArtwork(
                     CartridgeFallbackApertureArt(palette = palette, modifier = Modifier.fillMaxSize())
                 }
                 // Installed cartridges retain custom > indexed > fallback artwork without distortion.
-                CoverPicture(artwork, placement) { coverLoaded = it }
+                CoverPicture(artwork, placement, systemId) { coverLoaded = it }
             }
         }
 

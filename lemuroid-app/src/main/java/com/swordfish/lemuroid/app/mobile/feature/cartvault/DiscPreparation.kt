@@ -38,7 +38,7 @@ internal object DiscPreparation {
                 else -> null
             }
         if (format == null) {
-            return file.outputStream().buffered().use { PatchInputs.base(name, input, it, tick) }
+            return file.outputStream().buffered().use { PatchInputs.base(name, input, it, tick = tick) }
         }
         val folder = file.parentFile!!
 
@@ -49,11 +49,12 @@ internal object DiscPreparation {
         }
         stage("Preparing $format as ISO")
         var sparse = false
+        var footer: CisoFooter? = null
         val temporary = File(folder, "input.rvz")
         try {
             file.outputStream().buffered(131072).use { output ->
                 when (format) {
-                    "CISO" -> sparse = ciso(input, output, ::space, tick)
+                    "CISO" -> sparse = ciso(input, output, ::space, { footer = it }, tick)
                     "GCZ" -> gcz(input, output, ::space, tick)
                     else -> {
                         stage("Staging RVZ")
@@ -64,11 +65,18 @@ internal object DiscPreparation {
                     }
                 }
             }
+        } catch (e: java.io.EOFException) {
+            throw IllegalArgumentException("Incomplete $format map, block or footer. Choose a complete disc image.", e)
         } finally {
             temporary.delete()
         }
+        footer?.let {
+            stage("Restoring marked NKit padding")
+            it.restore(file, tick)
+        }
         stage("Validating prepared ISO")
-        val base = file.inputStream().use { PatchInputs.base("prepared.iso", it, null, tick) }
+        val base = file.inputStream().use { PatchInputs.base("prepared.iso", it, null, footer, tick) }
+        footer?.verify(base)
         require(base.detected == "gc") { "This $format does not contain a GameCube game." }
         return base.copy(name = name, prepared = format, sparse = sparse)
     }
@@ -86,6 +94,7 @@ internal object DiscPreparation {
         input: DataInputStream,
         out: OutputStream,
         space: (Long) -> Unit,
+        trailer: (CisoFooter?) -> Unit = {},
         tick: (Long) -> Unit,
     ): Boolean {
         val head = ByteArray(32768).also(input::readFully)
@@ -119,9 +128,8 @@ internal object DiscPreparation {
             }
         }
         // Writers may pad the last stored block to its physical block boundary.
-        if (input.read() >= 0) {
-            val padding = count * block.toLong() - SIZE
-            require(head[7 + count].toInt() == 1 && padding > 0) { "Unexpected CISO trailing data." }
+        val padding = count * block.toLong() - SIZE
+        if (head[7 + count].toInt() == 1 && padding > 0 && input.read() >= 0) {
             var left = padding.toInt() - 1
             while (left > 0) {
                 val n = minOf(left, data.size)
@@ -129,8 +137,8 @@ internal object DiscPreparation {
                 left -= n
                 tick(done)
             }
-            require(input.read() < 0) { "CISO contains extra blocks." }
         }
+        trailer(CisoFooter.read(input, block, head, count))
         return sparse
     }
 

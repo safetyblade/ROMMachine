@@ -50,18 +50,10 @@ fun PlayerActivityRoute(
     val now = remember(summary) { System.currentTimeMillis() }
     val format = PlayerActivityPresentation
     val days = remember(summary) { format.dailyTotals(summary?.history.orEmpty()) }
+    val query = androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf("") }
     val groups =
-        remember(summary) {
-            if (summary == null) {
-                emptyList()
-            } else {
-                listOf(
-                    "Recently played" to summary.recentlyPlayed,
-                    "Most played" to format.mostPlayed(summary),
-                    "Favourites" to summary.favourites,
-                    "All games" to summary.perCartridge,
-                ).filter { it.second.isNotEmpty() }
-            }
+        remember(summary, covers, query.value) {
+            if (summary == null) emptyList() else activityGroups(summary, covers.keys, query.value)
         }
     LazyColumn(modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item { TextButton(onClick = onBack) { Text("‹ GEM") } }
@@ -112,8 +104,21 @@ fun PlayerActivityRoute(
                     }
                 }
             }
+            if (groups.isEmpty()) item { Text("No played games remain in your library. Your history is saved.") }
             groups.forEach { (title, rows) ->
+                if (title == "All games") {
+                    item {
+                        androidx.compose.material3.OutlinedTextField(
+                            value = query.value,
+                            onValueChange = { query.value = it.take(100) },
+                            label = { Text("Search all games") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
                 item { Text(title, style = MaterialTheme.typography.titleLarge) }
+                if (rows.isEmpty()) item { Text("No matching games. Try another title or console.") }
                 items(rows, key = { "$title-${it.cartridgeId}" }) { row ->
                     Card(Modifier.fillMaxWidth().focusable()) {
                         Row(
@@ -126,7 +131,7 @@ fun PlayerActivityRoute(
                             Surface(Modifier.size(56.dp, 72.dp), shape = MaterialTheme.shapes.small) {
                                 if (art?.displayCoverUrl() != null) {
                                     val request = remember(art) { cartridgeArtworkRequest(context, art, 0, true) }
-                                    CoverPicture(request, coverPlacement(art.cartridgeId)) {}
+                                    CoverPicture(request, coverPlacement(art.cartridgeId), art.systemId) {}
                                 } else {
                                     Box(contentAlignment = Alignment.Center) { Text(console) }
                                 }
@@ -158,4 +163,28 @@ fun PlayerActivityRoute(
             }
         }
     }
+}
+
+internal fun activityGroups(
+    summary: PlayerActivitySummary,
+    library: Set<String>,
+    query: String,
+): List<Pair<String, List<CartridgeActivity>>> {
+    val visible = summary.perCartridge.filter { it.cartridgeId in library }
+    if (visible.isEmpty()) return emptyList()
+
+    fun title(row: CartridgeActivity) = shelfPresentationTitle(PlayerActivityPresentation.displayTitle(row))
+    val term = query.trim()
+    val matches =
+        visible.filter {
+            title(it).contains(term, true) ||
+                it.systemId.contains(term, true) ||
+                cartridgeSystemLabel(it.systemId).contains(term, true)
+        }
+    return listOf(
+        "Recently played" to visible.take(10),
+        "Most played" to PlayerActivityPresentation.mostPlayed(summary.copy(perCartridge = visible)),
+        "Favourites" to visible.filter { it.isFavorite },
+        "All games" to matches.sortedBy { title(it).lowercase() },
+    ).filter { it.first == "All games" || it.second.isNotEmpty() }
 }

@@ -179,7 +179,8 @@ internal object HelpCentreCatalog {
                     listOf(
                         "Open a cartridge, choose Setup → Cartridge artwork, then Get artwork where " +
                             "available or Upload / replace image. Keep access to imported images.",
-                        "Smart Fit shows the whole cover with a background drawn from it. Original keeps " +
+                        "Smart Fit shows the whole cover. Handheld covers use a smooth colour " +
+                            "background to avoid repeating logos. Original keeps " +
                             "the whole image on plain glass. Cover Fill crops the edges.",
                         "Choose Custom Position to zoom and move the image. Select Save framing to keep the" +
                             " preview. Reset framing then save to restore Smart Fit. Framing leaves the image " +
@@ -958,7 +959,9 @@ internal object HelpCentreCatalog {
                     listOf(
                         "Full Preview separates surface selection (Shelf, Handheld, Application) from " +
                             "orientation (Portrait, Landscape) and renders actual CARTDECK gameplay housing " +
-                            "and cartridge components while preserving all unapplied draft edits.",
+                            "and cartridge components while preserving all unapplied draft edits. Choose a " +
+                            "tab above Full preview. Back or Cancel returns to your draft. Use Apply in the " +
+                            "editor to save.",
                     ),
                 keywords = listOf("full preview", "portrait", "landscape", "handheld preview"),
                 relatedIds = listOf("studio_apply_cancel", "customisation_levels"),
@@ -1466,9 +1469,18 @@ internal object HelpCentreCatalog {
                         "If a gamepad button behaves unexpectedly, open Settings -> Controllers -> Controls to " +
                             "re-map inputs or reset bindings.",
                         "If audio stops after switching apps or overlays, open and close the Game Menu once " +
-                            "to re-acquire audio focus cleanly.",
+                            "to re-acquire audio focus cleanly. For metallic Wii U sound compare the same " +
+                            "scene on the device speaker and headphones. Report the output, game speed and " +
+                            "whether the picture also stutters through Support.",
                     ),
-                keywords = listOf("controller problem", "no sound", "audio crackle", "input stuck"),
+                keywords =
+                    listOf(
+                        "controller problem",
+                        "no sound",
+                        "audio crackle",
+                        "Wii U metallic robotic",
+                        "input stuck",
+                    ),
                 relatedIds = listOf("controller_mapping", "audio_guide"),
                 actions = listOf(HelpActionTarget.OPEN_CONTROLLERS),
             ),
@@ -1548,7 +1560,9 @@ internal object HelpCentreCatalog {
                             " a patch inside a ZIP or 7z. Check the selected variant, region, revision and available " +
                             "space before installing.",
                         "CARTPATCH prepares supported GameCube CISO, GCZ and RVZ discs automatically. " +
-                            "For RVZ use Zstandard, Bzip2 or no compression and blocks up to 4 MiB. " +
+                            "CISO supports aligned padding and recognised NKit recovery data. For an " +
+                            "incomplete block or footer, copy the complete image again. For RVZ use " +
+                            "Zstandard, Bzip2 or no compression and blocks up to 4 MiB. " +
                             "Allow space for the temporary ISO, patch package and installed copy. " +
                             "RVZ also needs a temporary copy of the selected image.",
                         "For Akaneia Builder 1.0.1 choose Melee USA Rev 2 and the original 7z or patch.xdelta. " +
@@ -1724,7 +1738,9 @@ internal object HelpCentreCatalog {
                         "Use Capture during play when available. Open CARTVAULT → Screenshots for the " +
                             "current player. Search by game or filter by console. Older captures may lack a " +
                             "console label.",
-                        "Open the picture to view it full screen. Share sends a copy to an app you choose. " +
+                        "Open the picture to view it full screen. Some older portrait captures are " +
+                            "automatically framed. Use Show original to see the borders. Sharing and export " +
+                            "keep the original image. Share sends a copy to an app you choose. " +
                             "Export saves a PNG to your chosen location. Delete requires confirmation and has " +
                             "no undo.",
                         "If a picture is unavailable, keep the original and try another capture during " +
@@ -1890,8 +1906,14 @@ internal object HelpCentreCatalog {
                         "My Gems orders your installed, rated games by score. My Ratings lets you review " +
                             "saved scores and DeckFit. Confirm the active player before editing.",
                         "Achievements shows recorded milestones. Player Activity shows tracked sessions, " +
-                            "recent games and play time. Missing history cannot be inferred from a save file. " +
+                            "recent and most played games and play time. Search All games by title or " +
+                            "console. Removed cartridges still count towards historical totals. Missing " +
+                            "history cannot be inferred from a save file. " +
                             "Use Manage GEM for preferences and catalogue management.",
+                        "In Catalogue choose Web search & homebrew → Add website. Enter a name and " +
+                            "HTTPS address. A search address needs {query}. Save, then use My Sources to " +
+                            "open or search a site in your browser. The menu beside each source lets you " +
+                            "edit or remove it. Curated Homebrew links stay separate.",
                     ),
                 relatedIds = listOf("gem_discover", "profiles_switching"),
             ),

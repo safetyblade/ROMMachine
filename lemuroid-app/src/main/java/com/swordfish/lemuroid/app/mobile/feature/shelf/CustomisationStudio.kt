@@ -573,29 +573,9 @@ internal fun CoordinatedLivePreview(
     modifier: Modifier = Modifier,
 ) {
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Row(
-                modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                StudioPreviewMode.values().forEach { tab ->
-                    FilterChip(
-                        selected = mode == tab,
-                        onClick = { onModeChange(tab) },
-                        label = { Text(tab.title, maxLines = 1, softWrap = false) },
-                    )
-                }
-            }
-            if (onFullPreview != null) {
-                TextButton(onClick = onFullPreview) {
-                    Text("Full preview", maxLines = 1, softWrap = false)
-                }
-            }
+        PreviewTabs(mode, onModeChange)
+        if (onFullPreview != null) {
+            TextButton(onClick = onFullPreview, modifier = Modifier.fillMaxWidth()) { Text("Full preview") }
         }
         when (mode) {
             StudioPreviewMode.SHELF -> CartdeckAppearancePreview(appearance, height = compactHeight)
@@ -2408,20 +2388,7 @@ private fun StudioFullPreviewContent(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        // Surface selector row (separated cleanly from orientation to prevent wrapping)
-        Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            StudioPreviewMode.values().forEach { tab ->
-                FilterChip(
-                    selected = mode == tab,
-                    onClick = { onMode(tab) },
-                    label = { Text(tab.title, maxLines = 1, softWrap = false) },
-                )
-            }
-        }
+        PreviewTabs(mode, onMode)
         // Dedicated orientation selector row (horizontally scrollable for compact screens & large font scale)
         Row(
             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
@@ -2835,4 +2802,20 @@ private fun StudioAccessibilityContent(
     }
     Text("Text & focus preview", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
     CartdeckApplicationUiPreview(draft, height = 148.dp)
+}
+
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun PreviewTabs(
+    mode: StudioPreviewMode,
+    select: (StudioPreviewMode) -> Unit,
+) {
+    androidx.compose.foundation.layout.FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        StudioPreviewMode.values().forEach { tab ->
+            FilterChip(selected = mode == tab, onClick = { select(tab) }, label = { Text(tab.title) })
+        }
+    }
 }

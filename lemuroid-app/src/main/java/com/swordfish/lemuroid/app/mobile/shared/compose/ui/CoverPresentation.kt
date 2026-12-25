@@ -29,6 +29,8 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.layout.ContentScale
@@ -92,20 +94,70 @@ internal fun coverPlacement(id: String): CoverPlacement {
     return value
 }
 
+private val handheldSystems =
+    setOf(
+        "gb",
+        "gbc",
+        "gba",
+        "nds",
+        "ds",
+        "3ds",
+        "n3ds",
+        "psp",
+        "vita",
+        "gg",
+        "gamegear",
+        "ngp",
+        "ngpc",
+        "ws",
+        "wsc",
+        "lynx",
+    )
+
+internal fun handheldCover(systemId: String) = systemId in handheldSystems
+
+// Average small grids away from spine logos. Never project the cover text into the margins.
+internal fun coverTones(image: android.graphics.Bitmap): List<Color> =
+    listOf(1, 5).map { start ->
+        var r = 0
+        var g = 0
+        var b = 0
+        var count = 0
+        for (y in start..start + 3) for (x in 3..8) {
+            val pixel = image.getPixel(x * image.width / 10, y * image.height / 10)
+            if (pixel ushr 24 < 128) continue
+            r += pixel ushr 16 and 255
+            g += pixel ushr 8 and 255
+            b += pixel and 255
+            count++
+        }
+        if (count == 0) Color.Transparent else Color(r / count, g / count, b / count)
+    }
+
 @Composable
 internal fun CoverPicture(
     artwork: ImageRequest?,
     placement: CoverPlacement,
+    systemId: String,
     onLoaded: (Boolean) -> Unit,
 ) {
     var painter by remember(artwork) { mutableStateOf<Painter?>(null) }
+    var tones by remember(artwork) { mutableStateOf<List<Color>?>(null) }
     val custom = placement.mode == CoverMode.CUSTOM
     val fill = placement.mode == CoverMode.FILL || custom
     // Reuse the decoded foreground. No second request, bitmap copy or blur pass.
     if (placement.mode == CoverMode.SMART) {
         painter?.let {
             Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.primaryContainer)) {
-                Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alpha = 0.47f)
+                if (handheldCover(systemId)) {
+                    val colors =
+                        tones ?: listOf(
+                            MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.secondaryContainer,
+                        )
+                    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(colors)))
+                } else {
+                    Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alpha = 0.47f)
+                }
             }
         }
     }
@@ -116,6 +168,12 @@ internal fun CoverPicture(
         alignment = if (custom) BiasAlignment(placement.x, placement.y) else Alignment.Center,
         onSuccess = {
             painter = it.painter
+            val image = (it.result.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap
+            if (handheldCover(systemId) && image != null && !image.isRecycled &&
+                (android.os.Build.VERSION.SDK_INT < 26 || image.config != android.graphics.Bitmap.Config.HARDWARE)
+            ) {
+                tones = coverTones(image)
+            }
             onLoaded(true)
         },
         onError = {

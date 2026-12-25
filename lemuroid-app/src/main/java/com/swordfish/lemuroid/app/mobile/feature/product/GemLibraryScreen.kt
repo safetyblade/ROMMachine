@@ -86,6 +86,7 @@ internal fun GemLibraryScreen(
     var pageLimit by rememberSaveable { mutableStateOf(48) }
     var catalogueSort by rememberSaveable { mutableStateOf("Title") }
     var libraryFilter by rememberSaveable { mutableStateOf("All") }
+    var showFilters by rememberSaveable { mutableStateOf(false) }
     var catalogueList by rememberSaveable { mutableStateOf(false) }
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
     var inspectedId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -462,7 +463,13 @@ internal fun GemLibraryScreen(
                                     },
                                     label = {
                                         Text(
-                                            if (selected == null) "Title, style, mechanic or serial" else "Find a game",
+                                            if (selected == null && !browseCatalogue) {
+                                                "Search cartridges or consoles"
+                                            } else if (selected == null) {
+                                                "Title, style, mechanic or serial"
+                                            } else {
+                                                "Find a game"
+                                            },
                                         )
                                     },
                                     modifier = Modifier.fillMaxWidth(),
@@ -470,20 +477,34 @@ internal fun GemLibraryScreen(
                                 )
                             }
                             if (selected == null && inspected == null && current != null) {
-                                TextButton(
-                                    onClick = {
-                                        linkingReleaseId = null
-                                        browseCatalogue = !browseCatalogue
-                                    },
-                                ) { Text(if (browseCatalogue) "Identify my cartridges" else "Browse catalogue") }
-                                TextButton(onClick = { page = "Search" }, modifier = Modifier.gemFocusTarget()) {
-                                    Text("Web search & homebrew")
-                                }
-                                if (browseCatalogue) {
+                                Row(Modifier.horizontalScroll(rememberScrollState())) {
+                                    if (browseCatalogue) {
+                                        val active =
+                                            platformFilter.isNotBlank() ||
+                                                genreFilter.isNotBlank() ||
+                                                libraryFilter != "All" ||
+                                                catalogueSort != "Title"
+                                        FilterChip(selected = showFilters, onClick = {
+                                            showFilters = !showFilters
+                                        }, label = { Text(if (active)"Filters on" else "Filters") })
+                                    }
                                     TextButton(
-                                        onClick = { page = "Disc editions" },
-                                        modifier = Modifier.gemFocusTarget(),
-                                    ) { Text("Disc editions & serials") }
+                                        onClick = {
+                                            linkingReleaseId = null
+                                            browseCatalogue = !browseCatalogue
+                                        },
+                                    ) { Text(if (browseCatalogue) "Identify my cartridges" else "Browse catalogue") }
+                                    TextButton(onClick = { page = "Search" }, modifier = Modifier.gemFocusTarget()) {
+                                        Text("Web search & homebrew")
+                                    }
+                                    if (browseCatalogue) {
+                                        TextButton(
+                                            onClick = { page = "Disc editions" },
+                                            modifier = Modifier.gemFocusTarget(),
+                                        ) { Text("Disc editions & serials") }
+                                    }
+                                }
+                                if (browseCatalogue && showFilters) {
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         OutlinedTextField(
                                             value = platformFilter,
@@ -619,6 +640,7 @@ internal fun GemLibraryScreen(
                                     sources[inspected.sourceId],
                                     contributions[inspected.releaseId],
                                     installedGame = installed.singleOrNull(),
+                                    coverGame = installed.firstOrNull { it.displayCoverUrl() != null },
                                 )
                                 val libraryStatus = if (installed.isEmpty()) "No linked cartridge" else "Installed"
                                 Text(libraryStatus)
@@ -693,11 +715,30 @@ internal fun GemLibraryScreen(
                                     }
                                 }
                             }
-                            items(
+                            val matching =
                                 games.filter {
                                     (linkingRelease == null || it.systemId == linkingRelease.systemId) &&
-                                        it.displayName().contains(query.trim(), ignoreCase = true)
-                                },
+                                        (
+                                            it.displayName().contains(query.trim(), true) ||
+                                                cartridgeSystemLabel(it.systemId).contains(query.trim(), true) ||
+                                                it.systemId.contains(query.trim(), true)
+                                        )
+                                }.sortedBy { it.displayName().lowercase() }
+                            if (matching.isEmpty()) {
+                                item(span = {
+                                    GridItemSpan(maxLineSpan)
+                                }) {
+                                    Text(
+                                        if (games.isEmpty()) {
+                                            "Add games to your Shelf to identify them."
+                                        } else {
+                                            "No matching cartridges. Try another game or console."
+                                        },
+                                    )
+                                }
+                            }
+                            items(
+                                matching,
                                 key = { it.cartridgeId },
                             ) { game ->
                                 com.swordfish.lemuroid.app.mobile.feature.gamemenu.CartdeckMenuRow(
@@ -737,6 +778,7 @@ internal fun GemLibraryScreen(
                                         sources[release.sourceId],
                                         contributions[release.releaseId],
                                         installedGame = copies.singleOrNull(),
+                                        coverGame = copies.firstOrNull { it.displayCoverUrl() != null },
                                     )
                                     if (selected != null) {
                                         TextButton(
@@ -830,6 +872,7 @@ internal fun GemIntelligenceRecord(
     source: GemCataloguePackage.Source?,
     contribution: GemFeatureContributions.Record?,
     installedGame: Game? = null,
+    coverGame: Game? = null,
 ) {
     val fallback = remember(release) { GemGameplayFeatures.find(release.releaseId, release.title) }
     val classification =
@@ -853,10 +896,11 @@ internal fun GemIntelligenceRecord(
     var details by remember(release.releaseId) { mutableStateOf(false) }
     androidx.compose.material3.Card(Modifier.fillMaxWidth()) {
         Row(Modifier.padding(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (installedGame == null) {
+            val art = coverGame ?: installedGame
+            if (art == null) {
                 CatalogueCartridgeFront(release.title, release.systemId, Modifier.width(100.dp))
             } else {
-                CartridgeFront(installedGame, Modifier.width(100.dp), offline = true, showWordmark = false)
+                CartridgeFront(art, Modifier.width(100.dp), offline = true, showWordmark = false)
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(installedGame?.displayName() ?: release.title, style = MaterialTheme.typography.titleMedium)

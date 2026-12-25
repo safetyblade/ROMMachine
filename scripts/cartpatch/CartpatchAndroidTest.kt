@@ -171,4 +171,31 @@ class CartpatchAndroidTest {
             }
         }
     }
+
+    @Test fun paddedCisoProvider() {
+        val uri = checkNotNull(resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, ContentValues().apply {
+            put(MediaStore.MediaColumns.DISPLAY_NAME, "${UUID.randomUUID()}.ciso")
+            put(MediaStore.MediaColumns.MIME_TYPE, "application/octet-stream")
+        }))
+        try {
+            val data=java.nio.ByteBuffer.allocate(131072).order(java.nio.ByteOrder.LITTLE_ENDIAN).apply {
+                put("CISO".toByteArray()).putInt(65536).put(1)
+                position(32768)
+                put("GALE01".toByteArray()).put(0).put(2)
+                order(java.nio.ByteOrder.BIG_ENDIAN).putInt(32768+28,0xc2339f3d.toInt())
+            }.array()
+            checkNotNull(resolver.openOutputStream(uri)).use {it.write(data)}
+            var size=0L
+            val sink=object:OutputStream(){
+                override fun write(b:Int)=error("single")
+                override fun write(b:ByteArray,off:Int,len:Int) {size+=len}
+            }
+            checkNotNull(resolver.openInputStream(uri)).use {
+                check(DiscPreparation.ciso(java.io.DataInputStream(it.buffered()),sink,{}) {})
+            }
+            check(size==DiscPreparation.SIZE)
+        } finally {
+            resolver.delete(uri,null,null)
+        }
+    }
 }

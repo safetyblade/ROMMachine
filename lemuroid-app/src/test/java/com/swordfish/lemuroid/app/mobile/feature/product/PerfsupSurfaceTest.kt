@@ -1,5 +1,4 @@
 package com.swordfish.lemuroid.app.mobile.feature.product
-
 import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -18,21 +17,29 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
 import com.swordfish.lemuroid.app.mobile.feature.cartvault.ScreenshotGallery
+import com.swordfish.lemuroid.app.mobile.feature.cartvault.legacyFrame
 import com.swordfish.lemuroid.app.mobile.feature.cartvault.loadCapture
+import com.swordfish.lemuroid.app.mobile.feature.shelf.CoordinatedLivePreview
+import com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfAppearance
+import com.swordfish.lemuroid.app.mobile.feature.shelf.StudioPreviewMode
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.CartridgeFront
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.CartridgeLibraryTheme
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.CoverEditor
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.CoverMode
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.CoverPlacement
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.LocalCoverPreview
+import com.swordfish.lemuroid.app.mobile.shared.compose.ui.coverTones
+import com.swordfish.lemuroid.app.mobile.shared.compose.ui.handheldCover
 import com.swordfish.lemuroid.app.shared.cartvault.ScreenshotLibrary
 import com.swordfish.lemuroid.app.shared.cartvault.captureTitle
 import com.swordfish.lemuroid.lib.library.db.entity.Game
@@ -51,6 +58,42 @@ import java.io.File
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class PerfsupSurfaceTest {
     @get:Rule val ui = createAndroidComposeRule<ComponentActivity>()
+
+    @Test
+    @Config(qualifiers = "w320dp-h720dp-port-mdpi")
+    fun compactStudio() = navigation("compact", 1.25f)
+
+    @Test
+    @Config(qualifiers = "w740dp-h360dp-land-mdpi")
+    fun wideStudio() = navigation("wide", 1f)
+
+    private fun navigation(
+        name: String,
+        scale: Float,
+    ) {
+        val tab = mutableStateOf(StudioPreviewMode.SHELF)
+        var opened = false
+        ui.setContent {
+            CartridgeLibraryTheme {
+                Surface(Modifier.fillMaxSize()) {
+                    CompositionLocalProvider(
+                        androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(1f, scale),
+                    ) {
+                        Column(Modifier.padding(12.dp)) {
+                            CoordinatedLivePreview(ShelfAppearance(), tab.value, { tab.value = it }, { opened = true })
+                        }
+                    }
+                }
+            }
+        }
+        capture("studio-$name")
+        StudioPreviewMode.values().forEach { mode ->
+            ui.onNodeWithText(mode.title).assertIsDisplayed().performClick()
+            ui.runOnIdle { assertEquals(mode, tab.value) }
+        }
+        ui.onNodeWithText("Full preview").assertIsDisplayed().performClick()
+        ui.runOnIdle { assertTrue(opened) }
+    }
 
     @Test fun framingValidation() {
         val placement = CoverPlacement(CoverMode.CUSTOM, 2.3f, -1f, 0.5f)
@@ -94,13 +137,17 @@ class PerfsupSurfaceTest {
                     fileName = "Scene_$i.iso",
                     fileUri = "content://fixture/$i",
                     title = "Scene $i",
-                    systemId = "gc",
+                    systemId = listOf("gba", "gc", "nds", "gb", "psp", "gc")[i],
                     developer = null,
                     coverFrontUrl = file.toURI().toString(),
                     lastIndexedAt = 1,
                 )
             }
         assertEquals(6, screenshots.shots().count { it.console != null })
+        val old = Bitmap.createBitmap(360, 720, Bitmap.Config.ARGB_8888)
+        old.eraseColor(Color.BLACK)
+        Canvas(old).drawRect(20f, 90f, 340f, 330f, Paint().apply { color = Color.CYAN })
+        screenshots.save("Legacy", 1710000000010L) { old.compress(Bitmap.CompressFormat.PNG, 100, it) }
         val page = mutableStateOf("gem")
         var opened = ""
         ui.setContent {
@@ -185,5 +232,47 @@ class PerfsupSurfaceTest {
             image.outputStream().use { assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
             bitmap.recycle()
         }
+    }
+
+    @Test fun framingOnlyForSingleUnambiguousFrames() {
+        val old = Bitmap.createBitmap(360, 720, Bitmap.Config.ARGB_8888)
+        old.eraseColor(Color.BLACK)
+        val canvas = Canvas(old)
+        val paint = Paint().apply { color = Color.BLUE }
+        canvas.drawRect(20f, 90f, 340f, 330f, paint)
+        val framed = requireNotNull(legacyFrame(old, "ps2"))
+        assertEquals(320, framed.width)
+        assertEquals(240, framed.height)
+        assertEquals(720, old.height)
+        assertTrue(legacyFrame(old, "nds") == null)
+        canvas.drawRect(20f, 370f, 340f, 610f, paint)
+        assertTrue(legacyFrame(old, null) == null)
+        old.eraseColor(Color.BLACK)
+        assertTrue(legacyFrame(old, null) == null)
+        for (id in listOf("gba", "nds", "gbc", "psp")) assertTrue(handheldCover(id))
+        assertTrue(!handheldCover("gc"))
+        old.eraseColor(Color.BLUE)
+        canvas.drawRect(0f, 0f, 70f, 720f, Paint().apply { color = Color.WHITE })
+        assertTrue(coverTones(old).all { it == androidx.compose.ui.graphics.Color.Blue })
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h740dp-port-mdpi")
+    fun websiteActions() {
+        ui.setContent {
+            CartridgeLibraryTheme {
+                Surface(Modifier.fillMaxSize()) {
+                    GemWebsiteSearchScreen()
+                }
+            }
+        }
+        capture("web-after")
+        ui.onNodeWithText("My Sources").assertIsDisplayed()
+        ui.onNodeWithText("Add website").performClick()
+        ui.onNodeWithText("Name").performTextInput("My site")
+        ui.onNodeWithText("Website address").performTextInput("https://example.com")
+        ui.onNodeWithText("Save").performClick()
+        ui.onNodeWithText("My site").assertIsDisplayed()
+        ui.onNodeWithText("Homebrew").performScrollTo().assertIsDisplayed()
     }
 }

@@ -326,15 +326,85 @@ private fun ShotImage(
     modifier: Modifier,
     full: Boolean,
 ) {
-    val picture by produceState<Result<Bitmap?>?>(null, shot.file, full) {
-        value = withContext(Dispatchers.IO) { runCatching { loadCapture(shot.file, if (full)2560 else 640) } }
+    var original by remember(shot.file) { mutableStateOf(false) }
+    val picture by produceState<Result<Pair<Bitmap, Bitmap?>?>?>(null, shot.file, full, shot.console) {
+        value =
+            withContext(Dispatchers.IO) {
+                runCatching {
+                    loadCapture(shot.file, if (full)2560 else 640)?.let { image ->
+                        val legacy = '.' !in shot.file.nameWithoutExtension.substringAfter('_').substringBefore('_')
+                        image to if (legacy) legacyFrame(image, shot.console) else null
+                    }
+                }
+            }
     }
-    Box(modifier.background(androidx.compose.ui.graphics.Color.Black), contentAlignment = Alignment.Center) {
-        val bitmap = picture?.getOrNull()
-        when {
-            picture == null -> CircularProgressIndicator(Modifier.size(24.dp))
-            bitmap == null -> Text("Picture unavailable", color = androidx.compose.ui.graphics.Color.White)
-            else -> Image(bitmap.asImageBitmap(), shot.title, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+    Column(modifier.background(androidx.compose.ui.graphics.Color.Black)) {
+        val pair = picture?.getOrNull()
+        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+            val bitmap = if (original) pair?.first else pair?.second ?: pair?.first
+            when {
+                picture == null -> CircularProgressIndicator(Modifier.size(24.dp))
+                bitmap == null -> Text("Picture unavailable", color = androidx.compose.ui.graphics.Color.White)
+                else ->
+                    Image(
+                        bitmap.asImageBitmap(),
+                        shot.title,
+                        Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Fit,
+                    )
+            }
+        }
+        if (full && pair?.second != null) {
+            androidx.compose.material3.FilledTonalButton(onClick = {
+                original = !original
+            }, modifier = Modifier.align(Alignment.End)) {
+                Text(if (original) "Frame game" else "Show original")
+            }
         }
     }
+}
+
+// Only a single, sharply bounded landscape picture surrounded by substantial black padding.
+internal fun legacyFrame(
+    image: Bitmap,
+    console: String?,
+): Bitmap? {
+    val w = image.width
+    val h = image.height
+    if (h <= w || w < 80 || console in listOf("nds", "ds", "3ds", "n3ds", "wiiu")) return null
+    val row = IntArray(w)
+    val columns = IntArray(w)
+    val rows = IntArray(h)
+    for (y in 0 until h) {
+        image.getPixels(row, 0, w, 0, y, w, 1)
+        for (x in row.indices) {
+            val color = row[x]
+            if (color and 0x00f8f8f8 != 0) {
+                columns[x]++
+                rows[y]++
+            }
+        }
+    }
+    val top = rows.indexOfFirst { it > 0 }
+    if (top < 0) return null
+    val left = columns.indexOfFirst { it > 0 }
+    val width = columns.indexOfLast { it > 0 } - left + 1
+    val height = rows.indexOfLast { it > 0 } - top + 1
+    val ratio = width.toFloat() / height
+    if (height > h * 0.58f || width < w * 0.48f ||
+        (kotlin.math.abs(ratio - 4f / 3) > 0.035f && kotlin.math.abs(ratio - 16f / 9) > 0.035f)
+    ) {
+        return null
+    }
+
+    fun solid(
+        lines: IntArray,
+        from: Int,
+        count: Int,
+        span: Int,
+    ): Boolean =
+        lines[from] > span / 3 && lines[from + count - 1] > span / 3 &&
+            (from until from + count).all { lines[it] > span / 40 }
+    if (!solid(rows, top, height, width) || !solid(columns, left, width, height)) return null
+    return Bitmap.createBitmap(image, left, top, width, height)
 }

@@ -80,6 +80,7 @@ internal object PatchInputs {
         name: String,
         input: InputStream,
         output: java.io.OutputStream? = null,
+        footer: CisoFooter? = null,
         tick: (Long) -> Unit,
     ): PatchBase {
         val sha = MessageDigest.getInstance("SHA-1")
@@ -95,6 +96,7 @@ internal object PatchInputs {
             if (size < head.size) bytes.copyInto(head, size.toInt(), 0, minOf(n, head.size - size.toInt()))
             output?.write(bytes, 0, n)
             size += n
+            footer?.update(bytes, n)
             sha.update(bytes, 0, n)
             crc.update(bytes, 0, n)
             digest.update(bytes, 0, n)

@@ -152,4 +152,69 @@ class DiscPreparationTest {
             assertArrayEquals(byteArrayOf(0x12, 0x34) + ByteArray(120), got)
         }
     }
+
+    @Test fun cisoTrailerIntegrity() {
+        val block = 2097152
+        val image =
+            ByteBuffer.allocate(32768 + 2 * block).order(ByteOrder.LITTLE_ENDIAN).apply {
+                put("CISO".toByteArray()).putInt(block).put(1)
+                put(8 + ((DiscPreparation.SIZE - 1) / block).toInt(), 1)
+                position(32768)
+                put(game(65536))
+            }.array()
+        val sink =
+            object : OutputStream() {
+                override fun write(b: Int) = error("single")
+
+                override fun write(
+                    b: ByteArray,
+                    off: Int,
+                    len: Int,
+                ) {}
+            }
+
+        fun parse(bytes: ByteArray): CisoFooter? {
+            var meta: CisoFooter? = null
+            DiscPreparation.ciso(DataInputStream(bytes.inputStream()), sink, {}, { meta = it }) {}
+            return meta
+        }
+        assertNull(parse(image))
+        assertNull(parse(image + ByteArray(block - 32768)))
+        assertNull(parse(image + ByteArray(block)))
+        val nkit =
+            ByteBuffer.allocate(16 + 508).apply {
+                put("NKIT  v2".toByteArray()).putShort(16).putShort(2).putInt(123)
+            }.array()
+        val footer = requireNotNull(parse(image + nkit))
+        val base = PatchBase("x", DiscPreparation.SIZE, "", "", 123, "gc", null)
+        footer.verify(base)
+        assertTrue(runCatching { footer.verify(base.copy(crc = 124)) }.isFailure)
+        nkit[16] = 128.toByte()
+        for (bytes in listOf(
+            image + nkit,
+            image + nkit.copyOf(20),
+            image +
+                ByteArray(block) {
+                    1
+                },
+            image + ByteArray(7),
+            image.copyOf(image.size - 1),
+        )) {
+            assertTrue(runCatching { parse(bytes) }.isFailure)
+        }
+    }
+
+    @Test fun nkitJunkAndHashVectors() {
+        val hash = DiscHash64()
+        hash.update(ByteArray(7) { it.toByte() }, 7)
+        hash.update(ByteArray(57) { (it + 7).toByte() }, 57)
+        assertEquals(-592659849139514384L, hash.finish())
+        RandomAccessFile(temp.newFile(), "rw").use {
+            val sector =
+                RvzReader(
+                    it,
+                ).unpack(CisoFooter.seed("GALE01".toByteArray() + 0.toByte(), 0x600000 / 32768), 32768)
+            assertEquals("e94767bd41504d5d6148b199a0120cba", sector.take(16).joinToString("") { b -> "%02x".format(b) })
+        }
+    }
 }

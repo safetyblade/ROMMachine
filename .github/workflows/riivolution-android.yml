@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - "lemuroid-app/src/main/java/com/swordfish/lemuroid/app/mobile/feature/cartvault/DiscPreparation.kt"
+      - "lemuroid-app/src/main/java/com/swordfish/lemuroid/app/mobile/feature/cartvault/CisoFooter.kt"
       - "lemuroid-app/src/main/java/com/swordfish/lemuroid/app/mobile/feature/cartvault/RvzReader.kt"
       - 'lemuroid-app/src/main/java/com/swordfish/lemuroid/app/mobile/feature/cartvault/*atch*.kt'
       - 'lemuroid-app/src/main/cpp/cartpatch/**'
@@ -44,7 +45,7 @@ jobs:
           tests=retrograde-app-shared/src/androidTest
           sources=lemuroid-app/src/main/java/com/swordfish/lemuroid/app/mobile/feature/cartvault
           mkdir -p "$tests/java/cartpatch" "$tests/jniLibs/x86_64"
-          cp "$sources"/{Cartpatch,PatchSession,PatchInputs,PatchDecoder,DiscPreparation,RvzReader}.kt scripts/cartpatch/CartpatchAndroidTest.kt "$tests/java/cartpatch/"
+          cp "$sources"/{Cartpatch,PatchSession,PatchInputs,PatchDecoder,DiscPreparation,CisoFooter,RvzReader}.kt scripts/cartpatch/CartpatchAndroidTest.kt "$tests/java/cartpatch/"
           compiler=$(find "$ANDROID_HOME/ndk" -name x86_64-linux-android26-clang | sort -V | tail -1)
           test -x "$compiler"
           bash lemuroid-app/src/main/cpp/cartpatch/build.sh "$compiler" "$PWD/$tests/jniLibs/x86_64/libcartpatch.so"
