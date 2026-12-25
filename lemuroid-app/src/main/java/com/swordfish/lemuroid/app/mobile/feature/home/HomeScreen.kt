@@ -290,7 +290,8 @@ internal fun HomeScreen(
             PagedShelfSections(
                 projection.layout,
                 Modifier.fillMaxSize(),
-                enabled = !arrange && !query.active,
+                enabled = !query.active,
+                editing = arrange,
                 subHeader = {
                     if (!useFloatingActions) {
                         CompactShelfActionBar(

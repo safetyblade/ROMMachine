@@ -17,7 +17,21 @@ data class ShelfCell(
     fun span(columns: Int): Int = if (gameKey != null && facing == CartridgeFacing.FRONT) minOf(3, columns) else 1
 }
 
-data class ShelfSection(val id: String, val title: String, val cells: List<ShelfCell> = emptyList())
+data class ShelfBanner(
+    val enabled: Boolean = true,
+    val icon: String = "★",
+    val accent: String = "Theme",
+    val image: String? = null,
+    val compact: Boolean = true,
+)
+
+data class ShelfSection(
+    val id: String,
+    val title: String,
+    val cells: List<ShelfCell> = emptyList(),
+    val banner: ShelfBanner? = null,
+    val presentation: CartridgeFacing? = null,
+)
 
 /** Sort mode changes only shelf presentation; not ROM identity or saved game data. */
 enum class ShelfArrangeMode { TITLE_A_TO_Z, CONSOLE_THEN_TITLE }
@@ -265,9 +279,30 @@ data class ShelfLayout(
                 cells =
                     section.cells.filter { cell ->
                         cell.gameKey == null || cell.gameKey in activeGameKeys
+                    }.map { cell ->
+                        if (section.presentation != null && cell.gameKey != null) {
+                            cell.copy(
+                                facing = section.presentation,
+                            )
+                        } else {
+                            cell
+                        }
                     },
             )
         }
+
+    fun flipCartridge(key: String): ShelfLayout {
+        val section = sections.firstOrNull { it.cells.any { cell -> cell.gameKey == key } } ?: return this
+        val cell = section.cells.first { it.gameKey == key }
+        return setFacing(
+            cell.id,
+            if ((section.presentation ?: cell.facing) == CartridgeFacing.FRONT) {
+                CartridgeFacing.SPINE
+            } else {
+                CartridgeFacing.FRONT
+            },
+        )
+    }
 
     fun setFacing(
         cellId: String,
@@ -278,7 +313,14 @@ data class ShelfLayout(
         return copy(
             sections =
                 sections.map { section ->
-                    section.copy(cells = section.cells.map { if (it.id == cellId) it.copy(facing = facing) else it })
+                    if (section.cells.none { it.id == cellId }) {
+                        section
+                    } else {
+                        section.copy(
+                            presentation = null,
+                            cells = section.cells.map { if (it.id == cellId) it.copy(facing = facing) else it },
+                        )
+                    }
                 },
         ).validate()
     }
@@ -340,13 +382,14 @@ data class ShelfLayout(
         cellId: String,
         sectionId: String,
         beforeCellId: String? = null,
+        swapSpace: Boolean = true,
     ): ShelfLayout {
         val sourceSection = sections.first { section -> section.cells.any { it.id == cellId } }
         val source = sourceSection.cells.first { it.id == cellId }
         require(sections.any { it.id == sectionId })
         if (cellId == beforeCellId) return this
         val destination = sections.first { it.id == sectionId }.cells.firstOrNull { it.id == beforeCellId }
-        if (destination != null && destination.gameKey == null && !destination.emptyRow) {
+        if (swapSpace && destination != null && destination.gameKey == null && !destination.emptyRow) {
             return copy(
                 sections =
                     sections.map { section ->

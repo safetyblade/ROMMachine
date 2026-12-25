@@ -156,6 +156,19 @@ internal fun encode(layout: ShelfLayout): String =
                         JSONObject().apply {
                             put("id", section.id)
                             put("title", section.title)
+                            section.presentation?.let { put("presentation", it.name) }
+                            section.banner?.let { banner ->
+                                put(
+                                    "banner",
+                                    JSONObject().apply {
+                                        put("enabled", banner.enabled)
+                                        put("accent", banner.accent)
+                                        put("icon", banner.icon)
+                                        put("compact", banner.compact)
+                                        banner.image?.let { put("image", it) }
+                                    },
+                                )
+                            }
                             put(
                                 "cells",
                                 JSONArray().apply {
@@ -254,6 +267,20 @@ internal fun decode(json: String): ShelfLayout {
                                 ?: CartridgeFacing.SPINE,
                         )
                     },
+                    banner =
+                        section.optJSONObject("banner")?.let {
+                            ShelfBanner(
+                                it.optBoolean("enabled", true),
+                                it.optString("icon", "★").take(4),
+                                it.optString("accent", "Theme"),
+                                it.optString("image").takeIf {
+                                        uri ->
+                                    uri.startsWith("content://")
+                                },
+                                it.optBoolean("compact", true),
+                            )
+                        },
+                    presentation = CartridgeFacing.entries.firstOrNull { it.name == section.optString("presentation") },
                 )
             },
     ).validate()

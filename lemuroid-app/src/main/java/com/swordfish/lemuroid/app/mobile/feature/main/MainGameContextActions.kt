@@ -74,6 +74,7 @@ fun MainGameContextActions(
     onOpenVault: (() -> Unit)? = null,
     onHideFromShelf: ((Game) -> Unit)? = null,
     onDeleteGame: ((Game) -> Unit)? = null,
+    onShelfFlip: ((Game) -> Unit)? = null,
     onUseOnlineCover: (suspend (Game, Bitmap) -> Boolean)? = null,
 ) {
     val modalSheetState = rememberModalBottomSheetState(true)
@@ -109,6 +110,7 @@ fun MainGameContextActions(
                 onOpenVault = onOpenVault,
                 onHideFromShelf = onHideFromShelf,
                 onDeleteGame = onDeleteGame,
+                onShelfFlip = onShelfFlip,
                 onUseOnlineCover = onUseOnlineCover,
             )
         }
@@ -133,6 +135,7 @@ private fun ContextActionContent(
     onOpenVault: (() -> Unit)?,
     onHideFromShelf: ((Game) -> Unit)?,
     onDeleteGame: ((Game) -> Unit)?,
+    onShelfFlip: ((Game) -> Unit)? = null,
     onUseOnlineCover: (suspend (Game, Bitmap) -> Boolean)?,
 ) {
     val context = LocalContext.current
@@ -237,6 +240,12 @@ private fun ContextActionContent(
             )
         }
 
+        if (onShelfFlip != null) {
+            ContextActionEntry(label = "Flip cartridge", icon = R.drawable.cartdeck_action_edit, onClick = {
+                selectedGameState.value = null
+                onShelfFlip(selectedGame)
+            })
+        }
         if (onOpenCartridgeManagement != null) {
             ContextActionEntry(
                 label = "Cartridge management",

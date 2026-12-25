@@ -145,12 +145,34 @@ internal object HelpCentreCatalog {
                 summary = "Arrange cartridges, create named sections, compact gaps and auto-sort.",
                 body =
                     listOf(
-                        "Tap Manage Shelf on the Shelf action bar and choose Arrange Shelf to drag cartridges, " +
-                            "create or rename sections, remove empty spaces, or auto-arrange A-Z / by console.",
-                        "All Shelf arrangement edits keep your saves, cartridge IDs and ROM files untouched.",
-                        "Tap Undo during arrangement if you want to revert recent layout moves.",
+                        "Choose Manage Shelf → Arrange Shelf. Stay on the same shelf and use the tabs to switch " +
+                            "sections. Drag to the left or right half of a cartridge to insert before or after it. " +
+                            "Hold near the top or bottom edge to scroll. Drop on a tab to move to that section.",
+                        "Tap a cartridge for Show front, Show spine or Move to section. While browsing, " +
+                            "long-press a cartridge and choose Flip cartridge. A plus reserves space. " +
+                            "A minus removes it. Dropping on a reserved space swaps the two positions.",
+                        "With a controller, use the D-pad and Accept to pick up, move and place. Back cancels. " +
+                            "The west button flips and the north button opens options. Shoulder buttons change " +
+                            "sections. Select Place at end to move into an empty section.",
+                        "Use Tools to add a section, sort or close gaps. Edit section changes the name, order " +
+                            "and banner. Choose an icon, accent and optional local image. Keep the image available. " +
+                            "Disable hides the banner and Reset clears it. Save to apply.",
+                        "Face or Spine displays the whole section that way. Mixed restores your individual choices. " +
+                            "Flipping one cartridge returns the section to Mixed.",
+                        "Undo reverses recent changes. Done returns to browsing. Organising leaves game files, " +
+                            "cartridge IDs and saves untouched.",
                     ),
-                keywords = listOf("arrange", "sections", "sort", "gaps", "manage shelf"),
+                keywords =
+                    listOf(
+                        "arrange",
+                        "sections",
+                        "sort",
+                        "gaps",
+                        "manage shelf",
+                        "banner",
+                        "flip",
+                        "controller",
+                    ),
                 relatedIds = listOf("cartridge_management", "shelf_filters", "customisation_levels"),
                 actions = listOf(HelpActionTarget.OPEN_SHELF),
             ),

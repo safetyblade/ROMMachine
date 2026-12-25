@@ -1520,6 +1520,19 @@ class MainActivity :
             }
 
             MainGameContextActions(
+                onShelfFlip =
+                    if (currentRoute == MainRoute.HOME && shelfReady && !arrangingShelf.value) {
+                        { game ->
+                            val key =
+                                com.swordfish.lemuroid.app.mobile.feature.shelf.shelfGameKey(
+                                    game.systemId,
+                                    game.fileUri,
+                                )
+                            shelfViewModel.edit { it.flipCartridge(key) }
+                        }
+                    } else {
+                        null
+                    },
                 selectedGameState = selectedGameState,
                 shortcutSupported = gameInteractor.supportShortcuts(),
                 onGamePlay = { launchIfPermitted(it, false) },
