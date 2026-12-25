@@ -22,6 +22,8 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -160,10 +162,20 @@ class CartridgeExperienceTest {
                 GemLibraryScreen(games = emptyList(), onBackToShelf = { returned++ })
             }
         }
-        compose.onNodeWithText("GemFinder").assertExists()
-        compose.onNodeWithText("Game Intelligence").assertExists()
-        compose.onNodeWithText("My Ratings").assertExists()
-        compose.onNodeWithText("Achievements").assertExists()
+        val grid = compose.onNode(hasScrollToIndexAction())
+        for (title in listOf(
+            "GemFinder",
+            "Catalogue",
+            "Game Intelligence",
+            "My Gems",
+            "My Ratings",
+            "Achievements",
+            "Manage GEM",
+            "Back to shelf",
+        )) {
+            grid.performScrollToNode(hasText(title))
+            compose.onNodeWithText(title).assertIsDisplayed()
+        }
         compose.onNodeWithText("Back to shelf").performClick()
         assertEquals(1, returned)
     }
