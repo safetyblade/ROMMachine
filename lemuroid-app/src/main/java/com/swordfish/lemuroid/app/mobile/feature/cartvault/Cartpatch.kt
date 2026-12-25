@@ -54,7 +54,13 @@ internal fun patchable(game: Game): Boolean {
     val uri = Uri.parse(game.fileUri)
     return uri.scheme in setOf("file", "content") && uri.fragment == null &&
         !com.swordfish.lemuroid.lib.storage.local.ArchiveReader.isArchiveUri(uri) &&
-        systems(File(game.fileName).extension.lowercase()).any { it.id.dbname == game.systemId }
+        (
+            systems(File(game.fileName).extension.lowercase()).any { it.id.dbname == game.systemId } ||
+                (
+                    game.systemId == "gc" && File(game.fileName).extension.lowercase() in setOf("rvz", "gcz", "ciso") &&
+                        systems("iso").any { it.id.dbname == "gc" }
+                )
+        )
 }
 
 internal fun editionId(

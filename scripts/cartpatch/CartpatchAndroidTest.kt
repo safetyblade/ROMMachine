@@ -125,4 +125,50 @@ class CartpatchAndroidTest {
                 listOf(source, delta).forEach { resolver.delete(it, null, null) }
             }
         }
+
+    // Synthetic 32 KiB raw group, packed as RVZ Zstandard and Bzip2, and a 7z
+    // containing an XZ sync-flushed VCDIFF ADD plus an inert .bat decoy.
+    @Test fun preparedDiscAndBuilderCodecs() {
+        fun bytes(text: String) = android.util.Base64.decode(text, android.util.Base64.DEFAULT)
+        val archive = bytes(
+            "N3q8ryccAAPp68ip5AAAAAAAAAAiAAAAAAAAAKYE7S4AazDUF/JIhAXaQ4LotrY56Hqa6igAlQwEoYwnZFu9rPC06tcRiFXa" +
+            "bKpliZuv3QWPohZIcHAxtHHjLBa9NsfBN1MTi4LiXQuv5LRiQrLFoIc1LYX4kP/afzRqEl0Naf/z6C8AAACBMweuD9PDgP1A" +
+            "wJDTQ8Th+ehR1Xf4DWF65oHFcslGOh6i+KPDxM5IN8F4GyoUE7AJlT/GPh7F9bn9MAluXcQ/1shTfPwfU3vB1qd0yE86Bew2" +
+            "zm37RTufU9SSW8eokaLTge26NUB34f+XliYumHqZysDoxBR4HJQ///JMpwAXBmQBCYCAAAcLAQABIwMBAQVdAACAAAyAmgoB" +
+            "yQ9bxgAA",
+        )
+        val rvz2 = bytes(
+            "UlZaAQEAAAAAAwAAAAAA3KxCEh1Lr+noDMtvAZrUMX+D70ROAAAAAAAAgAAAAAAAAAAB2SL5xkirFP+gkcKEp6/TVtNXvRRA" +
+            "AAAAAQAAAAIAAAAAAACAAEdBTEUwMQACAAAAAAAAAAAAAAAAAAAAAAAAAADCM589AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" +
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" +
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAEkAAAAMAAAAAEAAAAAAAABVAAAADAAAAAA" +
+            "AAAAAEJaaDkxQVkmU1lUVIQLAAABQMB4AAAAwAAgADDABJNMUbQTlHcLuSKcKEgqKkIFgEJaaDkxQVkmU1kVkkq3AAACxUBA" +
+            "AAAgBABAACAAIZpoM00CxLHi7kinChICsklW4AAAAAAAAAAAAAAAAEJaaDkxQVkmU1l4X5P6AAEI7iTQAEAAaAIihAAEAACQ" +
+            "AAAIIAAxTAAAVURpkaZ6lYAx2UBepQPsSa3J7J0A4LuSKcKEg8L8n9A=",
+        )
+        val rvz5 = bytes(
+            "UlZaAQEAAAAAAwAAAAAA3Lh213xCdz4B14nen/AqlPFsiNcrAAAAAAAAgAAAAAAAAAABsQmBFphPF5NaH/phhT1usTLbgOu0" +
+            "AAAAAQAAAAUAAAAAAACAAEdBTEUwMQACAAAAAAAAAAAAAAAAAAAAAAAAAADCM589AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" +
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" +
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAEkAAAAGgAAAAEAAAAAAAABPgAAABUAAAAA" +
+            "AAAAACi1L/0gGI0AADgAAIAAfwABAwArKUDDAsACKLUv/SAMYQAAAAAAZIAAACEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" +
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACi1L/1gAH+9AABwR0FMRTAxAAIAwjOfPQACANw/2HUC" +
+            "jg==",
+        )
+
+        val game = android.net.Uri.parse("content://fixture/game")
+        val patch = android.net.Uri.parse("content://fixture/patch")
+        for (image in listOf(rvz2, rvz5)) {
+            PatchSession(context) { (if (it == game) image else archive).inputStream() }.use { session ->
+                val base = session.stageBase(game, "opaque") {}
+                check(base.prepared == "RVZ" && base.discId == "GALE01" && base.size == 32768L)
+                val choice = session.stagePackage(patch, "opaque") { _, _ -> }.single()
+                check(choice.entry == "Builder/patch.xdelta" && choice.target == 4096L)
+                val (input, delta) = session.inputs(game, patch, base, choice)
+                val out = File(input.parentFile, "test-output")
+                PatchDecoder().decode(input, delta, out) { true }
+                check(out.readBytes().contentEquals(ByteArray(4096) { 65 }))
+            }
+        }
+    }
 }

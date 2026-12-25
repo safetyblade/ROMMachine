@@ -12,6 +12,12 @@ internal class Xdelta(val tick: (Long) -> Boolean) {
 
     fun progress(offset: Long) = tick(offset)
 
+    external fun unpack(
+        codec: Int,
+        input: ByteArray,
+        output: ByteArray,
+    ): Boolean
+
     external fun apply(
         source: String,
         patch: String,

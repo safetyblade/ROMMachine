@@ -112,6 +112,43 @@ class CartpatchTest {
             }
         }
 
+    @Test fun cancellingPreparationRetainsEarlierSelectionAndCleansOnlyScratch() {
+        val context = RuntimeEnvironment.getApplication()
+        val game = temp.newFile("original.gba").apply { writeText("ABC") }
+        val patch = temp.newFile("change.ips").apply { writeBytes(ips()) }
+        val compressed =
+            temp.newFile("unknown.bin").apply {
+                val header = java.nio.ByteBuffer.allocate(44).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+                val raw = ByteArray(32768)
+                java.nio.ByteBuffer.wrap(raw).putInt(28, 0xc2339f3d.toInt())
+                header.putInt(0xb10bc001.toInt()).putInt(0).putLong(32768).putLong(32768)
+                header.putInt(32768).putInt(1).putLong(Long.MIN_VALUE)
+                header.putInt(java.util.zip.Adler32().apply { update(raw) }.value.toInt())
+                writeBytes(header.array() + raw)
+            }
+        val source = Uri.fromFile(game)
+        val delta = Uri.fromFile(patch)
+        val root = File(context.cacheDir, "cartpatch-inputs")
+        PatchSession(context) { File(it.path!!).inputStream() }.use { session ->
+            val first = session.stageBase(source, game.name) {}
+            val choice = session.stagePackage(delta, patch.name) { _, _ -> }
+            val prior = root.list()!!.toSet()
+            val stopped =
+                runCatching {
+                    session.stageBase(Uri.fromFile(compressed), compressed.name) {
+                        throw kotlinx.coroutines.CancellationException()
+                    }
+                }
+            assertTrue(stopped.exceptionOrNull() is kotlinx.coroutines.CancellationException)
+            assertEquals(prior, root.list()!!.toSet())
+            assertEquals("ABC", session.inputs(source, delta, first, choice.single()).first.readText())
+            assertEquals("GCZ", session.stageBase(Uri.fromFile(compressed), compressed.name) {}.prepared)
+        }
+        assertTrue(root.list()!!.isEmpty())
+        assertEquals("ABC", game.readText())
+        assertEquals(32812L, compressed.length())
+    }
+
     @Test fun abbreviations() {
         assertTrue(consoleMatch("ps2", "PlayStation 2"))
         assertTrue(consoleMatch("gc", "Nintendo GameCube"))

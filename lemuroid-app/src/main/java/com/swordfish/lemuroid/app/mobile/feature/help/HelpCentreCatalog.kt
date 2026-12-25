@@ -1545,15 +1545,23 @@ internal object HelpCentreCatalog {
                 body =
                     listOf(
                         "In CARTVAULT → CARTPATCH select a library game or device file. Choose a raw patch or" +
-                            " a patch inside a ZIP. Check the selected variant, region, revision and available " +
+                            " a patch inside a ZIP or 7z. Check the selected variant, region, revision and available " +
                             "space before installing.",
+                        "CARTPATCH prepares supported GameCube CISO, GCZ and RVZ discs automatically. " +
+                            "For RVZ use Zstandard, Bzip2 or no compression and blocks up to 4 MiB. " +
+                            "Allow space for the temporary ISO, patch package and installed copy. " +
+                            "RVZ also needs a temporary copy of the selected image.",
+                        "For Akaneia Builder 1.0.1 choose Melee USA Rev 2 and the original 7z or patch.xdelta. " +
+                            "CARTPATCH checks the full disc checksum. A scrubbed image can play normally but " +
+                            "lack required bytes. Converting it again cannot recover those bytes. " +
+                            "Use a complete dump of your own disc. Never run bundled scripts.",
                         "If verification fails, check the original against the author’s required checksum. " +
                             "Retry with the correct inputs. Leave the original and its saves in place.",
                         "The installed edition uses its own generated file. Keep that file for play and keep " +
                             "backups of the base and patch for repairs or updates. Removing the original can " +
                             "still break the original cartridge.",
                     ),
-                keywords = listOf("Xdelta IPS BPS UPS Smash Remix modification"),
+                keywords = listOf("Xdelta IPS BPS UPS Smash Remix modification CISO RVZ GCZ ISO Akaneia Melee"),
                 relatedIds = listOf("cartridge_management"),
             ),
             HelpArticle(
@@ -1733,7 +1741,7 @@ internal object HelpCentreCatalog {
                 summary = "Use an Xdelta, BPS, IPS or UPS patch offline.",
                 body =
                     listOf(
-                        "Choose the base and patch in CARTPATCH. For a ZIP choose the correct patch inside." +
+                        "Choose the base and patch in CARTPATCH. For ZIP or 7z choose the right patch." +
                             " Check the exact base revision, console, format and storage, name the edition and " +
                             "install. A recognised patch alone cannot prove a revision match.",
                         "Keep the app open through verification and registration. A successful edition " +

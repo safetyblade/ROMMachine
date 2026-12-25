@@ -105,3 +105,30 @@ JNIEXPORT jboolean JNICALL Java_com_swordfish_lemuroid_app_mobile_feature_cartva
   for (int i = 0; i < 3; i++) if (files[i] && fclose(files[i])) ok = 0;
   return ok;
 }
+
+// Bounded one-shot RVZ frames. Resolve only the codecs packaged with CARTDECK.
+#include <dlfcn.h>
+JNIEXPORT jboolean JNICALL Java_com_swordfish_lemuroid_app_mobile_feature_cartvault_Xdelta_unpack(
+    JNIEnv *env, jobject self, jint codec, jbyteArray input, jbyteArray output) {
+  size_t n = (*env)->GetArrayLength(env, input), m = (*env)->GetArrayLength(env, output);
+  if (!n || !m || n > (8u << 20) || m > (8u << 20)) return JNI_FALSE;
+  void *lib = dlopen("libarchive-jni.so", RTLD_NOW | RTLD_LOCAL);
+  if (!lib) return JNI_FALSE;
+  jbyte *src = (*env)->GetByteArrayElements(env, input, NULL);
+  jbyte *dst = src ? (*env)->GetByteArrayElements(env, output, NULL) : NULL;
+  int ok = 0;
+  if (dst && codec == 5) {
+    size_t (*unpack)(void *, size_t, const void *, size_t) = dlsym(lib,"ZSTD_decompress");
+    size_t (*size)(const void *, size_t) = dlsym(lib,"ZSTD_findFrameCompressedSize");
+    ok = unpack && size && size(src, n) == n && unpack(dst, m, src, n) == m;
+  } else if (dst && codec == 2) {
+    int (*unpack)(char *, unsigned *, char *, unsigned, int, int) =
+        dlsym(lib,"BZ2_bzBuffToBuffDecompress");
+    unsigned len = m;
+    ok = unpack && !unpack((char *)dst, &len, (char *)src, n, 0, 0) && len == m;
+  }
+  if (dst) (*env)->ReleaseByteArrayElements(env, output, dst, ok ? 0 : JNI_ABORT);
+  if (src) (*env)->ReleaseByteArrayElements(env, input, src, JNI_ABORT);
+  dlclose(lib);
+  return ok;
+}

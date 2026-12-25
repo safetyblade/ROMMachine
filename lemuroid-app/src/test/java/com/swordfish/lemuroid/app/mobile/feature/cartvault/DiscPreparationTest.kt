@@ -1,0 +1,155 @@
+package com.swordfish.lemuroid.app.mobile.feature.cartvault
+
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.ByteArrayOutputStream
+import java.io.DataInputStream
+import java.io.OutputStream
+import java.io.RandomAccessFile
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.security.MessageDigest
+import java.util.zip.Adler32
+import java.util.zip.DeflaterOutputStream
+
+class DiscPreparationTest {
+    @get:Rule val temp = TemporaryFolder()
+
+    private fun game(size: Int) =
+        ByteBuffer.allocate(size).apply {
+            put("GALE01".toByteArray())
+            put(7, 2)
+            putInt(28, 0xc2339f3d.toInt())
+            put(500, 42)
+        }.array()
+
+    private fun gcz(
+        raw: ByteArray,
+        stored: Boolean,
+    ): ByteArray {
+        val packed =
+            if (stored) {
+                raw
+            } else {
+                ByteArrayOutputStream().apply {
+                    DeflaterOutputStream(this).use { it.write(raw) }
+                }.toByteArray()
+            }
+        return ByteBuffer.allocate(44 + packed.size).order(ByteOrder.LITTLE_ENDIAN).apply {
+            putInt(0xb10bc001.toInt()).putInt(0).putLong(packed.size.toLong()).putLong(raw.size.toLong())
+            putInt(raw.size).putInt(1).putLong(if (stored) Long.MIN_VALUE else 0)
+            putInt(Adler32().apply { update(packed) }.value.toInt()).put(packed)
+        }.array()
+    }
+
+    private fun rvz(raw: ByteArray): ByteArray {
+        val hash = MessageDigest.getInstance("SHA-1")
+        val header =
+            ByteBuffer.allocate(220).apply {
+                putInt(1).putInt(12, 32768)
+                position(16)
+                put(raw, 0, 128)
+                position(180)
+                putInt(1).putLong(292).putInt(24).putInt(1).putLong(316).putInt(12)
+            }.array()
+        return ByteBuffer.allocate(328 + raw.size).apply {
+            putInt(0x52565a01).putInt(0x1000000).putInt(0x30000).putInt(220)
+            put(hash.digest(header)).putLong(raw.size.toLong()).putLong(capacity().toLong())
+            put(hash.digest(array().copyOf(52))).put(header)
+            putLong(128).putLong(raw.size - 128L).putInt(0).putInt(1)
+            putInt(82).putInt(raw.size).putInt(0).put(raw)
+        }.array()
+    }
+
+    @Test fun opaqueImagesHaveIdenticalRawIdentityAndValidateBeforePublication() {
+        val raw = game(32768)
+        val original = PatchInputs.base("game.iso", raw.inputStream()) {}
+        for (data in listOf(gcz(raw, false), gcz(raw, true), rvz(raw))) {
+            val out = temp.newFile()
+            val phases = mutableListOf<String>()
+            val reviewed = DiscPreparation.stage("opaque", data.inputStream(), out, { phases.add(it) }) {}
+            assertEquals(original.sha256, reviewed.sha256)
+            assertEquals("GALE01", reviewed.discId)
+            assertEquals(2, reviewed.discRevision)
+            assertEquals("Validating prepared ISO", phases.last())
+            assertArrayEquals(raw, out.readBytes())
+            assertTrue(!temp.root.resolve("input.rvz").exists())
+            data[40] = (data[40].toInt() xor 1).toByte()
+            assertTrue(runCatching { DiscPreparation.stage("game.iso", data.inputStream(), out, {}) {} }.isFailure)
+        }
+    }
+
+    @Test fun cisoSparseMapIsBoundedAndRejectsTruncationOrInsufficientSpace() {
+        val data =
+            ByteBuffer.allocate(32768 + 65536).order(ByteOrder.LITTLE_ENDIAN).apply {
+                put("CISO".toByteArray()).putInt(65536).put(1)
+                position(32768)
+                put(game(65536))
+            }.array()
+        var size = 0L
+        val sink =
+            object : OutputStream() {
+                override fun write(b: Int) = error("Unexpected single byte")
+
+                override fun write(
+                    b: ByteArray,
+                    off: Int,
+                    len: Int,
+                ) {
+                    if (size == 0L) assertEquals(42, b[500].toInt()) else assertEquals(0, b[500].toInt())
+                    size += len
+                }
+            }
+
+        fun run(
+            bytes: ByteArray,
+            budget: Long,
+        ) = DiscPreparation.ciso(DataInputStream(bytes.inputStream()), sink, {
+            require(it <= budget)
+        }) {}
+        assertTrue(runCatching { run(data, 1) }.isFailure)
+        assertTrue(runCatching { run(data.copyOf(data.size - 1), Long.MAX_VALUE) }.isFailure)
+        assertEquals(0L, size)
+        assertTrue(run(data, Long.MAX_VALUE))
+        assertEquals(DiscPreparation.SIZE, size)
+        data[9] = 2
+        assertTrue(runCatching { run(data, Long.MAX_VALUE) }.isFailure)
+    }
+
+    @Test fun akaneiaContractIsBoundToPatchBytesAndEntireSource() {
+        val patch =
+            PatchChoice(
+                null,
+                "renamed",
+                "Xdelta",
+                "005d5667dffa345bfba5f08e6849a4ff2965633584e8a3da74ceba7556204608",
+                244145669,
+                0,
+                DiscPreparation.SIZE,
+            )
+        val wrong = PatchInputs.base("test.iso", game(32768).inputStream()) {}
+        assertTrue(patch.mismatch(wrong)!!.contains("checksum"))
+        val reference =
+            wrong.copy(
+                size = DiscPreparation.SIZE,
+                crc = 0x5365c84b,
+                sha1 = "d4e70c064cc714ba8400a849cf299dbd1aa326fc",
+            )
+        assertNull(patch.mismatch(reference))
+        assertTrue(patch.mismatch(reference.copy(discRevision = 1))!!.contains("Rev 2"))
+        assertTrue(patch.mismatch(reference.copy(sha1 = ""))!!.contains("checksum"))
+    }
+
+    @Test fun rvzLiteralAndGeneratedPadding() {
+        RandomAccessFile(temp.newFile(), "r").use {
+            val tokens = ByteBuffer.allocate(78).putInt(2).putShort(0x1234).putInt(Int.MIN_VALUE or 120)
+            val got = RvzReader(it).unpack(ByteBuffer.wrap(tokens.array()), 122)
+            assertArrayEquals(byteArrayOf(0x12, 0x34) + ByteArray(120), got)
+        }
+    }
+}

@@ -42,6 +42,7 @@ internal class PatchSession(
         uri: Uri,
         name: String,
         validate: (PatchBase) -> Unit = {},
+        stage: (String) -> Unit = {},
         tick: (Long) -> Unit,
     ): PatchBase {
         val dir = fresh()
@@ -49,11 +50,9 @@ internal class PatchSession(
         try {
             val result =
                 open(uri).use { input ->
-                    file.outputStream().buffered().use { output ->
-                        PatchInputs.base(name, input, output) { size ->
-                            if (size % MB < 131072) check(dir.usableSpace > 65 * MB) { "Free space to stage $name." }
-                            tick(size)
-                        }
+                    DiscPreparation.stage(name, input, file, stage) { size ->
+                        if (size % MB < 131072) check(dir.usableSpace > 65 * MB) { "Free space to stage $name." }
+                        tick(size)
                     }
                 }
             validate(result)

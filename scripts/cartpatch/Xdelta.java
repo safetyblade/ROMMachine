@@ -18,6 +18,8 @@ class Xdelta {
   decoder.running=true;
   Files.write(Path.of("delta"),Arrays.copyOf(v,v.length-1));
   if(decoder.apply("base","delta","out4",3))throw new AssertionError("truncated");
-  System.out.println("VCDIFF source block, output cap, cancellation, truncation PASS");
+  Files.write(Path.of("delta"),HexFormat.of().parseHex("d6c3c40001020043a000013a0300a000fd377a585a000000ff12d9410200210116000000742fe5a3e00fff00195d0020effbbffea3b15ee5f83fb2aa2655f868704170150e2418cf01a000"));
+  if(!decoder.apply("base","delta","out5",4096)||!Files.readString(Path.of("out5")).equals("A".repeat(4096))) throw new AssertionError("LZMA");
+  System.out.println("VCDIFF source block, output cap, cancellation, truncation and LZMA PASS");
  }
 }

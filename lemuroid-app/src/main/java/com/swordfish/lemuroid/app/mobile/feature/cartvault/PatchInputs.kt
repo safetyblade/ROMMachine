@@ -15,6 +15,10 @@ internal data class PatchBase(
     val crc: Long,
     val detected: String?,
     val revision: String?,
+    val prepared: String? = null,
+    val sparse: Boolean = false,
+    val discId: String? = null,
+    val discRevision: Int? = null,
 )
 
 internal data class PatchChoice(
@@ -28,6 +32,10 @@ internal data class PatchChoice(
     val requiredSource: Long = 0,
     val sourceCrc: Long? = null,
 ) {
+    // Akaneia Builder 1.0.1, bound to patch.xdelta inside the published 7z.
+    val akaneia: Boolean get() = hash == "005d5667dffa345bfba5f08e6849a4ff2965633584e8a3da74ceba7556204608"
+    val title: String? get() = if (akaneia) "Akaneia Build 1.0.1" else remix
+
     // The official 2.0.1 VCDIFF streams omit per-window checksums. Bind the
     // known source contract to the raw delta bytes, never the archive name.
     val remix: String? get() =
@@ -41,6 +49,14 @@ internal data class PatchChoice(
 
     fun mismatch(base: PatchBase): String? =
         when {
+            akaneia && (base.discId != "GALE01" || base.detected != "gc" || base.discRevision != 2) ->
+                "Akaneia needs Super Smash Bros. Melee USA Rev 2 (v1.02, GALE01). Choose the matching original."
+            akaneia && (
+                base.size != DiscPreparation.SIZE || base.crc != 0x5365c84bL ||
+                    base.sha1 != "d4e70c064cc714ba8400a849cf299dbd1aa326fc"
+            ) ->
+                "Melee Rev 2 checksum mismatch. Scrubbing or changes can remove required data. " +
+                    "Use a complete unmodified dump (CRC32 5365C84B)."
             remix != null && (
                 base.detected != "n64" || base.crc != 0xeb97929eL ||
                     base.sha1 != "e2929e10fccc0aa84e5776227e798abc07cedabf"
@@ -92,7 +108,7 @@ internal object PatchInputs {
         require(header.getInt(24) != 0x5d1c9ea3) { "Wii images are unsupported. Use Wii — Riivolution." }
         require(ext != "iso" || gc || iso) { "Expected an uncompressed ISO 9660 or GameCube disc image." }
         require(ext != "gcm" || gc) { "The GameCube header is missing. Use an uncompressed disc." }
-        require(header.getInt(0) !in listOf(0x504b0304, 0x377abcaf, 0x4349534f, 0x52565a01, 0x57424653)) {
+        require(header.getInt(0) !in listOf(0x504b0304, 0x377abcaf, 0x4349534f, 0x01c00bb1, 0x52565a01, 0x57424653)) {
             "Extract or convert the original to an uncompressed single game file first."
         }
         val n64 = header.getInt(0) == 0x80371240.toInt()
@@ -115,6 +131,8 @@ internal object PatchInputs {
                 n64 -> "ROM revision ${head[63].toInt() and 255}"
                 else -> null
             },
+            discId = if (gc) String(head, 0, 6, Charsets.US_ASCII) else null,
+            discRevision = if (gc) head[7].toInt() and 255 else null,
         )
     }
 
@@ -126,7 +144,7 @@ internal object PatchInputs {
         retain: (PatchChoice, File) -> Unit = { _, _ -> },
         tick: (String, Long) -> Unit,
     ): List<PatchChoice> {
-        val packed = File(folder, "package.tmp")
+        var packed = File(folder, "package.tmp")
         val patch = File(folder, "patch")
 
         fun copy(
@@ -136,12 +154,24 @@ internal object PatchInputs {
             limit: Long = PATCH_LIMIT,
         ): String =
             stream.digestTo(dest) {
-                require(it <= limit) { "Patch or ZIP exceeds 512 MiB." }
+                require(it <= limit) { "Patch or package exceeds the size limit." }
                 tick(action, it)
             }
         val hash = copy(input, packed, "Reading modification")
-        val magic = RandomAccessFile(packed, "r").use { it.readInt() }
-        require(magic !in setOf(0x377abcaf, 0x52617221)) { "Extract the 7z or RAR first, then select its patch." }
+        var magic = RandomAccessFile(packed, "r").use { it.readInt() }
+        if (magic == 0x377abcaf) {
+            val zip = File(folder, "staged.zip")
+            val budget = minOf(PATCH_LIMIT, folder.usableSpace - 70 * MB)
+            require(budget > 0) { "Free space to prepare this 7z package." }
+            com.swordfish.lemuroid.lib.storage.local.ArchiveReader.stageSevenZip(packed, zip, budget) {
+                tick("Opening 7z package", it)
+            }
+            check(packed.delete()) { "Cannot release temporary package." }
+            packed = zip
+            magic = RandomAccessFile(zip, "r").use { it.readInt() }
+            require(magic == 0x504b0304) { "No usable files in this 7z package." }
+        }
+        require(magic != 0x52617221) { "Extract the RAR first, then select its patch." }
         require(magic != 0x504b0506) { "This ZIP is empty. Choose a package containing a patch." }
         if (magic != 0x504b0304) {
             check(packed.renameTo(patch)) { "Cannot stage patch. Check available storage." }
@@ -244,8 +274,8 @@ internal object PatchInputs {
                     val flags = f.readUnsignedByte()
                     require(flags and 5 == flags) { "Unsupported Xdelta version or custom code table." }
                     if (flags and 1 != 0) {
-                        require(f.readUnsignedByte() == 1) {
-                            "Unsupported Xdelta secondary compression. Use DJW or an uncompressed delta."
+                        require(f.readUnsignedByte() in 1..2) {
+                            "Unsupported Xdelta compression. Use LZMA, DJW or an uncompressed delta."
                         }
                     }
                     if (flags and 4 != 0) advance(number())

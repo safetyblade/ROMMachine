@@ -82,6 +82,8 @@ private fun Original(
             )
             Text(info?.name ?: game?.fileName.orEmpty(), style = MaterialTheme.typography.bodySmall)
             if (info != null) {
+                info.prepared?.let { Text("$it → ISO · Prepared", style = MaterialTheme.typography.labelMedium) }
+                if (info.sparse) Text("Omitted blocks were filled with zeros. Some patches need an exact disc copy.")
                 Text(
                     sizeLabel(info.size) + " · CRC32 %08X".format(info.crc),
                     style = MaterialTheme.typography.labelMedium,
@@ -209,14 +211,15 @@ internal fun Cartpatch(
         operation("Checking original") {
             val task = currentCoroutineContext()
             val fileName = game?.fileName ?: label(uri)
-            status = "Reading original · $fileName"
+            var phase = "Reading original"
+            status = "$phase · $fileName"
             var suffix = ""
             var detected = ""
             val original =
                 session.stageBase(uri, fileName, { original ->
                     suffix =
                         when (original.detected) {
-                            "gc" -> if (fileName.endsWith(".iso", true)) "iso" else "gcm"
+                            "gc" -> if (original.prepared != null || fileName.endsWith(".iso", true)) "iso" else "gcm"
                             "n64" -> "z64"
                             else -> File(fileName).extension.lowercase()
                         }
@@ -231,9 +234,12 @@ internal fun Cartpatch(
                         options.isNotEmpty(),
                     ) { "No compatible console for $fileName. Choose an enabled single-file game." }
                     detected = options.singleOrNull()?.id?.dbname.orEmpty()
+                }, stage = {
+                    phase = it
+                    status = "$phase · $fileName"
                 }) {
                     task.ensureActive()
-                    if (it % MB < 131072) status = "Reading $fileName · ${it / MB} MiB"
+                    if (it % MB < 131072) status = "$phase · $fileName · ${it / MB} MiB"
                 }
             info = original
             ext = suffix
@@ -251,7 +257,7 @@ internal fun Cartpatch(
 
     fun choose(candidate: PatchChoice) {
         choice = candidate
-        name = previous?.displayName() ?: candidate.remix ?: File(candidate.label).nameWithoutExtension.take(90)
+        name = previous?.displayName() ?: candidate.title ?: File(candidate.label).nameWithoutExtension.take(90)
         status = ""
         failed = false
         step = 3
@@ -365,7 +371,7 @@ internal fun Cartpatch(
                             } else {
                                 Text("Start with a game you own", style = type.titleLarge)
                                 Text(
-                                    "Use a cartridge or raw game file, including GameCube ISO.",
+                                    "Use a cartridge or file. Supported discs are prepared automatically.",
                                 )
                             }
                             Text("Your original and its saves stay unchanged.", style = type.bodyMedium)
@@ -380,7 +386,7 @@ internal fun Cartpatch(
                         0 -> {
                             Text("Modified cartridges", style = type.headlineSmall)
                             Text(
-                                "Create an offline copy from Xdelta, IPS, BPS or UPS. ZIP packages welcome.",
+                                "Create an offline copy from Xdelta, IPS, BPS or UPS. ZIP and 7z packages welcome.",
                             )
                             val installed = remember(games, done) { games.filter(editions::owns) }
                             Text("Installed · ${installed.size}", style = type.titleMedium)
@@ -469,7 +475,7 @@ internal fun Cartpatch(
                         }
                         2 -> {
                             Text("Select modification", style = type.titleLarge)
-                            Text("Open a ZIP or a single Xdelta, IPS, UPS or BPS file. Only patch data is used.")
+                            Text("Open a ZIP, 7z or a single Xdelta, IPS, UPS or BPS file. Only patch data is used.")
                             if (choices.size > 1) Text("Choose an edition", style = type.titleMedium)
                             choices.forEach { item ->
                                 Surface(
@@ -479,7 +485,7 @@ internal fun Cartpatch(
                                     color = colors.surfaceVariant,
                                 ) {
                                     Column(Modifier.fillMaxWidth().padding(12.dp)) {
-                                        Text(item.remix ?: item.label, style = type.titleMedium)
+                                        Text(item.title ?: item.label, style = type.titleMedium)
                                         Text("${item.format} · ${sizeLabel(item.bytes)}", style = type.labelLarge)
                                         item.entry?.let { Text(it, style = type.bodySmall) }
                                     }
@@ -513,6 +519,7 @@ internal fun Cartpatch(
                                 Text("$target · .$ext · Managed storage", style = type.titleMedium)
                                 Text(
                                     warning ?: when {
+                                        selected.akaneia -> "Melee USA Rev 2 · CRC32 and SHA-1 verified"
                                         selected.remix != null -> "USA v1.0 verified · 8 MB Expansion Pak required"
                                         selected.sourceCrc != null -> "Source size and CRC32 verified."
                                         else -> "Revision unverified. Check the patch author's required game version."
@@ -572,7 +579,7 @@ internal fun Cartpatch(
                             listOf(
                                 "Create patched cartridge",
                                 "Choose base file",
-                                "Choose patch or ZIP",
+                                "Choose patch or package",
                                 if (failed) {
                                     "Retry installation"
                                 } else if (previous == null) {
