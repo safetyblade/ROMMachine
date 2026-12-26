@@ -598,7 +598,7 @@ class Stage3BTo3DVerificationTest {
                 )
             }
         }
-        compose.onNodeWithText("Open PokeDeck").performClick()
+        compose.onNodeWithText("Open PokeDesk").performClick()
         compose.waitForIdle()
         assertEquals(1, requests)
         compose.onNodeWithText("Approval required").assertExists()

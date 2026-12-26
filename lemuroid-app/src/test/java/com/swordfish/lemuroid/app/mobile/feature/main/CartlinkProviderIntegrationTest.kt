@@ -86,6 +86,11 @@ class CartlinkProviderIntegrationTest {
         assertFalse(handshake.accept(first, true))
         assertEquals(listOf(retry, first), closed)
         assertEquals("Metang", CartlinkSearchProtocol.lookup("pokedeck", "pokemon", "Metung"))
+        assertEquals("Rayquaza", CartlinkSearchProtocol.lookup("pokedeck", "pokemon", "Black Rayquaza"))
+        assertEquals("Rayquaza", CartlinkSearchProtocol.lookup("pokedeck", "pokemon", "Shiny Rayquaza"))
+        assertEquals("Black Rayquaza", CartlinkSearchProtocol.lookup("fightdex", "moves", "Black Rayquaza"))
+        assertEquals("PokeDesk", CartlinkRegistry.pokedeck.displayName)
+        assertEquals("pokedeck", CartlinkRegistry.pokedeck.id)
         assertEquals("Metung", CartlinkSearchProtocol.lookup("fightdex", "moves", "Metung"))
     }
 

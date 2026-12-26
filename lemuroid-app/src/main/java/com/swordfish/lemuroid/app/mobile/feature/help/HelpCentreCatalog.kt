@@ -1124,7 +1124,7 @@ internal object HelpCentreCatalog {
                 body =
                     listOf(
                         "Open CARTLINK from the Game Menu or cartridge details to assign an approved companion " +
-                            "(such as PokeDeck) to any cartridge, or remove an assignment to hide the shortcut.",
+                            "(such as PokeDesk) to any cartridge, or remove an assignment to hide the shortcut.",
                         "Preferences are saved per player, cartridge and companion ID.",
                     ),
                 keywords = listOf("assign", "manual", "cartridge", "remove", "opt in"),
@@ -1139,8 +1139,8 @@ internal object HelpCentreCatalog {
                 body =
                     listOf(
                         "When a cartridge matches a registered companion (for example a Pokémon title for " +
-                            "PokeDeck), CARTLINK marks it as Recommended without activating it automatically.",
-                        "Unrelated cartridges never show PokeDeck or the gameplay shortcut unless you assign it.",
+                            "PokeDesk), CARTLINK marks it as Recommended without activating it automatically.",
+                        "Unrelated cartridges never show PokeDesk or the gameplay shortcut unless you assign it.",
                     ),
                 keywords = listOf("recommended", "matching", "opt in", "suggestions"),
                 relatedIds = listOf("cartlink_discovery", "cartlink_manual_assignment"),
@@ -1166,15 +1166,15 @@ internal object HelpCentreCatalog {
             HelpArticle(
                 id = "cartlink_pokedeck",
                 category = HelpCategory.CARTLINK,
-                title = "PokeDeck companion",
+                title = "PokeDesk companion",
                 summary =
                     "First registered CARTLINK companion for type charts, base stats, movesets and evolutions.",
                 body =
                     listOf(
-                        "PokeDeck is CARTDECK's first companion. Search Pokémon, inspect type advantages, " +
+                        "PokeDesk is CARTDECK's first companion. Search Pokémon, inspect type advantages, " +
                             "base stats, abilities, evolutions and moves, then pin a structured native reference " +
                             "card to stay visible while you play.",
-                        "PokeDeck remains an independent free web application outside CARTDECK.",
+                        "PokeDesk remains an independent free web application outside CARTDECK.",
                     ),
                 keywords = listOf("pokedeck", "pokemon", "pokedex", "companion", "stats", "moves"),
                 relatedIds = listOf("cartlink_configuration", "cartlink_pinned"),
@@ -1278,7 +1278,7 @@ internal object HelpCentreCatalog {
                 summary = "What works offline and how to retry when a companion cannot connect.",
                 body =
                     listOf(
-                        "Interactive web companions (such as PokeDeck) require network access to load fresh " +
+                        "Interactive web companions (such as PokeDesk) require network access to load fresh " +
                             "pages. Previously pinned native reference cards remain readable during your session " +
                             "even if connectivity drops, and the panel provides an explicit Retry action.",
                     ),
@@ -1549,7 +1549,7 @@ internal object HelpCentreCatalog {
                 summary = "Retrying companion pages, checking network connectivity and using pinned offline cards.",
                 body =
                     listOf(
-                        "If PokeDeck or another trusted companion fails to load, confirm internet connectivity " +
+                        "If PokeDesk or another trusted companion fails to load, confirm internet connectivity " +
                             "and tap Retry inside the CARTLINK panel. Your paused game session stays intact.",
                         "Pinned native reference cards stay visible without needing an active web connection.",
                     ),
@@ -1904,7 +1904,7 @@ internal object HelpCentreCatalog {
                 summary = "Choose an available companion and check its game or edition.",
                 body =
                     listOf(
-                        "Look for FIGHTDEX, PokeDeck, SplitRecord, Arcade Scores, TrackRecords or " +
+                        "Look for FIGHTDEX, PokeDesk, SplitRecord, Arcade Scores, TrackRecords or " +
                             "DeckBench in CARTLINK. Availability depends on the installed provider and player " +
                             "permissions.",
                         "Assign the cartridge, search or select the game manually, open the reference and " +
