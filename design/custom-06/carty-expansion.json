@@ -58,6 +58,27 @@
         "symbol": "body-field-cart",
         "viewBox": "0 0 100 100",
         "source": "bodies/body-field-cart.svg"
+      },
+      {
+        "id": "C06_COACH_CART",
+        "label": "Coach Cart",
+        "symbol": "body-coach-cart",
+        "viewBox": "0 0 100 100",
+        "source": "bodies/body-coach-cart.svg"
+      },
+      {
+        "id": "C06_ARCHIVE_CART",
+        "label": "Archive Cart",
+        "symbol": "body-archive-cart",
+        "viewBox": "0 0 100 100",
+        "source": "bodies/body-archive-cart.svg"
+      },
+      {
+        "id": "C06_BOSS_CART",
+        "label": "Boss Cart",
+        "symbol": "body-boss-cart",
+        "viewBox": "0 0 100 100",
+        "source": "bodies/body-boss-cart.svg"
       }
     ],
     "expression": [
@@ -102,6 +123,27 @@
         "symbol": "expression-game-face",
         "viewBox": "0 0 100 100",
         "source": "expressions/expression-game-face.svg"
+      },
+      {
+        "id": "C06_STRATEGIST",
+        "label": "Strategist",
+        "symbol": "expression-strategist",
+        "viewBox": "0 0 100 100",
+        "source": "expressions/expression-strategist.svg"
+      },
+      {
+        "id": "C06_TEAM_CHEER",
+        "label": "Team cheer",
+        "symbol": "expression-team-cheer",
+        "viewBox": "0 0 100 100",
+        "source": "expressions/expression-team-cheer.svg"
+      },
+      {
+        "id": "C06_HIGH_STAKES",
+        "label": "High stakes",
+        "symbol": "expression-high-stakes",
+        "viewBox": "0 0 100 100",
+        "source": "expressions/expression-high-stakes.svg"
       }
     ],
     "accessory": [
@@ -200,6 +242,86 @@
         "viewBox": "0 0 100 100",
         "source": "accessories/accessory-impact-guard.svg",
         "plane": "rear"
+      },
+      {
+        "id": "C06_COACH_CLIPBOARD",
+        "label": "Coach clipboard",
+        "symbol": "accessory-coach-clipboard",
+        "viewBox": "0 0 100 100",
+        "source": "accessories/accessory-coach-clipboard.svg",
+        "plane": "front"
+      },
+      {
+        "id": "C06_OVAL_FOOTY",
+        "label": "Oval football",
+        "symbol": "accessory-oval-footy",
+        "viewBox": "0 0 100 100",
+        "source": "accessories/accessory-oval-footy.svg",
+        "plane": "front"
+      },
+      {
+        "id": "C06_CRICKET_BAT",
+        "label": "Willow bat",
+        "symbol": "accessory-cricket-bat",
+        "viewBox": "0 0 100 100",
+        "source": "accessories/accessory-cricket-bat.svg",
+        "plane": "front"
+      },
+      {
+        "id": "C06_HANDBALL",
+        "label": "Indoor handball",
+        "symbol": "accessory-handball",
+        "viewBox": "0 0 100 100",
+        "source": "accessories/accessory-handball.svg",
+        "plane": "front"
+      },
+      {
+        "id": "C06_RIVAL_RACKET",
+        "label": "Tennis racket",
+        "symbol": "accessory-rival-racket",
+        "viewBox": "0 0 100 100",
+        "source": "accessories/accessory-rival-racket.svg",
+        "plane": "front"
+      },
+      {
+        "id": "C06_CITY_RADIO",
+        "label": "City radio",
+        "symbol": "accessory-city-radio",
+        "viewBox": "0 0 100 100",
+        "source": "accessories/accessory-city-radio.svg",
+        "plane": "front"
+      },
+      {
+        "id": "C06_PACE_NOTES",
+        "label": "Pace-note book",
+        "symbol": "accessory-pace-notes",
+        "viewBox": "0 0 100 100",
+        "source": "accessories/accessory-pace-notes.svg",
+        "plane": "front"
+      },
+      {
+        "id": "C06_DECK_FAN",
+        "label": "Card fan",
+        "symbol": "accessory-deck-fan",
+        "viewBox": "0 0 100 100",
+        "source": "accessories/accessory-deck-fan.svg",
+        "plane": "front"
+      },
+      {
+        "id": "C06_ARCADE_SHIELD",
+        "label": "Arcade shield",
+        "symbol": "accessory-arcade-shield",
+        "viewBox": "0 0 100 100",
+        "source": "accessories/accessory-arcade-shield.svg",
+        "plane": "rear"
+      },
+      {
+        "id": "C06_BOSS_CREST",
+        "label": "Boss crest",
+        "symbol": "accessory-boss-crest",
+        "viewBox": "0 0 100 100",
+        "source": "accessories/accessory-boss-crest.svg",
+        "plane": "rear"
       }
     ],
     "decal": [
@@ -286,6 +408,76 @@
         "symbol": "decal-impact-yard-seal",
         "viewBox": "0 0 24 24",
         "source": "decals/decal-impact-yard-seal.svg"
+      },
+      {
+        "id": "C06_SURVIVOR_ACADEMY_SEAL",
+        "label": "Survivor Academy seal",
+        "symbol": "decal-survivor-academy-seal",
+        "viewBox": "0 0 24 24",
+        "source": "decals/decal-survivor-academy-seal.svg"
+      },
+      {
+        "id": "C06_OVAL_LEGENDS_SEAL",
+        "label": "Oval Legends seal",
+        "symbol": "decal-oval-legends-seal",
+        "viewBox": "0 0 24 24",
+        "source": "decals/decal-oval-legends-seal.svg"
+      },
+      {
+        "id": "C06_LAST_OVER_SEAL",
+        "label": "Last Over seal",
+        "symbol": "decal-last-over-seal",
+        "viewBox": "0 0 24 24",
+        "source": "decals/decal-last-over-seal.svg"
+      },
+      {
+        "id": "C06_COUNTER_ATTACK_SEAL",
+        "label": "Counter Attack seal",
+        "symbol": "decal-counter-attack-seal",
+        "viewBox": "0 0 24 24",
+        "source": "decals/decal-counter-attack-seal.svg"
+      },
+      {
+        "id": "C06_BASELINE_RIVAL_SEAL",
+        "label": "Baseline Rival seal",
+        "symbol": "decal-baseline-rival-seal",
+        "viewBox": "0 0 24 24",
+        "source": "decals/decal-baseline-rival-seal.svg"
+      },
+      {
+        "id": "C06_CITY_SANDBOX_SEAL",
+        "label": "City Sandbox seal",
+        "symbol": "decal-city-sandbox-seal",
+        "viewBox": "0 0 24 24",
+        "source": "decals/decal-city-sandbox-seal.svg"
+      },
+      {
+        "id": "C06_RALLY_ROADBOOK_SEAL",
+        "label": "Rally Roadbook seal",
+        "symbol": "decal-rally-roadbook-seal",
+        "viewBox": "0 0 24 24",
+        "source": "decals/decal-rally-roadbook-seal.svg"
+      },
+      {
+        "id": "C06_DUEL_ARCHIVE_SEAL",
+        "label": "Duel Archive seal",
+        "symbol": "decal-duel-archive-seal",
+        "viewBox": "0 0 24 24",
+        "source": "decals/decal-duel-archive-seal.svg"
+      },
+      {
+        "id": "C06_ARCADE_STRAFE_SEAL",
+        "label": "Arcade Strafe seal",
+        "symbol": "decal-arcade-strafe-seal",
+        "viewBox": "0 0 24 24",
+        "source": "decals/decal-arcade-strafe-seal.svg"
+      },
+      {
+        "id": "C06_BOSS_RUSH_SEAL",
+        "label": "Boss Rush seal",
+        "symbol": "decal-boss-rush-seal",
+        "viewBox": "0 0 24 24",
+        "source": "decals/decal-boss-rush-seal.svg"
       }
     ],
     "background": [
@@ -372,6 +564,76 @@
         "symbol": "background-impact-yard-scene",
         "viewBox": "0 0 100 100",
         "source": "backgrounds/background-impact-yard-scene.svg"
+      },
+      {
+        "id": "C06_SURVIVOR_ACADEMY_SCENE",
+        "label": "Survivor Academy backdrop",
+        "symbol": "background-survivor-academy-scene",
+        "viewBox": "0 0 100 100",
+        "source": "backgrounds/background-survivor-academy-scene.svg"
+      },
+      {
+        "id": "C06_OVAL_LEGENDS_SCENE",
+        "label": "Oval Legends backdrop",
+        "symbol": "background-oval-legends-scene",
+        "viewBox": "0 0 100 100",
+        "source": "backgrounds/background-oval-legends-scene.svg"
+      },
+      {
+        "id": "C06_LAST_OVER_SCENE",
+        "label": "Last Over backdrop",
+        "symbol": "background-last-over-scene",
+        "viewBox": "0 0 100 100",
+        "source": "backgrounds/background-last-over-scene.svg"
+      },
+      {
+        "id": "C06_COUNTER_ATTACK_SCENE",
+        "label": "Counter Attack backdrop",
+        "symbol": "background-counter-attack-scene",
+        "viewBox": "0 0 100 100",
+        "source": "backgrounds/background-counter-attack-scene.svg"
+      },
+      {
+        "id": "C06_BASELINE_RIVAL_SCENE",
+        "label": "Baseline Rival backdrop",
+        "symbol": "background-baseline-rival-scene",
+        "viewBox": "0 0 100 100",
+        "source": "backgrounds/background-baseline-rival-scene.svg"
+      },
+      {
+        "id": "C06_CITY_SANDBOX_SCENE",
+        "label": "City Sandbox backdrop",
+        "symbol": "background-city-sandbox-scene",
+        "viewBox": "0 0 100 100",
+        "source": "backgrounds/background-city-sandbox-scene.svg"
+      },
+      {
+        "id": "C06_RALLY_ROADBOOK_SCENE",
+        "label": "Rally Roadbook backdrop",
+        "symbol": "background-rally-roadbook-scene",
+        "viewBox": "0 0 100 100",
+        "source": "backgrounds/background-rally-roadbook-scene.svg"
+      },
+      {
+        "id": "C06_DUEL_ARCHIVE_SCENE",
+        "label": "Duel Archive backdrop",
+        "symbol": "background-duel-archive-scene",
+        "viewBox": "0 0 100 100",
+        "source": "backgrounds/background-duel-archive-scene.svg"
+      },
+      {
+        "id": "C06_ARCADE_STRAFE_SCENE",
+        "label": "Arcade Strafe backdrop",
+        "symbol": "background-arcade-strafe-scene",
+        "viewBox": "0 0 100 100",
+        "source": "backgrounds/background-arcade-strafe-scene.svg"
+      },
+      {
+        "id": "C06_BOSS_RUSH_SCENE",
+        "label": "Boss Rush backdrop",
+        "symbol": "background-boss-rush-scene",
+        "viewBox": "0 0 100 100",
+        "source": "backgrounds/background-boss-rush-scene.svg"
       }
     ],
     "icon": [
@@ -458,14 +720,84 @@
         "symbol": "icon-impact-yard-icon",
         "viewBox": "0 0 24 24",
         "source": "illustrated-icons/icon-impact-yard-icon.svg"
+      },
+      {
+        "id": "C06_SURVIVOR_ACADEMY_ICON",
+        "label": "Survivor Academy icon",
+        "symbol": "icon-survivor-academy-icon",
+        "viewBox": "0 0 24 24",
+        "source": "illustrated-icons/icon-survivor-academy-icon.svg"
+      },
+      {
+        "id": "C06_OVAL_LEGENDS_ICON",
+        "label": "Oval Legends icon",
+        "symbol": "icon-oval-legends-icon",
+        "viewBox": "0 0 24 24",
+        "source": "illustrated-icons/icon-oval-legends-icon.svg"
+      },
+      {
+        "id": "C06_LAST_OVER_ICON",
+        "label": "Last Over icon",
+        "symbol": "icon-last-over-icon",
+        "viewBox": "0 0 24 24",
+        "source": "illustrated-icons/icon-last-over-icon.svg"
+      },
+      {
+        "id": "C06_COUNTER_ATTACK_ICON",
+        "label": "Counter Attack icon",
+        "symbol": "icon-counter-attack-icon",
+        "viewBox": "0 0 24 24",
+        "source": "illustrated-icons/icon-counter-attack-icon.svg"
+      },
+      {
+        "id": "C06_BASELINE_RIVAL_ICON",
+        "label": "Baseline Rival icon",
+        "symbol": "icon-baseline-rival-icon",
+        "viewBox": "0 0 24 24",
+        "source": "illustrated-icons/icon-baseline-rival-icon.svg"
+      },
+      {
+        "id": "C06_CITY_SANDBOX_ICON",
+        "label": "City Sandbox icon",
+        "symbol": "icon-city-sandbox-icon",
+        "viewBox": "0 0 24 24",
+        "source": "illustrated-icons/icon-city-sandbox-icon.svg"
+      },
+      {
+        "id": "C06_RALLY_ROADBOOK_ICON",
+        "label": "Rally Roadbook icon",
+        "symbol": "icon-rally-roadbook-icon",
+        "viewBox": "0 0 24 24",
+        "source": "illustrated-icons/icon-rally-roadbook-icon.svg"
+      },
+      {
+        "id": "C06_DUEL_ARCHIVE_ICON",
+        "label": "Duel Archive icon",
+        "symbol": "icon-duel-archive-icon",
+        "viewBox": "0 0 24 24",
+        "source": "illustrated-icons/icon-duel-archive-icon.svg"
+      },
+      {
+        "id": "C06_ARCADE_STRAFE_ICON",
+        "label": "Arcade Strafe icon",
+        "symbol": "icon-arcade-strafe-icon",
+        "viewBox": "0 0 24 24",
+        "source": "illustrated-icons/icon-arcade-strafe-icon.svg"
+      },
+      {
+        "id": "C06_BOSS_RUSH_ICON",
+        "label": "Boss Rush icon",
+        "symbol": "icon-boss-rush-icon",
+        "viewBox": "0 0 24 24",
+        "source": "illustrated-icons/icon-boss-rush-icon.svg"
       }
     ],
     "colourway": [
       {
         "id": "C06_ASCENSION_PALETTE",
         "label": "Ascension",
-        "shell": "#E87224",
-        "accent": "#2353A5"
+        "shell": "#FF861C",
+        "accent": "#234D9B"
       },
       {
         "id": "C06_PHANTOM_SPIRIT_PALETTE",
@@ -532,6 +864,66 @@
         "label": "Impact Yard",
         "shell": "#A65A37",
         "accent": "#545B61"
+      },
+      {
+        "id": "C06_SURVIVOR_ACADEMY_PALETTE",
+        "label": "Survivor Academy",
+        "shell": "#D66B9F",
+        "accent": "#603D7A"
+      },
+      {
+        "id": "C06_OVAL_LEGENDS_PALETTE",
+        "label": "Oval Legends",
+        "shell": "#235E42",
+        "accent": "#E9C15A"
+      },
+      {
+        "id": "C06_LAST_OVER_PALETTE",
+        "label": "Last Over",
+        "shell": "#B65536",
+        "accent": "#B6C4A2"
+      },
+      {
+        "id": "C06_COUNTER_ATTACK_PALETTE",
+        "label": "Counter Attack",
+        "shell": "#2E6FBD",
+        "accent": "#F3D363"
+      },
+      {
+        "id": "C06_BASELINE_RIVAL_PALETTE",
+        "label": "Baseline Rival",
+        "shell": "#59765B",
+        "accent": "#C4C6E4"
+      },
+      {
+        "id": "C06_CITY_SANDBOX_PALETTE",
+        "label": "City Sandbox",
+        "shell": "#BC8153",
+        "accent": "#3F6F83"
+      },
+      {
+        "id": "C06_RALLY_ROADBOOK_PALETTE",
+        "label": "Rally Roadbook",
+        "shell": "#5E7679",
+        "accent": "#B24D3B"
+      },
+      {
+        "id": "C06_DUEL_ARCHIVE_PALETTE",
+        "label": "Duel Archive",
+        "shell": "#544DB0",
+        "accent": "#AA79AE"
+      },
+      {
+        "id": "C06_ARCADE_STRAFE_PALETTE",
+        "label": "Arcade Strafe",
+        "shell": "#837C9A",
+        "accent": "#B33752"
+      },
+      {
+        "id": "C06_BOSS_RUSH_PALETTE",
+        "label": "Boss Rush",
+        "shell": "#8D495C",
+        "accent": "#4A747B"
       }
     ]
   },
@@ -704,6 +1096,146 @@
         "icon": "C06_IMPACT_YARD_ICON",
         "family": "Impact Yard",
         "collectionId": "c06-impact-yard"
+      },
+      {
+        "id": "C06_SURVIVOR_ACADEMY_CARTY",
+        "label": "Survivor Academy CARTY",
+        "personality": "For promotion builders developing rookies, tag teams and stars over entire seasons.",
+        "body": "C06_COACH_CART",
+        "expression": "C06_STRATEGIST",
+        "colourway": "C06_SURVIVOR_ACADEMY_PALETTE",
+        "accessory": "C06_COACH_CLIPBOARD",
+        "decal": "C06_SURVIVOR_ACADEMY_SEAL",
+        "background": "C06_SURVIVOR_ACADEMY_SCENE",
+        "icon": "C06_SURVIVOR_ACADEMY_ICON",
+        "family": "Survivor Academy",
+        "collectionId": "c06-survivor-academy"
+      },
+      {
+        "id": "C06_OVAL_LEGENDS_CARTY",
+        "label": "Oval Legends CARTY",
+        "personality": "For the home-ground faithful who collect footy games and build their own season.",
+        "body": "C06_FIELD_CART",
+        "expression": "C06_TEAM_CHEER",
+        "colourway": "C06_OVAL_LEGENDS_PALETTE",
+        "accessory": "C06_OVAL_FOOTY",
+        "decal": "C06_OVAL_LEGENDS_SEAL",
+        "background": "C06_OVAL_LEGENDS_SCENE",
+        "icon": "C06_OVAL_LEGENDS_ICON",
+        "family": "Oval Legends",
+        "collectionId": "c06-oval-legends"
+      },
+      {
+        "id": "C06_LAST_OVER_CARTY",
+        "label": "Last Over CARTY",
+        "personality": "For improvisers who enjoy a tense chase, backyard rivals and inventive shots.",
+        "body": "C06_FIELD_CART",
+        "expression": "C06_STRATEGIST",
+        "colourway": "C06_LAST_OVER_PALETTE",
+        "accessory": "C06_CRICKET_BAT",
+        "decal": "C06_LAST_OVER_SEAL",
+        "background": "C06_LAST_OVER_SCENE",
+        "icon": "C06_LAST_OVER_ICON",
+        "family": "Last Over",
+        "collectionId": "c06-last-over"
+      },
+      {
+        "id": "C06_COUNTER_ATTACK_CARTY",
+        "label": "Counter Attack CARTY",
+        "personality": "For players chasing fast breaks, clever wing shots and overlooked indoor leagues.",
+        "body": "C06_FIELD_CART",
+        "expression": "C06_TEAM_CHEER",
+        "colourway": "C06_COUNTER_ATTACK_PALETTE",
+        "accessory": "C06_HANDBALL",
+        "decal": "C06_COUNTER_ATTACK_SEAL",
+        "background": "C06_COUNTER_ATTACK_SCENE",
+        "icon": "C06_COUNTER_ATTACK_ICON",
+        "family": "Counter Attack",
+        "collectionId": "c06-counter-attack"
+      },
+      {
+        "id": "C06_BASELINE_RIVAL_CARTY",
+        "label": "Baseline Rival CARTY",
+        "personality": "For rally specialists who win on timing, angles and smart placement.",
+        "body": "C06_COACH_CART",
+        "expression": "C06_GAME_FACE",
+        "colourway": "C06_BASELINE_RIVAL_PALETTE",
+        "accessory": "C06_RIVAL_RACKET",
+        "decal": "C06_BASELINE_RIVAL_SEAL",
+        "background": "C06_BASELINE_RIVAL_SCENE",
+        "icon": "C06_BASELINE_RIVAL_ICON",
+        "family": "Baseline Rival",
+        "collectionId": "c06-baseline-rival"
+      },
+      {
+        "id": "C06_CITY_SANDBOX_CARTY",
+        "label": "City Sandbox CARTY",
+        "personality": "For players who turn old open-world games into their own playgrounds.",
+        "body": "C06_ARCHIVE_CART",
+        "expression": "C06_COOL_SMILE",
+        "colourway": "C06_CITY_SANDBOX_PALETTE",
+        "accessory": "C06_CITY_RADIO",
+        "decal": "C06_CITY_SANDBOX_SEAL",
+        "background": "C06_CITY_SANDBOX_SCENE",
+        "icon": "C06_CITY_SANDBOX_ICON",
+        "family": "City Sandbox",
+        "collectionId": "c06-city-sandbox"
+      },
+      {
+        "id": "C06_RALLY_ROADBOOK_CARTY",
+        "label": "Rally Roadbook CARTY",
+        "personality": "For drivers who learn pace notes, surfaces and every bend of a stage.",
+        "body": "C06_SPEED_CAB",
+        "expression": "C06_RESOLVE",
+        "colourway": "C06_RALLY_ROADBOOK_PALETTE",
+        "accessory": "C06_PACE_NOTES",
+        "decal": "C06_RALLY_ROADBOOK_SEAL",
+        "background": "C06_RALLY_ROADBOOK_SCENE",
+        "icon": "C06_RALLY_ROADBOOK_ICON",
+        "family": "Rally Roadbook",
+        "collectionId": "c06-rally-roadbook"
+      },
+      {
+        "id": "C06_DUEL_ARCHIVE_CARTY",
+        "label": "Duel Archive CARTY",
+        "personality": "For deck builders collecting archetypes, clever synergies and rare finishes.",
+        "body": "C06_ARCHIVE_CART",
+        "expression": "C06_STRATEGIST",
+        "colourway": "C06_DUEL_ARCHIVE_PALETTE",
+        "accessory": "C06_DECK_FAN",
+        "decal": "C06_DUEL_ARCHIVE_SEAL",
+        "background": "C06_DUEL_ARCHIVE_SCENE",
+        "icon": "C06_DUEL_ARCHIVE_ICON",
+        "family": "Duel Archive",
+        "collectionId": "c06-duel-archive"
+      },
+      {
+        "id": "C06_ARCADE_STRAFE_CARTY",
+        "label": "Arcade Strafe CARTY",
+        "personality": "For retro action players hunting tight stages, weapon pickups and high scores.",
+        "body": "C06_BOSS_CART",
+        "expression": "C06_HIGH_STAKES",
+        "colourway": "C06_ARCADE_STRAFE_PALETTE",
+        "accessory": "C06_ARCADE_SHIELD",
+        "decal": "C06_ARCADE_STRAFE_SEAL",
+        "background": "C06_ARCADE_STRAFE_SCENE",
+        "icon": "C06_ARCADE_STRAFE_ICON",
+        "family": "Arcade Strafe",
+        "collectionId": "c06-arcade-strafe"
+      },
+      {
+        "id": "C06_BOSS_RUSH_CARTY",
+        "label": "Boss Rush CARTY",
+        "personality": "For players mastering attack patterns, checkpoints and no-hit challenges.",
+        "body": "C06_BOSS_CART",
+        "expression": "C06_HIGH_STAKES",
+        "colourway": "C06_BOSS_RUSH_PALETTE",
+        "accessory": "C06_BOSS_CREST",
+        "decal": "C06_BOSS_RUSH_SEAL",
+        "background": "C06_BOSS_RUSH_SCENE",
+        "icon": "C06_BOSS_RUSH_ICON",
+        "family": "Boss Rush",
+        "collectionId": "c06-boss-rush"
       }
     ],
     "junior": [

@@ -143,6 +143,66 @@
       "label": "Aerial Ace pattern",
       "source": "patterns/aerial-ace.svg",
       "tileSize": 64
+    },
+    {
+      "id": "c06-survivor-academy-pattern",
+      "label": "Survivor Academy pattern",
+      "source": "patterns/survivor-academy.svg",
+      "tileSize": 64
+    },
+    {
+      "id": "c06-oval-legends-pattern",
+      "label": "Oval Legends pattern",
+      "source": "patterns/oval-legends.svg",
+      "tileSize": 64
+    },
+    {
+      "id": "c06-last-over-pattern",
+      "label": "Last Over pattern",
+      "source": "patterns/last-over.svg",
+      "tileSize": 64
+    },
+    {
+      "id": "c06-counter-attack-pattern",
+      "label": "Counter Attack pattern",
+      "source": "patterns/counter-attack.svg",
+      "tileSize": 64
+    },
+    {
+      "id": "c06-baseline-rival-pattern",
+      "label": "Baseline Rival pattern",
+      "source": "patterns/baseline-rival.svg",
+      "tileSize": 64
+    },
+    {
+      "id": "c06-city-sandbox-pattern",
+      "label": "City Sandbox pattern",
+      "source": "patterns/city-sandbox.svg",
+      "tileSize": 64
+    },
+    {
+      "id": "c06-rally-roadbook-pattern",
+      "label": "Rally Roadbook pattern",
+      "source": "patterns/rally-roadbook.svg",
+      "tileSize": 64
+    },
+    {
+      "id": "c06-duel-archive-pattern",
+      "label": "Duel Archive pattern",
+      "source": "patterns/duel-archive.svg",
+      "tileSize": 64
+    },
+    {
+      "id": "c06-arcade-strafe-pattern",
+      "label": "Arcade Strafe pattern",
+      "source": "patterns/arcade-strafe.svg",
+      "tileSize": 64
+    },
+    {
+      "id": "c06-boss-rush-pattern",
+      "label": "Boss Rush pattern",
+      "source": "patterns/boss-rush.svg",
+      "tileSize": 64
     }
   ],
   "stamps": [
@@ -289,32 +349,92 @@
       "label": "Aerial Ace seal",
       "source": "engravings/aerial-ace.svg",
       "viewBox": "0 0 24 24"
+    },
+    {
+      "id": "c06-survivor-academy-stamp",
+      "label": "Survivor Academy seal",
+      "source": "engravings/survivor-academy.svg",
+      "viewBox": "0 0 24 24"
+    },
+    {
+      "id": "c06-oval-legends-stamp",
+      "label": "Oval Legends seal",
+      "source": "engravings/oval-legends.svg",
+      "viewBox": "0 0 24 24"
+    },
+    {
+      "id": "c06-last-over-stamp",
+      "label": "Last Over seal",
+      "source": "engravings/last-over.svg",
+      "viewBox": "0 0 24 24"
+    },
+    {
+      "id": "c06-counter-attack-stamp",
+      "label": "Counter Attack seal",
+      "source": "engravings/counter-attack.svg",
+      "viewBox": "0 0 24 24"
+    },
+    {
+      "id": "c06-baseline-rival-stamp",
+      "label": "Baseline Rival seal",
+      "source": "engravings/baseline-rival.svg",
+      "viewBox": "0 0 24 24"
+    },
+    {
+      "id": "c06-city-sandbox-stamp",
+      "label": "City Sandbox seal",
+      "source": "engravings/city-sandbox.svg",
+      "viewBox": "0 0 24 24"
+    },
+    {
+      "id": "c06-rally-roadbook-stamp",
+      "label": "Rally Roadbook seal",
+      "source": "engravings/rally-roadbook.svg",
+      "viewBox": "0 0 24 24"
+    },
+    {
+      "id": "c06-duel-archive-stamp",
+      "label": "Duel Archive seal",
+      "source": "engravings/duel-archive.svg",
+      "viewBox": "0 0 24 24"
+    },
+    {
+      "id": "c06-arcade-strafe-stamp",
+      "label": "Arcade Strafe seal",
+      "source": "engravings/arcade-strafe.svg",
+      "viewBox": "0 0 24 24"
+    },
+    {
+      "id": "c06-boss-rush-stamp",
+      "label": "Boss Rush seal",
+      "source": "engravings/boss-rush.svg",
+      "viewBox": "0 0 24 24"
     }
   ],
   "materialFinishes": [
     {
       "id": "c06-ascension-finish",
       "label": "Ceramic training armour",
-      "baseColor": "#E87224",
+      "baseColor": "#FF861C",
       "gradient": [
         {
           "offset": 0,
-          "color": "#EE9459"
+          "color": "#FFA352"
         },
         {
           "offset": 0.45,
-          "color": "#E87224"
+          "color": "#FF861C"
         },
         {
           "offset": 1,
-          "color": "#994B18"
+          "color": "#A85812"
         }
       ],
       "patternId": "c06-ascension-pattern",
       "surfaceCharacter": "Ceramic training armour",
       "gradientAngle": 25,
-      "edgeHighlight": "#EC8947",
-      "edgeShadow": "#874215",
+      "edgeHighlight": "#FF9940",
+      "edgeShadow": "#944E10",
       "textureTreatment": "ceramic chamfer",
       "patternOpacity": 0.08
     },
@@ -915,6 +1035,266 @@
       "edgeShadow": "#29485A",
       "textureTreatment": "brushed aluminium",
       "patternOpacity": 0.14
+    },
+    {
+      "id": "c06-survivor-academy-finish",
+      "label": "Satin training-jacket composite",
+      "baseColor": "#D66B9F",
+      "gradient": [
+        {
+          "offset": 0,
+          "color": "#E08FB6"
+        },
+        {
+          "offset": 0.45,
+          "color": "#D66B9F"
+        },
+        {
+          "offset": 1,
+          "color": "#8D4769"
+        }
+      ],
+      "patternId": "c06-survivor-academy-pattern",
+      "surfaceCharacter": "Satin training-jacket composite",
+      "gradientAngle": 45,
+      "edgeHighlight": "#DD83AE",
+      "edgeShadow": "#7C3E5C",
+      "textureTreatment": "woven training fabric",
+      "patternOpacity": 0.08
+    },
+    {
+      "id": "c06-oval-legends-finish",
+      "label": "Embossed green field vinyl",
+      "baseColor": "#235E42",
+      "gradient": [
+        {
+          "offset": 0,
+          "color": "#58856F"
+        },
+        {
+          "offset": 0.45,
+          "color": "#235E42"
+        },
+        {
+          "offset": 1,
+          "color": "#173E2C"
+        }
+      ],
+      "patternId": "c06-oval-legends-pattern",
+      "surfaceCharacter": "Embossed green field vinyl",
+      "gradientAngle": 90,
+      "edgeHighlight": "#467860",
+      "edgeShadow": "#143726",
+      "textureTreatment": "field-grain vinyl",
+      "patternOpacity": 0.1
+    },
+    {
+      "id": "c06-last-over-finish",
+      "label": "Weathered willow and lacquer",
+      "baseColor": "#B65536",
+      "gradient": [
+        {
+          "offset": 0,
+          "color": "#C87E66"
+        },
+        {
+          "offset": 0.45,
+          "color": "#B65536"
+        },
+        {
+          "offset": 1,
+          "color": "#783824"
+        }
+      ],
+      "patternId": "c06-last-over-pattern",
+      "surfaceCharacter": "Weathered willow and lacquer",
+      "gradientAngle": 115,
+      "edgeHighlight": "#C27056",
+      "edgeShadow": "#6A311F",
+      "textureTreatment": "willow grain",
+      "patternOpacity": 0.12
+    },
+    {
+      "id": "c06-counter-attack-finish",
+      "label": "Resin indoor-court coating",
+      "baseColor": "#2E6FBD",
+      "gradient": [
+        {
+          "offset": 0,
+          "color": "#6092CD"
+        },
+        {
+          "offset": 0.45,
+          "color": "#2E6FBD"
+        },
+        {
+          "offset": 1,
+          "color": "#1E497D"
+        }
+      ],
+      "patternId": "c06-counter-attack-pattern",
+      "surfaceCharacter": "Resin indoor-court coating",
+      "gradientAngle": 0,
+      "edgeHighlight": "#4F86C8",
+      "edgeShadow": "#1B406E",
+      "textureTreatment": "court-coat resin",
+      "patternOpacity": 0.14
+    },
+    {
+      "id": "c06-baseline-rival-finish",
+      "label": "Textured acrylic hardcourt",
+      "baseColor": "#59765B",
+      "gradient": [
+        {
+          "offset": 0,
+          "color": "#819782"
+        },
+        {
+          "offset": 0.45,
+          "color": "#59765B"
+        },
+        {
+          "offset": 1,
+          "color": "#3B4E3C"
+        }
+      ],
+      "patternId": "c06-baseline-rival-pattern",
+      "surfaceCharacter": "Textured acrylic hardcourt",
+      "gradientAngle": 60,
+      "edgeHighlight": "#748C75",
+      "edgeShadow": "#344435",
+      "textureTreatment": "fine acrylic grit",
+      "patternOpacity": 0.08
+    },
+    {
+      "id": "c06-city-sandbox-finish",
+      "label": "Urban signage enamel",
+      "baseColor": "#BC8153",
+      "gradient": [
+        {
+          "offset": 0,
+          "color": "#CC9F7C"
+        },
+        {
+          "offset": 0.45,
+          "color": "#BC8153"
+        },
+        {
+          "offset": 1,
+          "color": "#7C5537"
+        }
+      ],
+      "patternId": "c06-city-sandbox-pattern",
+      "surfaceCharacter": "Urban signage enamel",
+      "gradientAngle": 25,
+      "edgeHighlight": "#C7956F",
+      "edgeShadow": "#6D4B30",
+      "textureTreatment": "signage lacquer",
+      "patternOpacity": 0.1
+    },
+    {
+      "id": "c06-rally-roadbook-finish",
+      "label": "Matte weatherproof rally tape",
+      "baseColor": "#5E7679",
+      "gradient": [
+        {
+          "offset": 0,
+          "color": "#859799"
+        },
+        {
+          "offset": 0.45,
+          "color": "#5E7679"
+        },
+        {
+          "offset": 1,
+          "color": "#3E4E50"
+        }
+      ],
+      "patternId": "c06-rally-roadbook-pattern",
+      "surfaceCharacter": "Matte weatherproof rally tape",
+      "gradientAngle": 110,
+      "edgeHighlight": "#788C8E",
+      "edgeShadow": "#374446",
+      "textureTreatment": "weatherproof matte tape",
+      "patternOpacity": 0.12
+    },
+    {
+      "id": "c06-duel-archive-finish",
+      "label": "Foil-stamped cardstock resin",
+      "baseColor": "#544DB0",
+      "gradient": [
+        {
+          "offset": 0,
+          "color": "#7D78C3"
+        },
+        {
+          "offset": 0.45,
+          "color": "#544DB0"
+        },
+        {
+          "offset": 1,
+          "color": "#373374"
+        }
+      ],
+      "patternId": "c06-duel-archive-pattern",
+      "surfaceCharacter": "Foil-stamped cardstock resin",
+      "gradientAngle": 35,
+      "edgeHighlight": "#6F69BD",
+      "edgeShadow": "#312D66",
+      "textureTreatment": "foil-stamped edge",
+      "patternOpacity": 0.14
+    },
+    {
+      "id": "c06-arcade-strafe-finish",
+      "label": "Durable arcade cabinet laminate",
+      "baseColor": "#837C9A",
+      "gradient": [
+        {
+          "offset": 0,
+          "color": "#A19BB2"
+        },
+        {
+          "offset": 0.45,
+          "color": "#837C9A"
+        },
+        {
+          "offset": 1,
+          "color": "#565266"
+        }
+      ],
+      "patternId": "c06-arcade-strafe-pattern",
+      "surfaceCharacter": "Durable arcade cabinet laminate",
+      "gradientAngle": 75,
+      "edgeHighlight": "#9791AA",
+      "edgeShadow": "#4C4859",
+      "textureTreatment": "laminate grain",
+      "patternOpacity": 0.08
+    },
+    {
+      "id": "c06-boss-rush-finish",
+      "label": "Inlaid battle-sigil enamel",
+      "baseColor": "#8D495C",
+      "gradient": [
+        {
+          "offset": 0,
+          "color": "#A87583"
+        },
+        {
+          "offset": 0.45,
+          "color": "#8D495C"
+        },
+        {
+          "offset": 1,
+          "color": "#5D303D"
+        }
+      ],
+      "patternId": "c06-boss-rush-pattern",
+      "surfaceCharacter": "Inlaid battle-sigil enamel",
+      "gradientAngle": 90,
+      "edgeHighlight": "#9F6676",
+      "edgeShadow": "#522A35",
+      "textureTreatment": "inlaid medallion",
+      "patternOpacity": 0.1
     }
   ],
   "playerProfileBanners": [
@@ -1229,6 +1609,136 @@
       ],
       "aspectRatio": "9:4",
       "profileText": "#FFFFFF"
+    },
+    {
+      "id": "c06-survivor-academy-profile",
+      "label": "Survivor Academy",
+      "source": "profile-banners/survivor-academy.svg",
+      "safeTextRect": [
+        12,
+        16,
+        158,
+        118
+      ],
+      "aspectRatio": "9:4",
+      "profileText": "#FFFFFF"
+    },
+    {
+      "id": "c06-oval-legends-profile",
+      "label": "Oval Legends",
+      "source": "profile-banners/oval-legends.svg",
+      "safeTextRect": [
+        12,
+        16,
+        158,
+        118
+      ],
+      "aspectRatio": "9:4",
+      "profileText": "#FFFFFF"
+    },
+    {
+      "id": "c06-last-over-profile",
+      "label": "Last Over",
+      "source": "profile-banners/last-over.svg",
+      "safeTextRect": [
+        12,
+        16,
+        158,
+        118
+      ],
+      "aspectRatio": "9:4",
+      "profileText": "#FFFFFF"
+    },
+    {
+      "id": "c06-counter-attack-profile",
+      "label": "Counter Attack",
+      "source": "profile-banners/counter-attack.svg",
+      "safeTextRect": [
+        12,
+        16,
+        158,
+        118
+      ],
+      "aspectRatio": "9:4",
+      "profileText": "#FFFFFF"
+    },
+    {
+      "id": "c06-baseline-rival-profile",
+      "label": "Baseline Rival",
+      "source": "profile-banners/baseline-rival.svg",
+      "safeTextRect": [
+        12,
+        16,
+        158,
+        118
+      ],
+      "aspectRatio": "9:4",
+      "profileText": "#FFFFFF"
+    },
+    {
+      "id": "c06-city-sandbox-profile",
+      "label": "City Sandbox",
+      "source": "profile-banners/city-sandbox.svg",
+      "safeTextRect": [
+        12,
+        16,
+        158,
+        118
+      ],
+      "aspectRatio": "9:4",
+      "profileText": "#FFFFFF"
+    },
+    {
+      "id": "c06-rally-roadbook-profile",
+      "label": "Rally Roadbook",
+      "source": "profile-banners/rally-roadbook.svg",
+      "safeTextRect": [
+        12,
+        16,
+        158,
+        118
+      ],
+      "aspectRatio": "9:4",
+      "profileText": "#FFFFFF"
+    },
+    {
+      "id": "c06-duel-archive-profile",
+      "label": "Duel Archive",
+      "source": "profile-banners/duel-archive.svg",
+      "safeTextRect": [
+        12,
+        16,
+        158,
+        118
+      ],
+      "aspectRatio": "9:4",
+      "profileText": "#FFFFFF"
+    },
+    {
+      "id": "c06-arcade-strafe-profile",
+      "label": "Arcade Strafe",
+      "source": "profile-banners/arcade-strafe.svg",
+      "safeTextRect": [
+        12,
+        16,
+        158,
+        118
+      ],
+      "aspectRatio": "9:4",
+      "profileText": "#FFFFFF"
+    },
+    {
+      "id": "c06-boss-rush-profile",
+      "label": "Boss Rush",
+      "source": "profile-banners/boss-rush.svg",
+      "safeTextRect": [
+        12,
+        16,
+        158,
+        118
+      ],
+      "aspectRatio": "9:4",
+      "profileText": "#FFFFFF"
     }
   ],
   "shelfSectionBanners": [
@@ -1535,6 +2045,136 @@
       "id": "c06-aerial-ace-shelf",
       "label": "Aerial Ace",
       "source": "shelf-banners/aerial-ace.svg",
+      "safeTextRect": [
+        12,
+        12,
+        164,
+        70
+      ],
+      "aspectRatio": "15:4",
+      "sectionText": "#FFFFFF"
+    },
+    {
+      "id": "c06-survivor-academy-shelf",
+      "label": "Survivor Academy",
+      "source": "shelf-banners/survivor-academy.svg",
+      "safeTextRect": [
+        12,
+        12,
+        164,
+        70
+      ],
+      "aspectRatio": "15:4",
+      "sectionText": "#FFFFFF"
+    },
+    {
+      "id": "c06-oval-legends-shelf",
+      "label": "Oval Legends",
+      "source": "shelf-banners/oval-legends.svg",
+      "safeTextRect": [
+        12,
+        12,
+        164,
+        70
+      ],
+      "aspectRatio": "15:4",
+      "sectionText": "#FFFFFF"
+    },
+    {
+      "id": "c06-last-over-shelf",
+      "label": "Last Over",
+      "source": "shelf-banners/last-over.svg",
+      "safeTextRect": [
+        12,
+        12,
+        164,
+        70
+      ],
+      "aspectRatio": "15:4",
+      "sectionText": "#FFFFFF"
+    },
+    {
+      "id": "c06-counter-attack-shelf",
+      "label": "Counter Attack",
+      "source": "shelf-banners/counter-attack.svg",
+      "safeTextRect": [
+        12,
+        12,
+        164,
+        70
+      ],
+      "aspectRatio": "15:4",
+      "sectionText": "#FFFFFF"
+    },
+    {
+      "id": "c06-baseline-rival-shelf",
+      "label": "Baseline Rival",
+      "source": "shelf-banners/baseline-rival.svg",
+      "safeTextRect": [
+        12,
+        12,
+        164,
+        70
+      ],
+      "aspectRatio": "15:4",
+      "sectionText": "#FFFFFF"
+    },
+    {
+      "id": "c06-city-sandbox-shelf",
+      "label": "City Sandbox",
+      "source": "shelf-banners/city-sandbox.svg",
+      "safeTextRect": [
+        12,
+        12,
+        164,
+        70
+      ],
+      "aspectRatio": "15:4",
+      "sectionText": "#FFFFFF"
+    },
+    {
+      "id": "c06-rally-roadbook-shelf",
+      "label": "Rally Roadbook",
+      "source": "shelf-banners/rally-roadbook.svg",
+      "safeTextRect": [
+        12,
+        12,
+        164,
+        70
+      ],
+      "aspectRatio": "15:4",
+      "sectionText": "#FFFFFF"
+    },
+    {
+      "id": "c06-duel-archive-shelf",
+      "label": "Duel Archive",
+      "source": "shelf-banners/duel-archive.svg",
+      "safeTextRect": [
+        12,
+        12,
+        164,
+        70
+      ],
+      "aspectRatio": "15:4",
+      "sectionText": "#FFFFFF"
+    },
+    {
+      "id": "c06-arcade-strafe-shelf",
+      "label": "Arcade Strafe",
+      "source": "shelf-banners/arcade-strafe.svg",
+      "safeTextRect": [
+        12,
+        12,
+        164,
+        70
+      ],
+      "aspectRatio": "15:4",
+      "sectionText": "#FFFFFF"
+    },
+    {
+      "id": "c06-boss-rush-shelf",
+      "label": "Boss Rush",
+      "source": "shelf-banners/boss-rush.svg",
       "safeTextRect": [
         12,
         12,
