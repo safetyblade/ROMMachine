@@ -7,7 +7,7 @@ The standalone manifest package in three-kingdoms/ follows the CUSTOM-06 source 
 
 Integration: reconcile with current CUSTOM-06 activate.py and production ID inventory, include every C07_/c07- identifier without altering legacy IDs; update generator and inventory tests deterministically as a single additive change. Native CARTY primitive contract remains 100x100 and 24x24. Keep all layers independently selectable, stable references, profile permissions, saved recipes, and design-package round-trip support. Background/banner/scene SVG masters can be compiled using established pipeline. Lighting opt-in; static with reduced motion support. Explicitly test new collection, all three palettes, mixed CUSTOM-06/07 parts and export/import. No claim runtime activation yet.
 
-## Console heritage direction — proposed for owner review, not production assets
+## Console heritage direction — OWNER APPROVED, production artwork pending
 Use the console era, materials, game experience and design language as inspiration, not logos, copied devices or boot screens:
 - Eight Bit Revival — NES-era tactile cream/chrome, red and charcoal, pixel-grid and arcade room.
 - Sixteen Bit Dream — Super Nintendo-era cool grey/lilac, panel seams and pixel RPG/dungeon motif.
@@ -30,7 +30,11 @@ Use the console era, materials, game experience and design language as inspirati
 - Coral Horizon — Dreamcast-era pearlescent white, coral orange and blue; original horizon/airflow motif and arcade optimism.
 - DOS Workshop — DOS/PC era beige and terminal green, shell vents and modular expansion motifs.
 
-Proposals are not activated or counted. Prioritise era-specific original motifs, independently selectable parts, distinct materials and true functional purpose. Do not duplicate existing Pixel Museum or Pocket Expedition.
+All 20 concepts approved on 27 December; art production and activation remain outstanding. Do not count them until implemented. Prioritise era-specific original motifs, independently selectable parts, distinct materials and true functional purpose. Do not duplicate existing Pixel Museum or Pocket Expedition.
 
 ## Existing collection quality benchmark
 Owner identified Retro Night as the strongest of the new designs. Use its rendered in-app appearance as a benchmark for the next design review. Compare actual cover/cartridge plates, handheld, CARTY, profile and section banners, material finishes, pattern and stamp visual hierarchy, image cropping, type and light behavior. Preserve each collection’s core identity and stable IDs; refine existing assets rather than indiscriminately recolouring or duplicating Retro Night. Audit in priority order with clear before/after previews. No runtime changes in this design-only package.
+
+
+## Owner correction — 27 December 2026
+Media forms are **CARTY-only** and are now 12 native modular character bodies plus 12 Standard presets in media-forms/. All prior instructions about alternative game cartridge silhouettes, per-game/console defaults, optical cover crops and download tile on the game shelf are superseded. Original CART, shelf game cards, game artwork, and game interactions must not be changed by this package. Existing identities and customization recipes are preserved. Three Kingdoms and Console Heritage concepts approved. See in-app-design-review.md for the evidence-based quality review and next design priorities. No runtime changes are authorized by the design commit itself.

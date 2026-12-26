@@ -1,0 +1,268 @@
+{
+  "schema": "cartdeck.carty.expansion.v1",
+  "scope": "My CARTY/profile identity ONLY",
+  "coordinateSystem": "100x100 body/face canvas, 24x24 icon and decal; decal anchor 65,69",
+  "layerOrder": [
+    "background",
+    "rear-accessory",
+    "body",
+    "expression",
+    "decal",
+    "front-accessory"
+  ],
+  "colourRoles": {
+    "shell": "#B7A2DC",
+    "accent": "#6D568E",
+    "ink": "#252138",
+    "light": "#E7FFE9"
+  },
+  "components": {
+    "body": [
+      {
+        "id": "C07_MEDIA_OPTICAL_DISC",
+        "label": "Disc DJ",
+        "symbol": "body-optical-disc",
+        "source": "forms/optical-disc.svg",
+        "viewBox": "0 0 100 100"
+      },
+      {
+        "id": "C07_MEDIA_MINI_DISC",
+        "label": "Mini Spin",
+        "symbol": "body-mini-disc",
+        "source": "forms/mini-disc.svg",
+        "viewBox": "0 0 100 100"
+      },
+      {
+        "id": "C07_MEDIA_OPTICAL_CASE",
+        "label": "Case Keeper",
+        "symbol": "body-optical-case",
+        "source": "forms/optical-case.svg",
+        "viewBox": "0 0 100 100"
+      },
+      {
+        "id": "C07_MEDIA_SHIELDED_DISC",
+        "label": "Disc Ranger",
+        "symbol": "body-shielded-disc",
+        "source": "forms/shielded-disc.svg",
+        "viewBox": "0 0 100 100"
+      },
+      {
+        "id": "C07_MEDIA_DIGITAL_DOWNLOAD",
+        "label": "Download Buddy",
+        "symbol": "body-digital-download",
+        "source": "forms/digital-download.svg",
+        "viewBox": "0 0 100 100"
+      },
+      {
+        "id": "C07_MEDIA_SOLID_STATE",
+        "label": "Flash Scout",
+        "symbol": "body-solid-state",
+        "source": "forms/solid-state.svg",
+        "viewBox": "0 0 100 100"
+      },
+      {
+        "id": "C07_MEDIA_TALL_CART",
+        "label": "Eight Bit Buddy",
+        "symbol": "body-tall-cart",
+        "source": "forms/tall-cart.svg",
+        "viewBox": "0 0 100 100"
+      },
+      {
+        "id": "C07_MEDIA_WIDE_CART",
+        "label": "Sixteen Bit Champ",
+        "symbol": "body-wide-cart",
+        "source": "forms/wide-cart.svg",
+        "viewBox": "0 0 100 100"
+      },
+      {
+        "id": "C07_MEDIA_POCKET_CART",
+        "label": "Pocket Pal",
+        "symbol": "body-pocket-cart",
+        "source": "forms/pocket-cart.svg",
+        "viewBox": "0 0 100 100"
+      },
+      {
+        "id": "C07_MEDIA_FLOPPY",
+        "label": "Diskette Archivist",
+        "symbol": "body-floppy",
+        "source": "forms/floppy.svg",
+        "viewBox": "0 0 100 100"
+      },
+      {
+        "id": "C07_MEDIA_PC_PACKAGE",
+        "label": "Box Art Curator",
+        "symbol": "body-pc-package",
+        "source": "forms/pc-package.svg",
+        "viewBox": "0 0 100 100"
+      },
+      {
+        "id": "C07_MEDIA_ARCADE_BOARD",
+        "label": "Circuit Tech",
+        "symbol": "body-arcade-board",
+        "source": "forms/arcade-board.svg",
+        "viewBox": "0 0 100 100"
+      }
+    ]
+  },
+  "presets": {
+    "standard": [
+      {
+        "id": "C07_MEDIA_OPTICAL_DISC_CARTY",
+        "label": "Disc DJ CARTY",
+        "family": "Media Heritage",
+        "body": "C07_MEDIA_OPTICAL_DISC",
+        "expression": "C06_COOL_SMILE",
+        "colourway": "CHROME",
+        "accessory": "NONE",
+        "decal": "NONE",
+        "background": "MIDNIGHT",
+        "icon": "CONTROLLER",
+        "personality": "Reflective full-size disc with concentric tracks; collector of optical-era games."
+      },
+      {
+        "id": "C07_MEDIA_MINI_DISC_CARTY",
+        "label": "Mini Spin CARTY",
+        "family": "Media Heritage",
+        "body": "C07_MEDIA_MINI_DISC",
+        "expression": "C06_HYPER",
+        "colourway": "COBALT",
+        "accessory": "NONE",
+        "decal": "NONE",
+        "background": "MIDNIGHT",
+        "icon": "CONTROLLER",
+        "personality": "Small disc with a cobalt jewel ring and a nimble compact personality."
+      },
+      {
+        "id": "C07_MEDIA_OPTICAL_CASE_CARTY",
+        "label": "Case Keeper CARTY",
+        "family": "Media Heritage",
+        "body": "C07_MEDIA_OPTICAL_CASE",
+        "expression": "C06_STRATEGIST",
+        "colourway": "GILDED",
+        "accessory": "NONE",
+        "decal": "NONE",
+        "background": "MIDNIGHT",
+        "icon": "CONTROLLER",
+        "personality": "Tall collector-box silhouette with a side spine and clasp; cares for the library."
+      },
+      {
+        "id": "C07_MEDIA_SHIELDED_DISC_CARTY",
+        "label": "Disc Ranger CARTY",
+        "family": "Media Heritage",
+        "body": "C07_MEDIA_SHIELDED_DISC",
+        "expression": "C06_RESOLVE",
+        "colourway": "CARBON",
+        "accessory": "NONE",
+        "decal": "NONE",
+        "background": "MIDNIGHT",
+        "icon": "CONTROLLER",
+        "personality": "Protective optical carrier, with asymmetrical rim and shield latch."
+      },
+      {
+        "id": "C07_MEDIA_DIGITAL_DOWNLOAD_CARTY",
+        "label": "Download Buddy CARTY",
+        "family": "Media Heritage",
+        "body": "C07_MEDIA_DIGITAL_DOWNLOAD",
+        "expression": "C06_HYPER",
+        "colourway": "OCEAN",
+        "accessory": "NONE",
+        "decal": "NONE",
+        "background": "MIDNIGHT",
+        "icon": "CONTROLLER",
+        "personality": "A digital package mascot with a persistent arrow glyph; never a status or action indicator."
+      },
+      {
+        "id": "C07_MEDIA_SOLID_STATE_CARTY",
+        "label": "Flash Scout CARTY",
+        "family": "Media Heritage",
+        "body": "C07_MEDIA_SOLID_STATE",
+        "expression": "C06_STRATEGIST",
+        "colourway": "GLACIER",
+        "accessory": "NONE",
+        "decal": "NONE",
+        "background": "MIDNIGHT",
+        "icon": "CONTROLLER",
+        "personality": "Angular flash-card cap and contact bank; tiny storage explorer."
+      },
+      {
+        "id": "C07_MEDIA_TALL_CART_CARTY",
+        "label": "Eight Bit Buddy CARTY",
+        "family": "Media Heritage",
+        "body": "C07_MEDIA_TALL_CART",
+        "expression": "C06_TEAM_CHEER",
+        "colourway": "PEARL",
+        "accessory": "NONE",
+        "decal": "NONE",
+        "background": "MIDNIGHT",
+        "icon": "CONTROLLER",
+        "personality": "Upright classic shell, top grip and contact teeth; raised on pixel adventures."
+      },
+      {
+        "id": "C07_MEDIA_WIDE_CART_CARTY",
+        "label": "Sixteen Bit Champ CARTY",
+        "family": "Media Heritage",
+        "body": "C07_MEDIA_WIDE_CART",
+        "expression": "C06_GAME_FACE",
+        "colourway": "AMETHYST",
+        "accessory": "NONE",
+        "decal": "NONE",
+        "background": "MIDNIGHT",
+        "icon": "CONTROLLER",
+        "personality": "Broad curved shell with sculpted side grips and stripe; competition veteran."
+      },
+      {
+        "id": "C07_MEDIA_POCKET_CART_CARTY",
+        "label": "Pocket Pal CARTY",
+        "family": "Media Heritage",
+        "body": "C07_MEDIA_POCKET_CART",
+        "expression": "C06_TEAM_CHEER",
+        "colourway": "DINO",
+        "accessory": "NONE",
+        "decal": "NONE",
+        "background": "MIDNIGHT",
+        "icon": "CONTROLLER",
+        "personality": "Compact handheld cartridge with chunky shoulder and grip recess."
+      },
+      {
+        "id": "C07_MEDIA_FLOPPY_CARTY",
+        "label": "Diskette Archivist CARTY",
+        "family": "Media Heritage",
+        "body": "C07_MEDIA_FLOPPY",
+        "expression": "C06_STRATEGIST",
+        "colourway": "SKY",
+        "accessory": "NONE",
+        "decal": "NONE",
+        "background": "MIDNIGHT",
+        "icon": "CONTROLLER",
+        "personality": "Metal shutter, square enclosure and notch; caretaker of early PC history."
+      },
+      {
+        "id": "C07_MEDIA_PC_PACKAGE_CARTY",
+        "label": "Box Art Curator CARTY",
+        "family": "Media Heritage",
+        "body": "C07_MEDIA_PC_PACKAGE",
+        "expression": "C06_COOL_SMILE",
+        "colourway": "SENTINEL",
+        "accessory": "NONE",
+        "decal": "NONE",
+        "background": "MIDNIGHT",
+        "icon": "CONTROLLER",
+        "personality": "Folded upright software box with angled spine; specialist in PC game collections."
+      },
+      {
+        "id": "C07_MEDIA_ARCADE_BOARD_CARTY",
+        "label": "Circuit Tech CARTY",
+        "family": "Media Heritage",
+        "body": "C07_MEDIA_ARCADE_BOARD",
+        "expression": "C06_RESOLVE",
+        "colourway": "VANGUARD",
+        "accessory": "NONE",
+        "decal": "NONE",
+        "background": "MIDNIGHT",
+        "icon": "CONTROLLER",
+        "personality": "Exposed original printed-circuit design with contact teeth and solder traces; repairs the arcade."
+      }
+    ],
+    "junior": []
+  }
+}
