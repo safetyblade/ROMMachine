@@ -250,9 +250,10 @@ internal fun HomeScreen(
                 (state.recentGames + state.favoritesGames + state.discoveryGames).distinctBy { it.id }
             }.filterNot { !arrange && it.cartridgeId in hiddenCartridges }
         }
+    val currentAppearance = com.swordfish.lemuroid.app.mobile.feature.shelf.LocalShelfAppearance.current
     val layout =
-        remember(shelfLayout, games) {
-            shelfLayout ?: ShelfLayout().reconcile(
+        remember(shelfLayout, games, currentAppearance) {
+            shelfLayout ?: ShelfLayout(appearance = currentAppearance).reconcile(
                 games.associate {
                     shelfGameKey(it.systemId, it.fileUri) to it.displayName()
                 },

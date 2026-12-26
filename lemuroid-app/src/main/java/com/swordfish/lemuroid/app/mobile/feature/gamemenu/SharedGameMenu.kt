@@ -46,23 +46,23 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
-import com.swordfish.lemuroid.app.mobile.feature.shelf.CartdeckCuratedDesigns
 import com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfAppearance
 import com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfStore
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.CartridgeLibraryTheme
@@ -75,29 +75,9 @@ internal fun GameMenuTheme(
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
-    // ShelfStore.read is suspend; load the saved palette without blocking composition.
-    // Never overwrite a corrupt or newer shelf file while displaying the menu.
-    // A supplied live appearance takes precedence immediately. The saved
-    // palette is only loaded when the caller has no explicit appearance;
-    // produceState's initialValue is not reapplied on key changes.
-    val persisted =
-        produceState(
-            initialValue = CartdeckCuratedDesigns.defaultAppearance(),
-            key1 = context,
-            key2 = appearance == null,
-        ) {
-            if (appearance == null) {
-                try {
-                    value = ShelfStore(context).read().appearance
-                } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                    throw cancelled
-                } catch (error: Exception) {
-                    timber.log.Timber.e(error, "Unable to read CARTDECK menu appearance; retained shelf data")
-                }
-            }
-        }.value
+    val persisted = appearance ?: remember(context) { ShelfStore.readSavedAppearance(context) }
     androidx.compose.runtime.CompositionLocalProvider(LocalCompactCartdeckMenu provides true) {
-        CartridgeLibraryTheme(appearance ?: persisted, content)
+        CartridgeLibraryTheme(persisted, content)
     }
 }
 
@@ -120,7 +100,7 @@ internal fun GameMenuPanel(
     val backEdge = remember { ControllerMenuEdge() }
     // Nested routes start with a reachable Back control. Home keeps its
     // separate first-action focus, so opening a menu selects Resume.
-    LaunchedEffect(page, canGoBack) {
+    LaunchedEffect(page, canGoBack, LocalWindowInfo.current.isWindowFocused) {
         if (canGoBack) {
             withFrameNanos { }
             backFocus.requestFocus()
@@ -157,7 +137,7 @@ internal fun GameMenuPanel(
     ) {
         Box(
             Modifier.fillMaxSize().background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.45f))
-                .clickable(onClick = onResume),
+                .focusProperties { canFocus = false }.clickable(onClick = onResume),
         )
         val panelWidth =
             if (fullScreen) {
@@ -250,7 +230,11 @@ internal fun SharedGameMenuHome(
     onAction: (GameMenuAction) -> Unit,
 ) {
     val firstFocus = remember { FocusRequester() }
-    LaunchedEffect(canResume) { firstFocus.requestFocus() }
+    val owner = LocalView.current
+    LaunchedEffect(canResume, LocalWindowInfo.current.isWindowFocused) {
+        if (!owner.hasFocus()) owner.requestFocus()
+        firstFocus.requestFocus()
+    }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 8.dp)) {
         GameMenuLink(
             GameMenuAction.RESUME.label,

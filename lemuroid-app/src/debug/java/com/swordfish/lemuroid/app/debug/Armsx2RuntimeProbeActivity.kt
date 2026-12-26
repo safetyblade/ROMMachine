@@ -156,6 +156,8 @@ class Armsx2RuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callback {
     private var widescreen = false
     private var fastDisc = false
     private var measuredDisc: Pair<String, String>? = null
+    private var requestedBlend = "1"
+    private var effectiveBlend = "pending"
     private var effectiveDisc = "pending"
     private var wideMatch by mutableStateOf(false)
     private var checkedDisc: Pair<String, String>? = null
@@ -605,6 +607,9 @@ class Armsx2RuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callback {
                             DiscSpeedProfile.FAST_LOADING
                     } == true
                     NativeApp.setSetting("EmuCore/Speedhacks", "fastCDVD", "bool", fastDisc.toString())
+                    // Always submit the resolved level, including Basic on return to an unmodified game.
+                    requestedBlend = NativeSmartVisual.blendLevel(this@Armsx2RuntimeProbeActivity, game?.cartridgeId)
+                    NativeApp.setSetting("EmuCore/GS", NativeSmartVisual.armsx2Blending.key, "int", requestedBlend)
                     NativeApp.setFmvAspectRatio(if (widescreen)2 else 0)
                     NativeApp.setCustomVulkanDriver("", "", "", "")
                     val renderer = NativeSmartVisual.armsx2Renderer(this@Armsx2RuntimeProbeActivity, game?.cartridgeId)
@@ -654,7 +659,11 @@ class Armsx2RuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callback {
                         val driverStatus = NativeApp.getCustomDriverStatus()
                         val disc = NativeApp.getGameSerial() to NativeApp.getGameCRC()
                         if (frames > 0 && disc != measuredDisc && NativeApp.hasActiveVM()) {
-                            val actual = withContext(Dispatchers.IO) { NativeApp.getDiscTiming() }
+                            val (actual, blend) =
+                                withContext(Dispatchers.IO) {
+                                    NativeApp.getDiscTiming() to NativeApp.getBlendingAccuracy()
+                                }
+                            effectiveBlend = NativeSmartVisual.armsx2Blending.values[blend.toString()] ?: "unavailable"
                             if (actual in 0..1) {
                                 effectiveDisc = if (actual == 1) "accelerated" else "accurate"
                                 measuredDisc = disc
@@ -670,6 +679,8 @@ class Armsx2RuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callback {
                                 }
                         }
                         report = "engine=${engine?.id}\ndriver_selection=STOCK\n" + driverStatus +
+                            "\nblend_request=${NativeSmartVisual.armsx2Blending.values[requestedBlend]}" +
+                            " blend_effective=$effectiveBlend" +
                             "\nfastCDVD_requested=$fastDisc timing_effective=$effectiveDisc read_ahead=engine" +
                             "\nps2_serial=${disc.first} crc=${disc.second}" +
                             "\nwide_patch_requested=$widescreen bundled_match=$wideMatch" +

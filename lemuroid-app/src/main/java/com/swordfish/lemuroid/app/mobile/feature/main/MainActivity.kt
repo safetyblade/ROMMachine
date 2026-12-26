@@ -412,6 +412,8 @@ class MainActivity :
         LaunchedEffect(profileHost.activeProfile?.profileId) {
             shelfViewModel.reload(clearUndo = true)
         }
+        // Keep the window launch background until the first atomic Shelf read completes.
+        if (shelfState.layout == null && shelfState.error == null) return
         val shelfAppearance = shelfState.layout?.appearance ?: CartdeckCuratedDesigns.defaultAppearance()
         CartridgeLibraryTheme(appearance = shelfAppearance) {
             val isLightChrome =

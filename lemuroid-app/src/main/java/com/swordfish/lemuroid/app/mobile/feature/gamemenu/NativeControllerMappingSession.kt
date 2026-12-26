@@ -354,9 +354,14 @@ internal class NativeControllerMappingSession(
             probeRevision++
         }
         navigationHats.getOrPut(event.deviceId) { ControllerHatEdges() }
-            .update(event.getAxisValue(MotionEvent.AXIS_HAT_X), event.getAxisValue(MotionEvent.AXIS_HAT_Y))
+            .navigation(
+                event.getAxisValue(MotionEvent.AXIS_HAT_X),
+                event.getAxisValue(MotionEvent.AXIS_HAT_Y),
+                event.getAxisValue(MotionEvent.AXIS_X),
+                event.getAxisValue(MotionEvent.AXIS_Y),
+            )
             .forEach { (code, down) ->
-                if (pending == null && !guidedSwap && !pressAssignment.waiting) {
+                if (pending == null && !guidedSwap && !pressAssignment.active) {
                     (context as? android.app.Activity)?.currentFocus?.dispatchKeyEvent(
                         KeyEvent(
                             event.downTime, event.eventTime,

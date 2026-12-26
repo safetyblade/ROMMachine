@@ -37,6 +37,7 @@ import com.swordfish.lemuroid.app.mobile.feature.gamemenu.states.GameMenuStatesV
 import com.swordfish.lemuroid.app.shared.GameMenuContract
 import com.swordfish.lemuroid.app.shared.coreoptions.LemuroidCoreOption
 import com.swordfish.lemuroid.app.shared.game.LibretroReportSession
+import com.swordfish.lemuroid.app.shared.input.ControllerChordGate
 import com.swordfish.lemuroid.app.shared.input.ControllerHardwareProfile
 import com.swordfish.lemuroid.app.shared.input.ControllerHatEdges
 import com.swordfish.lemuroid.app.shared.input.ControllerInputProbe
@@ -46,6 +47,7 @@ import com.swordfish.lemuroid.app.shared.input.ControllerPressAssignment
 import com.swordfish.lemuroid.app.shared.input.InputDeviceManager
 import com.swordfish.lemuroid.app.shared.input.handle
 import com.swordfish.lemuroid.app.shared.input.observeControllerMenuEdges
+import com.swordfish.lemuroid.app.shared.settings.GameShortcutType
 import com.swordfish.lemuroid.common.kotlin.serializable
 import com.swordfish.lemuroid.lib.android.RetrogradeComponentActivity
 import com.swordfish.lemuroid.lib.library.SystemCoreConfig
@@ -114,23 +116,17 @@ class GameMenuActivity : RetrogradeComponentActivity() {
         }
     }
 
+    private val closeChord = ControllerChordGate(invokeOnRelease = true)
+    private var menuBindings = emptyMap<Int, Set<Int>>()
+    private val navigation = mutableMapOf<Int, ControllerHatEdges>()
+
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
         if (event.deviceId == mappingDevice?.id) {
-            val capturing = pendingBinding != null || pressAssignment.waiting
             probe.motion(event, inputDeviceManager.calibration(event.device))
             event.device?.motionRanges?.forEach { probe.axis(it.axis, event.getAxisValue(it.axis)) }
             hatEdges.update(event.getAxisValue(MotionEvent.AXIS_HAT_X), event.getAxisValue(MotionEvent.AXIS_HAT_Y))
                 .forEach { (code, down) ->
                     probe.key(code, down)
-                    if (!capturing) {
-                        currentFocus?.dispatchKeyEvent(
-                            KeyEvent(
-                                event.downTime, event.eventTime,
-                                if (down) KeyEvent.ACTION_DOWN else KeyEvent.ACTION_UP,
-                                code, 0, 0, event.deviceId, 0, 0, InputDevice.SOURCE_DPAD,
-                            ),
-                        )
-                    }
                     if (pressAssignment.waiting) pressAssignment.captureHat(event.deviceId, code, down)
                     val capture = pendingBinding
                     if (capture?.first == event.deviceId && captureEdge.handle(event.deviceId, code, down)) {
@@ -141,14 +137,32 @@ class GameMenuActivity : RetrogradeComponentActivity() {
                 }
             probeRevision++
         }
-        return pressAssignment.waiting || pendingBinding != null ||
-            (event.deviceId == mappingDevice?.id && event.isFromSource(InputDevice.SOURCE_JOYSTICK)) ||
-            super.dispatchGenericMotionEvent(event)
+        if (pressAssignment.waiting || pendingBinding != null) return true
+        if (event.isFromSource(InputDevice.SOURCE_JOYSTICK)) {
+            navigation.getOrPut(event.deviceId) { ControllerHatEdges() }.navigation(
+                event.getAxisValue(MotionEvent.AXIS_HAT_X),
+                event.getAxisValue(MotionEvent.AXIS_HAT_Y),
+                event.getAxisValue(MotionEvent.AXIS_X),
+                event.getAxisValue(MotionEvent.AXIS_Y),
+            ).forEach { (code, down) ->
+                super.dispatchKeyEvent(
+                    KeyEvent(
+                        event.downTime, event.eventTime,
+                        if (down) KeyEvent.ACTION_DOWN else KeyEvent.ACTION_UP,
+                        code, 0, 0, event.deviceId, 0, 0, InputDevice.SOURCE_DPAD,
+                    ),
+                )
+            }
+            return true
+        }
+        return super.dispatchGenericMotionEvent(event)
     }
 
     private val menuEdge = ControllerMenuEdge()
 
     override fun onPause() {
+        closeChord.clear()
+        navigation.clear()
         menuEdge.clear()
         cancelCapture()
         mappingDraft?.cancel()
@@ -205,6 +219,27 @@ class GameMenuActivity : RetrogradeComponentActivity() {
             return true
         }
         if (mappingGamepadBack) return true
+        // A separate menu Activity never saw the opening presses. Swallow their orphan
+        // releases, then accept the next complete shortcut from that device on release.
+        val keys = menuBindings[event.deviceId]
+        if (keys != null && event.keyCode in keys) {
+            if (event.repeatCount != 0) return true
+            val edge =
+                closeChord.route(
+                    event.deviceId,
+                    event.keyCode,
+                    event.action == KeyEvent.ACTION_DOWN,
+                    keys,
+                    event.isCanceled,
+                )
+            if (edge.invoke) onResult {}
+            edge.replay.forEach {
+                super.dispatchKeyEvent(
+                    KeyEvent.changeAction(event, if (it.down) KeyEvent.ACTION_DOWN else KeyEvent.ACTION_UP),
+                )
+            }
+            if (edge.consumed) return true
+        }
         return super.dispatchKeyEvent(event)
     }
 
@@ -234,6 +269,17 @@ class GameMenuActivity : RetrogradeComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         observeControllerMenuEdges(this, menuEdge, captureEdge)
+        lifecycleScope.launch {
+            inputDeviceManager.getGameShortcutsObservable().collect { devices ->
+                val bindings =
+                    devices.entries.associate { (device, shortcuts) ->
+                        device.id to shortcuts.firstOrNull { it.type == GameShortcutType.MENU }?.keys.orEmpty()
+                    }
+                if (bindings != menuBindings) closeChord.clear()
+                menuBindings = bindings
+                navigation.keys.retainAll(bindings.keys)
+            }
+        }
 
         enableEdgeToEdge(
             SystemBarStyle.dark(Color.TRANSPARENT),

@@ -21,6 +21,23 @@ import java.io.File
 class DisplaySettingsStoreTest {
     @get:Rule val temporary = TemporaryFolder()
 
+    @Test fun ps2BlendingFollowsConsoleAndCartridgeAfterReopen() {
+        val context = org.robolectric.RuntimeEnvironment.getApplication()
+        val store = DisplaySettingsStore(context)
+        val option = NativeSmartVisual.armsx2Blending
+
+        fun level(id: String) = NativeSmartVisual.blendLevel(context, id)
+        assertEquals("1", level("jak"))
+        store.setEngineOption(null, option.namespace, option.key, "2", option.values.keys)
+        store.setEngineOption("jak", option.namespace, option.key, "3", option.values.keys)
+        assertEquals("High", option.values[level("jak")])
+        assertEquals("Medium", option.values[level("other")])
+        store.updateEngineOptions("jak", option.namespace, mapOf(option.key to null))
+        assertEquals("2", level("jak"))
+        store.updateEngineOptions(null, option.namespace, mapOf(option.key to null))
+        assertEquals("1", level("jak"))
+    }
+
     @Test fun standardTouchChassisRespectsInheritedAndLocalOverrides() {
         val store = DisplaySettingsStore(temporary.newFolder())
         assertEquals(DisplaySettingsStore.Border.STANDARD, store.read("one").effective.touchBorder(true, true))

@@ -26,14 +26,23 @@ class ShelfStore(private val context: Context) {
     companion object {
         private val locks = ConcurrentHashMap<String, Mutex>()
 
+        // One applied palette per process. Atomic publication replaces the inode. Never
+        // carry a previous player's design or a draft across an activity boundary.
+        private data class Snapshot(val path: String, val player: String, val inode: Long, val style: ShelfAppearance)
+
+        @Volatile private var recent: Snapshot? = null
+
+        internal fun cachedAppearance(context: Context): ShelfAppearance? {
+            val entry = recent ?: return null
+            val store = ShelfStore(context.applicationContext)
+            return entry.style.takeIf {
+                entry.path == store.file.path && entry.player == store.player() && entry.inode == store.inode()
+            }
+        }
+
         internal fun readSavedAppearance(context: Context): ShelfAppearance =
             runCatching {
-                val file = File(context.applicationContext.filesDir, "cartdeck/shelf-layout-v1.json")
-                if (!file.exists() && !File(file.path + ".bak").exists()) {
-                    CartdeckCuratedDesigns.defaultAppearance()
-                } else {
-                    ShelfStore(context).readLocked().appearance
-                }
+                cachedAppearance(context) ?: ShelfStore(context.applicationContext).readLocked().appearance
             }.getOrElse { CartdeckCuratedDesigns.defaultAppearance() }
     }
 
@@ -54,6 +63,7 @@ class ShelfStore(private val context: Context) {
                 try {
                     stream.write(encoded.toByteArray(Charsets.UTF_8))
                     atomic.finishWrite(stream)
+                    rememberPublished(identity, after.appearance, inode())
                     runCatching {
                         val players = JSONObject(encoded).getJSONObject("players")
                         val retained = players.keys().asSequence().map { resolvePlayerShelf(encoded, it).appearance }
@@ -67,7 +77,23 @@ class ShelfStore(private val context: Context) {
             }
         }
 
-    private fun readLocked() = resolvePlayerShelf(readSource(), player())
+    private fun inode() = runCatching { android.system.Os.stat(file.path).st_ino }.getOrNull()
+
+    private fun rememberPublished(
+        identity: String,
+        style: ShelfAppearance,
+        version: Long?,
+    ) {
+        if (version != null && version > 0L) recent = Snapshot(file.path, identity, version, style)
+    }
+
+    private fun readLocked(): ShelfLayout {
+        val identity = player()
+        val version = inode()
+        val layout = resolvePlayerShelf(readSource(), identity)
+        if (version == inode()) rememberPublished(identity, layout.appearance, version)
+        return layout
+    }
 
     private fun readSource(): String? {
         if (!file.exists() && !File(file.path + ".bak").exists()) return null

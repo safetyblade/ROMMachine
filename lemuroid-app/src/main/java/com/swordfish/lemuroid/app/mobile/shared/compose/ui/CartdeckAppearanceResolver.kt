@@ -1,7 +1,6 @@
 package com.swordfish.lemuroid.app.mobile.shared.compose.ui
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -14,7 +13,6 @@ import com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfStore
 import com.swordfish.lemuroid.app.mobile.feature.shelf.forHandheld
 import com.swordfish.lemuroid.app.mobile.feature.shelf.readableColor
 import com.swordfish.touchinput.radial.CartdeckPadPalette
-import kotlinx.coroutines.CancellationException
 
 internal fun cartdeckEditionPreset(id: String): CartdeckEditionPreset =
     when (id.lowercase()) {
@@ -104,19 +102,7 @@ internal fun resolveCartdeckAppearance(
 @Composable
 internal fun rememberGameplayAppearance(appearanceOverride: ShelfAppearance? = null): ResolvedCartdeckAppearance {
     val context = LocalContext.current
-    val persisted =
-        produceState(
-            initialValue = CartdeckCuratedDesigns.defaultAppearance(),
-            key1 = context,
-            key2 = appearanceOverride,
-        ) {
-            value =
-                appearanceOverride ?: runCatching { ShelfStore(context).read().appearance }.getOrElse {
-                    if (it is CancellationException) throw it
-                    CartdeckCuratedDesigns.defaultAppearance()
-                }
-        }.value
-    val appearance = appearanceOverride ?: persisted
+    val appearance = appearanceOverride ?: remember(context) { ShelfStore.readSavedAppearance(context) }
     val edition = cartdeckEditionPreset(appearance.edition)
     val base = remember(context, edition) { context.resolveCartdeckEdition(edition) }
     return remember(base, appearance) { resolveCartdeckAppearance(appearance, base) }

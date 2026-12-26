@@ -42,6 +42,7 @@ WRAPPER = pathlib.Path("platforms/android/gradlew")
 REQUIRED_JNI = (
     "Java_kr_co_iefriends_pcsx2_NativeApp_initialize",
     "Java_kr_co_iefriends_pcsx2_NativeApp_getDiscTiming",
+    "Java_kr_co_iefriends_pcsx2_NativeApp_getBlendingAccuracy",
     "Java_kr_co_iefriends_pcsx2_NativeApp_runVMThread",
     "Java_kr_co_iefriends_pcsx2_NativeApp_onNativeSurfaceChanged",
     "Java_kr_co_iefriends_pcsx2_NativeApp_onNativeSurfaceDestroyed",

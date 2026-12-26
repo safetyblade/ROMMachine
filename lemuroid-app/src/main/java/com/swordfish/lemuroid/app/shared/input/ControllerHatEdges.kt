@@ -20,6 +20,19 @@ class ControllerHatEdges {
         return transitions
     }
 
+    // Menu only. A real hat takes priority over stick drift and duplicate axis reports.
+    fun navigation(
+        hatX: Float,
+        hatY: Float,
+        x: Float,
+        y: Float,
+    ): List<Pair<Int, Boolean>> =
+        if (kotlin.math.abs(hatX) > 0.5f || kotlin.math.abs(hatY) > 0.5f) {
+            update(hatX, hatY)
+        } else {
+            update(x, y)
+        }
+
     fun clear() {
         held = emptySet()
     }

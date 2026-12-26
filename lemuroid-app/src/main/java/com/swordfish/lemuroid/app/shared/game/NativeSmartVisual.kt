@@ -45,6 +45,26 @@ internal object NativeSmartVisual {
             "Game-specific widescreen patches",
             linkedMapOf("off" to "Original · Auto", "on" to "Use matching patch · 4:3 videos"),
         )
+    val armsx2Blending =
+        StartupOption(
+            ARMSX2_NAMESPACE,
+            "accurate_blending_unit",
+            "Blending accuracy",
+            linkedMapOf(
+                "0" to "Minimum",
+                "1" to "Basic",
+                "2" to "Medium",
+                "3" to "High",
+                "4" to "Full",
+                "5" to "Maximum",
+            ),
+        )
+
+    fun blendLevel(
+        context: Context,
+        cartridge: String?,
+    ): String = saved(context, cartridge, armsx2Blending) ?: "1"
+
     val armsx2Resolution =
         StartupOption(
             ARMSX2_NAMESPACE,

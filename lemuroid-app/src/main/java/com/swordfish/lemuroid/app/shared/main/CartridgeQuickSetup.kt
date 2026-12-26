@@ -24,7 +24,6 @@ import com.swordfish.lemuroid.app.mobile.feature.game.ArcControlMode
 import com.swordfish.lemuroid.app.mobile.feature.game.GripArcProfileStore
 import com.swordfish.lemuroid.app.mobile.feature.game.PivotArcSoloProfiles
 import com.swordfish.lemuroid.app.mobile.feature.game.supportsStandaloneGripActions
-import com.swordfish.lemuroid.app.mobile.feature.shelf.CartdeckCuratedDesigns
 import com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfStore
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.CartridgeLibraryTheme
 import com.swordfish.lemuroid.app.shared.game.DisplaySettingsStore
@@ -82,7 +81,7 @@ internal class CartridgeQuickSetup {
         var genre by mutableStateOf("General")
         var layout by mutableStateOf("Standard")
         var useReducedTouchTriggers by mutableStateOf(false)
-        var appearance by mutableStateOf(CartdeckCuratedDesigns.defaultAppearance())
+        var appearance by mutableStateOf(ShelfStore.readSavedAppearance(activity))
         var message by mutableStateOf<String?>(null)
         var genreEdited by mutableStateOf(false)
         var layoutEdited = false

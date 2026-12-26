@@ -426,6 +426,7 @@ fun DisplaySettingsScreen(
                 NativeEngineRegistry.Host.ARMSX2_ANDROID ->
                     listOf(
                         NativeSmartVisual.armsx2Resolution,
+                        NativeSmartVisual.armsx2Blending,
                         NativeSmartVisual.armsx2Widescreen,
                     )
                 NativeEngineRegistry.Host.HAKUX_SDL3 ->
@@ -479,11 +480,34 @@ fun DisplaySettingsScreen(
             for (option in startupOptions) {
                 val key = "${option.namespace}:${option.key}"
                 val saved = editing.effective.engineOptions[key]
-                val selected = option.values[saved] ?: "Engine default"
+                val blending = option == NativeSmartVisual.armsx2Blending
+                val selected = option.values[saved] ?: if (blending) "Basic (default)" else "Engine default"
                 var expanded by remember(key, target) { mutableStateOf(false) }
                 GameMenuLink(option.title + " · " + selected + if (expanded) " −" else " +") { expanded = !expanded }
                 Text(sourceLabel(key) + " · Reopen game to apply", style = MaterialTheme.typography.labelSmall)
                 if (!expanded) continue
+                if (blending) {
+                    Text(
+                        "Higher accuracy can improve shadows but may slow play. Game fixes can limit it.",
+                    )
+                    if (key in editing.own.engineOptions) {
+                        GameMenuLink(if (consoleDefaults) "Restore Basic" else "Inherit blending", enabled = editable) {
+                            scope.launch {
+                                val reset =
+                                    withContext(Dispatchers.IO) {
+                                        runCatching {
+                                            store.updateEngineOptions(
+                                                target,
+                                                option.namespace,
+                                                mapOf(option.key to null),
+                                            )
+                                        }.isSuccess
+                                    }
+                                message = if (reset) "Reopen to apply blending." else "Could not reset blending."
+                            }
+                        }
+                    }
+                }
                 for ((value, label) in option.values) {
                     GameMenuLink(label + if (saved == value) " · saved" else "", enabled = editable) {
                         scope.launch {

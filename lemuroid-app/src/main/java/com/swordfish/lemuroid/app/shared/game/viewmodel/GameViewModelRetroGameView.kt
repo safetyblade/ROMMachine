@@ -28,6 +28,7 @@ import com.swordfish.lemuroid.app.shared.game.LibretroReportSession
 import com.swordfish.lemuroid.app.shared.game.MotionArcSettings
 import com.swordfish.lemuroid.app.shared.game.PS2LaunchJournal
 import com.swordfish.lemuroid.app.shared.game.ShaderChooser
+import com.swordfish.lemuroid.app.shared.game.TrilogyShaders
 import com.swordfish.lemuroid.app.shared.game.engine.EngineSelectionPreferences
 import com.swordfish.lemuroid.app.shared.rumble.RumbleManager
 import com.swordfish.lemuroid.app.shared.settings.ControllerConfigsManager
@@ -653,12 +654,21 @@ class GameViewModelRetroGameView(
                                 gameData.quickSaveData != null -> "auto-available"
                                 else -> "cold"
                             }
+                        val trilogy =
+                            if (dolphin && system.id == SystemID.WII &&
+                                !Riivolution.installed(gameData.game)
+                            ) {
+                                withContext(Dispatchers.IO) { TrilogyShaders.revision(gameData.gameFiles) }
+                            } else {
+                                null
+                            }
+                        if (trilogy != null && group == null) patchIdentity = "R3ME01_rev$trilogy"
                         val priorityOverrides =
                             listOfNotNull(
                                 wiiPointerOverride(display, systemCoreConfig),
                                 dual,
                                 controllerMode,
-                                CoreOptionRefresh.recoveryOverride(system.id),
+                                CoreOptionRefresh.recoveryOverride(system.id)?.takeIf { trilogy == null },
                                 wideCode?.let { CoreVariable("dolphin_cheats_enabled", "enabled") },
                                 wideCode?.let { CoreVariable("dolphin_cheats_import", "enabled") },
                             )
@@ -670,10 +680,17 @@ class GameViewModelRetroGameView(
                             } else {
                                 emptyList()
                             }
-                        val priorityKeys = (priorityOverrides + projectionOptions).map { it.key }.toSet()
+                        val shaderOptions =
+                            if (trilogy != null) {
+                                TrilogyShaders.options(gameData.coreVariables.toList())
+                            } else {
+                                emptyList()
+                            }
+                        val priorityKeys =
+                            (priorityOverrides + projectionOptions + shaderOptions).map { it.key }.toSet()
                         val startupOverrides =
                             smartVisualStartup.filterNot { it.key in priorityKeys } +
-                                priorityOverrides + projectionOptions
+                                priorityOverrides + projectionOptions + shaderOptions
                         val launchData =
                             if (startupOverrides.isEmpty() && !changedProjection) {
                                 gameData
