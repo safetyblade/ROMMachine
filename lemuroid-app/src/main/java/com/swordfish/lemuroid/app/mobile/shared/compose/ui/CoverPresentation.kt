@@ -43,7 +43,9 @@ import coil.request.ImageRequest
 import com.swordfish.lemuroid.lib.library.db.entity.Game
 
 internal enum class CoverMode(val label: String) {
-    SMART("Smart Fit"),
+    SMART("Automatic"),
+    ARTWORK("Artwork Backdrop"),
+    COLOUR("Colour Backdrop"),
     FILL("Cover Fill"),
     ORIGINAL("Original"),
     CUSTOM("Custom Position"),
@@ -103,15 +105,6 @@ private val handheldSystems =
         "ds",
         "3ds",
         "n3ds",
-        "psp",
-        "vita",
-        "gg",
-        "gamegear",
-        "ngp",
-        "ngpc",
-        "ws",
-        "wsc",
-        "lynx",
     )
 
 internal fun handheldCover(systemId: String) = systemId in handheldSystems
@@ -146,10 +139,17 @@ internal fun CoverPicture(
     val custom = placement.mode == CoverMode.CUSTOM
     val fill = placement.mode == CoverMode.FILL || custom
     // Reuse the decoded foreground. No second request, bitmap copy or blur pass.
-    if (placement.mode == CoverMode.SMART) {
+    val proportion =
+        painter?.intrinsicSize?.let {
+            if (it == androidx.compose.ui.geometry.Size.Unspecified) null else it.width / it.height
+        }
+    val colour =
+        placement.mode == CoverMode.COLOUR ||
+            (placement.mode == CoverMode.SMART && handheldCover(systemId) && (proportion ?: 1f) <= 1.25f)
+    if (!fill && placement.mode != CoverMode.ORIGINAL) {
         painter?.let {
             Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.primaryContainer)) {
-                if (handheldCover(systemId)) {
+                if (colour) {
                     val colors =
                         tones ?: listOf(
                             MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.secondaryContainer,
@@ -162,14 +162,23 @@ internal fun CoverPicture(
         }
     }
     AsyncImage(
-        model = artwork,
+        model =
+            remember(artwork, placement.mode == CoverMode.COLOUR) {
+                if (placement.mode == CoverMode.COLOUR) {
+                    artwork?.newBuilder()?.allowHardware(
+                        false,
+                    )?.build()
+                } else {
+                    artwork
+                }
+            },
         contentDescription = null,
         contentScale = if (fill) ContentScale.Crop else ContentScale.Fit,
         alignment = if (custom) BiasAlignment(placement.x, placement.y) else Alignment.Center,
         onSuccess = {
             painter = it.painter
             val image = (it.result.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap
-            if (handheldCover(systemId) && image != null && !image.isRecycled &&
+            if (image != null && !image.isRecycled &&
                 (android.os.Build.VERSION.SDK_INT < 26 || image.config != android.graphics.Bitmap.Config.HARDWARE)
             ) {
                 tones = coverTones(image)

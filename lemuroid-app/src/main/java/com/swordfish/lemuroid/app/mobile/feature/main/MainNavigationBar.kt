@@ -143,7 +143,7 @@ private fun ProductDock(
     val materials = LocalShelfMaterials.current
     val destinations = ProductDestination.mountedDock()
 
-    if (LocalConfiguration.current.screenHeightDp < 480) {
+    if (LocalConfiguration.current.screenHeightDp < 480 || compactProductHeight()) {
         Row(
             Modifier.fillMaxWidth().navigationBarsPadding().heightIn(min = 48.dp),
             horizontalArrangement = Arrangement.SpaceEvenly,

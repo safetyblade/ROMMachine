@@ -116,6 +116,16 @@ internal fun CartvaultScreen(
                 ScreenshotGallery(games) { page = "home" }
                 return@Surface
             }
+            if (page == "archive" && titleDatabase != null) {
+                ArchiveInstallation(
+                    titleDatabase,
+                    authoriseVita,
+                    onOpenGuest,
+                    onOpenCartridge,
+                    onOpenShelf,
+                ) { page = "library" }
+                return@Surface
+            }
             if (page == "patch") {
                 Cartpatch(
                     games, titleDatabase, enabled, authoriseVita, onOpenGuest, onOpenCartridge, onOpenShelf,
@@ -321,6 +331,13 @@ internal fun CartvaultScreen(
                         "library", "sources" -> {
                             com.swordfish.lemuroid.app.mobile.feature.help.TopicHelp("archive_help", "Archive help")
                             Text("Game Library", style = MaterialTheme.typography.titleLarge)
+                            OutlinedButton(onClick = {
+                                page = "archive"
+                            }, enabled = enabled && titleDatabase != null, modifier = Modifier.fillMaxWidth()) {
+                                Text(
+                                    "Install from archive",
+                                )
+                            }
                             Text(
                                 "Choose your local ROM directory or refresh Shelf without altering manual sections.",
                                 style = MaterialTheme.typography.bodySmall,

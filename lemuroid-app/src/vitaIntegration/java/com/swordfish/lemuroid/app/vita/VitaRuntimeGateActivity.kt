@@ -1534,12 +1534,19 @@ class VitaGameplayActivity : Emulator() {
         val aligned =
             surface != null && surface.isAttachedToWindow && surface.isShown && surface.holder.surface.isValid &&
                 (arcFallback || arcControls?.hasViewport == true)
-        val presented = aligned && running && NativeLib.cartdeckPresented(surface.width, surface.height)
+        // Vulkan reports the swapchain in buffer pixels. A SurfaceView can scale that
+        // buffer into a different layout rectangle. Touch still uses the measured views.
+        val frame = surface?.holder?.surfaceFrame
+        val width = frame?.width() ?: 0
+        val height = frame?.height() ?: 0
+        val presented = startup.guestBufferPresented(aligned && running, width, height) { w, h ->
+            NativeLib.cartdeckPresented(w, h)
+        }
         if (firstFrame) {
             if (presented) {
                 pendingPresentation = false
                 GameSessionCheckpoint(this).observe(
-                    fields = mapOf("nativePresentation" to "Vulkan resumed ${surface.width}x${surface.height}"),
+                    fields = mapOf("nativePresentation" to "Vulkan resumed ${width}x$height"),
                 )
             } else if (!measuredAgain && running && !aligned && surface?.isShown == true && !arcFallback) {
                 measuredAgain = true
@@ -1560,7 +1567,7 @@ class VitaGameplayActivity : Emulator() {
                 "VITA_FIRST_FRAME",
                 mapOf(
                     "actualEngine" to "vita3k",
-                    "nativePresentation" to "Vulkan guest present ${surface.width}x${surface.height}",
+                    "nativePresentation" to "Vulkan guest present ${width}x$height",
                     "renderer" to "Vulkan",
                 ),
             )

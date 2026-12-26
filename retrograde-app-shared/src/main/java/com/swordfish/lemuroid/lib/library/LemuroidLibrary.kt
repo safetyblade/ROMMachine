@@ -33,6 +33,7 @@ import com.swordfish.lemuroid.lib.storage.RomFiles
 import com.swordfish.lemuroid.lib.storage.StorageFile
 import com.swordfish.lemuroid.lib.storage.StorageProvider
 import com.swordfish.lemuroid.lib.storage.StorageProviderRegistry
+import com.swordfish.lemuroid.lib.storage.local.ArchiveReader
 import com.swordfish.lemuroid.lib.storage.scanner.NextGenDiscIdentity
 import com.swordfish.lemuroid.lib.storage.scanner.SerialScanner
 import dagger.Lazy
@@ -60,6 +61,7 @@ class LemuroidLibrary(
         val relocations: List<CartridgeSourceMatch.Relocation> = emptyList(),
         val unrecognizedSevenZip: Int = 0,
         val excludedByPolicy: Int = 0,
+        val deferredArchives: String = "",
     )
 
     /**
@@ -85,12 +87,37 @@ class LemuroidLibrary(
         val startedAtMs = maxOf(System.currentTimeMillis(), (previousGames.maxOfOrNull { it.lastIndexedAt } ?: 0L) + 1)
         val before = previousGames.map { it.systemId to it.fileUri }.toSet()
         val staged = mutableListOf<Pair<StorageProvider, ScanEntry>>()
+        val deferred = mutableMapOf<String, Int>()
         val metadata = gameMetadataProvider.get()
         onPhase("permission_enumeration")
         for (provider in storageProviderRegistry.get().enabledProviders) {
             provider.listBaseStorageFiles().collect { files ->
                 onPhase("archive_expansion")
-                val expanded = files.flatMap(provider::expandArchiveEntries)
+                val expanded =
+                    files.flatMap { source ->
+                        currentCoroutineContext().ensureActive()
+                        try {
+                            provider.expandArchiveEntries(source)
+                        } catch (e: Exception) {
+                            currentCoroutineContext().ensureActive()
+                            if (!ArchiveReader.isArchiveName(
+                                    source.name,
+                                )
+                            ) {
+                                throw e
+                            }
+                            val reason =
+                                when (e) {
+                                    is ArchiveReader.Failure -> e.stage
+                                    is SecurityException -> "document access"
+                                    is java.io.IOException -> "archive integrity or structure"
+                                    is IllegalArgumentException -> "member validation"
+                                    else -> throw e
+                                }
+                            deferred[reason] = (deferred[reason] ?: 0) + 1
+                            emptyList()
+                        }
+                    }
                 onPhase("disc_identification")
                 val grouped = StorageFilesMerger.mergeDataFiles(provider, expanded)
                 for (file in grouped) {
@@ -164,7 +191,15 @@ class LemuroidLibrary(
                     }.map { it.game.cartridgeId }.toSet()
                 handleExistingEntries(existing, startedAtMs)
                 handleNewGames(added, startedAtMs)
-                val moves = reconcileVerifiedSourceChanges(current, startedAtMs)
+                val moves =
+                    if (deferred.isEmpty()) {
+                        reconcileVerifiedSourceChanges(
+                            current,
+                            startedAtMs,
+                        )
+                    } else {
+                        emptyList()
+                    }
                 onPhase("retired_identity_recovery")
                 val recovered = reconcileVerifiedRetiredCartridges(current, startedAtMs)
                 // Reconciliation needs all arrivals to establish uniqueness. Discard only
@@ -180,12 +215,14 @@ class LemuroidLibrary(
                     excludedDiscoveries = declined.size
                 }
                 onPhase("database_cleanup")
-                retireAndRemoveDeletedGames(startedAtMs)
-                removeDeletedDataFiles(startedAtMs)
+                if (deferred.isEmpty()) {
+                    retireAndRemoveDeletedGames(startedAtMs)
+                    removeDeletedDataFiles(startedAtMs)
+                }
                 moves + recovered
             }
         onPhase("bios_cleanup")
-        removeDeletedBios(startedAtMs)
+        if (deferred.isEmpty()) removeDeletedBios(startedAtMs)
         val after =
             retrogradedb.gameDao().selectShelfGames().first()
                 .map { it.systemId to it.fileUri }.toSet()
@@ -193,7 +230,8 @@ class LemuroidLibrary(
         return IndexSummary(
             added = (after - before).size,
             removed = (before - after).size,
-            skipped = skipped + excludedDiscoveries,
+            skipped = skipped + excludedDiscoveries + deferred.values.sum(),
+            deferredArchives = deferred.entries.joinToString { "${it.value} × ${it.key}" },
             discProblems = discProblems,
             unrecognizedSevenZip = unrecognizedSevenZip,
             excludedByPolicy = excludedDiscoveries,
@@ -545,7 +583,10 @@ class LemuroidLibrary(
 
     private fun removeDeletedDataFiles(startedAtMs: Long) {
         Timber.d("Deleting data files from db before: $startedAtMs")
-        val dataFiles = retrogradedb.dataFileDao().selectByLastIndexedAtLessThan(startedAtMs)
+        val dataFiles =
+            retrogradedb.dataFileDao().selectByLastIndexedAtLessThan(startedAtMs).filterNot {
+                it.path == "cartvault-installed"
+            }
         retrogradedb.dataFileDao().delete(dataFiles)
     }
 
@@ -553,7 +594,8 @@ class LemuroidLibrary(
         val games =
             retrogradedb.gameDao().selectByLastIndexedAtLessThan(startedAtMs)
                 .filterNot {
-                    com.swordfish.lemuroid.lib.game.rii.Riivolution.installed(it) ||
+                    it.fileUri.contains("/cartvault-installed/${it.cartridgeId}/") ||
+                        com.swordfish.lemuroid.lib.game.rii.Riivolution.installed(it) ||
                         (
                             it.fileName.startsWith("edition-${it.cartridgeId}.") &&
                                 it.fileUri.contains("/cartpatch/${it.cartridgeId}/")

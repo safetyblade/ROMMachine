@@ -109,7 +109,9 @@ fun LemuroidTopAppBar(
         return
     }
 
+    val compact = compactProductHeight()
     TopAppBar(
+        modifier = if (compact) Modifier.height(48.dp) else Modifier,
         title = {
             when (route) {
                 MainRoute.SEARCH ->
@@ -177,7 +179,7 @@ fun LemuroidTopAppBar(
                         else -> activeProfile.displayName
                     }
                 ActivePlayerIdentityPill(
-                    name = badgeLabel,
+                    name = if (compact) badgeLabel.take(8) else badgeLabel,
                     identity = CartProfileIdentity.forProfile(activeProfile),
                     onOpen = onOpenProfiles,
                     modifier = Modifier.padding(end = 8.dp),
@@ -228,7 +230,7 @@ private fun BrandHeader(
             painterResource(icon),
             contentDescription = null,
             tint = readableColor(accent, listOf(backdrop), 3f),
-            modifier = Modifier.size(30.dp),
+            modifier = Modifier.size(if (compactProductHeight()) 22.dp else 30.dp),
         )
         val ink = readableColor(sectionInk, listOf(backdrop), 4.5f)
         val wordmark =
@@ -375,4 +377,11 @@ private fun LemuroidSearchView(
                 ),
         )
     }
+}
+
+@Composable
+internal fun compactProductHeight(): Boolean {
+    val display = androidx.compose.ui.platform.LocalConfiguration.current
+    return display.smallestScreenWidthDp < 600 && display.screenWidthDp > display.screenHeightDp &&
+        display.screenHeightDp <= 500
 }

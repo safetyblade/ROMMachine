@@ -316,4 +316,42 @@ class CartlinkProviderIntegrationTest {
         assertFalse(events.last().getBoolean("ok"))
         assertFalse(bridge("one").library(packet.put("nonce", "expired").toString(), ::send))
     }
+
+    @Test fun manualProviderDeliveryAcrossCartridges() {
+        val context = RuntimeEnvironment.getApplication()
+        val spec = requireNotNull(CartlinkRegistry.byId("fightdex"))
+        val titles = mapOf("sfxt" to "vita", "sc1hd" to "dc", "t3" to "psx", "sc2" to "ps2")
+        for ((edition, system) in titles) {
+            val game =
+                Game(
+                    fileName = "test",
+                    fileUri = "file:///test",
+                    title = edition,
+                    systemId = system,
+                    developer = null,
+                    coverFrontUrl = null,
+                    lastIndexedAt = 1,
+                )
+            CartlinkPreferencesStore.save(context, game, CartlinkCartridgePrefs().withAssignedCompanion(spec.id))
+            val key = settings(context, game).name
+            val state = CompanionState().apply { bindWorkspace(context, game, key) }
+            val basic = CartlinkReference(spec.id, "Manual move", "LP")
+            assertTrue(state.commitPin(basic))
+            val synthetic = """{"id":"manual","kind":"playlist","edition":"manual-$edition","entries":[
+              {"combo":{"id":"one","kind":"combo","steps":[{"input":"A","note":"Test"}]},"target":2}]}"""
+            assertTrue(state.commitPin(basic.copy(interactiveCard = synthetic), true))
+            assertEquals(1, state.pinCount)
+            val dir = System.getenv("CARTLINK_EXAMPLES") ?: continue
+            val pins = JSONArray(java.io.File(dir, "$edition-pins.json").readText())
+            assertEquals(3, pins.length())
+            repeat(3) { i ->
+                val payload = pins.getJSONObject(i)
+                val card =
+                    requireNotNull(CartlinkProtocol.parseMessage(payload.toString(), payload.getString("nonce"), spec))
+                assertTrue(state.commitPin(card))
+                val restored = CompanionState().apply { bindWorkspace(context, game, key) }
+                assertEquals(card, restored.reference)
+            }
+        }
+    }
 }

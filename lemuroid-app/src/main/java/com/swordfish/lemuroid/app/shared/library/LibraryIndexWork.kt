@@ -127,6 +127,7 @@ class LibraryIndexWork(context: Context, workerParams: WorkerParameters) :
                     "skipped" to summary.skipped,
                     "discProblems" to summary.discProblems,
                     "unrecognizedSevenZip" to summary.unrecognizedSevenZip,
+                    "deferredArchives" to summary.deferredArchives,
                     "excludedByPolicy" to summary.excludedByPolicy,
                 ),
             )

@@ -8,6 +8,16 @@ import org.junit.Test
 
 class VitaStartupTest {
     @Test
+    fun exactBufferExtentIsRequiredForScaledWindow() {
+        val launch = VitaStartup()
+        val present = { width: Int, height: Int -> width == 960 && height == 544 }
+        assertTrue(launch.guestBufferPresented(true, 960, 544, present))
+        assertFalse(launch.guestBufferPresented(true, 1920, 1088, present))
+        assertFalse(launch.guestBufferPresented(false, 960, 544, present))
+        assertFalse(launch.guestBufferPresented(true, 0, 0) { _, _ -> true })
+    }
+
+    @Test
     fun staleFramesAndActiveSessionsCannotFinishLoading() {
         val launch = VitaStartup()
         assertEquals(Stage.ENGINE, launch.stage(false, true, true, true))

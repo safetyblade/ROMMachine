@@ -328,6 +328,7 @@ internal fun Cartpatch(
     val colors = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
     BoxWithConstraints(Modifier.fillMaxSize()) {
+        val compact = com.swordfish.lemuroid.app.mobile.feature.main.compactProductHeight()
         val wide = maxWidth >= 680.dp
         Column(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(
@@ -336,9 +337,17 @@ internal fun Cartpatch(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 TextButton(onClick = home, enabled = !busy) { Text("‹ Back to CARTVAULT") }
-                Text("CARTPATCH", style = type.titleMedium, color = colors.primary)
+                Text(
+                    if (compact && step in 1..3) {
+                        "CARTPATCH · $step/3 · " + listOf("Game", "Patch", "Review")[step - 1]
+                    } else {
+                        "CARTPATCH"
+                    },
+                    style = type.titleMedium,
+                    color = colors.primary,
+                )
             }
-            if (step in 1..3) {
+            if (!compact && step in 1..3) {
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     listOf("1  Game", "2  Patch", "3  Review").forEachIndexed { i, title ->
                         Surface(

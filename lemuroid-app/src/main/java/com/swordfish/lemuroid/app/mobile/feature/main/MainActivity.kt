@@ -668,6 +668,11 @@ class MainActivity :
                                     outcome.outputData.getInt("skipped", 0),
                                 ) +
                                     buildString {
+                                        outcome.outputData.getString("deferredArchives")?.let {
+                                            if (it.isNotBlank()) {
+                                                append(" Deferred · $it. Existing games kept.")
+                                            }
+                                        }
                                         if (outcome.outputData.getInt("unrecognizedSevenZip", 0) > 0) {
                                             append(" 7z skipped. Extract into the console folder and refresh.")
                                         }

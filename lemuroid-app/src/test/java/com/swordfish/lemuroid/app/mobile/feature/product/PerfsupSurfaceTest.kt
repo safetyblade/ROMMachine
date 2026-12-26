@@ -188,7 +188,7 @@ class PerfsupSurfaceTest {
         capture("gem-$layout")
         ui.onNodeWithText("GemFinder").performClick()
         ui.runOnIdle { assertEquals("For You", opened) }
-        for (mode in listOf("ORIGINAL", "SMART", "FILL", "photos")) {
+        for (mode in listOf("ORIGINAL", "SMART", "ARTWORK", "COLOUR", "FILL", "photos")) {
             ui.runOnIdle { page.value = mode }
             ui.waitForIdle()
             if (mode == "photos") {
@@ -249,8 +249,8 @@ class PerfsupSurfaceTest {
         assertTrue(legacyFrame(old, null) == null)
         old.eraseColor(Color.BLACK)
         assertTrue(legacyFrame(old, null) == null)
-        for (id in listOf("gba", "nds", "gbc", "psp")) assertTrue(handheldCover(id))
-        assertTrue(!handheldCover("gc"))
+        for (id in listOf("gba", "nds", "gbc", "3ds")) assertTrue(handheldCover(id))
+        for (id in listOf("gc", "vita", "psp", "gg")) assertTrue(!handheldCover(id))
         old.eraseColor(Color.BLUE)
         canvas.drawRect(0f, 0f, 70f, 720f, Paint().apply { color = Color.WHITE })
         assertTrue(coverTones(old).all { it == androidx.compose.ui.graphics.Color.Blue })
