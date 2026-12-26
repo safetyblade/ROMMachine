@@ -125,6 +125,7 @@ internal fun encode(layout: ShelfLayout): String =
                 layout.appearance.cartridgeStyle?.let { put("cartridgeStyle", it) }
                 put("bannerId", layout.appearance.bannerId)
                 put("decal", layout.appearance.decal?.let(::decalToJson) ?: JSONObject.NULL)
+                put("typography", layout.appearance.lettering.json())
                 put("lighting", lightingToJson(layout.appearance.lighting))
                 put(
                     "profiles",
@@ -145,6 +146,7 @@ internal fun encode(layout: ShelfLayout): String =
                                     profile.handheldStyle?.let { put("handheldStyle", it) }
                                     profile.cartridgeStyle?.let { put("cartridgeStyle", it) }
                                     put("decal", profile.decal?.let(::decalToJson) ?: JSONObject.NULL)
+                                    put("typography", profile.lettering.json())
                                     put("lighting", lightingToJson(profile.lighting))
                                     put("createdAt", profile.createdAt)
                                     put("updatedAt", profile.updatedAt)
@@ -244,6 +246,7 @@ internal fun decode(json: String): ShelfLayout {
                                 },
                             finishId = record.optString("finishId", CartdeckSurfaceDesign.FINISH_NONE),
                             decal = record.optJSONObject("decal")?.let(::decalFromJson),
+                            lettering = WorkshopType.read(record),
                             lighting = record.optJSONObject("lighting")?.let(::lightingFromJson) ?: CartdeckLighting(),
                             createdAt = record.optLong("createdAt"),
                             updatedAt = record.optLong("updatedAt"),
@@ -279,6 +282,7 @@ internal fun decode(json: String): ShelfLayout {
                 finishId = appearance.optString("finishId", CartdeckSurfaceDesign.FINISH_NONE),
                 bannerId = appearance.optString("bannerId", "signature").ifBlank { "signature" },
                 decal = appearance.optJSONObject("decal")?.let(::decalFromJson),
+                lettering = WorkshopType.read(appearance),
                 lighting = appearance.optJSONObject("lighting")?.let(::lightingFromJson) ?: CartdeckLighting(),
             ),
         sections =

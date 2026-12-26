@@ -25,12 +25,18 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AspectRatio
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.Gamepad
+import androidx.compose.material.icons.filled.HelpOutline
+import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Logout
 import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.ReportProblem
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -203,10 +209,24 @@ internal fun GameMenuLink(
     leading: ImageVector? = null,
     onClick: () -> Unit,
 ) {
+    val symbol =
+        leading ?: if (icon == null) {
+            when (label.substringBefore(" ·")) {
+                "Graphics" -> Icons.Default.Image
+                "Appearance" -> Icons.Default.Palette
+                "CARTLINK" -> Icons.Default.Extension
+                "Help", "Help Centre" -> Icons.Default.HelpOutline
+                "Report a Problem" -> Icons.Default.ReportProblem
+                "Audio" -> Icons.Default.VolumeUp
+                else -> null
+            }
+        } else {
+            null
+        }
     val artwork: (@Composable () -> Unit)? =
         when {
-            leading != null -> {
-                { Icon(leading, null, Modifier.size(22.dp)) }
+            symbol != null -> {
+                { Icon(symbol, null, Modifier.size(22.dp)) }
             }
             icon != null -> {
                 { Icon(painterResource(icon), null, Modifier.size(22.dp)) }
@@ -238,6 +258,11 @@ internal fun SharedGameMenuHome(
             modifier = if (canResume) Modifier.focusRequester(firstFocus) else Modifier,
             leading = Icons.Default.PlayArrow,
         ) { onAction(GameMenuAction.RESUME) }
+        if (capabilities.states) {
+            GameMenuLink(GameMenuAction.STATES.label, leading = Icons.Default.Save) {
+                onAction(GameMenuAction.STATES)
+            }
+        }
         extras()
         if (!canResume && capabilities.advanced) {
             GameMenuLink(
@@ -248,8 +273,22 @@ internal fun SharedGameMenuHome(
                 onAction(GameMenuAction.ADVANCED)
             }
         }
-        capabilities.homeActions().filterNot { it == GameMenuAction.RESUME || it == GameMenuAction.ADVANCED }.forEach {
-                action ->
+        val actions =
+            capabilities.homeActions()
+                .filterNot {
+                    it == GameMenuAction.RESUME || it == GameMenuAction.STATES ||
+                        (!canResume && it == GameMenuAction.ADVANCED)
+                }
+                .sortedBy {
+                    when (it) {
+                        GameMenuAction.ADVANCED -> 1
+                        GameMenuAction.REPORT_PROBLEM -> 2
+                        GameMenuAction.RETURN_TO_SHELF -> 3
+                        else -> 0
+                    }
+                }
+        for (action in actions) {
+            if (action == GameMenuAction.RETURN_TO_SHELF) HorizontalDivider(Modifier.padding(horizontal = 16.dp))
             GameMenuLink(
                 action.label,
                 modifier =
@@ -265,16 +304,12 @@ internal fun SharedGameMenuHome(
                         GameMenuAction.DISPLAY -> Icons.Default.AspectRatio
                         GameMenuAction.SETTINGS -> Icons.Default.Tune
                         GameMenuAction.RETURN_TO_SHELF -> Icons.Default.Logout
-                        else -> Icons.Default.PlayArrow
+                        GameMenuAction.AUDIO -> Icons.Default.VolumeUp
+                        GameMenuAction.REPORT_PROBLEM -> Icons.Default.ReportProblem
+                        GameMenuAction.ADVANCED -> Icons.Default.MoreHoriz
+                        GameMenuAction.RESUME -> Icons.Default.PlayArrow
                     },
             ) { onAction(action) }
-        }
-        if (capabilities.advanced) {
-            HorizontalDivider(Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
-            GameMenuLink(
-                GameMenuAction.ADVANCED.label,
-                leading = Icons.Default.MoreHoriz,
-            ) { onAction(GameMenuAction.ADVANCED) }
         }
     }
 }

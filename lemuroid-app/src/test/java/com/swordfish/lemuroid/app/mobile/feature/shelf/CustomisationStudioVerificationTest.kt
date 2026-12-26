@@ -7,6 +7,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
@@ -141,6 +142,10 @@ class CustomisationStudioVerificationTest {
         compose.waitForIdle()
         compose.onNodeWithText("Designer collections").assertIsDisplayed()
         capture("studio-cs03-designer").recycle()
+        compose.onNodeWithText("Console Heritage").performScrollTo().performClick()
+        compose.onNodeWithText("Showing 20 of 70 collections").performScrollTo().assertIsDisplayed()
+        capture("custom08-heritage").recycle()
+        compose.onNodeWithText("All").performScrollTo().performClick()
         compose.onNodeWithText("Search by collection name or genre").performTextInput("Ascension")
         capture("c06-designer").recycle()
 
@@ -265,7 +270,9 @@ class CustomisationStudioVerificationTest {
             val i = stage.value
             val original = CartdeckCuratedDesigns.apply(ShelfAppearance(), all[i].id)
             val appearance = if (i == 1)original.copy(lighting = Studio06.lighting[i].third) else original
-            val avatar = StandardCartPreset.entries.filter { it.name.startsWith("C06_") }[i % 22]
+            val avatar =
+                Studio06.matches[all[i].id]?.let { StandardCartPreset.valueOf(it) }
+                    ?: StandardCartPreset.entries.filter { it.name.startsWith("C06_") }[i % 22]
             CartridgeLibraryTheme(appearance) {
                 Surface(Modifier.fillMaxSize()) {
                     Column(
@@ -280,7 +287,7 @@ class CustomisationStudioVerificationTest {
                             all[i].materialSummary,
                         )
                         SectionBanner("Arcade", Studio06.sections[i].third)
-                        if (!landscape)SectionBanner("Racing", Studio06.sections[(i + 1) % 34].third)
+                        if (!landscape)SectionBanner("Racing", Studio06.sections[(i + 1) % all.size].third)
                         val height = if (landscape)104.dp else 184.dp
                         androidx.compose.foundation.layout.Row {
                             CartdeckConsoleHardwarePreview(appearance, height, Modifier.weight(1f), landscape)
@@ -297,7 +304,7 @@ class CustomisationStudioVerificationTest {
                 }
             }
         }
-        for (i in (if (landscape)listOf(0, 1, 2, 28) else all.indices.toList())) {
+        for (i in all.indices) {
             compose.runOnIdle { stage.value = i }
             compose.waitForIdle()
             val bitmap = capture("c06-$mode-" + all[i].id)
@@ -554,5 +561,37 @@ class CustomisationStudioVerificationTest {
             captured = bitmap
         }
         return captured
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h892dp-mdpi")
+    fun mediaAndLettering() {
+        val media = StandardCartPreset.entries.filter { it.name.startsWith("C07_MEDIA_") }
+        check(media.size == 12)
+        compose.setContent {
+            CartridgeLibraryTheme {
+                Surface(Modifier.fillMaxSize()) {
+                    Column(Modifier.padding(12.dp)) {
+                        Text("My CARTY", style = MaterialTheme.typography.titleLarge)
+                        for (row in media.chunked(3)) {
+                            androidx.compose.foundation.layout.Row {
+                                for (preset in row) {
+                                    com.swordfish.lemuroid.app.shared.profile.MiniatureCartAvatar(
+                                        preset.identity,
+                                        preset.name,
+                                        Modifier.size(124.dp),
+                                    )
+                                }
+                            }
+                        }
+                        for (face in Lettering.entries) {
+                            Text(face.name + " · Player 01", style = face.style(MaterialTheme.typography.headlineSmall))
+                        }
+                    }
+                }
+            }
+        }
+        compose.waitForIdle()
+        capture("custom08-media").recycle()
     }
 }

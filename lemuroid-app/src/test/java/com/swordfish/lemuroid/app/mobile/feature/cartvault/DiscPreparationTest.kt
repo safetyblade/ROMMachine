@@ -217,4 +217,50 @@ class DiscPreparationTest {
             assertEquals("e94767bd41504d5d6148b199a0120cba", sector.take(16).joinToString("") { b -> "%02x".format(b) })
         }
     }
+
+    // Opt-in benchmark. Needs 3.2 GiB free scratch. No external files or title information.
+    @Test fun preparationStages() {
+        if (System.getenv("CARTDECK_PREP_BENCH") != "1")return
+        val packed =
+            ByteBuffer.allocate(32768 + 65536).order(ByteOrder.LITTLE_ENDIAN).apply {
+                put("CISO".toByteArray()).putInt(65536).put(1)
+                position(32768)
+                put(game(65536))
+            }.array()
+        val file = temp.newFile()
+        val patch = temp.newFile()
+        val archive = ByteArrayOutputStream()
+        java.util.zip.ZipOutputStream(archive).use {
+            it.putNextEntry(java.util.zip.ZipEntry("bench.ips"))
+            it.write("PATCH".toByteArray() + byteArrayOf(0, 0, 9, 0, 1, 90) + "EOF".toByteArray())
+        }
+        var then = System.nanoTime()
+
+        fun mark(stage: String) {
+            val now = System.nanoTime()
+            println("C08 " + stage + " " + (now - then) / 1000000)
+            then = now
+        }
+        val result = DiscPreparation.stage("bench.ciso", packed.inputStream(), file, ::mark) {}
+        mark("ready")
+        assertEquals(DiscPreparation.SIZE, result.size)
+        val list =
+            PatchInputs.read(
+                archive.toByteArray().inputStream(),
+                "bench.zip",
+                temp.root,
+                retain = { _, f -> f.copyTo(patch, true) },
+            ) { _, _ -> }
+        mark("inspected")
+        check(list.single().format == "IPS")
+        check(file.inputStream().use { it.digestTo(null) {} } == result.sha256)
+        mark("rechecked")
+        val output = java.io.File(temp.root, "edition.iso")
+        PatchDecoder().decode(file, patch, output) { true }
+        mark("patched")
+        check(output.inputStream().use { it.digestTo(null) {} } != result.sha256)
+        mark("verified")
+        check(result.sha256 == "e4b1bd843e8882c9b32024da165ff098b044a94bbeaa5a761bad73ae5919b11a")
+        println("C08 SHA " + result.sha256)
+    }
 }

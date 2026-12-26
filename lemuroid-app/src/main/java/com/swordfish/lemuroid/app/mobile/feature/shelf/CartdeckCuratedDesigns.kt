@@ -247,21 +247,22 @@ object CartdeckCuratedDesigns {
         designId: String,
     ): ShelfAppearance {
         val design = requireNotNull(byId(designId)) { "Unknown CARTDECK curated design: $designId" }
+        val overlay = OverlayRecipe.collections[design.id]
         return appearance.copy(
             edition = design.baseEdition,
             custom = design.colours,
             activeProfileId = null,
             curatedDesignId = design.id,
-            patternId = design.patternId,
-            stampId = design.stampId,
-            finishId = design.finishId, handheldStyle = null,
+            patternId = overlay?.pattern ?: design.patternId,
+            stampId = overlay?.seal ?: design.stampId,
+            finishId = overlay?.finish ?: design.finishId, handheldStyle = null,
             cartridgeStyle =
                 Studio06.cartridges.firstOrNull {
                     it.first == design.id + "-cartridge"
                 }?.first,
             decal = null,
             lighting =
-                if (design.id.startsWith("c06-")) {
+                if (design.id in Studio06.scenes) {
                     appearance.lighting
                 } else if (design.id == SIGNATURE_ID) {
                     CartdeckLighting(

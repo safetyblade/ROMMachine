@@ -201,7 +201,7 @@ internal fun DrawScope.drawLightingFinish(
     }
 
     // The model reserves response headroom. Normalise only the emissive channel.
-    val power = (light.alpha / 0.78f).coerceIn(0f, 1f)
+    val power = kotlin.math.sqrt((light.alpha / 0.78f).coerceIn(0f, 1f))
     val neon = finish == CartdeckLighting.FINISH_NEON
     val solid = finish == CartdeckLighting.FINISH_SOLID
     if (safeHalo != null && !solid) {

@@ -23,13 +23,21 @@ class ProductionCatalogueTest {
     @Test fun combinations() {
         val old = ShelfAppearance().saveNewProfile("Keep")
         val children = JuniorCartPreset.entries.filter { it.name.startsWith("C06_") }
-        val adults = StandardCartPreset.entries.filter { it.name.startsWith("C06_") }
+        val adults = StandardCartPreset.entries.filter { it.name.startsWith("C07_") }
+        check(adults.size == 33)
+        check(Studio06.platforms.size == 20)
+        check(OverlayRecipe.collections.size == 54)
+        check(TypeArea.entries.all { old.lettering[it] == Lettering.Original })
         Studio06.designers.forEachIndexed { i, d ->
             val theme = CartdeckCuratedDesigns.apply(old, d.id)
             check(theme.lighting.mode == "off")
-            val other = (i + 1) % 34
+            val other = (i + 1) % Studio06.designers.size
             val mixed =
                 theme.copy(
+                    lettering =
+                        WorkshopType(
+                            TypeArea.entries.associateWith { Lettering.entries[(i + it.ordinal) % 6] },
+                        ),
                     handheldStyle = Studio06.hardware[other].first,
                     custom =
                         Studio06.hardware[other].third.mapKeys { padKeys.getValue(it.key) } +
@@ -54,6 +62,7 @@ class ProductionCatalogueTest {
                 chosen.custom == mixed.custom && chosen.lighting == mixed.lighting &&
                     chosen.cartridgeStyle == mixed.cartridgeStyle && chosen.bannerId == mixed.bannerId,
             )
+            check(chosen.lettering == mixed.lettering)
             check(chosen.handheldStyle == mixed.handheldStyle)
             check(chosen.forHandheld().patternId == Studio06.designers[other].patternId)
             check(chosen.forHandheld().custom["chassis"] == Studio06.hardware[other].third["chassis"])
@@ -122,7 +131,13 @@ class ProductionCatalogueTest {
                     val array = expected.getJSONArray(field)
                     (0 until array.length()).map(array::getString)
                 }
-            require(ids.toSet() == required.toSet() && ids.size == expected.getInt("expectedMinimum")) {
+            val delivered =
+                JSONObject(
+                    File("../design/custom-07/activation-inventory.json").readText(),
+                ).getJSONObject(kind)
+            val additions = delivered.getJSONArray("activate")
+            val all = required + (0 until additions.length()).map(additions::getString)
+            require(ids.toSet() == all.toSet() && ids.size == delivered.getInt("expectedMinimum")) {
                 "$kind missing: ${required - ids.toSet()}, extra: ${ids - required.toSet()}"
             }
             val previous = old.getJSONArray(kind)

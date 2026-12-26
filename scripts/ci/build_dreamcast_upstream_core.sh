@@ -17,6 +17,10 @@ if [[ ! -d "$src/.git" ]]; then git clone --no-checkout "$source_url" "$src"; fi
 ci="$(cd "$(dirname "$0")" && pwd)"
 patch="$ci/patches/flycast-vblank.patch"
 vmu_patch="$ci/patches/flycast-vmu.patch"
+geometry_patch="$ci/patches/flycast-geometry.patch"
+if git -C "$src" apply --unidiff-zero --reverse --check "$geometry_patch" 2>/dev/null; then
+    git -C "$src" apply --unidiff-zero --reverse "$geometry_patch"
+fi
 if git -C "$src" apply --unidiff-zero --reverse --check "$vmu_patch" 2>/dev/null; then
     git -C "$src" apply --unidiff-zero --reverse "$vmu_patch"
 fi
@@ -51,6 +55,7 @@ git -C "$src" apply "$patch"
 # Require the exact source image before applying the two zero-context write changes.
 echo "2fd15bc900d6eca3f6e2b36e940365add560c60b7ad514955badf184559da8ab  $src/core/hw/maple/maple_devs.cpp" | sha256sum -c -
 git -C "$src" apply --unidiff-zero "$vmu_patch"
+git -C "$src" apply --unidiff-zero "$geometry_patch"
 python3 "$ci/check_flycast_pacing.py" "$src"
 cmake -S "$src" -B "$build_root/build" -G Ninja \
     -DCMAKE_BUILD_TYPE=Release -DLIBRETRO=ON \
@@ -84,6 +89,7 @@ git -C "$src" submodule status --recursive -- core/deps/libchdr core/deps/rcheev
 {
     echo "upstream=$source_url"
     echo "commit=$source_sha"
+    echo "geometry_patch_sha256=$(sha256sum "$geometry_patch" | cut -d ' ' -f1)"
     echo "vmu_patch_sha256=$(sha256sum "$vmu_patch" | cut -d ' ' -f1)"
     echo "core_file=libflycast_libretro_android.so"
     echo 'abi=arm64-v8a'

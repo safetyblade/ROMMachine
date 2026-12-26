@@ -154,18 +154,6 @@ internal fun CartvaultScreen(
             ) {
                 if (page == "home") {
                     VaultSection("Library")
-                    VaultDestinationTile(
-                        VaultDestination(
-                            "Install from archive",
-                            "Select games from a ZIP or 7z file",
-                            R.drawable.cartdeck_brand_shelf,
-                            "archive",
-                        ),
-                        Modifier.fillMaxWidth(),
-                    ) {
-                        archiveReturn = "home"
-                        page = "archive"
-                    }
                     VaultDestinationRow(
                         VaultDestination(
                             "Game Library",
@@ -353,8 +341,7 @@ internal fun CartvaultScreen(
                         "library", "sources" -> {
                             com.swordfish.lemuroid.app.mobile.feature.help.TopicHelp("archive_help", "Archive help")
                             Text("Game Library", style = MaterialTheme.typography.titleLarge)
-                            if (titleDatabase != null) RemovedGames(titleDatabase, enabled, authoriseVita)
-                            OutlinedButton(onClick = {
+                            androidx.compose.material3.Button(onClick = {
                                 archiveReturn = "library"
                                 page = "archive"
                             }, enabled = enabled && titleDatabase != null, modifier = Modifier.fillMaxWidth()) {
@@ -362,6 +349,7 @@ internal fun CartvaultScreen(
                                     "Install from archive",
                                 )
                             }
+                            if (titleDatabase != null) RemovedGames(titleDatabase, enabled, authoriseVita)
                             Text(
                                 "Choose your local ROM directory or refresh Shelf without altering manual sections.",
                                 style = MaterialTheme.typography.bodySmall,

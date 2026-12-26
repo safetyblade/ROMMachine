@@ -50,6 +50,7 @@ data class NamedAppearance(
     val stampId: String = CartdeckSurfaceDesign.STAMP_NONE,
     val decal: CartdeckPersonalDecal? = null,
     val lighting: CartdeckLighting = CartdeckLighting(),
+    val lettering: WorkshopType = WorkshopType(),
     val finishId: String = CartdeckSurfaceDesign.FINISH_NONE,
     val handheldStyle: String? = null,
     val cartridgeStyle: String? = null,
@@ -76,6 +77,7 @@ data class ShelfAppearance(
     val stampId: String = CartdeckSurfaceDesign.STAMP_NONE,
     val decal: CartdeckPersonalDecal? = null,
     val lighting: CartdeckLighting = CartdeckLighting(),
+    val lettering: WorkshopType = WorkshopType(),
     val finishId: String = CartdeckSurfaceDesign.FINISH_NONE,
     val handheldStyle: String? = null,
     val cartridgeStyle: String? = null,
@@ -93,7 +95,7 @@ data class ShelfAppearance(
                 handheldStyle = null,
                 finishId = CartdeckSurfaceDesign.FINISH_NONE, cartridgeStyle = null,
                 decal = null,
-                lighting = CartdeckLighting(),
+                lighting = CartdeckLighting(), lettering = WorkshopType(),
             )
         }
         return CartdeckCuratedDesigns.apply(this, id)
@@ -111,7 +113,7 @@ data class ShelfAppearance(
             handheldStyle = profile.handheldStyle,
             finishId = profile.finishId, cartridgeStyle = profile.cartridgeStyle,
             decal = profile.decal,
-            lighting = profile.lighting, bannerId = profile.playerBanner ?: bannerId,
+            lighting = profile.lighting, lettering = profile.lettering, bannerId = profile.playerBanner ?: bannerId,
         )
     }
 
@@ -137,7 +139,7 @@ data class ShelfAppearance(
                 handheldStyle = handheldStyle,
                 finishId = finishId, cartridgeStyle = cartridgeStyle,
                 decal = decal,
-                lighting = lighting,
+                lighting = lighting, lettering = lettering,
                 playerBanner = bannerId, createdAt = now,
                 updatedAt = now,
             )
@@ -176,7 +178,7 @@ data class ShelfAppearance(
             handheldStyle = duplicate.handheldStyle,
             finishId = duplicate.finishId, cartridgeStyle = duplicate.cartridgeStyle,
             decal = duplicate.decal,
-            lighting = duplicate.lighting,
+            lighting = duplicate.lighting, lettering = duplicate.lettering,
         )
     }
 }

@@ -54,7 +54,7 @@ internal data class PortableDesign(
             stampId = appearance.stampId,
             handheldStyle = appearance.handheldStyle,
             finishId = appearance.finishId, cartridgeStyle = appearance.cartridgeStyle,
-            lighting = appearance.lighting,
+            lighting = appearance.lighting, lettering = appearance.lettering,
             decal =
                 appearance.decal?.copy(
                     assetId = requireNotNull(asset),
@@ -134,6 +134,7 @@ internal object DesignPackage {
                     require(Studio06.cartridges.any { it.first == id })
                     put("cartridgeStyle", id)
                 }
+                put("typography", a.lettering.json())
                 put("lighting", lightingToJson(a.lighting))
                 put("banner", a.bannerId)
                 put("carty", design.identity.encode())
@@ -305,6 +306,7 @@ internal object DesignPackage {
                     o.getString(
                         "finish",
                     ),
+                lettering = WorkshopType.read(o),
                 lighting = lightingFromJson(o.getJSONObject("lighting")),
                 bannerId = o.getString("banner"),
                 decal = decal,

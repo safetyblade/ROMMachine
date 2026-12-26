@@ -1752,7 +1752,7 @@ internal object HelpCentreCatalog {
                 summary = "Check the contents and the selected folder.",
                 body =
                     listOf(
-                        "Choose CARTVAULT → Install from archive or use Game Library. Select ZIP or 7z, " +
+                        "Choose CARTVAULT → Game Library → Install from archive. Select ZIP or 7z, " +
                             "review the games and storage, then install. This creates independent copies. " +
                             "Automatic refresh is a separate operation.",
                         "Only supported games inside readable archives can appear. A patch package belongs " +

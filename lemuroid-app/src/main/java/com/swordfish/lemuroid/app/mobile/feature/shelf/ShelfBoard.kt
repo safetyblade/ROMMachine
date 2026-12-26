@@ -562,7 +562,10 @@ fun ShelfBoard(
                                         item.section.title,
                                         Modifier.weight(1f),
                                         color = readableColor(colors.sectionText, listOf(colors.roomBackdrop), 4.5f),
-                                        style = MaterialTheme.typography.titleMedium,
+                                        style =
+                                            layout.appearance.lettering[TypeArea.Sections].style(
+                                                MaterialTheme.typography.titleMedium,
+                                            ),
                                     )
                                 }
                                 if (arrange && layout.sections.size > 1) {

@@ -141,7 +141,10 @@ internal fun SectionBanner(
             color = ink,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            style = MaterialTheme.typography.labelLarge,
+            style =
+                LocalShelfAppearance.current.lettering[TypeArea.Sections].style(
+                    MaterialTheme.typography.labelLarge,
+                ),
         )
         if (selected) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(3.dp).background(scheme.primary))
     }

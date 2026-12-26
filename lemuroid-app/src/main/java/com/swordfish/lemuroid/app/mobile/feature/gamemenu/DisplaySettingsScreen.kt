@@ -176,7 +176,7 @@ fun DisplaySettingsScreen(
 
     @Composable
     fun androidx.compose.foundation.layout.ColumnScope.ImageProcessing() {
-        Text("Screen effects", style = MaterialTheme.typography.titleLarge)
+        if (game == null) Text("Screen effects", style = MaterialTheme.typography.titleLarge)
         Text("Image Quality", style = MaterialTheme.typography.titleMedium)
         Text(
             "Choose how gameplay looks. SmartVisual changes image processing, not game resolution or screen fit.",
@@ -418,59 +418,7 @@ fun DisplaySettingsScreen(
 
     @Composable
     fun androidx.compose.foundation.layout.ColumnScope.GraphicsOptions() {
-        Text("Modern graphics", style = MaterialTheme.typography.titleMedium)
-        if (system == com.swordfish.lemuroid.lib.library.SystemID.GAMECUBE) {
-            com.swordfish.lemuroid.app.mobile.feature.help.TopicHelp(
-                "gamecube_picture",
-                "Picture and widescreen help",
-                true,
-            )
-        }
-        if (selectedConfig?.coreID == com.swordfish.lemuroid.lib.library.CoreID.DOLPHIN_MODERN &&
-            cartridge != null && game != null && !com.swordfish.lemuroid.lib.game.rii.Riivolution.installed(game)
-        ) {
-            val enabled = snapshot.own.engineOptions["native:dolphin:wide_patch"] == "on"
-            Text("Bundled widescreen patch", style = MaterialTheme.typography.titleMedium)
-            Text(
-                "Save in the game before switching. Reopen to apply or remove the patch on a matching " +
-                    "ISO, GCM or Nintendo CISO. A match uses a wide frame without the hack. " +
-                    "Reopen with the patch off to restore your settings. Resume may be skipped.",
-            )
-            GameMenuLink(if (enabled) "Patch requested · Turn off" else "Off · Request patch", enabled = editable) {
-                scope.launch {
-                    message =
-                        withContext(Dispatchers.IO) {
-                            runCatching {
-                                store.setEngineOption(
-                                    cartridge, "native:dolphin", "wide_patch",
-                                    if (enabled) "off" else "on", setOf("off", "on"),
-                                )
-                            }.fold({ "Saved. Reopen the game to apply." }, { "Patch setting was not saved." })
-                        }
-                }
-            }
-        }
-        if (!libretro && cartridge != null && selectedEngine?.host == NativeEngineRegistry.Host.ARMSX2_ANDROID &&
-            system == com.swordfish.lemuroid.lib.library.SystemID.PLAYSTATION_2
-        ) {
-            val timing = remember(context) { DiscTimingPreferences(context) }
-            var request by remember(cartridge) { mutableStateOf(timing.requested(system, cartridge)) }
-            Text("Disc loading", style = MaterialTheme.typography.titleMedium)
-            Text("This cartridge only. Reopen to apply. Read-ahead is managed by the engine.")
-            Text(DiscTimingPreferences.FAST_LOADING_WARNING)
-            for (profile in DiscSpeedProfile.values()) {
-                val label = if (profile == DiscSpeedProfile.FAST_LOADING) "Accelerated" else "Accurate (default)"
-                GameMenuLink(label + if (request.timing == profile) " · saved" else "", enabled = editable) {
-                    val next = request.copy(timing = profile)
-                    if (timing.store(system, cartridge, next)) {
-                        request = next
-                        message = "Reopen this game to apply disc timing."
-                    } else {
-                        message = "Could not save disc timing."
-                    }
-                }
-            }
-        }
+        if (game == null) Text("Modern graphics", style = MaterialTheme.typography.titleMedium)
         val startupOptions =
             when (selectedEngine?.host) {
                 NativeEngineRegistry.Host.XENIA_ANDROID -> listOf(NativeSmartVisual.xeniaFiltering)
@@ -489,6 +437,14 @@ fun DisplaySettingsScreen(
         }
         val target = if (consoleDefaults) null else cartridge
         val editing = if (consoleDefaults) rememberDisplaySettings(null) else snapshot
+
+        fun sourceLabel(key: String): String =
+            when {
+                key !in editing.effective.engineOptions -> "Inherited default"
+                consoleDefaults -> "Console default"
+                key in editing.own.engineOptions -> "This cartridge"
+                else -> "Inherited from console"
+            }
         if (!libretro && cartridge != null && startupOptions.isNotEmpty()) {
             Text("Graphics quality", style = MaterialTheme.typography.titleMedium)
             Text(if (consoleDefaults) "Editing console defaults for this engine." else "Editing this cartridge.")
@@ -521,9 +477,13 @@ fun DisplaySettingsScreen(
         }
         if (!libretro && cartridge != null) {
             for (option in startupOptions) {
-                Text(option.title, style = MaterialTheme.typography.titleMedium)
-                Text("Requires reopening the game. Engine default is retained until explicitly selected.")
-                val saved = editing.effective.engineOptions["${option.namespace}:${option.key}"]
+                val key = "${option.namespace}:${option.key}"
+                val saved = editing.effective.engineOptions[key]
+                val selected = option.values[saved] ?: "Engine default"
+                var expanded by remember(key, target) { mutableStateOf(false) }
+                GameMenuLink(option.title + " · " + selected + if (expanded) " −" else " +") { expanded = !expanded }
+                Text(sourceLabel(key) + " · Reopen game to apply", style = MaterialTheme.typography.labelSmall)
+                if (!expanded) continue
                 for ((value, label) in option.values) {
                     GameMenuLink(label + if (saved == value) " · saved" else "", enabled = editable) {
                         scope.launch {
@@ -565,7 +525,6 @@ fun DisplaySettingsScreen(
                 }
             }
         }
-        Text("Improve the rendered game itself. Available choices depend on the installed renderer.")
         val hasGraphics = engineOptions.any { DisplayEngineOptions.graphicsCategory(it.key) != null }
         if (game == null) {
             Text(
@@ -643,7 +602,53 @@ fun DisplaySettingsScreen(
                 }
             }
         }
-        for (category in DisplayEngineOptions.GraphicsCategory.entries) {
+        if (!consoleDefaults) {
+            if (system == com.swordfish.lemuroid.lib.library.SystemID.GAMECUBE) {
+                com.swordfish.lemuroid.app.mobile.feature.help.TopicHelp(
+                    "gamecube_picture",
+                    "Picture and widescreen help",
+                    true,
+                )
+            }
+            if (selectedConfig?.coreID == com.swordfish.lemuroid.lib.library.CoreID.DOLPHIN_MODERN &&
+                cartridge != null && game != null && !com.swordfish.lemuroid.lib.game.rii.Riivolution.installed(game)
+            ) {
+                val enabled = snapshot.own.engineOptions["native:dolphin:wide_patch"] == "on"
+                Text("Bundled widescreen patch", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "Save in the game before switching. Reopen to apply or remove the patch on a matching " +
+                        "ISO, GCM or Nintendo CISO. A match uses a wide frame without the hack. " +
+                        "Reopen with the patch off to restore your settings. Resume may be skipped.",
+                )
+                GameMenuLink(
+                    if (enabled) "Patch requested · Turn off" else "Off · Request patch",
+                    enabled = editable,
+                ) {
+                    scope.launch {
+                        message =
+                            withContext(Dispatchers.IO) {
+                                runCatching {
+                                    store.setEngineOption(
+                                        cartridge, "native:dolphin", "wide_patch",
+                                        if (enabled) "off" else "on", setOf("off", "on"),
+                                    )
+                                }.fold({ "Saved. Reopen the game to apply." }, { "Patch setting was not saved." })
+                            }
+                    }
+                }
+            }
+        }
+        val groups =
+            listOf(
+                DisplayEngineOptions.GraphicsCategory.RESOLUTION,
+                DisplayEngineOptions.GraphicsCategory.WIDESCREEN,
+                DisplayEngineOptions.GraphicsCategory.TEXTURES,
+                DisplayEngineOptions.GraphicsCategory.FILTERING,
+                DisplayEngineOptions.GraphicsCategory.EDGES,
+                DisplayEngineOptions.GraphicsCategory.LIGHTING,
+                DisplayEngineOptions.GraphicsCategory.PERFORMANCE,
+            )
+        for (category in groups) {
             val matching =
                 engineOptions.filter { DisplayEngineOptions.graphicsCategory(it.key) == category }
                     .takeIf { libretro && game != null && namespace != null }.orEmpty()
@@ -678,17 +683,19 @@ fun DisplaySettingsScreen(
                                 ?: selectedConfig?.defaultSettings?.firstOrNull { it.key == option.key }?.value
                         val label = valueInUse?.let { option.labels.getOrNull(option.values.indexOf(it)) ?: it }
                         val timingBadge = if (option.restartRequired)"Reopen game to apply" else "Applies live"
-                        if (option.key == "dolphin_efb_scale") {
-                            Text(
-                                "Changes detail only. Exit and reopen the game to apply.",
-                            )
+                        val key = "$namespace:${option.key}"
+                        var expanded by remember(key, target) {
+                            mutableStateOf(category == DisplayEngineOptions.GraphicsCategory.RESOLUTION)
                         }
-                        Text("${option.title}: ${label ?: "Core default"}", style = MaterialTheme.typography.titleSmall)
+                        GameMenuLink(
+                            "${option.title}: ${label ?: "Core default"}" + if (expanded) " −" else " +",
+                        ) { expanded = !expanded }
                         Text(
-                            timingBadge,
+                            sourceLabel(key) + " · " + timingBadge,
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.primary,
                         )
+                        if (!expanded) continue
                         for ((index, value) in option.values.withIndex()) {
                             val choice = option.labels.getOrElse(index) { value }
                             GameMenuLink(
@@ -724,11 +731,44 @@ fun DisplaySettingsScreen(
                 }
             }
         }
-        Text("Colour correction and accessibility", style = MaterialTheme.typography.titleMedium)
+        if (!libretro && cartridge != null && selectedEngine?.host == NativeEngineRegistry.Host.ARMSX2_ANDROID &&
+            system == com.swordfish.lemuroid.lib.library.SystemID.PLAYSTATION_2
+        ) {
+            val timing = remember(context) { DiscTimingPreferences(context) }
+            var request by remember(cartridge) { mutableStateOf(timing.requested(system, cartridge)) }
+            Text("Performance", style = MaterialTheme.typography.titleMedium)
+            var expanded by remember(cartridge) { mutableStateOf(false) }
+            val profileName = if (request.timing == DiscSpeedProfile.FAST_LOADING) "Accelerated" else "Accurate"
+            GameMenuLink("Disc loading · $profileName" + if (expanded) " −" else " +") { expanded = !expanded }
+            if (expanded) {
+                Text("This cartridge only. Reopen to apply. Read-ahead is managed by the engine.")
+                Text(DiscTimingPreferences.FAST_LOADING_WARNING)
+                for (profile in DiscSpeedProfile.values()) {
+                    val label = if (profile == DiscSpeedProfile.FAST_LOADING) "Accelerated" else "Accurate (default)"
+                    GameMenuLink(label + if (request.timing == profile) " · saved" else "", enabled = editable) {
+                        val next = request.copy(timing = profile)
+                        if (timing.store(system, cartridge, next)) {
+                            request = next
+                            message = "Reopen this game to apply disc timing."
+                        } else {
+                            message = "Could not save disc timing."
+                        }
+                    }
+                }
+            }
+        }
         val colourAvailable =
             effectsAvailable && AuthenticDisplayBridge.colourAvailable &&
                 (game == null || context.getGLSLVersion() >= 2)
         val colour = ColourTreatment.fromSaved(snapshot.effective.colourTreatment)
+        if (game != null) {
+            var open by remember(cartridge) { mutableStateOf(colour != ColourTreatment.OFF) }
+            if (!colourAvailable && colour == ColourTreatment.OFF) return
+            GameMenuLink("Advanced · Colour correction" + if (open) " −" else " +") { open = !open }
+            if (!open) return
+        } else {
+            Text("Colour correction and accessibility", style = MaterialTheme.typography.titleMedium)
+        }
         Text("Choose one colour treatment. It replaces the current look until switched off.")
         if (!colourAvailable) Text("Colour treatments require a compatible Libretro renderer.")
         for (treatment in ColourTreatment.entries) {
@@ -1046,7 +1086,20 @@ fun DisplaySettingsScreen(
                 }
             }
 
+            if (section == "Display") Scaling()
+            if (section == "Graphics") {
+                GraphicsOptions()
+                ImageProcessing()
+            }
+            if (section == "Display") LayoutOptions()
+            if (section == "Appearance") Borders()
+            if (section == "Advanced") TechnicalOptions()
+            if (section == "Graphics") SmartVisualFutureCatalogue()
             if (cartridge != null) {
+                Text(
+                    "Reset all display and graphics overrides for this game.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
                 GameMenuLink("Use Global Default", enabled = editable) {
                     scope.launch {
                         message =
@@ -1060,15 +1113,6 @@ fun DisplaySettingsScreen(
                 }
             }
 
-            if (section == "Display") Scaling()
-            if (section == "Graphics") {
-                GraphicsOptions()
-                ImageProcessing()
-            }
-            if (section == "Display") LayoutOptions()
-            if (section == "Appearance") Borders()
-            if (section == "Advanced") TechnicalOptions()
-            if (section == "Graphics") SmartVisualFutureCatalogue()
             message?.let { Text(it) }
         }
     }

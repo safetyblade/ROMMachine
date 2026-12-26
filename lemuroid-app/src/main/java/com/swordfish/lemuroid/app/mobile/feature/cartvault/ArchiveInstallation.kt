@@ -8,10 +8,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
+import androidx.compose.material3.Card
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -52,6 +54,8 @@ internal fun ArchiveInstallation(
     var options by remember { mutableStateOf(emptyList<ArchiveGame>()) }
     var chosen by remember { mutableStateOf(emptyMap<ArchiveGame, String>()) }
     var installed by remember { mutableStateOf(emptyList<Game>()) }
+    var review by remember { mutableStateOf(false) }
+    var document by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("") }
     var source by remember { mutableStateOf<Uri?>(null) }
     var free by remember { mutableStateOf(0L) }
@@ -73,6 +77,22 @@ internal fun ArchiveInstallation(
                     }
                     if (uri != null) {
                         source = uri
+                        review = false
+                        installed = emptyList()
+                        document = "Selected archive"
+                        document =
+                            withContext(Dispatchers.IO) {
+                                runCatching {
+                                    val info = androidx.documentfile.provider.DocumentFile.fromSingleUri(context, uri)
+                                    val size = info?.length() ?: 0L
+                                    val name = info?.name ?: "Selected archive"
+                                    if (size > 0) {
+                                        name + " · " + android.text.format.Formatter.formatShortFileSize(context, size)
+                                    } else {
+                                        name
+                                    }
+                                }.getOrDefault("Selected archive")
+                            }
                         chosen = emptyMap()
                         options = emptyList()
                         options = withContext(Dispatchers.IO) { session.inspect(uri) { status = it } }
@@ -103,67 +123,144 @@ internal fun ArchiveInstallation(
         rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let { start(it) } }
     val busy = job != null
     val publishing = status == "Registering cartridges"
+    val step =
+        when {
+            installed.isNotEmpty() -> "Installed"
+            review -> "3 / 3 · Review"
+            options.isNotEmpty() -> "2 / 3 · Select games"
+            else -> "1 / 3 · Choose archive"
+        }
+    val list = androidx.compose.runtime.key(step) { androidx.compose.foundation.lazy.rememberLazyListState() }
+    androidx.compose.runtime.LaunchedEffect(busy, step) { if (busy) list.scrollToItem(0) }
+    val needed = chosen.keys.sumOf { it.bytes } + 67108864L
+
+    fun size(bytes: Long) = android.text.format.Formatter.formatShortFileSize(context, bytes)
+
+    fun previous() {
+        if (review && installed.isEmpty()) review = false else back()
+    }
     BackHandler {
         if (!busy) {
-            back()
+            previous()
         } else if (!publishing) {
             job?.cancel()
         }
     }
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row {
-            TextButton(onClick = back, enabled = !busy) { Text("‹ Library") }
-            if (!busy && installed.isEmpty()) {
-                OutlinedButton(onClick = {
-                    picker.launch(arrayOf("*/*"))
-                }) { Text("Choose ZIP or 7z") }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            TextButton(onClick = ::previous, enabled = !busy) {
+                Text(if (review && installed.isEmpty()) "‹ Games" else "‹ Library")
             }
+            Text(step, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
             if (busy && !publishing) TextButton(onClick = { job?.cancel() }) { Text("Cancel") }
         }
-        if (busy) LinearProgressIndicator()
-        if (status.isNotBlank()) Text(status, style = MaterialTheme.typography.bodyMedium)
-        LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+        LazyColumn(Modifier.weight(1f), state = list, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            item {
+                if (document.isNotBlank()) Text(document, style = MaterialTheme.typography.titleSmall)
+                if (status.isNotBlank()) Text(status, style = MaterialTheme.typography.bodyMedium)
+            }
             if (installed.isNotEmpty()) {
-                item { Button(onClick = shelf) { Text("View on Shelf") } }
+                item { Button(onClick = shelf) { Text("Show on Shelf") } }
                 items(installed) { game ->
                     Text(game.title)
                     Row {
-                        Button(onClick = { play(game) }) { Text("Play") }
+                        OutlinedButton(onClick = { play(game) }) { Text("Play") }
                         TextButton(onClick = { manage(game) }) { Text("Manage") }
                     }
                 }
+            } else if (options.isEmpty()) {
+                item {
+                    Text("Install from archive", style = MaterialTheme.typography.titleLarge)
+                    Text("Choose a ZIP or 7z. Keep each disc with its tracks. Your original archive stays unchanged.")
+                    if (!busy) source?.let { uri -> TextButton(onClick = { start(uri) }) { Text("Retry inspection") } }
+                }
             } else {
-                if (options.isEmpty() && !busy) {
-                    item {
-                        Text("Install from archive", style = MaterialTheme.typography.titleLarge)
+                item {
+                    if (review) {
                         Text(
-                            "Keep tracks beside the disc descriptor. Copies stay on this device.",
+                            "Internal storage · " + size(needed) + " including reserve",
+                            style = MaterialTheme.typography.titleMedium,
                         )
-                        source?.let { uri -> TextButton(onClick = { start(uri) }) { Text("Retry inspection") } }
+                        Text(size(free) + " available. All selected games install together.")
+                    } else if (!busy) {
+                        TextButton(onClick = { picker.launch(arrayOf("*/*")) }) { Text("Change archive") }
+                    }
+                    if (session.skipped > 0) {
+                        Text(
+                            "Skipped ${session.skipped} incomplete disc groups. Check descriptors and tracks.",
+                        )
                     }
                 }
-                items(options, key = { it.name }) { game ->
-                    Text(game.name, style = MaterialTheme.typography.titleMedium)
-                    Text("${(game.bytes + 1048575) / 1048576} MiB · ${game.sources.size} file(s)")
-                    for (system in game.systems) {
-                        val selected = chosen[game] == system.id.dbname
-                        OutlinedButton(enabled = !busy, onClick = {
-                            chosen = if (selected) chosen - game else chosen + (game to system.id.dbname)
-                        }) { Text((if (selected) "✓ " else "") + context.getString(system.titleResId)) }
+                items(if (review) chosen.keys.toList() else options, key = { it.name }) { game ->
+                    Card(Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(12.dp)) {
+                            Text(
+                                game.name.substringAfterLast('/').substringBeforeLast('.'),
+                                style = MaterialTheme.typography.titleMedium,
+                            )
+                            Text(
+                                game.name.substringAfterLast('.').uppercase() + " · " + size(game.bytes) +
+                                    " · ${game.sources.size} files",
+                            )
+                            if (review) {
+                                Text(context.getString(game.systems.first { it.id.dbname == chosen[game] }.titleResId))
+                            } else {
+                                if (game.systems.size > 1) Text("Choose the matching console")
+                                for (system in game.systems) {
+                                    val selected = chosen[game] == system.id.dbname
+                                    androidx.compose.material3.FilterChip(
+                                        selected = selected,
+                                        enabled = !busy,
+                                        onClick = {
+                                            chosen =
+                                                if (selected) {
+                                                    chosen - game
+                                                } else {
+                                                    chosen + (game to system.id.dbname)
+                                                }
+                                        },
+                                        label = {
+                                            Text(
+                                                (if (selected) "✓ " else "Select · ") +
+                                                    context.getString(system.titleResId),
+                                            )
+                                        },
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
         }
-        if (installed.isEmpty() && chosen.isNotEmpty() && !busy) {
-            val needed = chosen.keys.sumOf { it.bytes } + 67108864L
-            Button(onClick = { start(null) }, enabled = free >= needed) {
-                Text(
-                    if (free < needed) {
-                        "Free ${(needed - free) / 1048576 + 1} MiB"
-                    } else {
-                        "Install ${chosen.size} · Internal storage · ${needed / 1048576} MiB incl. reserve"
-                    },
-                )
+        if (!busy) {
+            when {
+                installed.isNotEmpty() || options.isEmpty() ->
+                    Button(
+                        onClick = { picker.launch(arrayOf("*/*")) },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text(if (installed.isEmpty()) "Choose ZIP or 7z" else "Install another") }
+                !review ->
+                    Button(
+                        onClick = {
+                            free = context.filesDir.usableSpace
+                            review = true
+                            status = ""
+                        },
+                        enabled = chosen.isNotEmpty(),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text("Review selected · ${chosen.size}") }
+                else ->
+                    Button(onClick = { start(null) }, enabled = free >= needed, modifier = Modifier.fillMaxWidth()) {
+                        Text(
+                            if (free < needed) {
+                                "Free " + size(needed - free) + " and review again"
+                            } else {
+                                "Install · ${chosen.size}"
+                            },
+                        )
+                    }
             }
         }
     }

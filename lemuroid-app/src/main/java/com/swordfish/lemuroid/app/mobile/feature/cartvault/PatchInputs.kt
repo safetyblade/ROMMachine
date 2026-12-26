@@ -102,6 +102,56 @@ internal object PatchInputs {
             digest.update(bytes, 0, n)
             tick(size)
         }
+        return identified(name, size, head, digest, sha, crc)
+    }
+
+    // A GameCube image is 1.36 GiB. Use two bounded buffers, never a second file scan
+    // or an unbounded submission queue. The worker only owns the SHA-256 stream.
+    fun prepared(
+        input: InputStream,
+        footer: CisoFooter?,
+        tick: (Long) -> Unit,
+    ): PatchBase {
+        val sha = MessageDigest.getInstance("SHA-1")
+        val digest = MessageDigest.getInstance("SHA-256")
+        val crc = CRC32()
+        val head = ByteArray(65536)
+        var size = 0L
+        val worker = java.util.concurrent.Executors.newSingleThreadExecutor()
+        var pending: java.util.concurrent.Future<*>? = null
+        val buffers = Array(2) { ByteArray(512 * 1024) }
+        var index = 0
+        try {
+            while (true) {
+                val bytes = buffers[index]
+                val n = input.read(bytes)
+                if (n < 0) break
+                require(n > 0 && size + n <= OUTPUT_LIMIT) { "Prepared image unreadable or too large." }
+                if (size < head.size) bytes.copyInto(head, size.toInt(), 0, minOf(n, head.size - size.toInt()))
+                pending?.get()
+                pending = worker.submit { digest.update(bytes, 0, n) }
+                footer?.update(bytes, n)
+                sha.update(bytes, 0, n)
+                crc.update(bytes, 0, n)
+                index = 1 - index
+                size += n
+                tick(size)
+            }
+            pending?.get()
+            return identified("prepared.iso", size, head, digest, sha, crc)
+        } finally {
+            worker.shutdownNow()
+        }
+    }
+
+    private fun identified(
+        name: String,
+        size: Long,
+        head: ByteArray,
+        digest: MessageDigest,
+        sha: MessageDigest,
+        crc: CRC32,
+    ): PatchBase {
         require(size > 0) { "The base game is empty. Choose an uncompressed game." }
         val header = java.nio.ByteBuffer.wrap(head)
         val ext = File(name).extension.lowercase()

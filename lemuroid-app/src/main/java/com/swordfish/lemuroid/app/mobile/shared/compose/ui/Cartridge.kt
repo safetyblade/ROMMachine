@@ -76,7 +76,9 @@ import com.swordfish.lemuroid.app.mobile.feature.shelf.CartdeckLighting
 import com.swordfish.lemuroid.app.mobile.feature.shelf.CartdeckSurfaceDesign
 import com.swordfish.lemuroid.app.mobile.feature.shelf.LocalShelfAppearance
 import com.swordfish.lemuroid.app.mobile.feature.shelf.LocalShelfMaterials
+import com.swordfish.lemuroid.app.mobile.feature.shelf.OverlayRecipe
 import com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfAppearance
+import com.swordfish.lemuroid.app.mobile.feature.shelf.TypeArea
 import com.swordfish.lemuroid.app.mobile.feature.shelf.colorContrast
 import com.swordfish.lemuroid.app.mobile.feature.shelf.drawCartdeckSurfaceDesign
 import com.swordfish.lemuroid.app.mobile.feature.shelf.drawLightingFinish
@@ -204,7 +206,15 @@ fun CartridgeLibraryTheme(
                     outline = appOutline,
                     outlineVariant = appOutline.copy(alpha = 0.65f),
                 ),
-            typography = CartdeckTypography,
+            typography =
+                effective.lettering[TypeArea.Headings].let { type ->
+                    CartdeckTypography.copy(
+                        titleLarge = type.style(CartdeckTypography.titleLarge),
+                        titleMedium = type.style(CartdeckTypography.titleMedium),
+                        titleSmall = type.style(CartdeckTypography.titleSmall),
+                        headlineMedium = type.style(CartdeckTypography.headlineMedium),
+                    )
+                },
             content = content,
         )
     }
@@ -793,7 +803,9 @@ private fun CartridgeSpineVisual(
                         color = palette.spineTitleInk,
                         textAlign = TextAlign.Center,
                         style =
-                            MaterialTheme.typography.labelLarge.copy(
+                            LocalShelfAppearance.current.lettering[TypeArea.Labels].style(
+                                MaterialTheme.typography.labelLarge,
+                            ).copy(
                                 fontSize = (13.5f * scale / textScale).coerceIn(7f, 16f).sp,
                                 lineHeight = (16f * scale / textScale).coerceIn(8.5f, 19f).sp,
                                 fontWeight = FontWeight.SemiBold,
@@ -1018,9 +1030,13 @@ private fun CartridgeFrontArtwork(
 
             if (!effectiveAppearance.highContrast) {
                 effectiveAppearance.cartridgeStyle?.removeSuffix("-cartridge")?.let { prefix ->
+                    val coordinated =
+                        OverlayRecipe.patterns[effectiveAppearance.patternId]?.takeIf {
+                            it.collection == prefix
+                        }
                     clipPath(shellPath) {
                         drawCartdeckSurfaceDesign(
-                            "$prefix-pattern", "$prefix-stamp",
+                            coordinated?.pattern ?: "$prefix-pattern", coordinated?.seal ?: "$prefix-stamp",
                             Rect(
                                 0f,
                                 0f,
@@ -1233,7 +1249,7 @@ private fun CartridgeFrontArtwork(
         // Dedicated, cleanly aligned Title + Console Information Plate
         val pl = CartridgeFrontSpec.infoPlate
         val plateTitleStyle =
-            MaterialTheme.typography.labelSmall.copy(
+            effectiveAppearance.lettering[TypeArea.Labels].style(MaterialTheme.typography.labelSmall).copy(
                 fontSize = (unit.value * 13.5f / textScale).coerceAtLeast(6.5f).sp,
                 lineHeight = (unit.value * 16.5f / textScale).coerceAtLeast(7.5f).sp,
                 fontWeight = FontWeight.SemiBold,

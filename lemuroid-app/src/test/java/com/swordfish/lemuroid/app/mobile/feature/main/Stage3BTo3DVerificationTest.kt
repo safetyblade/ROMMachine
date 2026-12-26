@@ -734,13 +734,13 @@ class Stage3BTo3DVerificationTest {
                     )
                 }
             }
+            compose.onNodeWithText("Install from archive").assertDoesNotExist()
+            compose.onNodeWithText("Game Library").performScrollTo().performClick()
             compose.onNodeWithText("Install from archive").performScrollTo().performClick()
             compose.onNodeWithText("Choose ZIP or 7z").assertIsDisplayed()
             capture("graphics-archive")
             compose.onNodeWithText("‹ Library").performClick()
-            compose.onNodeWithText("Game Library").performScrollTo().performClick()
-            compose.onNodeWithText("Install from archive").performScrollTo().performClick()
-            compose.onNodeWithText("Choose ZIP or 7z").assertIsDisplayed()
+            compose.onNodeWithText("Install from archive").performScrollTo().assertIsDisplayed()
         } finally {
             db.close()
         }

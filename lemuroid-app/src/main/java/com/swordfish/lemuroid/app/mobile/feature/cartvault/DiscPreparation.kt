@@ -52,9 +52,23 @@ internal object DiscPreparation {
         var footer: CisoFooter? = null
         val temporary = File(folder, "input.rvz")
         try {
-            file.outputStream().buffered(131072).use { output ->
+            val stream = file.outputStream()
+            stream.buffered(131072).use { output ->
                 when (format) {
-                    "CISO" -> sparse = ciso(input, output, ::space, { footer = it }, tick)
+                    "CISO" -> {
+                        // The private staging file is new and truncated. Seeking past missing
+                        // blocks produces the same zero bytes without writing them to flash.
+                        sparse =
+                            ciso(input, output, ::space, { footer = it }, { offset ->
+                                output.flush()
+                                stream.channel.position(offset)
+                            }, tick)
+                        output.flush()
+                        if (stream.channel.size() < SIZE) {
+                            stream.channel.position(SIZE - 1)
+                            stream.write(0)
+                        }
+                    }
                     "GCZ" -> gcz(input, output, ::space, tick)
                     else -> {
                         stage("Staging RVZ")
@@ -75,7 +89,7 @@ internal object DiscPreparation {
             it.restore(file, tick)
         }
         stage("Validating prepared ISO")
-        val base = file.inputStream().use { PatchInputs.base("prepared.iso", it, null, footer, tick) }
+        val base = file.inputStream().use { PatchInputs.prepared(it, footer, tick) }
         footer?.verify(base)
         require(base.detected == "gc") { "This $format does not contain a GameCube game." }
         return base.copy(name = name, prepared = format, sparse = sparse)
@@ -95,6 +109,7 @@ internal object DiscPreparation {
         out: OutputStream,
         space: (Long) -> Unit,
         trailer: (CisoFooter?) -> Unit = {},
+        hole: ((Long) -> Unit)? = null,
         tick: (Long) -> Unit,
     ): Boolean {
         val head = ByteArray(32768).also(input::readFully)
@@ -114,6 +129,12 @@ internal object DiscPreparation {
             val stored = head[8 + index].toInt() == 1
             if (!stored) sparse = true
             var remaining = minOf(block.toLong(), SIZE - done).toInt()
+            if (!stored && hole != null) {
+                done += remaining
+                hole(done)
+                tick(done)
+                return@repeat
+            }
             while (remaining > 0) {
                 val size = minOf(data.size, remaining)
                 if (stored) input.readFully(data, 0, size)

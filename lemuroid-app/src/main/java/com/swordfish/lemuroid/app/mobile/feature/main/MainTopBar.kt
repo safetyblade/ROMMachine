@@ -218,6 +218,8 @@ fun LemuroidTopAppBar(
 
 internal fun contextualHelpArticleFor(route: MainRoute): String? =
     when (route) {
+        MainRoute.HOME -> "shelf_organisation"
+        MainRoute.GEM -> "gem_discover"
         MainRoute.CARTVAULT -> "supported_consoles"
         MainRoute.CONSOLE_VITA -> "vita_setup"
         MainRoute.CONSOLE_PS3 -> "ps3_setup"
@@ -251,13 +253,13 @@ private fun BrandHeader(
     val sectionInk = inkOverride ?: materials.sectionText
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(if (compactProductHeight()) 6.dp else 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(if (compactProductHeight()) 6.dp else 8.dp),
     ) {
         Icon(
             painterResource(icon),
             contentDescription = null,
             tint = readableColor(accent, listOf(backdrop), 3f),
-            modifier = Modifier.size(if (compactProductHeight()) 22.dp else 30.dp),
+            modifier = Modifier.size(if (compactProductHeight()) 24.dp else 26.dp),
         )
         val ink = readableColor(sectionInk, listOf(backdrop), 4.5f)
         val wordmark =
@@ -270,16 +272,12 @@ private fun BrandHeader(
             }
         if (wordmark != null) {
             val logo = painterResource(wordmark)
+            val height = if (compactProductHeight()) 24.dp else 26.dp
             Icon(
                 logo,
                 contentDescription = title,
                 tint = ink,
-                modifier =
-                    if (compactProductHeight()) {
-                        Modifier.height(24.dp).width(24.dp * logo.intrinsicSize.let { it.width / it.height })
-                    } else {
-                        Modifier.height(26.dp).fillMaxWidth(0.68f)
-                    },
+                modifier = Modifier.height(height).width(height * logo.intrinsicSize.let { it.width / it.height }),
             )
         } else {
             Text(
