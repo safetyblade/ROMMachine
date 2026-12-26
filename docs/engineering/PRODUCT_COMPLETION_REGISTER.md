@@ -838,3 +838,12 @@ No issue closure or merge is implied by the automated results. The device checkl
 - Full Setup — compare preview → Full Setup with direct long press. Check quick actions, detail navigation, controller focus and Back in both orientations.
 - GEM — check All sources, My Sources, Homebrew, console filter, individual template and browser handoff. Historic website entries stay with the owner. Other profiles have independent lists.
 - Physical upgrade and independent QA remain open. No emulator, save or gameplay issues closed.
+
+## CUSTOM-07 · CUSTOM-LIGHT-01 · CARTLINK-PRODUCT-01 — PR #502
+
+Upgrade reference 94202689. Implementation on the continuous branch. Physical acceptance and independent QA remain open.
+
+- Studio — visual component grids, search and category previews. Compare the 774 catalogue IDs including 12 Quick editions. Check mixed drafts, Apply, Cancel, restart and controller navigation in both orientations.
+- Lighting — compare Off, low and high intensity on Ascension, Thunder and Phantom Spirit. Verify separate zones, finishes, motion preferences and protected gameplay and control areas.
+- CARTLINK — one library resolves built-ins and approved local packs and web companions through existing stores. Review the bundled directory, offline Creator, Android import, access and removal controls. Confirm the owner's Crazy Taxi 2 and BT4 assignments, grants, instruments and values after upgrade. Create another companion and import a separate JSON file.
+- Local evidence uses Compose native graphics, synthetic profiles and fixture packs. The BT4 fixture exercises registration and presentation only. No gameplay items closed.

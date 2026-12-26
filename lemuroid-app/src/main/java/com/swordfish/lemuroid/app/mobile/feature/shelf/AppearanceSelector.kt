@@ -545,7 +545,7 @@ internal fun CartdeckConsoleHardwarePreview(
                     controls = listOf(leftControls, rightControls),
                     brand = emptyList(),
                     highContrast = appearance.highContrast,
-                    thickness = 1.5.dp.toPx(),
+                    thickness = 2.75.dp.toPx(),
                     clearance = 2.dp.toPx(),
                 )
             }

@@ -100,7 +100,7 @@ internal object CartdeckLightingGeometry {
         if (frame.width <= thickness * 4 || frame.height <= thickness * 4) return emptyList()
         val strips = mutableListOf<Rect>()
         val t = thickness.coerceAtLeast(1f)
-        val margin = gap.coerceAtLeast(1f)
+        val margin = maxOf(gap, t + 1f)
         if (CartdeckLighting.SCREEN in settings.zones) {
             // Place trim OUTSIDE the measured emulator aperture, never over a video pixel.
             val left = video.left - margin
@@ -120,7 +120,7 @@ internal object CartdeckLightingGeometry {
         }
         if (CartdeckLighting.CONTROL_WELLS in settings.zones) {
             controls.take(12).forEach { control ->
-                val half = min(control.width * 0.22f, 15f)
+                val half = control.width * 0.35f
                 val cx = control.center.x
                 strips +=
                     Rect(
@@ -169,18 +169,9 @@ internal fun DrawScope.drawCartdeckLighting(
             protectedRects = brand,
         )
     val colour = lighting.tint(accent, feedbackStrength)
+    val blocked = listOf(video) + controls + brand
     strips.forEach { strip ->
-        val spread = minOf(clearance / 3f, thickness * 1.5f)
-        val halo = Rect(strip.left - spread, strip.top - spread, strip.right + spread, strip.bottom + spread)
-        val blocked = listOf(video) + controls + brand
-        val safeHalo =
-            halo.takeIf {
-                it.left >= frame.left && it.top >= frame.top && it.right <= frame.right && it.bottom <= frame.bottom &&
-                    blocked.none { obstacle ->
-                        it.left < obstacle.right && it.right > obstacle.left &&
-                            it.top < obstacle.bottom && it.bottom > obstacle.top
-                    }
-            }
+        val safeHalo = emissionBounds(strip, frame, blocked, thickness * 1.8f)
         drawLightingFinish(strip, colour, lighting.finish, safeHalo)
     }
 }
@@ -209,21 +200,49 @@ internal fun DrawScope.drawLightingFinish(
         )
     }
 
-    if (finish == CartdeckLighting.FINISH_SOLID) {
-        layer(0.48f, light)
-        return
-    }
+    // The model reserves response headroom. Normalise only the emissive channel.
+    val power = (light.alpha / 0.78f).coerceIn(0f, 1f)
     val neon = finish == CartdeckLighting.FINISH_NEON
-    if (safeHalo != null) {
-        drawRoundRect(
-            color = light.copy(alpha = light.alpha * (if (neon) 0.24f else 0.10f)),
-            topLeft = safeHalo.topLeft,
-            size = safeHalo.size,
-            cornerRadius = CornerRadius(minOf(safeHalo.width, safeHalo.height) / 2f),
-        )
+    val solid = finish == CartdeckLighting.FINISH_SOLID
+    if (safeHalo != null && !solid) {
+        for (step in 3 downTo 1) {
+            val falloff = step / 3f
+            val bounds = androidx.compose.ui.geometry.lerp(strip, safeHalo, falloff)
+            drawRoundRect(
+                light.copy(alpha = power * (if (neon) .25f else .18f) * (1.3f - falloff)),
+                bounds.topLeft,
+                bounds.size,
+                CornerRadius(minOf(bounds.width, bounds.height) / 2f),
+            )
+        }
     }
-    layer(0.04f, light.copy(alpha = light.alpha * (if (neon) 0.40f else 0.16f)))
-    layer(0.28f, light.copy(alpha = light.alpha * (if (neon) 0.65f else 0.34f)))
-    layer(0.55f, light.copy(alpha = light.alpha * (if (neon) 1f else 0.82f)))
-    if (neon) layer(0.74f, androidx.compose.ui.graphics.lerp(light, Color.White, 0.45f).copy(alpha = light.alpha))
+    // A dark seat keeps a light strip legible on white and yellow shells.
+    layer(0f, Color.Black.copy(alpha = power * .78f))
+    layer(.12f, light.copy(alpha = power))
+    if (!solid) {
+        val core = androidx.compose.ui.graphics.lerp(light, Color.White, if (neon) .85f else .36f)
+        layer(if (neon) .52f else .35f, core.copy(alpha = power))
+    }
+}
+
+/** Shrink a glow independently on each obstructed side, keeping the LED itself fixed. */
+internal fun emissionBounds(
+    strip: Rect,
+    frame: Rect,
+    blocked: List<Rect>,
+    spread: Float,
+): Rect {
+    var bounds = strip.inflate(spread).intersect(frame)
+    for (obstacle in blocked) {
+        if (!bounds.overlaps(obstacle)) continue
+        bounds =
+            when {
+                obstacle.bottom <= strip.top -> bounds.copy(top = obstacle.bottom)
+                obstacle.top >= strip.bottom -> bounds.copy(bottom = obstacle.top)
+                obstacle.right <= strip.left -> bounds.copy(left = obstacle.right)
+                obstacle.left >= strip.right -> bounds.copy(right = obstacle.left)
+                else -> return strip
+            }
+    }
+    return bounds
 }

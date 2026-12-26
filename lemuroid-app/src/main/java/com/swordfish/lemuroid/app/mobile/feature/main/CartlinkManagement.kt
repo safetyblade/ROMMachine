@@ -37,7 +37,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.swordfish.lemuroid.R
 import com.swordfish.lemuroid.lib.library.db.entity.Game
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -52,6 +51,17 @@ internal enum class CartlinkExtension(val id: String, val title: String, val url
     ),
 }
 
+private enum class LinkPage(val title: String) {
+    HOME("My companions"),
+    DIRECTORY("Community directory"),
+    IMPORT("Import companion"),
+    WEB("Community web manifests"),
+    DATA("Community data packs"),
+    INSTALLED("Installed companions"),
+    ACCESS("Access and permissions"),
+    CREATOR("CARTLINK Creator"),
+}
+
 @Composable
 internal fun CartlinkManagement(
     authorise: suspend () -> Boolean,
@@ -64,6 +74,93 @@ internal fun CartlinkManagement(
     var message by remember { mutableStateOf("") }
     var choosing by remember { mutableStateOf<CartlinkCompanionSpec?>(null) }
     var opened by remember { mutableStateOf<Game?>(null) }
+    var packs by remember { mutableStateOf(CartlinkPackStore.list(context)) }
+    var webPlugins by remember { mutableStateOf(CartlinkWebStore.list(context)) }
+    var enabled by remember { mutableStateOf(companionEnabled(context)) }
+    var juniorAllowed by remember { mutableStateOf(juniorCompanionAllowed(context)) }
+
+    val manager = CartlinkPackStore.allowed(context)
+    var page by remember { mutableStateOf(LinkPage.HOME) }
+    var filter by remember { mutableStateOf("") }
+    var target by remember { mutableStateOf<String?>(null) }
+    var creatorInput by remember { mutableStateOf<String?>(null) }
+    var exporting by remember { mutableStateOf<String?>(null) }
+    var generation by remember { mutableStateOf(0) }
+    val assignments by androidx.compose.runtime.produceState(emptyMap<String, List<Game>>(), games, generation) {
+        value =
+            withContext(Dispatchers.IO) {
+                games.mapNotNull { game ->
+                    val file = CartlinkPreferencesStore.prefsFile(context, game)
+                    if (file.isFile || settings(context, game).isFile) {
+                        CartlinkPreferencesStore.load(context, game).assignedCompanionId?.let { it to game }
+                    } else {
+                        null
+                    }
+                }.groupBy({ it.first }, { it.second })
+            }
+    }
+    val libraryScroll = rememberScrollState()
+    val out =
+        rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+            val data = exporting
+            exporting = null
+            if (uri != null && data != null && CartlinkPackStore.allowed(context)) {
+                pending = true
+                scope.launch {
+                    message =
+                        try {
+                            withContext(Dispatchers.IO) {
+                                requireNotNull(context.contentResolver.openOutputStream(uri, "wt")).use {
+                                    it.write(data.toByteArray())
+                                }
+                            }
+                            "Companion exported."
+                        } catch (e: Exception) {
+                            "Could not save the companion. Choose another location."
+                        }
+                    pending = false
+                }
+            }
+        }
+
+    fun export(
+        raw: String,
+        id: String,
+    ) {
+        exporting = raw
+        out.launch("$id.json")
+    }
+
+    fun protectedAction(action: suspend () -> Unit) {
+        if (pending) return
+        pending = true
+        scope.launch {
+            try {
+                if (authorise() && CartlinkPackStore.allowed(context)) action() else message = "Approval required"
+            } finally {
+                pending = false
+            }
+        }
+    }
+
+    fun fromPack(
+        pack: CartlinkDataPack,
+        edit: Boolean,
+    ) {
+        protectedAction {
+            try {
+                val data = withContext(Dispatchers.IO) { CartlinkPackStore.export(context, pack.id) }
+                if (edit) {
+                    creatorInput = data
+                    page = LinkPage.CREATOR
+                } else {
+                    export(data, pack.id)
+                }
+            } catch (e: Exception) {
+                message = "Could not read the installed companion."
+            }
+        }
+    }
     opened?.let { game ->
         Surface(modifier.fillMaxSize()) {
             Consult(
@@ -82,8 +179,10 @@ internal fun CartlinkManagement(
     choosing?.let { spec ->
         var query by remember(spec) { mutableStateOf("") }
         val sorted =
-            remember(games, spec) {
-                games.partition { spec.compatibilityMatcher(it).kind == CartlinkMatchKind.RECOMMENDED }
+            remember(games, spec, assignments) {
+                games.sortedByDescending {
+                    spec.compatibilityMatcher(it).kind == CartlinkMatchKind.RECOMMENDED
+                }.partition { it in assignments[spec.id].orEmpty() }
                     .let { it.first + it.second }
             }
         BackHandler { choosing = null }
@@ -97,7 +196,7 @@ internal fun CartlinkManagement(
                         style = MaterialTheme.typography.titleMedium,
                     )
                 }
-                Text("Choose a cartridge. This will replace its current companion.")
+                Text("Choose a cartridge to search and pin. This assigns the companion in place of any previous one.")
                 if (games.isEmpty()) {
                     Text("Add a cartridge to your shelf first.")
                 } else {
@@ -124,11 +223,17 @@ internal fun CartlinkManagement(
                                             prefs.withAssignedCompanion(spec.id),
                                         )
                                     }
+                                    generation++
                                     opened = game
                                 } else {
                                     message = "Enable CARTLINK access first."
                                 }
-                            }) { Text("${game.displayName()} · ${game.systemId.uppercase()}") }
+                            }) {
+                                Text(
+                                    (if (game in assignments[spec.id].orEmpty())"✓ " else "") +
+                                        game.displayName() + " · " + game.systemId.uppercase(),
+                                )
+                            }
                         }
                     }
                 }
@@ -136,8 +241,6 @@ internal fun CartlinkManagement(
         }
         return
     }
-    var packs by remember { mutableStateOf(CartlinkPackStore.list(context)) }
-    var webPlugins by remember { mutableStateOf(CartlinkWebStore.list(context)) }
     var manifestUrl by remember { mutableStateOf("") }
     var reviewedManifest by remember { mutableStateOf<Pair<String, CartlinkWebManifest>?>(null) }
     val importWebManifest =
@@ -177,6 +280,7 @@ internal fun CartlinkManagement(
                         if (!authorise() || !CartlinkPackStore.allowed(context)) {
                             message = "Manager approval required."
                         } else {
+                            reviewedPack = null
                             reviewedPack =
                                 withContext(Dispatchers.IO) {
                                     val raw =
@@ -195,380 +299,507 @@ internal fun CartlinkManagement(
                 }
             }
         }
+
+    fun navigate(
+        next: LinkPage,
+        id: String? = null,
+    ) {
+        message = ""
+        if (next != LinkPage.CREATOR) creatorInput = null
+        target = id
+        reviewedPack = null
+        reviewedManifest = null
+        page = next
+    }
+
+    fun installed(name: String) {
+        navigate(LinkPage.HOME)
+        creatorInput = null
+        filter = ""
+        message = "$name installed. Open it to choose a cartridge."
+        scope.launch { libraryScroll.scrollTo(0) }
+    }
+    if (page == LinkPage.CREATOR && manager) {
+        CompanionCreator(modifier, creatorInput, {
+            creatorInput = null
+            navigate(LinkPage.HOME)
+        }, { raw, pack ->
+            navigate(LinkPage.DATA)
+            creatorInput = raw
+            reviewedPack = raw to pack
+        }, { raw, pack -> export(raw, pack.id) })
+        return
+    }
+    BackHandler(page != LinkPage.HOME) { if (!pending) navigate(LinkPage.HOME) }
+    val scroll = key(page) { if (page == LinkPage.HOME) libraryScroll else rememberScrollState() }
+    androidx.compose.runtime.LaunchedEffect(message, reviewedPack, reviewedManifest) {
+        if (message.isNotBlank() || reviewedPack != null || reviewedManifest != null)scroll.scrollTo(0)
+    }
     Surface(
         modifier = modifier.fillMaxSize(),
         color = MaterialTheme.colorScheme.background,
         contentColor = MaterialTheme.colorScheme.onBackground,
     ) {
         Column(
-            Modifier.verticalScroll(rememberScrollState()).padding(20.dp),
+            Modifier.verticalScroll(scroll).padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Icon(
-                    painter = painterResource(R.drawable.cartdeck_brand_cartlink),
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(28.dp),
-                )
-                Column {
-                    Text("Gameplay companions", style = MaterialTheme.typography.headlineMedium)
-                    Text(
-                        "Enable a companion for any cartridge from its Game Menu or cartridge details.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
+            if (page != LinkPage.HOME) {
+                OutlinedButton(
+                    enabled = !pending,
+                    onClick = { navigate(LinkPage.HOME) },
+                ) { Text("‹ My companions") }
+                if (page != LinkPage.DIRECTORY) Text(page.title, style = MaterialTheme.typography.headlineSmall)
             }
-            if (message.isNotEmpty()) Text(message)
-            var enabled by remember { mutableStateOf(companionEnabled(context)) }
-            var juniorAllowed by remember { mutableStateOf(juniorCompanionAllowed(context)) }
-            Button(
-                enabled = !pending,
-                modifier = Modifier.heightIn(min = 48.dp),
-                onClick = {
-                    scope.launch {
-                        if (authorise()) {
-                            enabled = !enabled
-                            setCompanionEnabled(context, enabled)
-                        } else {
-                            message = "Approval required"
-                        }
-                    }
-                },
-            ) { Text(if (enabled) "Disable in-game access" else "Enable in-game access") }
-            OutlinedButton(
-                enabled = !pending && enabled,
-                modifier = Modifier.heightIn(min = 48.dp),
-                onClick = {
-                    scope.launch {
-                        if (authorise()) {
-                            juniorAllowed = !juniorAllowed
-                            setJuniorCompanionAllowed(context, juniorAllowed)
-                            message =
-                                if (juniorAllowed) {
-                                    "JUNIOR profiles may open embedded companions (no external browser links)."
-                                } else {
-                                    "JUNIOR companion access disabled."
-                                }
-                        } else {
-                            message = "Approval required"
-                        }
-                    }
-                },
-            ) {
+            if (pending) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (message.isNotEmpty())Text(message, color = MaterialTheme.colorScheme.primary)
+            if (page == LinkPage.HOME) {
+                Text("My companions", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                 Text(
-                    if (juniorAllowed) {
-                        "JUNIOR access: Allowed (embedded only)"
-                    } else {
-                        "JUNIOR access: Off (Manager controlled)"
-                    },
+                    "Gameplay companions",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
                 )
-            }
-            for (spec in CartlinkRegistry.companions) {
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    contentColor = MaterialTheme.colorScheme.onSurface,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                val all =
+                    remember(
+                        packs,
+                        webPlugins,
+                    ) { CartlinkRegistry.companions + packs.map { it.spec() } + webPlugins.map { it.spec() } }
+                OutlinedTextField(filter, {
+                    filter = it.take(100)
+                }, Modifier.fillMaxWidth(), singleLine = true, label = { Text("Find a companion or game") })
+                if (!enabled) Text("In-game access is off. Open Access and permissions to enable it.")
+                val matches =
+                    all.filter { spec ->
+                        val words =
+                            listOf(spec.displayName, spec.summary) +
+                                packs.find { it.id == spec.id }?.games.orEmpty() +
+                                webPlugins.find { it.id == spec.id }?.games.orEmpty() +
+                                assignments[spec.id].orEmpty().map { it.displayName() }
+                        words.any { it.contains(filter.trim(), true) }
+                    }
+                if (matches.isEmpty()) Text("No matching companions. Try a different name or game.")
+                androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    val scale = androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f)
+                    val count = (maxWidth.value / (185f * scale)).toInt().coerceIn(1, 3)
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        matches.chunked(count).forEach { row ->
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                row.forEach { spec ->
+                                    val pack = packs.find { it.id == spec.id }
+                                    val web = webPlugins.find { it.id == spec.id }
+                                    val origin =
+                                        when {
+                                            pack != null -> "Installed · Offline pack"
+                                            web != null -> "Installed · Web"
+                                            else -> "Built in"
+                                        }
+                                    val assigned = assignments[spec.id].orEmpty()
+                                    val gamesText =
+                                        (pack?.games ?: web?.games)?.take(3)?.joinToString() ?: spec.summary
+                                    CompanionTile(
+                                        spec,
+                                        origin,
+                                        gamesText,
+                                        assigned,
+                                        Modifier.weight(1f),
+                                        !pending && enabled && manager,
+                                        open = { protectedAction { choosing = spec } },
+                                        manage =
+                                            if (manager && (pack != null || web != null)) {
+                                                { navigate(LinkPage.INSTALLED, spec.id) }
+                                            } else {
+                                                null
+                                            },
+                                    )
+                                }
+                                if (row.size < count) androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+                            }
+                        }
+                    }
+                }
+                if (manager) {
+                    Text("Discover and create", style = MaterialTheme.typography.titleLarge)
+                    LinkChoice("Community directory", "Explore reviewed releases bundled with this version.") {
+                        navigate(LinkPage.DIRECTORY)
+                    }
+                    LinkChoice(
+                        "CARTLINK Creator",
+                        "Build or edit an offline dashboard.",
+                    ) { protectedAction { navigate(LinkPage.CREATOR) } }
+                }
+                Text("Management", style = MaterialTheme.typography.titleLarge)
+                if (manager) {
+                    LinkChoice(
+                        "Import companion",
+                        "Choose a data pack or a web manifest to review.",
+                    ) { navigate(LinkPage.IMPORT) }
+                    LinkChoice(
+                        "Installed companions",
+                        "Edit, export, change permissions or remove.",
+                    ) { navigate(LinkPage.INSTALLED) }
+                }
+                LinkChoice(
+                    "Access and permissions",
+                    if (enabled)"Game Menu access enabled" else "Game Menu access disabled",
                 ) {
-                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Icon(
-                                painter = painterResource(spec.iconRes),
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(22.dp),
-                            )
-                            Text(
-                                spec.displayName,
-                                style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.Bold,
-                            )
-                        }
-                        Text(spec.summary, style = MaterialTheme.typography.bodyMedium)
-                        Text(
-                            "Available universally in the Game Menu and gameplay shortcut. " +
-                                "Pin or dock reference cards natively while you play.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        Button(
-                            enabled = !pending && enabled,
-                            modifier = Modifier.heightIn(min = 48.dp),
-                            onClick = {
-                                pending = true
-                                message = ""
-                                scope.launch {
-                                    try {
-                                        if (authorise() && CartlinkPackStore.allowed(context)) {
-                                            choosing = spec
-                                        } else {
-                                            message = "Approval required"
-                                        }
-                                    } finally {
-                                        pending = false
-                                    }
-                                }
-                            },
-                        ) { Text("Open ${spec.displayName}") }
-                    }
+                    navigate(LinkPage.ACCESS)
                 }
             }
-            if (CartlinkPackStore.allowed(context)) {
-                key(packs, webPlugins) {
-                    CartlinkDirectoryPanel(
-                        authorise = authorise,
-                        onInstalled = {
-                            packs = CartlinkPackStore.list(context)
-                            webPlugins = CartlinkWebStore.list(context)
-                            message = "Reviewed plugin installed. Assign it from the Game Menu."
+            if (page == LinkPage.ACCESS) {
+                Button(
+                    enabled = !pending,
+                    modifier = Modifier.heightIn(min = 48.dp),
+                    onClick = {
+                        scope.launch {
+                            if (authorise()) {
+                                enabled = !enabled
+                                setCompanionEnabled(context, enabled)
+                            } else {
+                                message = "Approval required"
+                            }
+                        }
+                    },
+                ) { Text(if (enabled) "Disable in-game access" else "Enable in-game access") }
+                OutlinedButton(
+                    enabled = !pending && enabled,
+                    modifier = Modifier.heightIn(min = 48.dp),
+                    onClick = {
+                        scope.launch {
+                            if (authorise()) {
+                                juniorAllowed = !juniorAllowed
+                                setJuniorCompanionAllowed(context, juniorAllowed)
+                                message =
+                                    if (juniorAllowed) {
+                                        "JUNIOR profiles may open embedded companions (no external browser links)."
+                                    } else {
+                                        "JUNIOR companion access disabled."
+                                    }
+                            } else {
+                                message = "Approval required"
+                            }
+                        }
+                    },
+                ) {
+                    Text(
+                        if (juniorAllowed) {
+                            "JUNIOR access: Allowed (embedded only)"
+                        } else {
+                            "JUNIOR access: Off (Manager controlled)"
                         },
-                        enabled = !pending,
                     )
                 }
-                Text("Community web companions", style = MaterialTheme.typography.titleLarge)
-                Text(
-                    "Install from an HTTPS manifest hosted on Vercel, Netlify, Cloudflare Pages or GitHub Pages. " +
-                        "These providers run third-party code; only approve sources you trust.",
-                )
-                OutlinedTextField(
-                    value = manifestUrl,
-                    onValueChange = {
-                        manifestUrl = it.take(512)
-                        reviewedManifest = null
-                    },
-                    label = { Text("Plugin manifest URL") },
-                    singleLine = true,
-                    enabled = !pending,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                OutlinedButton(
-                    enabled = !pending && manifestUrl.isNotBlank(),
-                    onClick = {
-                        pending = true
-                        reviewedManifest = null
-                        scope.launch {
-                            try {
-                                if (!authorise() || !CartlinkPackStore.allowed(context)) {
-                                    message = "Manager approval required."
-                                } else {
-                                    val raw =
-                                        withContext(Dispatchers.IO) {
-                                            CartlinkWebStore.download(manifestUrl.trim())
-                                        }
-                                    reviewedManifest = raw to CartlinkWebStore.parse(raw)
-                                    message = "Review the provider and approve installation."
-                                }
-                            } catch (e: Exception) {
-                                message = "Manifest not loaded: ${e.message ?: "invalid manifest"}"
-                            } finally {
-                                pending = false
-                            }
-                        }
-                    },
-                ) { Text("Review web plugin") }
-                OutlinedButton(
-                    enabled = !pending,
-                    onClick = { importWebManifest.launch("application/json") },
-                ) { Text("Import web manifest file") }
-                reviewedManifest?.let { (raw, manifest) ->
-                    var grants by remember(raw) { mutableStateOf(emptySet<String>()) }
-                    InstrumentChoices(manifest.instruments, grants) { grants = it }
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                    ) {
-                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(manifest.name, style = MaterialTheme.typography.titleMedium)
-                            Text("ID: ${manifest.id} · Version: ${manifest.version}")
-                            Text("Origin: ${manifest.host}")
-                            Text("Entry: ${manifest.entryUrl}")
-                            Text("Games: ${manifest.games.joinToString()}")
-                            Text("Capabilities: ${manifest.capabilities.sorted().joinToString()}")
-                            Text("License: ${manifest.license}")
-                            Text(
-                                "Online, same-origin access only. " +
-                                    "No ROM/save access, persistent web storage or JUNIOR access.",
-                            )
-                            Button(enabled = !pending, onClick = {
-                                pending = true
-                                scope.launch {
-                                    try {
-                                        if (authorise() && CartlinkPackStore.allowed(context)) {
-                                            val installed =
-                                                withContext(Dispatchers.IO) {
-                                                    CartlinkWebStore.install(context, raw, grants)
-                                                }
-                                            webPlugins = CartlinkWebStore.list(context)
-                                            reviewedManifest = null
-                                            message = "${installed.name} installed. Assign it in the Game Menu."
-                                        } else {
-                                            message = "Manager approval required."
-                                        }
-                                    } catch (e: Exception) {
-                                        message = "Plugin not installed: ${e.message ?: "invalid manifest"}"
-                                    } finally {
-                                        pending = false
-                                    }
-                                }
-                            }) { Text("Approve and install") }
-                            OutlinedButton(
-                                enabled = !pending,
-                                onClick = { reviewedManifest = null },
-                            ) { Text("Cancel") }
-                        }
-                    }
+            }
+            if (manager) {
+                if (page == LinkPage.IMPORT) {
+                    Text("Review each source and its requested permissions before installing.")
+                    LinkChoice(
+                        "Community data packs",
+                        "Offline JSON companions and Creator exports.",
+                    ) { navigate(LinkPage.DATA) }
+                    LinkChoice(
+                        "Community web manifests",
+                        "Review a manifest file or HTTPS address.",
+                    ) { navigate(LinkPage.WEB) }
                 }
-                for (plugin in webPlugins) {
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                    ) {
-                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(plugin.name, style = MaterialTheme.typography.titleMedium)
-                            Text(
-                                "${plugin.version} · ${plugin.host} · ${plugin.license}",
-                                style = MaterialTheme.typography.bodySmall,
-                            )
-                            var approved by remember(plugin) { mutableStateOf(plugin.approved) }
-                            InstrumentChoices(plugin.instruments, approved) { approved = it }
-                            if (approved != plugin.approved) {
-                                Button(enabled = !pending, onClick = {
-                                    scope.launch {
-                                        if (authorise() && CartlinkPackStore.allowed(context)) {
-                                            PublicTools.grant(context, plugin.id, plugin.instruments, approved)
-                                            webPlugins = CartlinkWebStore.list(context)
-                                            message = "Permissions updated. Reopen CARTLINK."
-                                        }
-                                    }
-                                }) { Text("Apply permissions") }
-                            }
-                            OutlinedButton(enabled = !pending, onClick = {
-                                pending = true
-                                scope.launch {
-                                    try {
-                                        if (authorise() && CartlinkPackStore.allowed(context)) {
-                                            withContext(Dispatchers.IO) { CartlinkWebStore.remove(context, plugin.id) }
-                                            webPlugins = CartlinkWebStore.list(context)
-                                            message = "Removed ${plugin.name}."
-                                        } else {
-                                            message = "Approval required"
-                                        }
-                                    } catch (e: Exception) {
-                                        message = "Removal failed: ${e.message ?: "unknown error"}"
-                                    } finally {
-                                        pending = false
-                                    }
-                                }
-                            }) { Text("Remove web plugin") }
-                        }
-                    }
-                }
-                Text("Community data packs", style = MaterialTheme.typography.titleLarge)
-                Text("Import a CARTLINK JSON pack. Data only; no external code or ROM access.")
-                OutlinedButton(
-                    enabled = !pending,
-                    onClick = { importPack.launch("application/json") },
-                ) { Text("Import plugin pack") }
-                reviewedPack?.let { (raw, next) ->
-                    val old = packs.find { it.id == next.id }
-                    var grants by remember(raw) { mutableStateOf(emptySet<String>()) }
-                    Text(next.name + " · " + next.id + " · " + next.version)
-                    Text(next.description + " · " + next.records.size + " records · " + next.license)
-                    Text("Declared provider " + next.provider + " · " + next.revision + " · " + next.exported)
-                    Text("Verify the source yourself. File imports are not authenticated.")
-                    if (old != null) {
-                        val ids = next.records.map { it.id }.toSet()
-                        val removed = old.records.count { it.id !in ids }
-                        Text(
-                            "Replace ${old.version} · $removed removed entries. Previous version kept.",
+                if (page == LinkPage.DIRECTORY) {
+                    key(packs, webPlugins) {
+                        CartlinkDirectoryPanel(
+                            authorise = authorise,
+                            onInstalled = {
+                                packs = CartlinkPackStore.list(context)
+                                webPlugins = CartlinkWebStore.list(context)
+                                installed("Reviewed companion")
+                            },
+                            enabled = !pending,
                         )
                     }
-                    InstrumentChoices(next.instruments, grants) { grants = it }
-                    Button(enabled = !pending, onClick = {
-                        pending = true
-                        scope.launch {
-                            try {
-                                require(authorise())
-                                packs =
-                                    withContext(Dispatchers.IO) {
-                                        CartlinkPackStore.install(context, raw, grants, old?.version)
-                                        CartlinkPackStore.list(context)
+                }
+                if (page == LinkPage.INSTALLED && packs.isEmpty() && webPlugins.isEmpty()) {
+                    Text("No imported companions yet.")
+                    Button(onClick = { navigate(LinkPage.IMPORT) }) { Text("Import companion") }
+                }
+                if (page == LinkPage.WEB) {
+                    Text(
+                        "Install from an HTTPS manifest hosted on a supported static host. " +
+                            "These providers run third-party code; only approve sources you trust.",
+                    )
+                    OutlinedTextField(
+                        value = manifestUrl,
+                        onValueChange = {
+                            manifestUrl = it.take(512)
+                            reviewedManifest = null
+                        },
+                        label = { Text("Plugin manifest URL") },
+                        singleLine = true,
+                        enabled = !pending,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedButton(
+                        enabled = !pending && manifestUrl.isNotBlank(),
+                        onClick = {
+                            pending = true
+                            reviewedManifest = null
+                            scope.launch {
+                                try {
+                                    if (!authorise() || !CartlinkPackStore.allowed(context)) {
+                                        message = "Manager approval required."
+                                    } else {
+                                        val raw =
+                                            withContext(Dispatchers.IO) {
+                                                CartlinkWebStore.download(manifestUrl.trim())
+                                            }
+                                        reviewedManifest = raw to CartlinkWebStore.parse(raw)
+                                        message = "Review the provider and approve installation."
                                     }
-                                reviewedPack = null
-                                message = "Installed. Assign in Game Menu."
-                            } catch (
-                                e: Exception,
-                            ) {
-                                message = e.message ?: "Installation failed"
-                            } finally {
-                                pending = false
+                                } catch (e: Exception) {
+                                    message = "Manifest not loaded: ${e.message ?: "invalid manifest"}"
+                                } finally {
+                                    pending = false
+                                }
+                            }
+                        },
+                    ) { Text("Review web plugin") }
+                    OutlinedButton(
+                        enabled = !pending,
+                        onClick = { importWebManifest.launch("application/json") },
+                    ) { Text("Import web manifest file") }
+                    reviewedManifest?.let { (raw, manifest) ->
+                        var grants by remember(raw) { mutableStateOf(emptySet<String>()) }
+                        InstrumentChoices(manifest.instruments, grants) { grants = it }
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        ) {
+                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(manifest.name, style = MaterialTheme.typography.titleMedium)
+                                Text("ID: ${manifest.id} · Version: ${manifest.version}")
+                                Text("Origin: ${manifest.host}")
+                                Text("Entry: ${manifest.entryUrl}")
+                                Text("Games: ${manifest.games.joinToString()}")
+                                Text("Capabilities: ${manifest.capabilities.sorted().joinToString()}")
+                                Text("License: ${manifest.license}")
+                                Text(
+                                    "Online, same-origin access only. " +
+                                        "No ROM/save access, persistent web storage or JUNIOR access.",
+                                )
+                                Button(enabled = !pending, onClick = {
+                                    pending = true
+                                    scope.launch {
+                                        try {
+                                            if (authorise() && CartlinkPackStore.allowed(context)) {
+                                                val result =
+                                                    withContext(Dispatchers.IO) {
+                                                        CartlinkWebStore.install(context, raw, grants)
+                                                    }
+                                                webPlugins = CartlinkWebStore.list(context)
+                                                reviewedManifest = null
+                                                installed(result.name)
+                                            } else {
+                                                message = "Manager approval required."
+                                            }
+                                        } catch (e: Exception) {
+                                            message = "Plugin not installed: ${e.message ?: "invalid manifest"}"
+                                        } finally {
+                                            pending = false
+                                        }
+                                    }
+                                }) { Text("Approve and install") }
+                                OutlinedButton(
+                                    enabled = !pending,
+                                    onClick = { reviewedManifest = null },
+                                ) { Text("Cancel") }
                             }
                         }
-                    }) { Text(if (old == null)"Approve and install pack" else "Approve replacement") }
-                    OutlinedButton(onClick = { reviewedPack = null }) { Text("Cancel pack") }
+                    }
                 }
-                for (pack in packs) {
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                    ) {
-                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(pack.name, style = MaterialTheme.typography.titleMedium)
-                            Text(
-                                "${pack.version} · ${pack.records.size} records · ${pack.license}",
-                                style = MaterialTheme.typography.bodySmall,
-                            )
-                            var approved by remember(pack) { mutableStateOf(pack.approved) }
-                            InstrumentChoices(pack.instruments, approved) { approved = it }
-                            if (approved != pack.approved) {
-                                Button(enabled = !pending, onClick = {
+                if (page == LinkPage.INSTALLED) {
+                    for (plugin in webPlugins.filter { target == null || it.id == target }) {
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        ) {
+                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(plugin.name, style = MaterialTheme.typography.titleMedium)
+                                Text(
+                                    "${plugin.version} · ${plugin.host} · ${plugin.license}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                                var approved by remember(plugin) { mutableStateOf(plugin.approved) }
+                                InstrumentChoices(plugin.instruments, approved) { approved = it }
+                                if (approved != plugin.approved) {
+                                    Button(enabled = !pending, onClick = {
+                                        scope.launch {
+                                            if (authorise() && CartlinkPackStore.allowed(context)) {
+                                                PublicTools.grant(context, plugin.id, plugin.instruments, approved)
+                                                webPlugins = CartlinkWebStore.list(context)
+                                                message = "Permissions updated. Reopen CARTLINK."
+                                            }
+                                        }
+                                    }) { Text("Apply permissions") }
+                                }
+                                RemoveCompanion(plugin.name, "Remove web plugin", !pending) {
+                                    pending = true
                                     scope.launch {
-                                        if (authorise() && CartlinkPackStore.allowed(context)) {
-                                            PublicTools.grant(context, pack.id, pack.instruments, approved)
-                                            packs = CartlinkPackStore.list(context)
-                                            message = "Permissions updated. Reopen CARTLINK."
+                                        try {
+                                            if (authorise() && CartlinkPackStore.allowed(context)) {
+                                                withContext(
+                                                    Dispatchers.IO,
+                                                ) { CartlinkWebStore.remove(context, plugin.id) }
+                                                webPlugins = CartlinkWebStore.list(context)
+                                                navigate(LinkPage.HOME)
+                                                message = "Removed ${plugin.name}."
+                                            } else {
+                                                message = "Approval required"
+                                            }
+                                        } catch (e: Exception) {
+                                            message = "Removal failed: ${e.message ?: "unknown error"}"
+                                        } finally {
+                                            pending = false
                                         }
                                     }
-                                }) { Text("Apply permissions") }
+                                }
                             }
-                            OutlinedButton(enabled = !pending, onClick = {
-                                scope.launch {
-                                    val prior =
+                        }
+                    }
+                }
+                if (page == LinkPage.DATA) {
+                    Text("Import a CARTLINK JSON pack. Data only; no external code or ROM access.")
+                    OutlinedButton(
+                        enabled = !pending,
+                        onClick = { importPack.launch("application/json") },
+                    ) { Text("Import plugin pack") }
+                    reviewedPack?.let { (raw, next) ->
+                        val old = packs.find { it.id == next.id }
+                        var grants by remember(
+                            raw,
+                        ) { mutableStateOf(emptySet<String>()) }
+                        Text(next.name + " · " + next.id + " · " + next.version)
+                        Text(next.description + " · " + next.records.size + " records · " + next.license)
+                        Text(
+                            "Declared provider " + next.provider + " · " +
+                                next.revision + " · " + next.exported,
+                        )
+                        Text("Verify the source yourself. File imports are not authenticated.")
+                        if (old != null) {
+                            val ids = next.records.map { it.id }.toSet()
+                            val removed = old.records.count { it.id !in ids }
+                            Text(
+                                "Replace ${old.version} · $removed removed entries. Previous version kept.",
+                            )
+                        }
+                        InstrumentChoices(next.instruments, grants) { grants = it }
+                        Button(enabled = !pending, onClick = {
+                            pending = true
+                            scope.launch {
+                                try {
+                                    require(authorise())
+                                    packs =
                                         withContext(Dispatchers.IO) {
-                                            CartlinkPackStore.previous(context, pack.id)
+                                            CartlinkPackStore.install(context, raw, grants, old?.version)
+                                            CartlinkPackStore.list(context)
                                         }
-                                    if (prior == null) {
-                                        message = "No previous version"
+                                    reviewedPack = null
+                                    installed(next.name)
+                                } catch (
+                                    e: Exception,
+                                ) {
+                                    message = e.message ?: "Installation failed"
+                                } finally {
+                                    pending = false
+                                }
+                            }
+                        }) { Text(if (old == null)"Approve and install pack" else "Approve replacement") }
+                        if (creatorInput == raw) {
+                            OutlinedButton(
+                                onClick = { page = LinkPage.CREATOR },
+                            ) { Text("Continue editing") }
+                        }
+                        OutlinedButton(onClick = {
+                            reviewedPack = null
+                            creatorInput = null
+                        }) { Text("Cancel pack") }
+                    }
+                }
+                if (page == LinkPage.INSTALLED) {
+                    for (pack in packs.filter { target == null || it.id == target }) {
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        ) {
+                            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(pack.name, style = MaterialTheme.typography.titleMedium)
+                                Text(
+                                    "${pack.version} · ${pack.records.size} records · ${pack.license}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutlinedButton(
+                                        enabled = !pending,
+                                        onClick = { fromPack(pack, true) },
+                                    ) { Text("Edit") }
+                                    OutlinedButton(
+                                        enabled = !pending,
+                                        onClick = { fromPack(pack, false) },
+                                    ) { Text("Export") }
+                                }
+                                Text(
+                                    if (pack.revision.isEmpty()) {
+                                        "Legacy packs require a new ID when saving an edit."
                                     } else {
-                                        reviewedPack = prior to CartlinkPackStore.parse(prior)
-                                    }
-                                }
-                            }) { Text("Review previous version") }
-                            OutlinedButton(enabled = !pending, onClick = {
-                                pending = true
-                                scope.launch {
-                                    try {
-                                        if (authorise()) {
-                                            withContext(Dispatchers.IO) { CartlinkPackStore.remove(context, pack.id) }
-                                            packs = CartlinkPackStore.list(context)
-                                            message = "Removed ${pack.name}."
-                                        } else {
-                                            message = "Approval required"
+                                        "Change the version before replacing this pack."
+                                    },
+                                )
+                                var approved by remember(pack) { mutableStateOf(pack.approved) }
+                                InstrumentChoices(pack.instruments, approved) { approved = it }
+                                if (approved != pack.approved) {
+                                    Button(enabled = !pending, onClick = {
+                                        scope.launch {
+                                            if (authorise() && CartlinkPackStore.allowed(context)) {
+                                                PublicTools.grant(context, pack.id, pack.instruments, approved)
+                                                packs = CartlinkPackStore.list(context)
+                                                message = "Permissions updated. Reopen CARTLINK."
+                                            }
                                         }
-                                    } finally {
-                                        pending = false
+                                    }) { Text("Apply permissions") }
+                                }
+                                OutlinedButton(enabled = !pending, onClick = {
+                                    scope.launch {
+                                        val prior =
+                                            withContext(Dispatchers.IO) {
+                                                CartlinkPackStore.previous(context, pack.id)
+                                            }
+                                        if (prior == null) {
+                                            message = "No previous version"
+                                        } else {
+                                            page = LinkPage.DATA
+                                            reviewedPack = prior to CartlinkPackStore.parse(prior)
+                                        }
+                                    }
+                                }) { Text("Review previous version") }
+                                RemoveCompanion(pack.name, "Remove pack", !pending) {
+                                    pending = true
+                                    scope.launch {
+                                        try {
+                                            if (authorise()) {
+                                                withContext(
+                                                    Dispatchers.IO,
+                                                ) { CartlinkPackStore.remove(context, pack.id) }
+                                                packs = CartlinkPackStore.list(context)
+                                                navigate(LinkPage.HOME)
+                                                message = "Removed ${pack.name}."
+                                            } else {
+                                                message = "Approval required"
+                                            }
+                                        } finally {
+                                            pending = false
+                                        }
                                     }
                                 }
-                            }) { Text("Remove pack") }
+                            }
                         }
                     }
                 }
@@ -590,5 +821,113 @@ private fun InstrumentChoices(
         OutlinedButton(onClick = { change(if (granted)approved - type else approved + type) }) {
             Text((if (granted)"✓ Approved · " else "Allow · ") + type)
         }
+    }
+}
+
+@Composable
+private fun LinkChoice(
+    title: String,
+    description: String,
+    open: () -> Unit,
+) {
+    Surface(
+        onClick = open,
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleMedium)
+                Text(
+                    description,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Text("›", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary)
+        }
+    }
+}
+
+@Composable
+private fun CompanionTile(
+    spec: CartlinkCompanionSpec,
+    origin: String,
+    games: String,
+    assigned: List<Game>,
+    modifier: Modifier,
+    enabled: Boolean,
+    open: () -> Unit,
+    manage: (() -> Unit)?,
+) {
+    val colors = MaterialTheme.colorScheme
+    Surface(modifier, shape = MaterialTheme.shapes.large, color = colors.surfaceVariant) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(painterResource(spec.iconRes), null, Modifier.size(26.dp), tint = colors.primary)
+                Text(origin, style = MaterialTheme.typography.labelSmall)
+            }
+            Text(spec.displayName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text(
+                games,
+                style = MaterialTheme.typography.bodySmall,
+                maxLines = 2,
+                minLines = 2,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            )
+            val status =
+                when (assigned.size) {
+                    0 -> "Choose cartridge"
+                    1 -> "✓ " + assigned.first().displayName()
+                    else -> assigned.size.toString() + " cartridges"
+                }
+            Text(
+                status,
+                style = MaterialTheme.typography.labelMedium,
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            )
+            Button(
+                onClick = open,
+                enabled = enabled,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+            ) {
+                Text("Open " + spec.displayName, style = MaterialTheme.typography.labelMedium)
+            }
+            if (manage != null) {
+                androidx.compose.material3.TextButton(
+                    onClick = manage,
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("Manage") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RemoveCompanion(
+    name: String,
+    label: String,
+    enabled: Boolean,
+    remove: () -> Unit,
+) {
+    var confirm by remember(name) { mutableStateOf(false) }
+    OutlinedButton(enabled = enabled, onClick = { confirm = true }) { Text(label) }
+    if (confirm) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { confirm = false },
+            title = { Text("Remove $name?") },
+            text = { Text("This removes the installed companion, its permissions and any previous pack copy.") },
+            confirmButton = {
+                Button(enabled = enabled, onClick = {
+                    confirm = false
+                    remove()
+                }) { Text("Remove") }
+            },
+            dismissButton = { OutlinedButton(onClick = { confirm = false }) { Text("Cancel") } },
+        )
     }
 }

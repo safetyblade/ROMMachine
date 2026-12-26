@@ -11,16 +11,24 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.unit.dp
+import com.swordfish.lemuroid.app.mobile.feature.game.CartdeckConsoleShell
 import com.swordfish.lemuroid.app.mobile.feature.product.CartdeckSafeSaveTheme
 import com.swordfish.lemuroid.app.mobile.feature.product.LocalSafeSavePalette
 import com.swordfish.lemuroid.app.mobile.feature.product.resolveSafeSavePalette
@@ -129,7 +137,7 @@ class CustomisationStudioVerificationTest {
         compose.waitForIdle()
         compose.onNodeWithText("Creator workshop").assertIsDisplayed()
         capture("studio-cs05-creator").recycle()
-        compose.onNodeWithText("Handheld").performScrollTo().performClick()
+        compose.onNodeWithText("Handheld").performClick()
         compose.onNodeWithText("Find hardware").performScrollTo().performTextInput("Ascen")
         compose.onNodeWithText("Ascension").performScrollTo().performClick()
         capture("c06-creator").recycle()
@@ -317,6 +325,161 @@ class CustomisationStudioVerificationTest {
         }
         compose.waitForIdle()
         capture("c06-mixed").recycle()
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h892dp-mdpi")
+    fun lightingComparisons() {
+        val state = androidx.compose.runtime.mutableStateOf(ShelfAppearance())
+        compose.setContent {
+            val look = state.value
+            CartridgeLibraryTheme(look) {
+                Surface(Modifier.fillMaxSize()) {
+                    Column(Modifier.padding(12.dp)) {
+                        CartdeckConsoleHardwarePreview(look, 356.dp)
+                        CartdeckConsoleHardwarePreview(look, 205.dp, landscape = true)
+                        com.swordfish.lemuroid.app.mobile.shared.compose.ui.CartdeckAppearancePreview(
+                            look,
+                            height = 216.dp,
+                        )
+                        ShelfRail(look.lighting, look.highContrast)
+                    }
+                }
+            }
+        }
+        val designs = listOf("c06-ascension", CartdeckCuratedDesigns.THUNDER_ID, "c06-phantom-spirit")
+        for (id in designs) {
+            val design = CartdeckCuratedDesigns.apply(ShelfAppearance(), id)
+            val light =
+                CartdeckLighting(
+                    mode = CartdeckLighting.MODE_STATIC,
+                    intensity = 90,
+                    colour = 0xFF17F1FF,
+                    finish = "neon",
+                )
+
+            fun shot(
+                name: String,
+                recipe: CartdeckLighting,
+            ): Bitmap {
+                compose.runOnIdle { state.value = design.copy(lighting = recipe) }
+                compose.waitForIdle()
+                return capture("c07-$id-$name")
+            }
+            val off = shot("off", light.copy(mode = CartdeckLighting.MODE_OFF))
+            val on = shot("neon", light)
+            assertFalse(off.sameAs(on))
+            val dim = shot("dim", light.copy(intensity = 15))
+            assertFalse(dim.sameAs(on))
+            val solid = shot("solid", light.copy(finish = "solid"))
+            val glow = shot("glow", light.copy(finish = "glow"))
+            assertFalse(solid.sameAs(glow))
+            assertFalse(glow.sameAs(on))
+            val zero = shot("zero", light.copy(intensity = 0))
+            assertTrue(off.sameAs(zero))
+            listOf(off, on, dim, solid, glow, zero).forEach { it.recycle() }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w844dp-h412dp-land-mdpi")
+    @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
+    fun lightingControls() {
+        lateinit var input: androidx.compose.ui.input.InputModeManager
+        var applied: ShelfAppearance? = null
+        compose.setContent {
+            input = androidx.compose.ui.platform.LocalInputModeManager.current
+            CustomisationStudioScreen(
+                appearance = CartdeckCuratedDesigns.apply(ShelfAppearance(), "c06-ascension"),
+                onDismiss = {
+                },
+                onSave = { applied = it },
+                initialDestination = StudioDestination.CREATOR,
+                initialCreatorDomain = CreatorDomain.LIGHTING,
+            )
+        }
+        compose.onNodeWithText("Static").performScrollTo().performClick()
+        compose.onNodeWithText("Neon").performScrollTo().performClick()
+        capture("c07-controls").recycle()
+        compose.onNodeWithText("Find lighting").performScrollTo().performTextInput("Ascen")
+        compose.onNodeWithText("Ascension").performScrollTo().assertIsDisplayed()
+        capture("c07-recipes").recycle()
+        compose.runOnIdle { input.requestInputMode(androidx.compose.ui.input.InputMode.Keyboard) }
+        compose.onNodeWithText("Ascension").performSemanticsAction(SemanticsActions.RequestFocus)
+            .assertIsFocused().performKeyInput { pressKey(Key.DirectionCenter) }
+        compose.onNodeWithText("Apply draft").performClick()
+        assertEquals(Studio06.lighting.first().third, requireNotNull(applied).lighting)
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h892dp-mdpi")
+    fun protectedHardwareLighting() {
+        val light = CartdeckLighting(mode = "static", colour = 0xff00ffff, intensity = 100, finish = "neon")
+        val recipe = androidx.compose.runtime.mutableStateOf(light)
+        val contrast = androidx.compose.runtime.mutableStateOf(false)
+        val aperture = Rect(22f, 90f, 390f, 380f)
+        val buttons = listOf(Rect(24f, 604f, 177f, 760f), Rect(235f, 604f, 388f, 760f))
+        val design = CartdeckCuratedDesigns.apply(ShelfAppearance(), "c06-ascension")
+        val tokens =
+            resolveCartdeckAppearance(
+                design,
+                compose.activity.resolveCartdeckEdition(cartdeckEditionPreset(design.edition)),
+            ).tokens
+        compose.setContent {
+            CartdeckConsoleShell(
+                tokens,
+                aperture,
+                Rect(0f, 0f, 412f, 892f),
+                false,
+                buttons,
+                lighting = recipe.value,
+                highContrast = contrast.value,
+            )
+        }
+
+        fun snap(
+            name: String,
+            value: CartdeckLighting,
+        ): Bitmap {
+            compose.runOnIdle { recipe.value = value }
+            compose.waitForIdle()
+            return capture("c07-shell-" + name)
+        }
+        val disabled = light.copy(mode = "off")
+        val before = snap("off", disabled)
+        val after = snap("on", light)
+        assertFalse(before.sameAs(after))
+        for (rect in buttons + aperture) {
+            val a =
+                Bitmap.createBitmap(
+                    before,
+                    rect.left.toInt(),
+                    rect.top.toInt(),
+                    rect.width.toInt(),
+                    rect.height.toInt(),
+                )
+            val b =
+                Bitmap.createBitmap(
+                    after,
+                    rect.left.toInt(),
+                    rect.top.toInt(),
+                    rect.width.toInt(),
+                    rect.height.toInt(),
+                )
+            assertTrue("Lighting painted into protected rectangle " + rect, a.sameAs(b))
+            a.recycle()
+            b.recycle()
+        }
+        for (zone in listOf("screen", "side-rails", "control-wells")) {
+            val single = snap(zone, light.copy(zones = setOf(zone)))
+            assertFalse(zone, before.sameAs(single))
+            single.recycle()
+        }
+        compose.runOnIdle { contrast.value = true }
+        val high = snap("contrast", light)
+        val highOff = snap("contrast-off", disabled)
+        assertTrue(high.sameAs(highOff))
+        listOf(before, after, high, highOff).forEach { it.recycle() }
     }
 
     private fun capture(name: String): Bitmap {

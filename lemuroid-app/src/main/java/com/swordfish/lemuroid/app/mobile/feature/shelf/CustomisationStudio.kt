@@ -579,7 +579,7 @@ internal fun CoordinatedLivePreview(
     mode: StudioPreviewMode,
     onModeChange: (StudioPreviewMode) -> Unit,
     onFullPreview: (() -> Unit)? = null,
-    compactHeight: Dp = 136.dp,
+    compactHeight: Dp = 168.dp,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -649,7 +649,15 @@ internal fun CustomisationStudioScreen(
 ) {
     var destination by remember(initialDestination) { mutableStateOf(initialDestination) }
     var previousBeforeFullPreview by remember { mutableStateOf(initialDestination) }
-    var previewMode by remember { mutableStateOf(StudioPreviewMode.SHELF) }
+    var previewMode by remember {
+        mutableStateOf(
+            if (initialDestination == StudioDestination.CREATOR) {
+                initialCreatorDomain.preview()
+            } else {
+                StudioPreviewMode.SHELF
+            },
+        )
+    }
     var fullPreviewLandscape by remember { mutableStateOf(false) }
 
     // Saved baseline tracked inside Studio so Apply keeps Studio open with an accurate baseline.
@@ -996,12 +1004,18 @@ internal fun CustomisationStudioScreen(
                 val twoPane = isMedium || isExpanded || isShortLandscape
                 val tileColumns =
                     when {
+                        androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.35f ->
+                            if (maxWidth >= 800.dp) 2 else 1
+                        twoPane -> if (maxWidth >= 620.dp) 2 else 1
                         maxWidth >= 960.dp -> 4
                         maxWidth >= 640.dp -> 3
                         maxWidth >= 340.dp -> 2
                         else -> 1
                     }
 
+                val fixedPreview =
+                    !twoPane && destination == StudioDestination.CREATOR && maxHeight >= 650.dp &&
+                        androidx.compose.ui.platform.LocalDensity.current.fontScale <= 1.35f
                 val workspaceContent: @Composable () -> Unit = {
                     when (destination) {
                         StudioDestination.HOME -> {
@@ -1026,7 +1040,10 @@ internal fun CustomisationStudioScreen(
                                     previousBeforeFullPreview = destination
                                     destination = StudioDestination.FULL_PREVIEW
                                 },
-                                onOpen = { destination = it },
+                                onOpen = {
+                                    if (it == StudioDestination.CREATOR) previewMode = creatorDomain.preview()
+                                    destination = it
+                                },
                                 onSwitchPlayer =
                                     onSwitchPlayer?.let {
                                         {
@@ -1087,6 +1104,7 @@ internal fun CustomisationStudioScreen(
                                     selectCuratedDesign(design)
                                     modified = true
                                     creatorDomain = CreatorDomain.HARDWARE
+                                    previewMode = StudioPreviewMode.HANDHELD
                                     destination = StudioDestination.CREATOR
                                 },
                                 onApplyNow = {
@@ -1103,8 +1121,11 @@ internal fun CustomisationStudioScreen(
                                 baseRoles = baseRoles,
                                 overrides = overrides,
                                 domain = creatorDomain,
-                                onDomain = { creatorDomain = it },
-                                showInlinePreview = !twoPane,
+                                onDomain = {
+                                    creatorDomain = it
+                                    previewMode = it.preview()
+                                },
+                                showInlinePreview = !twoPane && !fixedPreview,
                                 previewMode = previewMode,
                                 onPreviewMode = { previewMode = it },
                                 onFullPreview = {
@@ -1174,6 +1195,15 @@ internal fun CustomisationStudioScreen(
                                     statusMessage = null
                                 },
                                 onUpdateLighting = { updated ->
+                                    val change = updated.zones - lighting.zones
+                                    change.singleOrNull()?.let { zone ->
+                                        previewMode =
+                                            when (zone) {
+                                                "cartridge-edge", "ambient", CartdeckLighting.SHELF_RAIL ->
+                                                    StudioPreviewMode.SHELF
+                                                else -> StudioPreviewMode.HANDHELD
+                                            }
+                                    }
                                     lighting = updated
                                     modified = true
                                     statusMessage = null
@@ -1381,12 +1411,28 @@ internal fun CustomisationStudioScreen(
                     }
                     HorizontalDivider()
 
+                    if (fixedPreview) {
+                        CoordinatedLivePreview(
+                            draft,
+                            previewMode,
+                            { previewMode = it },
+                            {
+                                previousBeforeFullPreview = destination
+                                destination = StudioDestination.FULL_PREVIEW
+                            },
+                            compactHeight = if (this@BoxWithConstraints.maxHeight >= 800.dp) 194.dp else 144.dp,
+                            modifier =
+                                Modifier.padding(
+                                    horizontal = 14.dp,
+                                ),
+                        )
+                    }
                     // Body area: Expanded (3-col rail + editor + preview), Medium/ShortLandscape (2-col), Compact (1-col)
                     Row(
                         modifier = Modifier.fillMaxWidth().weight(1f),
                         horizontalArrangement = Arrangement.spacedBy(0.dp),
                     ) {
-                        if (isExpanded && destination != StudioDestination.FULL_PREVIEW) {
+                        if (isExpanded && !isShortLandscape && destination != StudioDestination.FULL_PREVIEW) {
                             Column(
                                 modifier =
                                     Modifier
@@ -1414,7 +1460,10 @@ internal fun CustomisationStudioScreen(
                                             )
                                     FilterChip(
                                         selected = active,
-                                        onClick = { destination = nav },
+                                        onClick = {
+                                            if (nav == StudioDestination.CREATOR) previewMode = creatorDomain.preview()
+                                            destination = nav
+                                        },
                                         label = { Text(nav.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                                     )
@@ -1432,7 +1481,7 @@ internal fun CustomisationStudioScreen(
                                 Modifier
                                     .weight(1.25f)
                                     .fillMaxHeight()
-                                    .verticalScroll(rememberScrollState())
+                                    .verticalScroll(androidx.compose.runtime.key(destination) { rememberScrollState() })
                                     .padding(14.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
@@ -1479,11 +1528,13 @@ internal fun CustomisationStudioScreen(
                                         .padding(14.dp),
                                 verticalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
-                                Text(
-                                    "Live preview",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
+                                if (!isShortLandscape) {
+                                    Text(
+                                        "Live preview",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                }
                                 CoordinatedLivePreview(
                                     appearance = draft,
                                     mode = previewMode,
@@ -1492,7 +1543,12 @@ internal fun CustomisationStudioScreen(
                                         previousBeforeFullPreview = destination
                                         destination = StudioDestination.FULL_PREVIEW
                                     },
-                                    compactHeight = if (isShortLandscape) 128.dp else 172.dp,
+                                    compactHeight =
+                                        if (isShortLandscape) {
+                                            (this@BoxWithConstraints.maxHeight - 234.dp).coerceIn(96.dp, 170.dp)
+                                        } else {
+                                            230.dp
+                                        },
                                 )
                                 Text(
                                     "Draft preview stays local until Apply. Library layout and saves are untouched.",
@@ -1762,7 +1818,7 @@ private fun StudioHomeContent(
             onFullPreview = onFullPreview,
         )
     }
-    Text("Workspaces", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+    Text("Your workshop", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
     val cards =
         listOf(
             Triple(StudioDestination.QUICK, "Quick", "12 factory colour editions"),
@@ -1772,8 +1828,12 @@ private fun StudioHomeContent(
                 "${CartdeckCuratedDesigns.designerCollections.size} themed & heritage collections",
             ),
             Triple(StudioDestination.CREATOR, "Creator", "Individual colours, materials & lighting"),
-            Triple(StudioDestination.MY_CARTY, "My CARTY", "Expanded character builder & presets"),
-            Triple(StudioDestination.PLAYER_BANNERS, "Player banners", "12 coordinated profile banners"),
+            Triple(StudioDestination.MY_CARTY, "My CARTY", "Build a character or pick a preset"),
+            Triple(
+                StudioDestination.PLAYER_BANNERS,
+                "Player banners",
+                "${CartdeckBannerCatalogue.banners.size} profile designs",
+            ),
             Triple(
                 StudioDestination.MY_DESIGNS,
                 "My designs",
@@ -1795,6 +1855,37 @@ private fun StudioHomeContent(
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                 ) {
                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        when (dest) {
+                            StudioDestination.MY_CARTY ->
+                                ProfileIdentityArtwork(
+                                    playerIdentity,
+                                    "My character",
+                                    Modifier.size(54.dp),
+                                )
+                            StudioDestination.DESIGNER ->
+                                CartdeckConsoleHardwarePreview(
+                                    draftAppearance,
+                                    height = 74.dp,
+                                    landscape = true,
+                                )
+                            StudioDestination.CREATOR -> CartdeckAppearancePreview(draftAppearance, height = 74.dp)
+                            StudioDestination.QUICK ->
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    CartdeckCuratedDesigns.quickFactoryDesigns.take(6).forEach { design ->
+                                        Box(
+                                            Modifier.weight(
+                                                1f,
+                                            ).height(
+                                                34.dp,
+                                            ).background(
+                                                Color(design.colours.values.first().toInt()),
+                                                MaterialTheme.shapes.small,
+                                            ),
+                                        )
+                                    }
+                                }
+                            else -> Unit
+                        }
                         Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                         Text(
                             subtitle,
@@ -1956,18 +2047,7 @@ private fun StudioDesignerCollectionsContent(
         singleLine = true,
         modifier = Modifier.fillMaxWidth(),
     )
-    Row(
-        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        listOf("All", "Classic", "Gaming Worlds", "Heritage").forEach { tab ->
-            FilterChip(
-                selected = filter == tab,
-                onClick = { onFilter(tab) },
-                label = { Text(tab) },
-            )
-        }
-    }
+    WorkshopTabs(listOf("All", "Classic", "Gaming Worlds", "Heritage"), filter, { it }, onFilter)
     val query = search.trim().lowercase()
     val filtered =
         CartdeckCuratedDesigns.designerCollections.filter { design ->
@@ -2034,14 +2114,14 @@ private fun StudioDesignerCollectionsContent(
                 ) {
                     Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            CartdeckConsoleHardwarePreview(preview, height = 74.dp, modifier = Modifier.weight(1f))
-                            CartdeckAppearancePreview(preview, height = 74.dp, modifier = Modifier.weight(1f))
+                            CartdeckConsoleHardwarePreview(preview, height = 98.dp, modifier = Modifier.weight(1f))
+                            CartdeckAppearancePreview(preview, height = 98.dp, modifier = Modifier.weight(1f))
                         }
                         Text(
                             if (isSelected) "✓ ${design.title}" else design.title,
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
@@ -2205,19 +2285,7 @@ private fun StudioCreatorWorkshopContent(
             onFullPreview = onFullPreview,
         )
     }
-    Row(
-        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        CreatorDomain.values().forEach { tab ->
-            FilterChip(
-                selected = domain == tab,
-                onClick = { onDomain(tab) },
-                label = { Text(tab.title) },
-            )
-        }
-    }
-
+    WorkshopTabs(CreatorDomain.entries, domain, { it.title }, onDomain)
     val effectiveHardware = draft.forHandheld()
     val recipes =
         when (domain) {
@@ -2227,8 +2295,9 @@ private fun StudioCreatorWorkshopContent(
             CreatorDomain.SHELF -> ProductionRecipes.shelf
             else -> emptyList()
         }
-    val selectedRoles = if (domain == CreatorDomain.HARDWARE)effectiveHardware.custom else draft.custom
+    val selectedRoles = if (domain == CreatorDomain.HARDWARE) effectiveHardware.custom else draft.custom
     if (recipes.isNotEmpty()) {
+        Text("Prepared looks", style = MaterialTheme.typography.titleMedium)
         val shown =
             cataloguePage(
                 domain.title,
@@ -2240,16 +2309,31 @@ private fun StudioCreatorWorkshopContent(
                 { it.first },
                 { it.second },
             )
-        Row(Modifier.horizontalScroll(rememberScrollState())) {
-            shown.forEach {
-                    (key, name, colours) ->
-                FilterChip(
-                    colours.all { selectedRoles[it.key] == it.value },
-                    { onRecipe(key, colours) },
-                    { Text(name) },
+        WorkshopGrid(shown) { (id, name, colours), modifier ->
+            val roles = if (domain == CreatorDomain.HARDWARE) colours.mapKeys { padKeys.getValue(it.key) } else colours
+            val sample =
+                draft.copy(
+                    custom = draft.custom + roles,
+                    handheldStyle = if (domain == CreatorDomain.HARDWARE) id else draft.handheldStyle,
+                    cartridgeStyle = if (domain == CreatorDomain.CARTRIDGES) id else draft.cartridgeStyle,
                 )
+            WorkshopTile(modifier, name, roles.all { draft.custom[it.key] == it.value }, { onRecipe(id, colours) }) {
+                when (domain) {
+                    CreatorDomain.HARDWARE -> CartdeckConsoleHardwarePreview(sample, height = 90.dp, landscape = true)
+                    CreatorDomain.INTERFACE ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                            colours.values.forEach {
+                                Box(
+                                    Modifier.weight(1f).height(50.dp).background(Color(it.toInt())),
+                                )
+                            }
+                        }
+                    else -> CartdeckAppearancePreview(sample, height = 94.dp)
+                }
             }
         }
+        HorizontalDivider()
+        Text("Fine tuning", style = MaterialTheme.typography.titleMedium)
     }
     when (domain) {
         CreatorDomain.HARDWARE,
@@ -2281,17 +2365,9 @@ private fun StudioCreatorWorkshopContent(
                         },
                         { it.value },
                     )
-                Row(
-                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    finishPage.forEach {
-                            (id, label) ->
-                        FilterChip(
-                            selected = effectiveHardware.finishId == id,
-                            onClick = { onSelectFinish(id) },
-                            label = { Text(label) },
-                        )
+                WorkshopGrid(finishPage) { (id, label), modifier ->
+                    WorkshopTile(modifier, label, effectiveHardware.finishId == id, { onSelectFinish(id) }) {
+                        SurfaceSample(finish = id)
                     }
                 }
             }
@@ -2346,47 +2422,9 @@ private fun StudioCreatorWorkshopContent(
         }
 
         CreatorDomain.DECORATION -> {
-            Text(
-                "Surface pattern (${CartdeckSurfaceDesign.patterns.size})",
-                style = MaterialTheme.typography.titleSmall,
-            )
-            cataloguePage("patterns", CartdeckSurfaceDesign.patterns.entries.toList(), effectiveHardware.patternId, {
-                it.key
-            }, { it.value }).chunked(2).forEach {
-                    chunk ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    chunk.forEach { (id, title) ->
-                        FilterChip(
-                            selected = effectiveHardware.patternId == id,
-                            onClick = { onSelectPattern(id) },
-                            label = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                    if (chunk.size == 1) Spacer(Modifier.weight(1f))
-                }
-            }
+            SurfaceChoices("patterns", CartdeckSurfaceDesign.patterns, effectiveHardware.patternId, onSelectPattern)
             HorizontalDivider()
-            Text(
-                "Surface engraving (${CartdeckSurfaceDesign.stamps.size})",
-                style = MaterialTheme.typography.titleSmall,
-            )
-            cataloguePage("stamps", CartdeckSurfaceDesign.stamps.entries.toList(), effectiveHardware.stampId, {
-                it.key
-            }, { it.value }).chunked(2).forEach {
-                    chunk ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    chunk.forEach { (id, title) ->
-                        FilterChip(
-                            selected = effectiveHardware.stampId == id,
-                            onClick = { onSelectStamp(id) },
-                            label = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                    if (chunk.size == 1) Spacer(Modifier.weight(1f))
-                }
-            }
+            SurfaceChoices("stamps", CartdeckSurfaceDesign.stamps, effectiveHardware.stampId, onSelectStamp)
             HorizontalDivider()
             Text("Personal image decal", style = MaterialTheme.typography.titleSmall)
             Text(
@@ -2430,58 +2468,33 @@ private fun StudioCreatorWorkshopContent(
         }
 
         CreatorDomain.LIGHTING -> {
-            if (ProductionRecipes.lighting.isNotEmpty()) {
-                val available =
-                    cataloguePage(
-                        "lighting",
-                        ProductionRecipes.lighting,
-                        ProductionRecipes.lighting.firstOrNull {
-                            it.third == draft.lighting
-                        }?.first,
-                        { it.first },
-                        { it.second },
-                    )
-                Row(Modifier.horizontalScroll(rememberScrollState())) {
-                    available.forEach {
-                            (_, name, value) ->
-                        FilterChip(draft.lighting == value, { onUpdateLighting(value) }, { Text(name) })
-                    }
-                }
-            }
             val lighting = draft.lighting
             Text(
-                "Hardware-style shell and shelf lighting; never modifies game pixels.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                if (draft.highContrast) "Lighting is hidden in high contrast." else "Lighting",
+                style = MaterialTheme.typography.titleMedium,
             )
-            Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                listOf(
+            val modes =
+                linkedMapOf(
                     CartdeckLighting.MODE_OFF to "Off",
                     CartdeckLighting.MODE_STATIC to "Static",
                     CartdeckLighting.MODE_FEEDBACK to "Game feedback",
                     CartdeckLighting.MODE_CONTROLLER to "Controller activity",
-                ).forEach { (modeId, label) ->
-                    FilterChip(
-                        selected = lighting.mode == modeId,
-                        onClick = { onUpdateLighting(lighting.copy(mode = modeId)) },
-                        label = { Text(label) },
-                    )
-                }
-            }
+                )
+            WorkshopTabs(
+                modes.keys.toList(),
+                lighting.mode,
+                { modes.getValue(it) },
+                { onUpdateLighting(lighting.copy(mode = it)) },
+            )
             if (lighting.mode != CartdeckLighting.MODE_OFF) {
+                LightSample(lighting, draft.highContrast)
                 Text("Finish", style = MaterialTheme.typography.titleSmall)
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    CartdeckLighting.finishes.forEach { (id, title) ->
-                        FilterChip(
-                            selected = lighting.finish == id,
-                            onClick = { onUpdateLighting(lighting.copy(finish = id)) },
-                            label = { Text(title) },
-                        )
-                    }
-                }
+                WorkshopTabs(
+                    CartdeckLighting.finishes.keys.toList(),
+                    lighting.finish,
+                    { CartdeckLighting.finishes.getValue(it) },
+                    { onUpdateLighting(lighting.copy(finish = it)) },
+                )
                 Text("Intensity: ${lighting.intensity}%")
                 Slider(
                     value = lighting.intensity.toFloat(),
@@ -2497,6 +2510,7 @@ private fun StudioCreatorWorkshopContent(
                     OutlinedButton(onClick = onPickLightingColour) { Text("Light colour") }
                 }
                 Text("Lighting zones", style = MaterialTheme.typography.titleSmall)
+                if (lighting.zones.isEmpty()) Text("Select a zone to see lighting.")
                 CartdeckLighting.availableZones.forEach { (id, title) ->
                     Row(
                         Modifier.fillMaxWidth().heightIn(min = 48.dp),
@@ -2515,6 +2529,36 @@ private fun StudioCreatorWorkshopContent(
                         Text(title)
                     }
                 }
+            }
+            Text("Lighting recipes", style = MaterialTheme.typography.titleMedium)
+            val options =
+                cataloguePage(
+                    "lighting",
+                    ProductionRecipes.lighting,
+                    ProductionRecipes.lighting.firstOrNull {
+                        it.third == lighting
+                    }?.first,
+                    { it.first },
+                    { it.second },
+                )
+            WorkshopGrid(options) { (_, name, recipe), modifier ->
+                WorkshopTile(modifier, name, lighting == recipe, {
+                    onUpdateLighting(recipe)
+                    onPreviewMode(
+                        if (recipe.zones.any {
+                                it in
+                                    setOf(
+                                        CartdeckLighting.SCREEN, CartdeckLighting.SIDE_RAILS,
+                                        CartdeckLighting.CONTROL_WELLS,
+                                    )
+                            }
+                        ) {
+                            StudioPreviewMode.HANDHELD
+                        } else {
+                            StudioPreviewMode.SHELF
+                        },
+                    )
+                }) { LightSample(recipe, draft.highContrast) }
             }
         }
     }
@@ -2798,20 +2842,11 @@ private fun StudioMyCartyContent(
             }
         }
         "Build" -> {
-            Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                CartBuilderCategory.values().forEach { cat ->
-                    FilterChip(
-                        selected = selectedCategory == cat,
-                        onClick = { onCategory(cat) },
-                        label = { Text(cat.title) },
-                    )
-                }
-            }
+            WorkshopTabs(CartBuilderCategory.entries, selectedCategory, { it.title }, onCategory)
+            val query = componentQuery(selectedCategory.title)
             CartOptionPicker(
                 category = selectedCategory,
+                query = query,
                 current = identity.cart,
                 onSelect = { if (canEdit) onUpdate(CartProfileIdentity(it)) },
             )
@@ -2826,6 +2861,7 @@ private fun StudioMyCartyContent(
         "Icons" -> {
             CartIconPicker(
                 selected = identity.icon,
+                query = componentQuery("icons"),
                 onSelect = { if (canEdit) onUpdate(identity.copy(icon = it)) },
                 colourway = identity.cart.colours,
             )
@@ -3038,4 +3074,129 @@ internal fun <T> cataloguePage(
         }
     }
     return matches.drop(active * count).take(count)
+}
+
+private fun CreatorDomain.preview() =
+    when (this) {
+        CreatorDomain.INTERFACE -> StudioPreviewMode.APPLICATION
+        CreatorDomain.SHELF, CreatorDomain.CARTRIDGES -> StudioPreviewMode.SHELF
+        else -> StudioPreviewMode.HANDHELD
+    }
+
+@Composable
+private fun componentQuery(name: String): String {
+    var query by androidx.compose.runtime.saveable.rememberSaveable(name) { mutableStateOf("") }
+    OutlinedTextField(query, {
+        query = it
+    }, Modifier.fillMaxWidth(), label = { Text("Find " + name.lowercase()) }, singleLine = true)
+    return query.trim()
+}
+
+@Composable
+private fun <T> WorkshopGrid(
+    items: List<T>,
+    cell: @Composable (T, Modifier) -> Unit,
+) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val columns =
+            (maxWidth.value / (124f * androidx.compose.ui.platform.LocalDensity.current.fontScale)).toInt().coerceIn(
+                1,
+                4,
+            )
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            items.chunked(columns).forEach { row ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    row.forEach { cell(it, Modifier.weight(1f)) }
+                    repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun <T> WorkshopTabs(
+    items: List<T>,
+    active: T,
+    title: (T) -> String,
+    select: (T) -> Unit,
+) {
+    WorkshopGrid(items) { item, modifier ->
+        FilterChip(item == active, { select(item) }, { Text(title(item)) }, modifier = modifier.heightIn(min = 48.dp))
+    }
+}
+
+@Composable
+private fun WorkshopTile(
+    modifier: Modifier,
+    label: String,
+    active: Boolean,
+    choose: () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        selected = active,
+        onClick = choose,
+        modifier = modifier,
+        shape = MaterialTheme.shapes.medium,
+        color = if (active) colors.secondaryContainer else colors.surface,
+        border = BorderStroke(if (active)2.dp else 1.dp, if (active)colors.primary else colors.outlineVariant),
+    ) {
+        Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            content()
+            Text(if (active)"✓ " + label else label, style = MaterialTheme.typography.labelLarge)
+        }
+    }
+}
+
+@Composable
+private fun SurfaceChoices(
+    name: String,
+    choices: Map<String, String>,
+    current: String,
+    select: (String) -> Unit,
+) {
+    Text(if (name == "patterns") "Surface pattern" else "Engraving", style = MaterialTheme.typography.titleMedium)
+    val options = cataloguePage(name, choices.entries.toList(), current, { it.key }, { it.value })
+    WorkshopGrid(options) { (id, label), modifier ->
+        WorkshopTile(modifier, label, id == current, { select(id) }) {
+            if (name == "patterns") SurfaceSample(pattern = id) else SurfaceSample(stamp = id)
+        }
+    }
+}
+
+@Composable
+private fun SurfaceSample(
+    pattern: String = "none",
+    stamp: String = "none",
+    finish: String = "none",
+) {
+    val ink = MaterialTheme.colorScheme.onSurfaceVariant
+    val ground = MaterialTheme.colorScheme.surfaceVariant
+    Canvas(Modifier.fillMaxWidth().height(50.dp).clip(MaterialTheme.shapes.small).background(ground)) {
+        drawCartdeckSurfaceDesign(
+            pattern, stamp, Rect(androidx.compose.ui.geometry.Offset.Zero, size),
+            emptyList(), ink, ink, 21.dp.toPx(), 1.dp.toPx(), finishId = finish,
+        )
+    }
+}
+
+@Composable
+private fun LightSample(
+    light: CartdeckLighting,
+    contrast: Boolean,
+) {
+    val accent = MaterialTheme.colorScheme.primary
+    Canvas(Modifier.fillMaxWidth().height(38.dp).clip(MaterialTheme.shapes.small).background(Color(0xFF14141C))) {
+        val track = Rect(size.width * .08f, size.height * .39f, size.width * .92f, size.height * .61f)
+        drawRoundRect(
+            light.tint(accent).copy(alpha = 1f),
+            topLeft = androidx.compose.ui.geometry.Offset(3.dp.toPx(), size.height * .25f),
+            size = androidx.compose.ui.geometry.Size(5.dp.toPx(), size.height * .5f),
+        )
+        if (!contrast && light.zones.isNotEmpty() && light.mode != CartdeckLighting.MODE_OFF) {
+            drawLightingFinish(track, light.tint(accent), light.finish, track.inflate(size.height * .25f))
+        }
+    }
 }

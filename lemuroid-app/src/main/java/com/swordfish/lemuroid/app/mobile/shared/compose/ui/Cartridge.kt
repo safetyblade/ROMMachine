@@ -79,6 +79,7 @@ import com.swordfish.lemuroid.app.mobile.feature.shelf.LocalShelfMaterials
 import com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfAppearance
 import com.swordfish.lemuroid.app.mobile.feature.shelf.colorContrast
 import com.swordfish.lemuroid.app.mobile.feature.shelf.drawCartdeckSurfaceDesign
+import com.swordfish.lemuroid.app.mobile.feature.shelf.drawLightingFinish
 import com.swordfish.lemuroid.app.mobile.feature.shelf.readableColor
 import com.swordfish.lemuroid.app.mobile.feature.shelf.shelfMaterials
 import com.swordfish.lemuroid.lib.library.db.entity.Game
@@ -507,6 +508,16 @@ fun CartdeckAppearancePreview(
                     .clip(RoundedCornerShape(10.dp))
                     .background(materials.shelfBackboard),
         ) {
+            if (appearance.lighting.active("ambient", appearance.highContrast)) {
+                Canvas(Modifier.fillMaxSize()) {
+                    drawRect(
+                        Brush.radialGradient(
+                            listOf(appearance.lighting.tint(materials.interactionAccent), Color.Transparent),
+                            radius = size.maxDimension.coerceAtLeast(1f),
+                        ),
+                    )
+                }
+            }
             // The miniature shelf is the same original design, not a colour-
             // only placeholder. Patterns stay behind the real cartridge art.
             if (!appearance.highContrast &&
@@ -536,7 +547,9 @@ fun CartdeckAppearancePreview(
                     modifier = Modifier.fillMaxSize(),
                 )
             }
-            val showFrontShowcase = height >= 180.dp
+            val showFrontShowcase =
+                height >= 180.dp ||
+                    appearance.lighting.active("cartridge-edge", appearance.highContrast)
             val spineSystems =
                 when {
                     showFrontShowcase && landscape -> listOf("GB", "GBA", "SNES")
@@ -585,16 +598,19 @@ fun CartdeckAppearancePreview(
                 Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(13.dp * scale)
                     .background(materials.shelfDeck),
             )
-            Box(
-                Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(5.dp * scale)
-                    .background(
-                        if (appearance.lighting.active(CartdeckLighting.SHELF_RAIL, appearance.highContrast)) {
-                            appearance.lighting.tint(materials.interactionAccent)
-                        } else {
-                            materials.shelfLip
-                        },
-                    ),
-            )
+            Canvas(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(9.dp * scale)) {
+                val rail = Rect(0f, size.height * 4 / 9, size.width, size.height)
+                drawRect(materials.shelfLip, rail.topLeft, rail.size)
+                val light = appearance.lighting
+                if (light.active(CartdeckLighting.SHELF_RAIL, appearance.highContrast)) {
+                    drawLightingFinish(
+                        rail,
+                        light.tint(materials.interactionAccent),
+                        light.finish,
+                        Rect(Offset.Zero, size),
+                    )
+                }
+            }
         }
     }
 }
