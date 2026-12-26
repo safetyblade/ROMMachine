@@ -1,0 +1,114 @@
+{
+  "schema": "cartdeck.carty.expansion.v1",
+  "coordinateSystem": "100x100 body/face canvas, 24x24 icon and decal; decal anchor 65,69",
+  "layerOrder": [
+    "background",
+    "rear-accessory",
+    "body",
+    "expression",
+    "decal",
+    "front-accessory"
+  ],
+  "colourRoles": {
+    "shell": "#B7A2DC",
+    "accent": "#6D568E",
+    "ink": "#252138",
+    "light": "#E7FFE9"
+  },
+  "components": {
+    "body": [
+      {
+        "id": "C07_BANNER_ARMOUR",
+        "label": "Banner Armour",
+        "symbol": "body-banner-armour",
+        "viewBox": "0 0 100 100",
+        "source": "bodies/body-banner-armour.svg"
+      }
+    ],
+    "expression": [
+      {
+        "id": "C07_BATTLE_CALM",
+        "label": "Battle Calm",
+        "symbol": "expression-battle-calm",
+        "viewBox": "0 0 100 100",
+        "source": "expressions/expression-battle-calm.svg"
+      }
+    ],
+    "accessory": [
+      {
+        "id": "C07_BATTLE_STANDARDS",
+        "label": "Battle Standards",
+        "symbol": "accessory-battle-standards",
+        "viewBox": "0 0 100 100",
+        "source": "accessories/accessory-battle-standards.svg",
+        "plane": "rear"
+      }
+    ],
+    "decal": [
+      {
+        "id": "C07_IMPERIAL_SEAL",
+        "label": "Imperial Seal",
+        "symbol": "decal-imperial-seal",
+        "viewBox": "0 0 24 24",
+        "source": "decals/decal-imperial-seal.svg"
+      }
+    ],
+    "background": [
+      {
+        "id": "C07_THREE_KINGDOMS_DAWN",
+        "label": "Three Kingdoms Dawn",
+        "symbol": "background-three-kingdoms-dawn",
+        "viewBox": "0 0 100 100",
+        "source": "backgrounds/background-three-kingdoms-dawn.svg"
+      }
+    ],
+    "icon": [
+      {
+        "id": "C07_IMPERIAL_SEAL_ICON",
+        "label": "Imperial Seal",
+        "symbol": "icon-imperial-seal-icon",
+        "viewBox": "0 0 24 24",
+        "source": "illustrated-icons/icon-imperial-seal-icon.svg"
+      }
+    ],
+    "colourway": [
+      {
+        "id": "C07_JADE_COMMAND",
+        "label": "Jade Command",
+        "shell": "#397856",
+        "accent": "#D9B16C"
+      },
+      {
+        "id": "C07_CRIMSON_COMMAND",
+        "label": "Crimson Command",
+        "shell": "#A13A35",
+        "accent": "#D9B16C"
+      },
+      {
+        "id": "C07_AZURE_COMMAND",
+        "label": "Azure Command",
+        "shell": "#345B92",
+        "accent": "#D9B16C"
+      }
+    ]
+  },
+  "presets": {
+    "standard": [
+      {
+        "id": "C07_BANNER_GENERAL_CARTY",
+        "label": "Banner General CARTY",
+        "personality": "Strategist, battlefield commander and keeper of the war standards.",
+        "body": "C07_BANNER_ARMOUR",
+        "expression": "C07_BATTLE_CALM",
+        "colourway": "C07_JADE_COMMAND",
+        "accessory": "C07_BATTLE_STANDARDS",
+        "decal": "C07_IMPERIAL_SEAL",
+        "background": "C07_THREE_KINGDOMS_DAWN",
+        "icon": "C07_IMPERIAL_SEAL_ICON",
+        "family": "Three Kingdoms",
+        "collectionId": "c07-three-kingdoms"
+      }
+    ],
+    "junior": []
+  }
+}
