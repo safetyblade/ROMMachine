@@ -1,0 +1,473 @@
+{
+  "schemaVersion": 1,
+  "status": "design-only",
+  "rendering": {
+    "selection": "independent of platform and game metadata",
+    "default": "preserve existing cart shape and every saved custom appearance",
+    "designTokens": "replace sample palette colours with appearance recipe tokens; reserved art slots clip cover art, preserve holes",
+    "installState": "download emblem is purely a media motif, never an install button or status indicator",
+    "interaction": "unchanged selection/launch/setup/flip/uninstall hit areas; use identical card cell sizing and title layout",
+    "fallback": "existing cartridge for unsupported forms/missing assets or migrated profiles",
+    "content": "preserve cover images, labels, accessible game title and launch behavior",
+    "autofill": "optional Auto based on platform and known on-device media format; never infer installation or digital entitlement; manual override per game/profile"
+  },
+  "forms": [
+    {
+      "id": "c07-form-optical-disc",
+      "name": "Optical disc",
+      "suggestedPlatforms": [
+        "PS1",
+        "PS2",
+        "PS3",
+        "Xbox",
+        "Xbox 360",
+        "Wii",
+        "Wii U",
+        "Saturn",
+        "Dreamcast",
+        "PC"
+      ],
+      "purpose": "CD/DVD-style media artwork on a circular disc, with preserved centre aperture.",
+      "asset": "forms/optical-disc.svg",
+      "viewBox": [
+        0,
+        0,
+        200,
+        240
+      ],
+      "artworkSlot": {
+        "type": "circle",
+        "bounds": [
+          33,
+          45,
+          134,
+          134
+        ],
+        "excludeHole": [
+          81,
+          93,
+          38,
+          38
+        ]
+      },
+      "titlePlacement": "outside-media-form",
+      "paletteTokens": {
+        "shell": "#303C4C",
+        "accent": "#71BFBC",
+        "rim": "#BAC9D4",
+        "recess": "#19232D",
+        "label": "#43556A",
+        "light": "#E3F2F3"
+      },
+      "samplePaletteOnly": true
+    },
+    {
+      "id": "c07-form-mini-disc",
+      "name": "Mini disc",
+      "suggestedPlatforms": [
+        "GameCube"
+      ],
+      "purpose": "Compact optical media with oversized centre ring.",
+      "asset": "forms/mini-disc.svg",
+      "viewBox": [
+        0,
+        0,
+        200,
+        240
+      ],
+      "artworkSlot": {
+        "type": "circle",
+        "bounds": [
+          53,
+          65,
+          94,
+          94
+        ],
+        "excludeHole": [
+          84,
+          96,
+          32,
+          32
+        ]
+      },
+      "titlePlacement": "outside-media-form",
+      "paletteTokens": {
+        "shell": "#303C4C",
+        "accent": "#71BFBC",
+        "rim": "#BAC9D4",
+        "recess": "#19232D",
+        "label": "#43556A",
+        "light": "#E3F2F3"
+      },
+      "samplePaletteOnly": true
+    },
+    {
+      "id": "c07-form-optical-case",
+      "name": "Optical case",
+      "suggestedPlatforms": [
+        "PS1",
+        "PS2",
+        "PS3",
+        "Xbox",
+        "Xbox 360",
+        "Wii",
+        "Wii U",
+        "Dreamcast",
+        "Saturn",
+        "PC"
+      ],
+      "purpose": "Tall disc-case form for cover collectors.",
+      "asset": "forms/optical-case.svg",
+      "viewBox": [
+        0,
+        0,
+        200,
+        240
+      ],
+      "artworkSlot": {
+        "type": "rectangle",
+        "bounds": [
+          53,
+          37,
+          103,
+          155
+        ]
+      },
+      "titlePlacement": "outside-media-form",
+      "paletteTokens": {
+        "shell": "#303C4C",
+        "accent": "#71BFBC",
+        "rim": "#BAC9D4",
+        "recess": "#19232D",
+        "label": "#43556A",
+        "light": "#E3F2F3"
+      },
+      "samplePaletteOnly": true
+    },
+    {
+      "id": "c07-form-shielded-disc",
+      "name": "Shielded disc",
+      "suggestedPlatforms": [
+        "PSP"
+      ],
+      "purpose": "Compact enclosed disc in an original protective housing.",
+      "asset": "forms/shielded-disc.svg",
+      "viewBox": [
+        0,
+        0,
+        200,
+        240
+      ],
+      "artworkSlot": {
+        "type": "circle",
+        "bounds": [
+          52,
+          66,
+          102,
+          102
+        ],
+        "excludeHole": [
+          90,
+          104,
+          26,
+          26
+        ]
+      },
+      "titlePlacement": "outside-media-form",
+      "paletteTokens": {
+        "shell": "#303C4C",
+        "accent": "#71BFBC",
+        "rim": "#BAC9D4",
+        "recess": "#19232D",
+        "label": "#43556A",
+        "light": "#E3F2F3"
+      },
+      "samplePaletteOnly": true
+    },
+    {
+      "id": "c07-form-digital-download",
+      "name": "Digital download",
+      "suggestedPlatforms": [
+        "PS3",
+        "PS Vita",
+        "Xbox 360",
+        "Wii U",
+        "PC",
+        "All digital platforms"
+      ],
+      "purpose": "Digital distribution identity; abstract package and permanent download-arrow emblem. Does not claim install or entitlement.",
+      "asset": "forms/digital-download.svg",
+      "viewBox": [
+        0,
+        0,
+        200,
+        240
+      ],
+      "artworkSlot": {
+        "type": "rectangle",
+        "bounds": [
+          43,
+          40,
+          114,
+          120
+        ]
+      },
+      "titlePlacement": "outside-media-form",
+      "paletteTokens": {
+        "shell": "#303C4C",
+        "accent": "#71BFBC",
+        "rim": "#BAC9D4",
+        "recess": "#19232D",
+        "label": "#43556A",
+        "light": "#E3F2F3"
+      },
+      "samplePaletteOnly": true
+    },
+    {
+      "id": "c07-form-solid-state",
+      "name": "Solid-state card",
+      "suggestedPlatforms": [
+        "PS Vita",
+        "DS",
+        "3DS"
+      ],
+      "purpose": "Compact flash-media shell with visible contacts.",
+      "asset": "forms/solid-state.svg",
+      "viewBox": [
+        0,
+        0,
+        200,
+        240
+      ],
+      "artworkSlot": {
+        "type": "rectangle",
+        "bounds": [
+          53,
+          65,
+          95,
+          109
+        ]
+      },
+      "titlePlacement": "outside-media-form",
+      "paletteTokens": {
+        "shell": "#303C4C",
+        "accent": "#71BFBC",
+        "rim": "#BAC9D4",
+        "recess": "#19232D",
+        "label": "#43556A",
+        "light": "#E3F2F3"
+      },
+      "samplePaletteOnly": true
+    },
+    {
+      "id": "c07-form-tall-cart",
+      "name": "Tall cartridge",
+      "suggestedPlatforms": [
+        "NES",
+        "Famicom"
+      ],
+      "purpose": "Tall upright retro plastic shell and inset label.",
+      "asset": "forms/tall-cart.svg",
+      "viewBox": [
+        0,
+        0,
+        200,
+        240
+      ],
+      "artworkSlot": {
+        "type": "rectangle",
+        "bounds": [
+          48,
+          59,
+          104,
+          125
+        ]
+      },
+      "titlePlacement": "outside-media-form",
+      "paletteTokens": {
+        "shell": "#303C4C",
+        "accent": "#71BFBC",
+        "rim": "#BAC9D4",
+        "recess": "#19232D",
+        "label": "#43556A",
+        "light": "#E3F2F3"
+      },
+      "samplePaletteOnly": true
+    },
+    {
+      "id": "c07-form-wide-cart",
+      "name": "Wide cartridge",
+      "suggestedPlatforms": [
+        "SNES",
+        "N64",
+        "Mega Drive"
+      ],
+      "purpose": "Broad rounded console cartridge with symmetrical grip details.",
+      "asset": "forms/wide-cart.svg",
+      "viewBox": [
+        0,
+        0,
+        200,
+        240
+      ],
+      "artworkSlot": {
+        "type": "rectangle",
+        "bounds": [
+          44,
+          64,
+          112,
+          101
+        ]
+      },
+      "titlePlacement": "outside-media-form",
+      "paletteTokens": {
+        "shell": "#303C4C",
+        "accent": "#71BFBC",
+        "rim": "#BAC9D4",
+        "recess": "#19232D",
+        "label": "#43556A",
+        "light": "#E3F2F3"
+      },
+      "samplePaletteOnly": true
+    },
+    {
+      "id": "c07-form-pocket-cart",
+      "name": "Pocket cartridge",
+      "suggestedPlatforms": [
+        "Game Boy",
+        "Game Boy Color",
+        "Game Boy Advance"
+      ],
+      "purpose": "Original small portable shell with grip and contact area.",
+      "asset": "forms/pocket-cart.svg",
+      "viewBox": [
+        0,
+        0,
+        200,
+        240
+      ],
+      "artworkSlot": {
+        "type": "rectangle",
+        "bounds": [
+          55,
+          78,
+          90,
+          91
+        ]
+      },
+      "titlePlacement": "outside-media-form",
+      "paletteTokens": {
+        "shell": "#303C4C",
+        "accent": "#71BFBC",
+        "rim": "#BAC9D4",
+        "recess": "#19232D",
+        "label": "#43556A",
+        "light": "#E3F2F3"
+      },
+      "samplePaletteOnly": true
+    },
+    {
+      "id": "c07-form-floppy",
+      "name": "Floppy disk",
+      "suggestedPlatforms": [
+        "DOS",
+        "PC"
+      ],
+      "purpose": "Classic removable storage silhouette with sliding metal shutter and write-protect detail.",
+      "asset": "forms/floppy.svg",
+      "viewBox": [
+        0,
+        0,
+        200,
+        240
+      ],
+      "artworkSlot": {
+        "type": "rectangle",
+        "bounds": [
+          41,
+          102,
+          118,
+          90
+        ]
+      },
+      "titlePlacement": "outside-media-form",
+      "paletteTokens": {
+        "shell": "#303C4C",
+        "accent": "#71BFBC",
+        "rim": "#BAC9D4",
+        "recess": "#19232D",
+        "label": "#43556A",
+        "light": "#E3F2F3"
+      },
+      "samplePaletteOnly": true
+    },
+    {
+      "id": "c07-form-pc-package",
+      "name": "PC software package",
+      "suggestedPlatforms": [
+        "PC"
+      ],
+      "purpose": "Boxed desktop software appearance with angled fold and spine.",
+      "asset": "forms/pc-package.svg",
+      "viewBox": [
+        0,
+        0,
+        200,
+        240
+      ],
+      "artworkSlot": {
+        "type": "rectangle",
+        "bounds": [
+          67,
+          35,
+          94,
+          153
+        ]
+      },
+      "titlePlacement": "outside-media-form",
+      "paletteTokens": {
+        "shell": "#303C4C",
+        "accent": "#71BFBC",
+        "rim": "#BAC9D4",
+        "recess": "#19232D",
+        "label": "#43556A",
+        "light": "#E3F2F3"
+      },
+      "samplePaletteOnly": true
+    },
+    {
+      "id": "c07-form-arcade-board",
+      "name": "Arcade board",
+      "suggestedPlatforms": [
+        "Arcade"
+      ],
+      "purpose": "Arcade circuit-board media form; original electronic traces, chip and contacts.",
+      "asset": "forms/arcade-board.svg",
+      "viewBox": [
+        0,
+        0,
+        200,
+        240
+      ],
+      "artworkSlot": {
+        "type": "rectangle",
+        "bounds": [
+          53,
+          72,
+          94,
+          97
+        ]
+      },
+      "titlePlacement": "outside-media-form",
+      "paletteTokens": {
+        "shell": "#303C4C",
+        "accent": "#71BFBC",
+        "rim": "#BAC9D4",
+        "recess": "#19232D",
+        "label": "#43556A",
+        "light": "#E3F2F3"
+      },
+      "samplePaletteOnly": true
+    }
+  ]
+}
