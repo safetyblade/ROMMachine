@@ -1539,9 +1539,10 @@ class VitaGameplayActivity : Emulator() {
         val frame = surface?.holder?.surfaceFrame
         val width = frame?.width() ?: 0
         val height = frame?.height() ?: 0
-        val presented = startup.guestBufferPresented(aligned && running, width, height) { w, h ->
-            NativeLib.cartdeckPresented(w, h)
-        }
+        val presented =
+            startup.guestBufferPresented(aligned && running, width, height) { w, h ->
+                NativeLib.cartdeckPresented(w, h)
+            }
         if (firstFrame) {
             if (presented) {
                 pendingPresentation = false
