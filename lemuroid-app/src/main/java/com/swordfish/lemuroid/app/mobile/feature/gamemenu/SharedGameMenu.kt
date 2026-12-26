@@ -276,8 +276,7 @@ internal fun SharedGameMenuHome(
         val actions =
             capabilities.homeActions()
                 .filterNot {
-                    it == GameMenuAction.RESUME || it == GameMenuAction.STATES ||
-                        (!canResume && it == GameMenuAction.ADVANCED)
+                    it == GameMenuAction.RESUME || it == GameMenuAction.STATES
                 }
                 .sortedBy {
                     when (it) {
