@@ -18,6 +18,8 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
 import com.swordfish.lemuroid.app.mobile.feature.product.CartdeckSafeSaveTheme
 import com.swordfish.lemuroid.app.mobile.feature.product.LocalSafeSavePalette
@@ -26,8 +28,13 @@ import com.swordfish.lemuroid.app.mobile.shared.compose.ui.CartridgeLibraryTheme
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.cartdeckEditionPreset
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.resolveCartdeckAppearance
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.resolveCartdeckEdition
+import com.swordfish.lemuroid.app.shared.profile.CartAccessory
+import com.swordfish.lemuroid.app.shared.profile.CartBody
+import com.swordfish.lemuroid.app.shared.profile.CartBuilderCategory
+import com.swordfish.lemuroid.app.shared.profile.CartOptionPicker
 import com.swordfish.lemuroid.app.shared.profile.CartProfileIdentity
 import com.swordfish.lemuroid.app.shared.profile.ProfileKind
+import com.swordfish.lemuroid.app.shared.profile.StandardCartPreset
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -114,12 +121,18 @@ class CustomisationStudioVerificationTest {
         compose.waitForIdle()
         compose.onNodeWithText("Designer collections").assertIsDisplayed()
         capture("studio-cs03-designer").recycle()
+        compose.onNodeWithText("Search by collection name or genre").performTextInput("Ascension")
+        capture("c06-designer").recycle()
 
         // CS-05 Creator
         currentDestination.value = StudioDestination.CREATOR
         compose.waitForIdle()
         compose.onNodeWithText("Creator workshop").assertIsDisplayed()
         capture("studio-cs05-creator").recycle()
+        compose.onNodeWithText("Handheld").performScrollTo().performClick()
+        compose.onNodeWithText("Find hardware").performScrollTo().performTextInput("Ascen")
+        compose.onNodeWithText("Ascension").performScrollTo().performClick()
+        capture("c06-creator").recycle()
 
         // CS-07 My designs
         currentDestination.value = StudioDestination.MY_DESIGNS
@@ -132,6 +145,9 @@ class CustomisationStudioVerificationTest {
         compose.waitForIdle()
         compose.onNodeWithText("My CARTY").assertIsDisplayed()
         capture("studio-cs08-carty").recycle()
+        compose.onNodeWithText("Presets").performScrollTo().performClick()
+        compose.onNodeWithText("Find standard presets").performScrollTo().performTextInput("Ascension")
+        capture("c06-carty").recycle()
 
         // CS-09 Player banners
         currentDestination.value = StudioDestination.PLAYER_BANNERS
@@ -211,6 +227,96 @@ class CustomisationStudioVerificationTest {
         assertEquals(Color(0xFF211E16), safeSaveBackdrop)
         assertFalse("Primary accent must not revert to default purple", primaryColor == Color(0xFF6650A4))
         capture("appearance-consistency-thunder").recycle()
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h892dp-mdpi")
+    fun cataloguePortrait() = renderCatalogue(false)
+
+    @Test
+    @Config(qualifiers = "w840dp-h430dp-land-mdpi")
+    fun catalogueWide() = renderCatalogue(true)
+
+    private fun renderCatalogue(landscape: Boolean) {
+        val stage = androidx.compose.runtime.mutableStateOf(0)
+        val mode = if (landscape)"wide" else "portrait"
+        val all = Studio06.designers
+        compose.setContent {
+            val i = stage.value
+            val original = CartdeckCuratedDesigns.apply(ShelfAppearance(), all[i].id)
+            val appearance = if (i == 1)original.copy(lighting = Studio06.lighting[i].third) else original
+            val avatar = StandardCartPreset.entries.filter { it.name.startsWith("C06_") }[i % 22]
+            CartridgeLibraryTheme(appearance) {
+                Surface(Modifier.fillMaxSize()) {
+                    Column(
+                        Modifier.padding(12.dp),
+                        verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp),
+                    ) {
+                        Text(all[i].title, style = MaterialTheme.typography.titleLarge)
+                        PlayerBannerCard(
+                            Studio06.players[i],
+                            "Alex",
+                            CartProfileIdentity(avatar.identity),
+                            all[i].materialSummary,
+                        )
+                        SectionBanner("Arcade", Studio06.sections[i].third)
+                        if (!landscape)SectionBanner("Racing", Studio06.sections[(i + 1) % 34].third)
+                        val height = if (landscape)104.dp else 184.dp
+                        androidx.compose.foundation.layout.Row {
+                            CartdeckConsoleHardwarePreview(appearance, height, Modifier.weight(1f), landscape)
+                            com.swordfish.lemuroid.app.mobile.shared.compose.ui.CartdeckAppearancePreview(
+                                appearance,
+                                Modifier.weight(1f),
+                                height,
+                                landscape,
+                            )
+                        }
+                        if (!landscape)CartdeckApplicationUiPreview(appearance, height = 148.dp)
+                        Text(if (i == 1)"Static lighting · " + appearance.lighting.intensity + "%" else "Lighting off")
+                    }
+                }
+            }
+        }
+        for (i in (if (landscape)listOf(0, 1, 2, 28) else all.indices.toList())) {
+            compose.runOnIdle { stage.value = i }
+            compose.waitForIdle()
+            val bitmap = capture("c06-$mode-" + all[i].id)
+            check(bitmap.width > 0 && bitmap.height > 0)
+            bitmap.recycle()
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h850dp-mdpi")
+    fun mixedProfile() {
+        val avatar =
+            StandardCartPreset.entries.last().identity.copy(
+                body = CartBody.POCKET,
+                accessory = CartAccessory.C06_ENERGY_ARC,
+            )
+        val appearance =
+            CartdeckCuratedDesigns.apply(
+                ShelfAppearance(),
+                "c06-ascension",
+            ).copy(
+                custom =
+                    Studio06.hardware.first().third +
+                        Studio06.shelf.last().third + Studio06.ui[1].third + Studio06.cartridges[2].third,
+                cartridgeStyle = Studio06.cartridges[2].first,
+            )
+        compose.setContent {
+            CartridgeLibraryTheme(appearance) {
+                Surface(Modifier.fillMaxSize()) {
+                    Column(Modifier.padding(12.dp)) {
+                        PlayerBannerCard(Studio06.players[1], "Alex", CartProfileIdentity(avatar), "My CARTY")
+                        CoordinatedLivePreview(appearance, StudioPreviewMode.SHELF, {})
+                        CartOptionPicker(CartBuilderCategory.BODY, avatar, {})
+                    }
+                }
+            }
+        }
+        compose.waitForIdle()
+        capture("c06-mixed").recycle()
     }
 
     private fun capture(name: String): Bitmap {

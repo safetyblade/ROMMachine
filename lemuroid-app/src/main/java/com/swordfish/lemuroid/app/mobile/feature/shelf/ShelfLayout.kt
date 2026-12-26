@@ -24,6 +24,7 @@ data class ShelfBanner(
     val image: String? = null,
     val compact: Boolean = true,
     val pattern: String = "none",
+    val artId: String? = null,
 )
 
 data class ShelfSection(
@@ -50,6 +51,8 @@ data class NamedAppearance(
     val decal: CartdeckPersonalDecal? = null,
     val lighting: CartdeckLighting = CartdeckLighting(),
     val finishId: String = CartdeckSurfaceDesign.FINISH_NONE,
+    val handheldStyle: String? = null,
+    val cartridgeStyle: String? = null,
     val playerBanner: String? = null,
     val carty: String? = null,
     val sectionStyle: ShelfBanner? = null,
@@ -74,6 +77,8 @@ data class ShelfAppearance(
     val decal: CartdeckPersonalDecal? = null,
     val lighting: CartdeckLighting = CartdeckLighting(),
     val finishId: String = CartdeckSurfaceDesign.FINISH_NONE,
+    val handheldStyle: String? = null,
+    val cartridgeStyle: String? = null,
     val bannerId: String = "signature",
 ) {
     fun choosePreset(id: String): ShelfAppearance {
@@ -85,7 +90,8 @@ data class ShelfAppearance(
                 curatedDesignId = null,
                 patternId = CartdeckSurfaceDesign.PATTERN_NONE,
                 stampId = CartdeckSurfaceDesign.STAMP_NONE,
-                finishId = CartdeckSurfaceDesign.FINISH_NONE,
+                handheldStyle = null,
+                finishId = CartdeckSurfaceDesign.FINISH_NONE, cartridgeStyle = null,
                 decal = null,
                 lighting = CartdeckLighting(),
             )
@@ -102,7 +108,8 @@ data class ShelfAppearance(
             curatedDesignId = null,
             patternId = profile.patternId,
             stampId = profile.stampId,
-            finishId = profile.finishId,
+            handheldStyle = profile.handheldStyle,
+            finishId = profile.finishId, cartridgeStyle = profile.cartridgeStyle,
             decal = profile.decal,
             lighting = profile.lighting, bannerId = profile.playerBanner ?: bannerId,
         )
@@ -127,7 +134,8 @@ data class ShelfAppearance(
                 custom = custom,
                 patternId = patternId,
                 stampId = stampId,
-                finishId = finishId,
+                handheldStyle = handheldStyle,
+                finishId = finishId, cartridgeStyle = cartridgeStyle,
                 decal = decal,
                 lighting = lighting,
                 playerBanner = bannerId, createdAt = now,
@@ -165,7 +173,8 @@ data class ShelfAppearance(
             curatedDesignId = null,
             patternId = duplicate.patternId,
             stampId = duplicate.stampId,
-            finishId = duplicate.finishId,
+            handheldStyle = duplicate.handheldStyle,
+            finishId = duplicate.finishId, cartridgeStyle = duplicate.cartridgeStyle,
             decal = duplicate.decal,
             lighting = duplicate.lighting,
         )
@@ -527,4 +536,25 @@ fun ShelfSection.rows(columns: Int): List<ShelfRow> {
     }
     flush()
     return rows
+}
+
+/** Legacy palettes share colour roles. A modular handheld must leave the room and cartridge untouched. */
+internal val padKeys by lazy {
+    Studio06.hardware.first().third.keys.associateWith { "pad" + it.replaceFirstChar(Char::uppercaseChar) }
+}
+
+internal fun ShelfAppearance.forHandheld(): ShelfAppearance {
+    val overrides = padKeys.mapNotNull { (name, key) -> custom[key]?.let { name to it } }.toMap()
+    val prefix = handheldStyle?.removeSuffix("-handheld")
+    if (prefix == null && overrides.isEmpty())return this
+    return copy(
+        custom = custom + overrides,
+        handheldStyle = null,
+        patternId =
+            prefix?.let {
+                "$it-pattern"
+            } ?: patternId,
+        stampId = prefix?.let { "$it-stamp" } ?: stampId,
+        finishId = prefix?.let { "$it-finish" } ?: finishId,
+    )
 }

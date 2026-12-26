@@ -155,8 +155,8 @@ internal object HelpCentreCatalog {
                             "The west button flips and the north button opens options. Shoulder buttons change " +
                             "sections. Select Place at end to move into an empty section.",
                         "Use Tools to add a section, sort or close gaps. Edit section changes the name, order " +
-                            "and banner. Choose an icon, accent and optional local image. Keep the image available. " +
-                            "Disable hides the banner and Reset clears it. Save to apply.",
+                            "and presentation. Choose Section Appearance to style the tab or nameplate. " +
+                            "Choose artwork, a pattern, colour or icon. Keep local images available. Save to apply.",
                         "Face or Spine displays the whole section that way. Mixed restores your individual choices. " +
                             "Flipping one cartridge returns the section to Mixed.",
                         "Undo reverses recent changes. Done returns to browsing. Organising leaves game files, " +
@@ -948,9 +948,9 @@ internal object HelpCentreCatalog {
                     listOf(
                         "Open Customisation Studio from Manage Shelf -> Customisation Studio or Settings -> " +
                             "Customisation.",
-                        "Quick offers 12 factory colour editions (including Original and Thunder); Designer " +
-                            "offers 15 curated collections (such as Velocity / Cobalt and Orbital / Vanguard); " +
-                            "Creator unlocks individual colour, material, pattern, engraving and lighting controls.",
+                        "Quick offers 12 factory editions. Search the 49 Designer collections by name. " +
+                            "In Creator, mix handheld, cartridge, Shelf and application presets with individual " +
+                            "materials, patterns and engravings. Choose lighting separately to turn it on.",
                     ),
                 keywords = listOf("studio", "quick", "designer", "creator", "thunder", "cobalt"),
                 relatedIds = listOf("studio_designs", "studio_full_preview", "studio_apply_cancel"),
@@ -965,6 +965,8 @@ internal object HelpCentreCatalog {
                     listOf(
                         "Each player can save multiple named personal designs in My Designs, duplicate a " +
                             "factory or Designer starting point, rename it, or reset back to defaults.",
+                        "Use Export Design to save a .cartdeckdesign file. Import Design previews the " +
+                            "package and saves a new design. Apply it when ready.",
                     ),
                 keywords = listOf("my designs", "personal", "duplicate", "rename", "delete"),
                 relatedIds = listOf("customisation_levels", "studio_apply_cancel"),
@@ -1932,8 +1934,11 @@ internal object HelpCentreCatalog {
                             "console. Removed cartridges still count towards historical totals. Missing " +
                             "history cannot be inferred from a save file. " +
                             "Use Manage GEM for preferences and catalogue management.",
-                        "In Catalogue choose Web search & homebrew → Add website. Enter a name and " +
-                            "HTTPS address. A search address needs {query}. Save, then use My Sources to " +
+                        "In Catalogue open Web search & homebrew. Enter a topic, choose All sources, My Sources " +
+                            "or Homebrew, then select Search. Add a console to narrow the query. Under My Sources, " +
+                            "choose Add website and enter a name and " +
+                            "HTTPS address. Optional search addresses need {query}. Otherwise Search " +
+                            "uses Google with a site filter. Use My Sources to " +
                             "open or search a site in your browser. The menu beside each source lets you " +
                             "edit or remove it. Curated Homebrew links stay separate.",
                     ),

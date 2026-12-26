@@ -254,10 +254,16 @@ object CartdeckCuratedDesigns {
             curatedDesignId = design.id,
             patternId = design.patternId,
             stampId = design.stampId,
-            finishId = design.finishId,
+            finishId = design.finishId, handheldStyle = null,
+            cartridgeStyle =
+                Studio06.cartridges.firstOrNull {
+                    it.first == design.id + "-cartridge"
+                }?.first,
             decal = null,
             lighting =
-                if (design.id == SIGNATURE_ID) {
+                if (design.id.startsWith("c06-")) {
+                    appearance.lighting
+                } else if (design.id == SIGNATURE_ID) {
                     CartdeckLighting(
                         mode = CartdeckLighting.MODE_STATIC,
                         finish = CartdeckLighting.FINISH_NEON,

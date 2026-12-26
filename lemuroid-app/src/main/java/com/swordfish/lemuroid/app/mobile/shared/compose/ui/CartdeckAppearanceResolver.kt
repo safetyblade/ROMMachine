@@ -11,6 +11,7 @@ import com.swordfish.lemuroid.app.mobile.feature.shelf.CartdeckPersonalDecal
 import com.swordfish.lemuroid.app.mobile.feature.shelf.CartdeckSurfaceDesign
 import com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfAppearance
 import com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfStore
+import com.swordfish.lemuroid.app.mobile.feature.shelf.forHandheld
 import com.swordfish.lemuroid.app.mobile.feature.shelf.readableColor
 import com.swordfish.touchinput.radial.CartdeckPadPalette
 import kotlinx.coroutines.CancellationException
@@ -52,7 +53,9 @@ internal data class ResolvedCartdeckAppearance(
 internal fun resolveCartdeckAppearance(
     appearance: ShelfAppearance,
     base: CartdeckEditionTokens,
+    handheld: Boolean = true,
 ): ResolvedCartdeckAppearance {
+    val source = if (handheld)appearance.forHandheld() else appearance
     val effective =
         if (appearance.custom.isEmpty() && appearance.curatedDesignId != null) {
             CartdeckCuratedDesigns.byId(appearance.curatedDesignId)?.let { design ->
@@ -65,7 +68,7 @@ internal fun resolveCartdeckAppearance(
                 )
             } ?: appearance
         } else {
-            appearance
+            source
         }
     val tokens =
         base.copy(
@@ -80,7 +83,7 @@ internal fun resolveCartdeckAppearance(
             focus = effective.appearanceColour("focus", base.focus),
         )
     return ResolvedCartdeckAppearance(
-        source = appearance,
+        source = source,
         edition = cartdeckEditionPreset(effective.edition),
         tokens = tokens,
         controllerPalette =

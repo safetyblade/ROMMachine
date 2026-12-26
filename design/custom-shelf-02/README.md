@@ -1,5 +1,7 @@
 # Roxy production handoff • CUSTOM-SHELF-02
 
+Current Android activation and targets are maintained in [CUSTOM-06](../custom-06/NATIVE.md). The initial delivery quantities below describe the earlier handoff.
+
 The shipping inventory is the Android catalogue plus reviewed additions in catalogue.json. baseline.json records existing identifiers. targets.json holds final totals, including None and the existing factory list. ProductionCatalogueTest exports the actual inventory to lemuroid-app/build/reports/design/inventory.json and checks limits, retention and the ordered Quick list. Empty groups have no selectable placeholder.
 
 ## Art delivery

@@ -16,6 +16,7 @@ internal data class CartdeckMaterialFinish(
     val stops: List<CartdeckMaterialStop>,
     val texturePatternId: String? = null,
     val textureOpacity: Float = 0f,
+    val angle: Float? = null,
 )
 
 internal object CartdeckApprovedCatalogue {

@@ -44,8 +44,10 @@ data class CartdeckLighting(
                 SIDE_RAILS to "Side rails",
                 CONTROL_WELLS to "Control wells",
                 SHELF_RAIL to "Cartridge shelf rail",
+                "cartridge-edge" to "Cartridge edge",
+                "ambient" to "Shelf ambience",
             )
-        val DEFAULT_ZONES: Set<String> = availableZones.keys.toSet()
+        val DEFAULT_ZONES: Set<String> = setOf(SCREEN, SIDE_RAILS, CONTROL_WELLS, SHELF_RAIL)
     }
 
     fun validate(): CartdeckLighting {

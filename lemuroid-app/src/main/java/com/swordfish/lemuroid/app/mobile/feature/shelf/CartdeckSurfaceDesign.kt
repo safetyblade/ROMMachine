@@ -204,13 +204,16 @@ internal fun DrawScope.drawCartdeckMaterialFinish(
         finish.stops.map { stop ->
             stop.position to Color(stop.argb).copy(alpha = stop.alpha)
         }.toTypedArray()
+    val angle = finish.angle?.let { Math.toRadians(it.toDouble()) }
+    val axis = angle?.let { Offset(kotlin.math.cos(it).toFloat(), kotlin.math.sin(it).toFloat()) }
+    val reach = axis?.let { it * ((frame.width * kotlin.math.abs(it.x) + frame.height * kotlin.math.abs(it.y)) / 2f) }
     clipRect(frame.left, frame.top, frame.right, frame.bottom) {
         drawRect(
             brush =
                 Brush.linearGradient(
                     colorStops = colorStops,
-                    start = Offset(frame.left, frame.top),
-                    end = Offset(frame.right, frame.bottom),
+                    start = reach?.let { frame.center - it } ?: Offset(frame.left, frame.top),
+                    end = reach?.let { frame.center + it } ?: Offset(frame.right, frame.bottom),
                 ),
             topLeft = frame.topLeft,
             size = frame.size,

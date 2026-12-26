@@ -102,7 +102,16 @@ fun CartridgeDetailHost(
     val game = record.value.second?.takeIf { NativeGameSystems.active(it.systemId) }
     if (directSetup && game == null && record.value.first == 0) return
     if (directSetup && game != null) {
-        FullCartridgeSetup(game, onDismiss, onDismiss, onChangeCover, onResetCover, onUseOnlineCover, extras)
+        FullCartridgeSetup(
+            game,
+            onDismiss,
+            onDismiss,
+            onChangeCover,
+            onResetCover,
+            onUseOnlineCover,
+            extras,
+            onOpenIntelligence = onOpenIntelligence,
+        )
         return
     }
     CartridgePickup(
@@ -249,7 +258,9 @@ fun CartridgeDetail(
         }
     }
     if (setup) {
-        FullCartridgeSetup(game, { setup = false }, onDismiss, onChangeCover, onResetCover, onUseOnlineCover, extras)
+        FullCartridgeSetup(game, {
+            setup = false
+        }, onDismiss, onChangeCover, onResetCover, onUseOnlineCover, extras, onOpenIntelligence)
     }
 }
 
@@ -262,12 +273,14 @@ internal fun FullCartridgeSetup(
     onResetCover: (Game) -> Unit,
     onUseOnlineCover: (suspend (Game, Bitmap) -> Boolean)?,
     extras: (@Composable (Game, () -> Unit, String?, (String) -> Unit) -> Unit)?,
+    onOpenIntelligence: ((Game) -> Unit)? = null,
 ) {
     val picker =
         rememberLauncherForActivityResult(
             ActivityResultContracts.GetContent(),
         ) { uri -> if (uri != null) onChangeCover(game, uri.toString()) }
     CartridgeSetupSheet(
+        onOpenIntelligence = onOpenIntelligence,
         management = if (extras == null) null else { section, navigate -> extras(game, close, section, navigate) },
         game = game,
         onDismiss = back,

@@ -47,35 +47,40 @@ fun MainGameContextActions(
     if (group == null) {
         val key = shelfGameKey(selectedGame.systemId, selectedGame.fileUri)
         val origin = sections.firstOrNull { section -> section.cells.any { it.gameKey == key } }
-        Row(Modifier.fillMaxWidth()) {
-            TextButton(
-                onClick = {
-                    navigate("Move to section")
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp),
+        ) {
+            SetupShortcut(
+                "Move to section",
+                R.drawable.cartdeck_action_folder,
+                origin != null && sections.size > 1,
+                Modifier.weight(1f),
+            ) {
+                navigate("Move to section")
+            }
+            SetupShortcut(
+                "Flip cartridge",
+                R.drawable.cartdeck_action_refresh,
+                origin != null && onShelfFlip != null,
+                Modifier.weight(1f),
+            ) {
+                onShelfFlip?.invoke(selectedGame)
+                navigate("notice:Cartridge flipped")
+            }
+            SetupShortcut(
+                if (selectedGame.isFavorite)"Unfavourite" else "Favourite",
+                if (selectedGame.isFavorite) {
+                    R.drawable.cartdeck_action_favourite_selected
+                } else {
+                    R.drawable.cartdeck_action_favourite
                 },
-                enabled = origin != null && sections.size > 1,
-                modifier =
-                    Modifier.weight(
-                        1f,
-                    ),
-            ) { Text("Move to section") }
-            TextButton(
-                onClick = {
-                    onShelfFlip?.invoke(selectedGame)
-                    dismiss()
-                },
-                enabled = origin != null && onShelfFlip != null,
-                modifier =
-                    Modifier.weight(
-                        1f,
-                    ),
-            ) { Text("Flip cartridge") }
-        }
-        Row(Modifier.fillMaxWidth()) {
-            TextButton(onClick = {
+                true,
+                Modifier.weight(1f),
+            ) {
                 onFavoriteToggle(selectedGame, !selectedGame.isFavorite)
-                dismiss()
-            }, modifier = Modifier.weight(1f)) { Text(if (selectedGame.isFavorite) "Unfavourite" else "Favourite") }
-            TextButton(onClick = { navigate("Controls") }, modifier = Modifier.weight(1f)) { Text("Controls") }
+                navigate("notice:" + if (selectedGame.isFavorite)"Removed from favourites" else "Added to favourites")
+            }
         }
     } else {
         when (group) {
@@ -85,7 +90,7 @@ fun MainGameContextActions(
                 sections.forEach { section ->
                     TextButton(enabled = origin != null && origin.id != section.id, onClick = {
                         onMove(selectedGame, section.id)
-                        dismiss()
+                        navigate("notice:Moved to " + section.title)
                     }, modifier = Modifier.fillMaxWidth()) {
                         Text(
                             section.title + if (section.id == origin?.id) " · Current" else "",

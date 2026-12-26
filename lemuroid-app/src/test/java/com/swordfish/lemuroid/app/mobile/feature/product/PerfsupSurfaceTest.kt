@@ -267,12 +267,20 @@ class PerfsupSurfaceTest {
             }
         }
         capture("web-after")
-        ui.onNodeWithText("My Sources").assertIsDisplayed()
+        ui.onNodeWithTag("websites_saved").assertIsDisplayed()
         ui.onNodeWithText("Add website").performClick()
         ui.onNodeWithText("Name").performTextInput("My site")
         ui.onNodeWithText("Website address").performTextInput("https://example.com")
         ui.onNodeWithText("Save").performClick()
         ui.onNodeWithText("My site").assertIsDisplayed()
-        ui.onNodeWithText("Homebrew").performScrollTo().assertIsDisplayed()
+        ui.onNodeWithText("Curated homebrew").performScrollTo().assertIsDisplayed()
+        ui.onNodeWithText("Search games, mods or homebrew").performScrollTo().performTextInput("Puzzle")
+        ui.onNodeWithTag("scope_SAVED").performClick()
+        capture("website-query")
+        ui.onNodeWithText("Search").performClick()
+        val intent = org.robolectric.Shadows.shadowOf(ui.activity).nextStartedActivity
+        check(intent.action == android.content.Intent.ACTION_VIEW)
+        check(intent.data!!.getQueryParameter("q")!!.contains("site:example.com"))
+        check(intent.data!!.getQueryParameter("q")!!.contains("Puzzle"))
     }
 }

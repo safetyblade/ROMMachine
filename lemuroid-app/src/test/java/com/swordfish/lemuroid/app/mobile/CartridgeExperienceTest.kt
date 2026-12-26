@@ -349,12 +349,37 @@ class CartridgeExperienceTest {
         // pointer injection into its child text can hit the underlying activity.
         // Invoke the button's real accessibility OnClick action to exercise
         // the same navigation callback, then verify the new section renders.
-        compose.onNodeWithTag("cartridge_setup_section_Cartridge artwork")
+        compose.onNodeWithTag("cartridge_setup_section_Cartridge artwork").performScrollTo()
             .assertIsDisplayed()
             .performSemanticsAction(SemanticsActions.OnClick)
         settleSheet()
         compose.onNodeWithText("Back to Setup").assertExists()
         compose.onNodeWithText("Upload / replace image").assertExists()
+    }
+
+    @Test
+    @Config(qualifiers = "w800dp-h400dp-land")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun landscapeMasterDetail() {
+        detail()
+        openSetup()
+        compose.onNodeWithTag(
+            "cartridge_setup_section_Cartridge artwork",
+        ).performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
+        settleSheet()
+        compose.onNodeWithText("Upload / replace image").assertExists()
+        compose.runOnIdle {
+            val view = ShadowDialog.getLatestDialog().window!!.decorView
+            val b = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+            view.draw(Canvas(b))
+            val file = File("build/reports/cartridge-setup/wide.png")
+            file.parentFile!!.mkdirs()
+            file.outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            b.recycle()
+        }
+        compose.onNodeWithText("Back to Setup").performSemanticsAction(SemanticsActions.OnClick)
+        compose.onNodeWithText("Close Setup").performSemanticsAction(SemanticsActions.OnClick)
+        compose.onNodeWithText("Open").assertIsEnabled()
     }
 
     @Test fun singleXboxEngineDoesNotOfferFakeAlternatives() {

@@ -76,3 +76,41 @@ internal data class GemWebsiteSource(
         }
     }
 }
+
+internal enum class WebsiteScope(val label: String) {
+    ALL("All sources"),
+    SAVED("My Sources"),
+    HOMEBREW("Homebrew"),
+}
+
+/** Build one explicit browser handoff. Never send a query to a homepage. */
+internal fun websiteQuery(
+    query: String,
+    console: String,
+    scope: WebsiteScope,
+    sources: List<GemWebsiteSource>,
+): URI? {
+    val term = query.trim()
+    if (term.isBlank() || term.length > 500 ||
+        query.any {
+            it.isISOControl()
+        } || console.any { it.isISOControl() }
+    ) {
+        return null
+    }
+    val words = listOf(term, console.trim()).filter(String::isNotBlank).joinToString(" ")
+    val sites = sources.filter { it.enabled && it.validationError() == null }
+    if (scope == WebsiteScope.SAVED && sites.isEmpty()) return null
+    if (scope == WebsiteScope.SAVED && sites.size == 1 && sites.single().template.isNotBlank()) {
+        return sites.single().searchUri(
+            words,
+        )
+    }
+    if (scope == WebsiteScope.HOMEBREW || sites.isEmpty()) return HomebrewDirectory.searchUri(words)
+    val hosts = sites.map { it.hostname() }.toMutableSet()
+    if (scope == WebsiteScope.ALL) hosts.addAll(HomebrewDirectory.links.map { URI(it.url).host })
+    val clause = hosts.joinToString(" OR ", "(", ")") { "site:$it" }
+    val text = "\"" + words.replace('"', ' ') + "\" " + clause
+    val url = "https://www.google.com/search?q=" + URLEncoder.encode(text, "UTF-8")
+    return if (url.length <= 8000) URI.create(url) else null
+}

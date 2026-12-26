@@ -98,6 +98,19 @@ internal fun ShelfRoomBackdrop(appearance: ShelfAppearance) {
     val colors = LocalShelfMaterials.current
     Box(Modifier.fillMaxSize().background(colors.roomBackdrop).testTag("cartdeck_stationary_room")) {
         if (!appearance.highContrast) {
+            if (appearance.lighting.active("ambient")) {
+                Canvas(Modifier.fillMaxSize()) {
+                    drawRect(
+                        androidx.compose.ui.graphics.Brush.radialGradient(
+                            listOf(
+                                appearance.lighting.tint(colors.interactionAccent),
+                                androidx.compose.ui.graphics.Color.Transparent,
+                            ),
+                            radius = size.maxDimension.coerceAtLeast(1f),
+                        ),
+                    )
+                }
+            }
             if (
                 appearance.patternId != CartdeckSurfaceDesign.PATTERN_NONE ||
                 appearance.stampId != CartdeckSurfaceDesign.STAMP_NONE
@@ -345,9 +358,6 @@ fun ShelfBoard(
     var anchor by rememberSaveable { mutableStateOf<String?>(null) }
     var anchorOffset by rememberSaveable { mutableStateOf(0) }
     Column(modifier) {
-        if (page != null && layout.sections.size == 1) {
-            SectionBanner(page.title, page.banner, layout.appearance.highContrast)
-        }
         if (arrange && page != null) {
             val carrying = session.held
             Row(

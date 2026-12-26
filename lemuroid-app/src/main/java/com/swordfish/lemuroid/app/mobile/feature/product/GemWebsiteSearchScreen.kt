@@ -2,6 +2,7 @@ package com.swordfish.lemuroid.app.mobile.feature.product
 
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,16 +31,34 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import com.swordfish.lemuroid.R
 
-/** User-initiated browser search from the CARTLINK workshop. */
+/** GEM website management and user-initiated browser search. */
 @Composable
 internal fun GemWebsiteSearchScreen(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val store = remember(context) { GemWebsiteStore(context) }
+    androidx.compose.runtime.key(store.player) { WebsiteSearchContent(modifier, store) }
+}
+
+@Composable
+private fun WebsiteSearchContent(
+    modifier: Modifier,
+    store: GemWebsiteStore,
+) {
+    val context = LocalContext.current
+    var scope by rememberSaveable { mutableStateOf(WebsiteScope.ALL) }
+    var system by rememberSaveable { mutableStateOf("") }
+    var consoles by remember { mutableStateOf(false) }
     val initial = remember(store) { runCatching { store.read() } }
     var sources by remember(store) { mutableStateOf(initial.getOrDefault(emptyList())) }
     var query by rememberSaveable { mutableStateOf("") }
@@ -78,6 +97,23 @@ internal fun GemWebsiteSearchScreen(modifier: Modifier = Modifier) {
         openWebUrl(url.toASCIIString())
     }
 
+    fun submit(
+        target: WebsiteScope = scope,
+        selected: List<GemWebsiteSource> = sources,
+    ) {
+        val uri = websiteQuery(query, system, target, selected)
+        if (uri != null) {
+            openWebUrl(uri.toASCIIString())
+        } else {
+            message =
+                when {
+                    query.isBlank() -> "Enter a game or topic to search."
+                    target == WebsiteScope.SAVED && selected.none { it.enabled } ->
+                        "Add or enable a website in My Sources."
+                    else -> "Shorten the search or choose one website. Check its search address."
+                }
+        }
+    }
     if (editorOpen && initial.isSuccess) {
         val existing = sources.firstOrNull { it.id == editId }
         GemWebsiteEditor(
@@ -119,23 +155,82 @@ internal fun GemWebsiteSearchScreen(modifier: Modifier = Modifier) {
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text("Search websites", style = MaterialTheme.typography.titleLarge)
-        androidx.compose.material3.Button(
-            modifier = Modifier.fillMaxWidth(),
-            onClick = {
-                editId = null
-                editorOpen = true
-            },
-            enabled = initial.isSuccess && sources.size < 100,
-        ) { Text("Add website") }
         OutlinedTextField(
             value = query,
-            onValueChange = { query = it.take(500) },
-            modifier = Modifier.fillMaxWidth(),
+            onValueChange = {
+                query = it
+                message = ""
+            },
+            modifier =
+                Modifier.fillMaxWidth().onPreviewKeyEvent {
+                    if (it.key == Key.Enter || it.key == Key.NumPadEnter) {
+                        if (it.type == KeyEventType.KeyUp)submit()
+                        true
+                    } else {
+                        false
+                    }
+                },
+            keyboardOptions =
+                androidx.compose.foundation.text.KeyboardOptions(
+                    imeAction = androidx.compose.ui.text.input.ImeAction.Search,
+                ),
+            keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { submit() }),
             label = { Text("Search games, mods or homebrew") },
             singleLine = true,
-            supportingText = { Text("Include a console, such as PSP or GBA. Search opens your browser.") },
         )
-        Text("My Sources", style = MaterialTheme.typography.titleLarge)
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            WebsiteScope.entries.forEach { option ->
+                androidx.compose.material3.FilterChip(scope == option, {
+                    scope = option
+                    message = ""
+                }, { Text(option.label) }, Modifier.testTag("scope_" + option.name))
+            }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box(Modifier.weight(1f)) {
+                androidx.compose.material3.OutlinedButton(onClick = {
+                    consoles = true
+                }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                    Text(system.ifEmpty { "Any console" })
+                }
+                DropdownMenu(consoles, { consoles = false }) {
+                    val options =
+                        com.swordfish.lemuroid.lib.library.SystemID.entries.map {
+                            com.swordfish.lemuroid.app.mobile.shared.compose.ui.cartridgeSystemLabel(it.dbname)
+                        }.distinct().sorted()
+                    (listOf("") + options).forEach {
+                            name ->
+                        DropdownMenuItem(text = { Text(name.ifEmpty { "Any console" }) }, onClick = {
+                            system = name
+                            consoles = false
+                            message = ""
+                        })
+                    }
+                }
+            }
+            androidx.compose.material3.Button(onClick = {
+                submit()
+            }, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text("Search") }
+        }
+        Text(
+            "Opens your browser. Site searches use Google unless a website has its own search address.",
+            style = MaterialTheme.typography.bodySmall,
+        )
+        if (message.isNotBlank()) Text(message, color = MaterialTheme.colorScheme.error)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                "My Sources",
+                Modifier.weight(1f).testTag("websites_saved"),
+                style = MaterialTheme.typography.titleLarge,
+            )
+            TextButton(onClick = {
+                editId = null
+                editorOpen = true
+            }, enabled = initial.isSuccess && sources.size < 100) { Text("Add website") }
+        }
         if (initial.isFailure) {
             Text(
                 "Saved websites could not be read. Existing data is retained.",
@@ -161,10 +256,10 @@ internal fun GemWebsiteSearchScreen(modifier: Modifier = Modifier) {
                                 )
                             }
                             TextButton(
-                                onClick = { open(source, query) },
-                                enabled = source.enabled && (source.template.isBlank() || query.isNotBlank()),
+                                onClick = { open(source.copy(template = ""), "") },
+                                enabled = source.enabled,
                                 modifier = Modifier.heightIn(min = 48.dp),
-                            ) { Text(if (source.template.isBlank()) "Open" else "Search") }
+                            ) { Text("Open") }
                             Box {
                                 IconButton(onClick = { menuOpen = true }) {
                                     Icon(
@@ -221,21 +316,31 @@ internal fun GemWebsiteSearchScreen(modifier: Modifier = Modifier) {
                                 }
                             }
                         }
+                        TextButton(
+                            onClick = {
+                                submit(WebsiteScope.SAVED, listOf(source))
+                            },
+                            enabled = source.enabled,
+                            modifier =
+                                Modifier.fillMaxWidth().heightIn(
+                                    min = 48.dp,
+                                ),
+                        ) { Text("Search " + source.name) }
                     }
                 }
             }
         }
         androidx.compose.material3.HorizontalDivider()
-        Text("Homebrew", style = MaterialTheme.typography.titleMedium)
+        Text("Curated homebrew", style = MaterialTheme.typography.titleMedium)
         Text(
             "Explore homebrew from established creator communities. No sites are added to My Sources.",
             style = MaterialTheme.typography.bodySmall,
         )
         TextButton(
             onClick = {
-                HomebrewDirectory.searchUri(query)?.let { openWebUrl(it.toASCIIString()) }
+                submit(WebsiteScope.HOMEBREW)
             },
-            enabled = HomebrewDirectory.searchUri(query) != null,
+            enabled = websiteQuery(query, system, WebsiteScope.HOMEBREW, emptyList()) != null,
             modifier = Modifier.heightIn(min = 48.dp),
         ) { Text("Search curated sites") }
         Text(
@@ -259,7 +364,6 @@ internal fun GemWebsiteSearchScreen(modifier: Modifier = Modifier) {
                 }
             }
         }
-        if (message.isNotBlank()) Text(message, color = MaterialTheme.colorScheme.error)
     }
     deleteId?.let { id ->
         AlertDialog(

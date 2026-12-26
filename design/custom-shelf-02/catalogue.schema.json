@@ -227,7 +227,9 @@
                     "screen",
                     "side-rails",
                     "control-wells",
-                    "shelf-rail"
+                    "shelf-rail",
+                    "cartridge-edge",
+                    "ambient"
                   ]
                 }
               }

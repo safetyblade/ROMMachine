@@ -20,6 +20,68 @@ import java.io.File
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28], application = Application::class)
 class ProductionCatalogueTest {
+    @Test fun combinations() {
+        val old = ShelfAppearance().saveNewProfile("Keep")
+        val children = JuniorCartPreset.entries.filter { it.name.startsWith("C06_") }
+        val adults = StandardCartPreset.entries.filter { it.name.startsWith("C06_") }
+        Studio06.designers.forEachIndexed { i, d ->
+            val theme = CartdeckCuratedDesigns.apply(old, d.id)
+            check(theme.lighting.mode == "off")
+            val other = (i + 1) % 34
+            val mixed =
+                theme.copy(
+                    handheldStyle = Studio06.hardware[other].first,
+                    custom =
+                        Studio06.hardware[other].third.mapKeys { padKeys.getValue(it.key) } +
+                            Studio06.ui[other].third + Studio06.shelf[other].third + Studio06.cartridges[i].third,
+                    bannerId = Studio06.players[other].id,
+                    lighting = Studio06.lighting[i].third,
+                    stampId = "none",
+                )
+            val avatar =
+                com.swordfish.lemuroid.app.shared.profile.CartProfileIdentity(
+                    adults[i % adults.size].identity.copy(expression = children[i % children.size].identity.expression),
+                    adults[i % adults.size].suggestedIcon,
+                )
+            val pack = PortableDesign(d.title, mixed, avatar, Studio06.sections[other].third)
+            val restored = DesignPackage.read(DesignPackage.write(pack).inputStream())
+            check(restored.identity == avatar && restored.style == pack.style)
+            val saved = restored.saved()
+            val after = decode(encode(ShelfLayout(appearance = old.copy(profiles = old.profiles + saved)))).appearance
+            check(after.profiles.first() == old.profiles.first())
+            val chosen = after.selectProfile(saved.id)
+            check(
+                chosen.custom == mixed.custom && chosen.lighting == mixed.lighting &&
+                    chosen.cartridgeStyle == mixed.cartridgeStyle && chosen.bannerId == mixed.bannerId,
+            )
+            check(chosen.handheldStyle == mixed.handheldStyle)
+            check(chosen.forHandheld().patternId == Studio06.designers[other].patternId)
+            check(chosen.forHandheld().custom["chassis"] == Studio06.hardware[other].third["chassis"])
+            check(chosen.custom["cartShell"] == Studio06.cartridges[i].third["cartShell"])
+            check(!chosen.lighting.active(chosen.lighting.zones.first(), true))
+        }
+    }
+
+    @Test fun independentLayers() {
+        val vectors = com.swordfish.lemuroid.app.shared.profile.CartyExpansionVectors
+        val art = com.swordfish.lemuroid.app.shared.profile.Carty06
+        val sets = listOf(art.bodies, art.expressions, art.accessories, art.decals, art.icons)
+        val published = listOf(vectors.bodies, vectors.expressions, vectors.accessories, vectors.decals, vectors.icons)
+        sets.zip(published).forEach {
+                (layers, available) ->
+            layers.forEach { (id, paths) -> check(paths.isNotEmpty() && available[id] == paths) }
+        }
+        val resources = androidx.test.core.app.ApplicationProvider.getApplicationContext<Application>().resources
+        (
+            Studio06.profileArt.values + Studio06.shelfArt.values + Studio06.scenes.values +
+                art.backgrounds.values
+        ).forEach {
+            val bitmap = requireNotNull(android.graphics.BitmapFactory.decodeResource(resources, it))
+            check(bitmap.width > 0 && bitmap.height > 0)
+            bitmap.recycle()
+        }
+    }
+
     @Test fun inventory() {
         val inventory =
             mapOf(
@@ -50,6 +112,19 @@ class ProductionCatalogueTest {
         val old = JSONObject(File(folder, "baseline.json").readText())
         require(limits.length() == inventory.size)
         inventory.forEach { (kind, ids) ->
+            val expected =
+                JSONObject(
+                    File("../design/custom-06/activation-inventory.json").readText(),
+                ).getJSONObject("categories").getJSONObject(kind)
+            val required =
+                listOf("preserve", "activate").flatMap {
+                        field ->
+                    val array = expected.getJSONArray(field)
+                    (0 until array.length()).map(array::getString)
+                }
+            require(ids.toSet() == required.toSet() && ids.size == expected.getInt("expectedMinimum")) {
+                "$kind missing: ${required - ids.toSet()}, extra: ${ids - required.toSet()}"
+            }
             val previous = old.getJSONArray(kind)
             val start = (0 until previous.length()).map { previous.getString(it) }
             require(

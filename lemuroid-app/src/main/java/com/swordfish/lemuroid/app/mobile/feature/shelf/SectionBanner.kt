@@ -6,15 +6,19 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -48,25 +52,46 @@ internal fun SectionBanner(
     title: String,
     banner: ShelfBanner?,
     highContrast: Boolean = false,
+    tab: Boolean = false,
+    selected: Boolean = false,
 ) {
     if (banner == null || !banner.enabled) return
     val color = accents[banner.accent]
     val scheme = MaterialTheme.colorScheme
     Box(
-        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp).clip(MaterialTheme.shapes.small)
+        (
+            if (tab) {
+                Modifier.widthIn(
+                    min = if (banner.artId == null && banner.image == null)76.dp else 116.dp,
+                    max = 220.dp,
+                ).heightIn(
+                    min = 32.dp,
+                )
+            } else {
+                Modifier.fillMaxWidth().heightIn(
+                    min = if (banner.compact)36.dp else 52.dp,
+                )
+            }
+        ).clip(if (tab)MaterialTheme.shapes.small else androidx.compose.ui.graphics.RectangleShape)
             .background(color ?: scheme.primaryContainer),
         contentAlignment = Alignment.CenterStart,
     ) {
-        val height = if (banner.compact) 36.dp else 64.dp
-        if (banner.image != null && !highContrast) {
+        val art = Studio06.shelfArt[banner.artId]
+        if (art != null && banner.image == null && !highContrast) {
+            androidx.compose.foundation.Image(
+                androidx.compose.ui.res.painterResource(art),
+                null,
+                Modifier.matchParentSize(),
+                contentScale = ContentScale.Crop,
+                alignment = Alignment.CenterEnd,
+            )
+        } else if (banner.image != null && !highContrast) {
             AsyncImage(
                 Uri.parse(banner.image),
                 null,
-                Modifier.fillMaxWidth().height(height),
+                Modifier.matchParentSize(),
                 contentScale = ContentScale.Crop,
             )
-        } else {
-            Box(Modifier.size(height))
         }
         if (!highContrast && banner.pattern != "none") {
             Box(
@@ -84,23 +109,41 @@ internal fun SectionBanner(
                 },
             )
         }
+        val hasImage = art != null || banner.image != null
+        val tone = if (highContrast)scheme.surface else color ?: if (hasImage)Color.Black else scheme.primaryContainer
+        val ink =
+            if (highContrast) {
+                scheme.onSurface
+            } else if (hasImage || color != null) {
+                Color.White
+            } else {
+                scheme.onPrimaryContainer
+            }
+        if (hasImage && !highContrast) {
+            Box(
+                Modifier.matchParentSize().background(
+                    androidx.compose.ui.graphics.Brush.horizontalGradient(
+                        listOf(tone.copy(alpha = .88f), tone.copy(alpha = .12f)),
+                    ),
+                ),
+            )
+        }
         Text(
             "${banner.icon}  $title".trim(),
             modifier =
-                Modifier.background(if (highContrast) scheme.surface else color ?: scheme.primaryContainer)
-                    .padding(horizontal = 12.dp, vertical = 4.dp),
-            color =
-                if (highContrast) {
-                    scheme.onSurface
-                } else if (color == null) {
-                    scheme.onPrimaryContainer
-                } else {
-                    Color.White
-                },
+                Modifier.padding(
+                    start = 5.dp,
+                    end = if (hasImage && tab)32.dp else 5.dp,
+                ).background(
+                    tone.copy(alpha = if (highContrast)1f else .74f),
+                    MaterialTheme.shapes.small,
+                ).padding(horizontal = 6.dp, vertical = 2.dp),
+            color = ink,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            style = MaterialTheme.typography.titleSmall,
+            style = MaterialTheme.typography.labelLarge,
         )
+        if (selected) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(3.dp).background(scheme.primary))
     }
 }
 
@@ -124,23 +167,54 @@ internal fun BannerOptions(
                     }.isFailure
             }
         }
-    Text("Section banner", style = MaterialTheme.typography.titleMedium)
+    if (banner?.enabled == true) SectionBanner(title, banner, tab = true, selected = true)
+    Text("Section Appearance", style = MaterialTheme.typography.titleMedium)
     Row(Modifier.horizontalScroll(rememberScrollState())) {
-        TextButton(onClick = { change(ShelfBanner(icon = "")) }) { Text("Plain") }
+        TextButton(onClick = { change(ShelfBanner(icon = "", enabled = false)) }) { Text("Plain") }
         saved.forEachIndexed {
                 index,
                 style,
             ->
             TextButton(onClick = { change(style) }) { Text("Saved style ${index + 1}") }
         }
-        SectionDesigns.styles.forEach { (name, style) -> TextButton(onClick = { change(style) }) { Text(name) } }
     }
     TextButton(onClick = { change((banner ?: ShelfBanner()).copy(enabled = banner?.enabled != true)) }) {
         Text(if (banner?.enabled == true) "Disable banner" else "Show banner")
     }
+    val designs =
+        cataloguePage("section designs", ProductionRecipes.sections, banner?.artId, { it.first }, { it.second })
+    designs.chunked(2).forEach { pair ->
+        Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            pair.forEach { (_, label, look) ->
+                Surface(
+                    onClick = {
+                        change(look)
+                    },
+                    modifier =
+                        Modifier.weight(
+                            1f,
+                        ).heightIn(
+                            min = 48.dp,
+                        ),
+                    shape = MaterialTheme.shapes.small,
+                    border =
+                        if (banner == look) {
+                            androidx.compose.foundation.BorderStroke(
+                                2.dp,
+                                MaterialTheme.colorScheme.primary,
+                            )
+                        } else {
+                            null
+                        },
+                ) {
+                    SectionBanner(label, look, tab = false)
+                }
+            }
+            if (pair.size == 1)Box(Modifier.weight(1f))
+        }
+    }
     if (banner == null) return
     if (banner.enabled) {
-        SectionBanner(title, banner)
         Text("Pattern")
         Row(Modifier.horizontalScroll(rememberScrollState())) {
             CartdeckSurfaceDesign.patterns.forEach {

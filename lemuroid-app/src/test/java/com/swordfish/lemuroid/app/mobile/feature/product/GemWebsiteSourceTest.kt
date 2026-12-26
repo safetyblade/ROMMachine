@@ -9,6 +9,30 @@ class GemWebsiteSourceTest {
     private val source =
         GemWebsiteSource(name = "Example", home = "https://example.com", category = "Games", template = "")
 
+    @Test fun actualQueries() {
+        val direct = source.copy(template = "https://example.com/search?q={query}")
+        val disabled = source.copy(enabled = false, home = "https://disabled.example")
+        val term = "Racing & puzzle"
+        assertEquals(
+            "https://example.com/search?q=Racing%20%26%20puzzle%20GBA",
+            websiteQuery(term, "GBA", WebsiteScope.SAVED, listOf(direct, disabled)).toString(),
+        )
+        val page = websiteQuery(term, "GBA", WebsiteScope.SAVED, listOf(source))!!
+        check(
+            page.query.contains("Racing+&+puzzle+GBA") &&
+                page.query.contains("site:example.com") &&
+                !page.query.contains("itch.io"),
+        )
+        val all = websiteQuery(term, "", WebsiteScope.ALL, listOf(source, disabled))!!.query
+        check(all.contains("site:itch.io") && all.contains("site:example.com") && !all.contains("disabled.example"))
+        assertEquals(
+            HomebrewDirectory.searchUri("Racing GBA"),
+            websiteQuery("Racing", "GBA", WebsiteScope.HOMEBREW, listOf(source)),
+        )
+        assertNull(websiteQuery("", "GBA", WebsiteScope.ALL, listOf(source)))
+        assertNull(websiteQuery("Racing", "", WebsiteScope.SAVED, listOf(disabled)))
+    }
+
     @Test fun homeWebsiteRequiresNoQuery() {
         assertEquals("https://example.com", source.searchUri("")?.toASCIIString())
     }

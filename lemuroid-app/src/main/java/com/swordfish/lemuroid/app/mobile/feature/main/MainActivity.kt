@@ -435,6 +435,7 @@ class MainActivity :
             // Shelf edit state belongs to the shared chrome, not to a scrolled
             // Home header. The existing ShelfViewModel owns all saved layout data.
             val arrangingShelf = rememberSaveable { mutableStateOf(false) }
+            val sectionAppearanceFirst = remember { mutableStateOf(false) }
             val editingSection = remember { mutableStateOf<ShelfSection?>(null) }
             val creatingSection = remember { mutableStateOf(false) }
             val shelfEditTools = remember { mutableStateOf(false) }
@@ -893,7 +894,13 @@ class MainActivity :
                             onOpenCoreSelection = { navController.navigateToRoute(MainRoute.SETTINGS_CORES_SELECTION) },
                             hiddenCartridges = hiddenFromShelf,
                             arrange = arrangingShelf.value,
-                            onSectionEdit = { editingSection.value = it },
+                            onSectionEdit = {
+                                sectionAppearanceFirst.value = false
+                                editingSection.value = it
+                            }, onSectionAppearance = {
+                                sectionAppearanceFirst.value = true
+                                editingSection.value = it
+                            },
                             saveSyncEnabled = mainUIState.saveSyncEnabled,
                             operationsInProgress = mainUIState.operationInProgress,
                             shelfAvailable = shelfReady,
@@ -1516,6 +1523,7 @@ class MainActivity :
             }
             if (creatingSection.value || editingSection.value != null) {
                 SectionEditor(
+                    appearanceFirst = editingSection.value != null && sectionAppearanceFirst.value,
                     section = editingSection.value,
                     savedStyles =
                         shelfState.layout?.appearance?.profiles.orEmpty().mapNotNull {

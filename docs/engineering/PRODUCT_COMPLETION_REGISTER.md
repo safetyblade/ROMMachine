@@ -830,3 +830,11 @@ The verified starting candidate is APK 94179073 on PR #502, source b265f24ab2990
 | DESIGN-CATALOGUE-01 | [Production intake](../../design/custom-shelf-02/README.md). All 21 inventory targets are enforced against Android identifiers. Three live section recipes reuse existing art. Quick remains fixed at 12. | Roxy artwork, authored presets and review of future native adapters |
 
 No issue closure or merge is implied by the automated results. The device checklist is limited to these changes and upgrade continuity.
+
+### CUSTOM-06 · PR #502 · owner acceptance pending
+
+- Studio and My CARTY — 532 additions to 242 existing entries. Check the [activation inventory](../../design/custom-06/activation-inventory.json) and [native integration](../../design/custom-06/NATIVE.md). Check a mixed design, lighting opt-in, export and import to a new design, restart and profile isolation on upgrade.
+- Shelf — saved section styles render on horizontal tabs and vertical nameplates. Check two independent appearances, a local image and Plain after restart.
+- Full Setup — compare preview → Full Setup with direct long press. Check quick actions, detail navigation, controller focus and Back in both orientations.
+- GEM — check All sources, My Sources, Homebrew, console filter, individual template and browser handoff. Historic website entries stay with the owner. Other profiles have independent lists.
+- Physical upgrade and independent QA remain open. No emulator, save or gameplay issues closed.

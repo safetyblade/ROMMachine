@@ -19,5 +19,5 @@ class CatalogueTest(unittest.TestCase):
                 compile_catalogue(dict(version=1, entries=[original,entry]),self.baseline)
         with self.assertRaises(ValueError):
             compile_catalogue(dict(version=1,entries=[
-                dict(original,id=f'style-{i}',title=f'Style {i}') for i in range(25)
+                dict(original,id=f'style-{i}',title=f'Style {i}') for i in range(38)
             ]),self.baseline)

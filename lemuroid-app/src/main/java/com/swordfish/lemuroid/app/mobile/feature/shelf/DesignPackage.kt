@@ -14,7 +14,10 @@ internal fun styleJson(b: ShelfBanner) =
     JSONObject().put(
         "icon",
         b.icon,
-    ).put("accent", b.accent).put("compact", b.compact).put("pattern", b.pattern)
+    ).put(
+        "accent",
+        b.accent,
+    ).put("compact", b.compact).put("pattern", b.pattern).apply { b.artId?.let { put("art", it) } }
 
 internal fun readStyle(o: JSONObject) =
     ShelfBanner(
@@ -22,6 +25,10 @@ internal fun readStyle(o: JSONObject) =
         accent = o.getString("accent"),
         compact = o.getBoolean("compact"),
         pattern = o.getString("pattern"),
+        artId =
+            o.optString("art").takeIf {
+                it.isNotEmpty()
+            }?.also { require(it in Studio06.shelfArt) },
     ).also {
         require(
             it.icon in listOf("", "★", "◆", "♥", "♫", "⚡", "●") &&
@@ -45,7 +52,8 @@ internal data class PortableDesign(
             custom = appearance.custom,
             patternId = appearance.patternId,
             stampId = appearance.stampId,
-            finishId = appearance.finishId,
+            handheldStyle = appearance.handheldStyle,
+            finishId = appearance.finishId, cartridgeStyle = appearance.cartridgeStyle,
             lighting = appearance.lighting,
             decal =
                 appearance.decal?.copy(
@@ -93,7 +101,7 @@ internal object DesignPackage {
             "appOnSurface",
             "appPrimary",
             "appOnPrimary",
-            "appOutline",
+            "appOutline", "cartShell", "cartSpine", "cartLabelField", "cartTitleText", "cartAccent",
         )
 
     private fun manifest(design: PortableDesign): ByteArray {
@@ -105,7 +113,7 @@ internal object DesignPackage {
                 },
         ) { "Choose a name without slashes or control characters." }
         ShelfLayout(appearance = a.copy(profiles = emptyList(), activeProfileId = null)).validate()
-        require(a.custom.all { it.key in roles && it.value in 0..0xffffffffL })
+        require(a.custom.all { (it.key in roles || it.key in padKeys.values) && it.value in 0..0xffffffffL })
         require(CartdeckBannerCatalogue.banners.any { it.id == a.bannerId })
         require((a.decal == null) == (design.image == null))
         val result =
@@ -118,6 +126,14 @@ internal object DesignPackage {
                 put("pattern", a.patternId)
                 put("stamp", a.stampId)
                 put("finish", a.finishId)
+                a.handheldStyle?.let { id ->
+                    require(Studio06.hardware.any { it.first == id })
+                    put("handheldStyle", id)
+                }
+                a.cartridgeStyle?.let { id ->
+                    require(Studio06.cartridges.any { it.first == id })
+                    put("cartridgeStyle", id)
+                }
                 put("lighting", lightingToJson(a.lighting))
                 put("banner", a.bannerId)
                 put("carty", design.identity.encode())
@@ -267,7 +283,12 @@ internal object DesignPackage {
         val decal = o.optJSONObject("decal")?.let { decalFromJson(it.put("assetId", UUID.randomUUID().toString())) }
         val a =
             ShelfAppearance(
-                edition = o.getString("edition"),
+                edition =
+                    o.getString(
+                        "edition",
+                    ),
+                handheldStyle = o.optString("handheldStyle").takeIf { it.isNotEmpty() },
+                cartridgeStyle = o.optString("cartridgeStyle").takeIf { it.isNotEmpty() },
                 custom =
                     palette.keys().asSequence().associateWith {
                         palette.getLong(it)

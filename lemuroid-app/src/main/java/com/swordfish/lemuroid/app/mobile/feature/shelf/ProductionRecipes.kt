@@ -7,15 +7,15 @@ internal object ProductionRecipes {
             Triple("circuit", "Circuit", ShelfBanner(icon = "⚡", accent = "Ocean", pattern = "tactical-grid")),
             Triple("arcade", "Arcade", ShelfBanner(icon = "★", accent = "Berry", pattern = "pixel")),
             Triple("trail", "Trail", ShelfBanner(icon = "◆", accent = "Pine", pattern = "diagonal")),
-        )
-    val players: List<CartdeckPlayerBanner> = listOf()
-    val designers: List<CartdeckCuratedDesign> = listOf()
-    val finishes: List<CartdeckMaterialFinish> = listOf()
-    val patterns: List<Triple<String, String, List<SurfaceVectorPrim>>> = listOf()
-    val stamps: List<Triple<String, String, List<SurfaceVectorPrim>>> = listOf()
-    val lighting: List<Triple<String, String, CartdeckLighting>> = listOf()
-    val hardware: List<Triple<String, String, Map<String, Long>>> = listOf()
-    val cartridges: List<Triple<String, String, Map<String, Long>>> = listOf()
-    val shelf: List<Triple<String, String, Map<String, Long>>> = listOf()
-    val ui: List<Triple<String, String, Map<String, Long>>> = listOf()
+        ) + Studio06.sections
+    val players: List<CartdeckPlayerBanner> = Studio06.players
+    val designers: List<CartdeckCuratedDesign> = Studio06.designers
+    val finishes: List<CartdeckMaterialFinish> = Studio06.finishes
+    val patterns: List<Triple<String, String, List<SurfaceVectorPrim>>> = Studio06.patterns
+    val stamps: List<Triple<String, String, List<SurfaceVectorPrim>>> = Studio06.stamps
+    val lighting: List<Triple<String, String, CartdeckLighting>> = Studio06.lighting
+    val hardware: List<Triple<String, String, Map<String, Long>>> = Studio06.hardware
+    val cartridges: List<Triple<String, String, Map<String, Long>>> = Studio06.cartridges
+    val shelf: List<Triple<String, String, Map<String, Long>>> = Studio06.shelf
+    val ui: List<Triple<String, String, Map<String, Long>>> = Studio06.ui
 }

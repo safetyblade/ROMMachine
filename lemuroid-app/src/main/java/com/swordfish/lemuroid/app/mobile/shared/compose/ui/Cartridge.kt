@@ -48,6 +48,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
@@ -300,19 +301,19 @@ internal fun resolveCartridgeVisualPalette(
     appearance: ShelfAppearance,
     editionTokens: CartdeckEditionTokens,
 ): CartridgeVisualPalette {
-    val resolved = resolveCartdeckAppearance(appearance, editionTokens)
+    val resolved = resolveCartdeckAppearance(appearance, editionTokens, handheld = false)
     val tokens = resolved.tokens
     val hc = appearance.highContrast
-    val shellFill = if (hc) Color.Black else tokens.chassis
-    val bezelFill = if (hc) Color.Black else tokens.bezel
+    val shellFill = if (hc) Color.Black else appearance.appearanceColour("cartShell", tokens.chassis)
+    val bezelFill = if (hc) Color.Black else appearance.appearanceColour("cartLabelField", tokens.bezel)
     val apertureGlass = if (hc) Color.Black else tokens.glass
     val buttonColor = if (hc) Color.Black else tokens.button
-    val accentRaw = if (hc) Color.White else tokens.accent
+    val accentRaw = if (hc) Color.White else appearance.appearanceColour("cartAccent", tokens.accent)
     val rawDetail =
         if (hc) {
             Color.White
         } else {
-            appearance.appearanceColour("edgeHighlight", tokens.secondary)
+            appearance.appearanceColour("cartSpine", appearance.appearanceColour("edgeHighlight", tokens.secondary))
         }
     val shellBorder =
         if (hc) {
@@ -353,7 +354,12 @@ internal fun resolveCartridgeVisualPalette(
         if (sheenAlpha > 0f) lerp(shellFill, Color.Black, sheenAlpha * 0.35f) else shellFill
     val shellSamples = listOf(shellFill, shellWithSheen, shellWithShade)
 
-    val wordmarkInk = readableColor(if (hc) Color.White else tokens.onChassis, shellSamples, 4.5f)
+    val wordmarkInk =
+        readableColor(
+            if (hc) Color.White else appearance.appearanceColour("cartTitleText", tokens.onChassis),
+            shellSamples,
+            4.5f,
+        )
     val brandAccent = readableColor(accentRaw, shellSamples, 3.0f)
 
     // Hardware accent pill surfaces distinct hardware colours (e.g. Velocity/Cobalt red) cleanly on the shell.
@@ -385,7 +391,12 @@ internal fun resolveCartridgeVisualPalette(
         } else {
             lerp(infoPlateBg, detailTrim, 0.38f)
         }
-    val infoPlateTitleInk = readableColor(if (hc) Color.White else tokens.onChassis, listOf(infoPlateBg), 7.0f)
+    val infoPlateTitleInk =
+        readableColor(
+            if (hc) Color.White else appearance.appearanceColour("cartTitleText", tokens.onChassis),
+            listOf(infoPlateBg),
+            7.0f,
+        )
 
     // Console badge uses the hardware accent (e.g. red on Velocity/Cobalt) when clearly distinct from the plate.
     val badgeUsesHardwareButton = !hc && colorContrast(buttonColor, infoPlateBg) >= 2.2f
@@ -419,10 +430,15 @@ internal fun resolveCartridgeVisualPalette(
         if (hc) {
             Color.Black
         } else {
-            lerp(shellFill, bezelFill, 0.26f)
+            appearance.appearanceColour("cartSpine", lerp(shellFill, bezelFill, 0.26f))
         }
     val spineMarkTint = readableColor(accentRaw, listOf(spineInnerPanel), 3.2f)
-    val spineTitleInk = readableColor(if (hc) Color.White else tokens.onChassis, listOf(apertureGlass), 7.0f)
+    val spineTitleInk =
+        readableColor(
+            if (hc) Color.White else appearance.appearanceColour("cartTitleText", tokens.onChassis),
+            listOf(apertureGlass),
+            7.0f,
+        )
     val spineTrimPip =
         if (hc) {
             Color.White
@@ -984,6 +1000,39 @@ private fun CartridgeFrontArtwork(
                 style = Stroke(width = 3.5f * u, join = StrokeJoin.Round),
             )
 
+            if (!effectiveAppearance.highContrast) {
+                effectiveAppearance.cartridgeStyle?.removeSuffix("-cartridge")?.let { prefix ->
+                    clipPath(shellPath) {
+                        drawCartdeckSurfaceDesign(
+                            "$prefix-pattern", "$prefix-stamp",
+                            Rect(
+                                0f,
+                                0f,
+                                size.width,
+                                size.height,
+                            ),
+                            emptyList(), palette.detailTrim, palette.detailTrim, 40f * u, 0f,
+                            Rect(
+                                280f * u,
+                                35f * u,
+                                302f * u,
+                                57f * u,
+                            ),
+                            "$prefix-finish",
+                        )
+                    }
+                }
+                if (effectiveAppearance.lighting.active(
+                        "cartridge-edge",
+                    )
+                ) {
+                    drawPath(
+                        shellPath,
+                        effectiveAppearance.lighting.tint(palette.detailTrim),
+                        style = Stroke(9f * u),
+                    )
+                }
+            }
             // Top machined grip chamfer strip (strictly above header zone)
             val bevelPath =
                 Path().apply {

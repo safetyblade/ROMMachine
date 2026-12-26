@@ -109,27 +109,60 @@ internal fun PagedShelfSections(
                     val active = pager.currentPage == index
                     LaunchedEffect(active, section.id) { if (active) requester.bringIntoView() }
                     DisposableEffect(section.id, session) { onDispose { session.tabs.remove(section.id) } }
-                    FilterChip(
-                        selected = active || session.tabHover == section.id,
-                        modifier =
-                            Modifier.bringIntoViewRequester(requester).onGloballyPositioned {
-                                if (editing) session.tabs[section.id] = it.boundsInRoot()
+                    val selected = active || session.tabHover == section.id
+                    val banner = section.banner
+                    if (banner?.enabled == true) {
+                        androidx.compose.material3.Surface(
+                            selected = selected,
+                            onClick = {
+                                go(section.id)
                             },
-                        onClick = { go(section.id) },
-                        label = { Text(section.title, maxLines = 1) },
-                        border =
-                            if (session.tabHover == section.id) {
+                            modifier =
+                                Modifier.bringIntoViewRequester(requester).onGloballyPositioned {
+                                    if (editing) session.tabs[section.id] = it.boundsInRoot()
+                                },
+                            shape = androidx.compose.material3.MaterialTheme.shapes.small,
+                            border =
                                 androidx.compose.foundation.BorderStroke(
-                                    3.dp,
-                                    androidx.compose.material3.MaterialTheme.colorScheme.primary,
-                                )
-                            } else {
-                                androidx.compose.material3.FilterChipDefaults.filterChipBorder(
-                                    enabled = true,
-                                    selected = active,
-                                )
-                            },
-                    )
+                                    if (selected) 2.dp else 1.dp,
+                                    if (selected) {
+                                        androidx.compose.material3.MaterialTheme.colorScheme.primary
+                                    } else {
+                                        androidx.compose.material3.MaterialTheme.colorScheme.outline
+                                    },
+                                ),
+                        ) {
+                            com.swordfish.lemuroid.app.mobile.feature.shelf.SectionBanner(
+                                section.title,
+                                banner,
+                                layout.appearance.highContrast,
+                                tab = true,
+                                selected = selected,
+                            )
+                        }
+                    } else {
+                        FilterChip(
+                            selected = active || session.tabHover == section.id,
+                            modifier =
+                                Modifier.bringIntoViewRequester(requester).onGloballyPositioned {
+                                    if (editing) session.tabs[section.id] = it.boundsInRoot()
+                                },
+                            onClick = { go(section.id) },
+                            label = { Text(section.title, maxLines = 1) },
+                            border =
+                                if (session.tabHover == section.id) {
+                                    androidx.compose.foundation.BorderStroke(
+                                        3.dp,
+                                        androidx.compose.material3.MaterialTheme.colorScheme.primary,
+                                    )
+                                } else {
+                                    androidx.compose.material3.FilterChipDefaults.filterChipBorder(
+                                        enabled = true,
+                                        selected = active,
+                                    )
+                                },
+                        )
+                    }
                 }
             }
             subHeader()

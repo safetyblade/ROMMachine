@@ -121,7 +121,17 @@ class ShelfOrganisationTest {
                         onShelfFlip = { layout = layout.flipCartridge(shelfGameKey(it.systemId, it.fileUri)) },
                     )
                 }
-                directGame?.let { FullCartridgeSetup(it, close, close, { _, _ -> }, {}, null, actions) }
+                directGame?.let {
+                    FullCartridgeSetup(
+                        it,
+                        close,
+                        close,
+                        { _, _ -> },
+                        {},
+                        null,
+                        actions,
+                    )
+                }
                 HomeScreen(
                     state = HomeViewModel.UIState(libraryGames = games, indexInProgress = false),
                     onGameClicked = {
@@ -190,11 +200,46 @@ class ShelfOrganisationTest {
         }
         ui.onNodeWithText("★  Arcade").assertIsDisplayed()
         capture("custom-arcade")
-        ui.onNodeWithText("Racing").performClick()
+        ui.onNodeWithText("◆  Racing").performClick()
         ui.onNodeWithText("◆  Racing").assertIsDisplayed()
         capture("custom-racing")
         ui.onNodeWithText("Manage Shelf").performClick()
-        ui.onNodeWithText("Section banners").assertIsDisplayed()
+        ui.onNodeWithText("Section Appearance").assertIsDisplayed()
+    }
+
+    @Test fun illustratedTabs() {
+        show()
+        val painted =
+            layout.copy(
+                sections =
+                    layout.sections.mapIndexed {
+                            i,
+                            item,
+                        ->
+                        item.copy(banner = Studio06.sections[i].third)
+                    },
+            )
+        ui.runOnIdle { layout = decode(encode(painted)) }
+        ui.onNodeWithText("Arcade").assertIsDisplayed()
+        capture("illustrated-tabs")
+        ui.onNodeWithText("Racing").performClick()
+        ui.onNodeWithText("Racing").assertIsDisplayed()
+    }
+
+    @Test fun nameplates() {
+        val painted =
+            layout.copy(
+                sections =
+                    layout.sections.mapIndexed {
+                            i,
+                            item,
+                        ->
+                        item.copy(banner = Studio06.sections[i].third)
+                    },
+            )
+        ui.setContent { CartridgeLibraryTheme { ShelfBoard(painted, games, {}, {}) } }
+        ui.waitForIdle()
+        capture("nameplates")
     }
 
     @Test fun incomingDesignNeedsExplicitSave() {
@@ -242,6 +287,17 @@ class ShelfOrganisationTest {
         move.performSemanticsAction(SemanticsActions.RequestFocus)
         move.assertIsFocused().performKeyInput { pressKey(Key.DirectionRight) }
         flip.assertIsFocused().performKeyInput { pressKey(Key.DirectionCenter) }
+        ui.onNodeWithText("Full Setup").assertIsDisplayed()
+        val controls = ui.onNodeWithTag("cartridge_setup_section_Controls")
+        controls.performSemanticsAction(SemanticsActions.RequestFocus)
+        controls.assertIsFocused().performKeyInput { pressKey(Key.DirectionCenter) }
+        val physical = ui.onNodeWithText("Physical controller · Map and test")
+        physical.performSemanticsAction(SemanticsActions.RequestFocus)
+        physical.assertIsFocused().performKeyInput { pressKey(Key.DirectionCenter) }
+        ui.onNodeWithText("Open controller mapper").assertExists()
+        ui.onNodeWithText("Back to Setup").performKeyInput { pressKey(Key.ButtonB) }
+        controls.assertIsFocused()
+        ui.onNodeWithText("Close Setup").performSemanticsAction(SemanticsActions.OnClick)
         game(2, "front").assertIsDisplayed()
     }
 
@@ -402,7 +458,18 @@ class ShelfOrganisationTest {
             advance()
         }
         tap("Edit section")
+        tap("Appearance")
         tap("Show banner")
+        advance()
+        ui.runOnUiThread {
+            val view = org.robolectric.shadows.ShadowDialog.getLatestDialog()!!.window!!.decorView
+            val image = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+            view.draw(Canvas(image))
+            val target = File("build/reports/shelf-edit/appearance.png")
+            target.parentFile!!.mkdirs()
+            target.outputStream().use { image.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            image.recycle()
+        }
         tap("♥")
         tap("Pine")
         tap("Use taller banner")
@@ -420,10 +487,12 @@ class ShelfOrganisationTest {
         assertEquals("Pine", layout.sections[1].banner!!.accent)
         assertEquals(false, layout.sections[1].banner!!.compact)
         tap("Edit section")
+        tap("Appearance")
         tap("Disable banner")
         tap("Save")
         assertEquals(false, layout.sections[1].banner!!.enabled)
         tap("Edit section")
+        tap("Appearance")
         tap("Reset banner")
         tap("Save")
         assertEquals(start, layout)

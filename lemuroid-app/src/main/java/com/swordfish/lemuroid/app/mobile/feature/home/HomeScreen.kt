@@ -82,6 +82,7 @@ fun HomeScreen(
     shelfViewModel: ShelfViewModel,
     arrange: Boolean = false,
     onSectionEdit: (ShelfSection) -> Unit = {},
+    onSectionAppearance: (ShelfSection) -> Unit = onSectionEdit,
     shelfActions: @Composable () -> Unit = {},
     hiddenCartridges: Set<String> = emptySet(),
     saveSyncEnabled: Boolean = false,
@@ -189,6 +190,7 @@ fun HomeScreen(
         arrange = arrange,
         onEdit = { shelfViewModel.edit(transform = it) },
         onSectionEdit = onSectionEdit,
+        onSectionAppearance = onSectionAppearance,
         shelfActions = shelfActions,
         saveSyncEnabled = saveSyncEnabled,
         operationsInProgress = operationsInProgress,
@@ -219,6 +221,7 @@ internal fun HomeScreen(
     arrange: Boolean = false,
     onEdit: ((ShelfLayout) -> ShelfLayout) -> Unit = {},
     onSectionEdit: (ShelfSection) -> Unit = {},
+    onSectionAppearance: (ShelfSection) -> Unit = onSectionEdit,
     shelfActions: @Composable () -> Unit = {},
     tools: @Composable () -> Unit = {},
     onCancelIndex: () -> Unit = {},
@@ -259,13 +262,13 @@ internal fun HomeScreen(
     if (showBanners) {
         androidx.compose.material3.AlertDialog(onDismissRequest = {
             showBanners = false
-        }, title = { Text("Section banners") }, text = {
+        }, title = { Text("Section Appearance") }, text = {
             androidx.compose.foundation.lazy.LazyColumn {
                 items(layout.sections.size) { i ->
                     val section = layout.sections[i]
                     TextButton(onClick = {
                         showBanners = false
-                        onSectionEdit(section)
+                        onSectionAppearance(section)
                     }, modifier = Modifier.fillMaxWidth()) {
                         if (section.banner?.enabled == true) {
                             com.swordfish.lemuroid.app.mobile.feature.shelf.SectionBanner(
@@ -584,7 +587,7 @@ internal fun FloatingShelfActionPill(
                     expanded = manageExpanded,
                     onDismissRequest = { manageExpanded = false },
                 ) {
-                    DropdownMenuItem(text = { Text("Section banners") }, enabled = shelfAvailable, onClick = {
+                    DropdownMenuItem(text = { Text("Section Appearance") }, enabled = shelfAvailable, onClick = {
                         manageExpanded = false
                         onBanners()
                     })
@@ -737,7 +740,7 @@ internal fun CompactShelfActionBar(
                     expanded = manageExpanded,
                     onDismissRequest = { manageExpanded = false },
                 ) {
-                    DropdownMenuItem(text = { Text("Section banners") }, enabled = shelfAvailable, onClick = {
+                    DropdownMenuItem(text = { Text("Section Appearance") }, enabled = shelfAvailable, onClick = {
                         manageExpanded = false
                         onBanners()
                     })
