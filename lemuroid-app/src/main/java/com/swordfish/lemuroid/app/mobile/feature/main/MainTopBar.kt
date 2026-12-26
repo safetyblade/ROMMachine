@@ -7,11 +7,18 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.material3.DropdownMenu
@@ -110,31 +117,92 @@ fun LemuroidTopAppBar(
     }
 
     val compact = compactProductHeight()
-    TopAppBar(
-        modifier = if (compact) Modifier.height(48.dp) else Modifier,
-        title = {
-            when (route) {
-                MainRoute.SEARCH ->
-                    LemuroidSearchView(
-                        mainUIState = mainUIState,
-                        onUpdateQueryString = onUpdateQueryString,
-                    )
-                MainRoute.HOME -> BrandHeader("CARTDECK", R.drawable.cartdeck_brand_shelf)
-                MainRoute.GEM -> BrandHeader("GEM", R.drawable.cartdeck_brand_gem)
-                MainRoute.SAFESAVE ->
-                    BrandHeader(
-                        "SafeSave",
-                        R.drawable.cartdeck_brand_safesave_mark,
-                        backdropOverride = topBarColor,
-                        accentOverride = topBarAccent,
-                        inkOverride = topBarInk,
-                    )
-                MainRoute.CARTVAULT -> BrandHeader("CARTVAULT", R.drawable.cartdeck_brand_cartvault)
-                MainRoute.CARTLINK -> BrandHeader("CARTLINK", R.drawable.cartdeck_brand_cartlink)
-                MainRoute.SETTINGS -> BrandHeader("Settings", R.drawable.cartdeck_brand_settings)
-                else -> Text(text = stringResource(route.titleId))
+    val heading: @Composable () -> Unit = {
+        when (route) {
+            MainRoute.SEARCH ->
+                LemuroidSearchView(
+                    mainUIState = mainUIState,
+                    onUpdateQueryString = onUpdateQueryString,
+                )
+            MainRoute.HOME -> BrandHeader("CARTDECK", R.drawable.cartdeck_brand_shelf)
+            MainRoute.GEM -> BrandHeader("GEM", R.drawable.cartdeck_brand_gem)
+            MainRoute.SAFESAVE ->
+                BrandHeader(
+                    "SafeSave",
+                    R.drawable.cartdeck_brand_safesave_mark,
+                    backdropOverride = topBarColor,
+                    accentOverride = topBarAccent,
+                    inkOverride = topBarInk,
+                )
+            MainRoute.CARTVAULT -> BrandHeader("CARTVAULT", R.drawable.cartdeck_brand_cartvault)
+            MainRoute.CARTLINK -> BrandHeader("CARTLINK", R.drawable.cartdeck_brand_cartlink)
+            MainRoute.SETTINGS -> BrandHeader("Settings", R.drawable.cartdeck_brand_settings)
+            else -> Text(text = stringResource(route.titleId))
+        }
+    }
+    val navigation: @Composable () -> Unit = {
+        AnimatedVisibility(
+            visible = route.parent != null && !isJuniorSession,
+            enter = fadeIn(),
+            exit = fadeOut(),
+        ) {
+            IconButton(onClick = { navController.popBackStack() }) {
+                Icon(
+                    painterResource(R.drawable.cartdeck_action_back),
+                    stringResource(id = R.string.back),
+                )
             }
-        },
+        }
+    }
+    val tools: @Composable () -> Unit = {
+        val helpArticle = remember(route) { contextualHelpArticleFor(route) }
+        if (helpArticle != null && !isJuniorSession) {
+            TextButton(
+                onClick = { navController.navigate(MainRoute.helpCentreRoute(articleId = helpArticle)) },
+            ) {
+                Text(
+                    text = "Help",
+                    color = topBarInk,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            }
+        }
+        if (onOpenProfiles != null && route != MainRoute.SEARCH) {
+            val badgeLabel =
+                when {
+                    activeProfile == null -> "Owner"
+                    isJuniorSession -> "JUNIOR · ${activeProfile.displayName}"
+                    else -> activeProfile.displayName
+                }
+            ActivePlayerIdentityPill(
+                name = badgeLabel,
+                identity = CartProfileIdentity.forProfile(activeProfile),
+                onOpen = onOpenProfiles,
+                modifier = Modifier.padding(end = 8.dp),
+            )
+        }
+    }
+    if (compact) {
+        // Insets belong outside the control row. A fixed outer app bar height clips both.
+        Surface(color = topBarColor, contentColor = topBarInk) {
+            Row(
+                Modifier.fillMaxWidth()
+                    .windowInsetsPadding(
+                        WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
+                    )
+                    .heightIn(min = 52.dp).padding(horizontal = 4.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                navigation()
+                Box(Modifier.weight(1f)) { heading() }
+                tools()
+            }
+        }
+        return
+    }
+    TopAppBar(
+        title = heading,
         colors =
             TopAppBarDefaults.topAppBarColors(
                 scrolledContainerColor = topBarColor,
@@ -143,49 +211,8 @@ fun LemuroidTopAppBar(
                 navigationIconContentColor = topBarInk,
                 actionIconContentColor = topBarInk,
             ),
-        navigationIcon = {
-            AnimatedVisibility(
-                visible = route.parent != null && !isJuniorSession,
-                enter = fadeIn(),
-                exit = fadeOut(),
-            ) {
-                IconButton(onClick = { navController.popBackStack() }) {
-                    Icon(
-                        painterResource(R.drawable.cartdeck_action_back),
-                        stringResource(id = R.string.back),
-                    )
-                }
-            }
-        },
-        actions = {
-            val helpArticle = remember(route) { contextualHelpArticleFor(route) }
-            if (helpArticle != null && !isJuniorSession) {
-                TextButton(
-                    onClick = { navController.navigate(MainRoute.helpCentreRoute(articleId = helpArticle)) },
-                ) {
-                    Text(
-                        text = "Help",
-                        color = topBarInk,
-                        maxLines = 1,
-                        softWrap = false,
-                    )
-                }
-            }
-            if (onOpenProfiles != null && route != MainRoute.SEARCH) {
-                val badgeLabel =
-                    when {
-                        activeProfile == null -> "Owner"
-                        isJuniorSession -> "JUNIOR · ${activeProfile.displayName}"
-                        else -> activeProfile.displayName
-                    }
-                ActivePlayerIdentityPill(
-                    name = if (compact) badgeLabel.take(8) else badgeLabel,
-                    identity = CartProfileIdentity.forProfile(activeProfile),
-                    onOpen = onOpenProfiles,
-                    modifier = Modifier.padding(end = 8.dp),
-                )
-            }
-        },
+        navigationIcon = navigation,
+        actions = { tools() },
     )
 }
 
@@ -224,7 +251,7 @@ private fun BrandHeader(
     val sectionInk = inkOverride ?: materials.sectionText
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(if (compactProductHeight()) 6.dp else 10.dp),
     ) {
         Icon(
             painterResource(icon),
@@ -242,16 +269,27 @@ private fun BrandHeader(
                 else -> null
             }
         if (wordmark != null) {
+            val logo = painterResource(wordmark)
             Icon(
-                painterResource(wordmark),
+                logo,
                 contentDescription = title,
                 tint = ink,
-                modifier = Modifier.height(26.dp).fillMaxWidth(0.68f),
+                modifier =
+                    if (compactProductHeight()) {
+                        Modifier.height(24.dp).width(24.dp * logo.intrinsicSize.let { it.width / it.height })
+                    } else {
+                        Modifier.height(26.dp).fillMaxWidth(0.68f)
+                    },
             )
         } else {
             Text(
                 text = title,
-                style = MaterialTheme.typography.titleLarge,
+                style =
+                    if (compactProductHeight()) {
+                        MaterialTheme.typography.titleMedium
+                    } else {
+                        MaterialTheme.typography.titleLarge
+                    },
                 color = ink,
                 maxLines = 1,
             )

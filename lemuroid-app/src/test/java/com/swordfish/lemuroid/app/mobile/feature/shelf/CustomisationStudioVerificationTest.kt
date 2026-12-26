@@ -7,6 +7,8 @@ import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -18,8 +20,10 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
@@ -28,7 +32,12 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
 import com.swordfish.lemuroid.app.mobile.feature.game.CartdeckConsoleShell
+import com.swordfish.lemuroid.app.mobile.feature.main.LemuroidTopAppBar
+import com.swordfish.lemuroid.app.mobile.feature.main.MainNavigationBar
+import com.swordfish.lemuroid.app.mobile.feature.main.MainRoute
+import com.swordfish.lemuroid.app.mobile.feature.main.MainViewModel
 import com.swordfish.lemuroid.app.mobile.feature.product.CartdeckSafeSaveTheme
 import com.swordfish.lemuroid.app.mobile.feature.product.LocalSafeSavePalette
 import com.swordfish.lemuroid.app.mobile.feature.product.resolveSafeSavePalette
@@ -96,6 +105,9 @@ class CustomisationStudioVerificationTest {
         compose.waitForIdle()
         compose.onAllNodesWithText("Customisation Studio")[0].assertIsDisplayed()
         capture("studio-cs01-home").recycle()
+        compose.onNodeWithText("My designs").performScrollTo()
+        capture("studio-workshop").recycle()
+        compose.onAllNodesWithText("Quick")[0].performScrollTo()
 
         // Navigate to CS-02 Quick editions and pick Thunder
         compose.onAllNodesWithText("Quick")[0].performClick()
@@ -400,7 +412,10 @@ class CustomisationStudioVerificationTest {
         }
         compose.onNodeWithText("Static").performScrollTo().performClick()
         compose.onNodeWithText("Neon").performScrollTo().performClick()
+        compose.onNodeWithText("+5%").performScrollTo().performClick()
         capture("c07-controls").recycle()
+        compose.onNodeWithText("Restore applied lighting").performScrollTo().performClick()
+        compose.onNodeWithText("Static").performScrollTo().performClick()
         compose.onNodeWithText("Find lighting").performScrollTo().performTextInput("Ascen")
         compose.onNodeWithText("Ascension").performScrollTo().assertIsDisplayed()
         capture("c07-recipes").recycle()
@@ -480,6 +495,50 @@ class CustomisationStudioVerificationTest {
         val highOff = snap("contrast-off", disabled)
         assertTrue(high.sameAs(highOff))
         listOf(before, after, high, highOff).forEach { it.recycle() }
+    }
+
+    @Test
+    @Config(qualifiers = "w780dp-h360dp-land-xhdpi")
+    fun landscapeProductChrome() {
+        val destinations =
+            listOf(
+                MainRoute.HOME,
+                MainRoute.GEM,
+                MainRoute.CARTVAULT,
+                MainRoute.CARTLINK,
+                MainRoute.SAFESAVE,
+                MainRoute.SETTINGS,
+            )
+        val route = androidx.compose.runtime.mutableStateOf(destinations.first())
+        compose.setContent {
+            CartridgeLibraryTheme(ShelfAppearance()) {
+                val nav = androidx.navigation.compose.rememberNavController()
+                androidx.compose.material3.Scaffold(
+                    topBar = { LemuroidTopAppBar(route.value, nav, MainViewModel.UiState(), {}, onOpenProfiles = {}) },
+                    bottomBar = { MainNavigationBar(route.value, nav) },
+                ) { padding ->
+                    Column(Modifier.padding(padding).verticalScroll(rememberScrollState())) {
+                        repeat(18) { androidx.compose.material3.Text("Row " + it) }
+                        androidx.compose.material3.Text("End of content")
+                    }
+                }
+            }
+        }
+        destinations.forEach { target ->
+            compose.runOnIdle { route.value = target }
+            compose.waitForIdle()
+            val avatar = compose.onNodeWithContentDescription("Active player identity", useUnmergedTree = true)
+            avatar.assertIsDisplayed()
+            val bounds = avatar.getUnclippedBoundsInRoot()
+            assertTrue(bounds.top >= 0.dp && bounds.height >= 40.dp)
+            val last = compose.onNodeWithText("End of content").performScrollTo().assertIsDisplayed()
+            val dock = compose.onNodeWithText("Shelf", useUnmergedTree = true)
+            assertTrue(last.getUnclippedBoundsInRoot().bottom <= dock.getUnclippedBoundsInRoot().top)
+            if (target == MainRoute.CARTVAULT) {
+                compose.onNodeWithText("Help").assertIsDisplayed()
+            }
+            capture("landscape-" + target.name).recycle()
+        }
     }
 
     private fun capture(name: String): Bitmap {

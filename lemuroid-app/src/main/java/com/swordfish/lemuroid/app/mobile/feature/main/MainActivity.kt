@@ -16,6 +16,7 @@ import androidx.activity.viewModels
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -803,6 +804,12 @@ class MainActivity :
             }
 
             Scaffold(
+                contentWindowInsets =
+                    if (compactProductHeight()) {
+                        androidx.compose.foundation.layout.WindowInsets.safeDrawing
+                    } else {
+                        androidx.compose.material3.ScaffoldDefaults.contentWindowInsets
+                    },
                 modifier =
                     if (coverGameId.value != null) {
                         Modifier.clearAndSetSemantics {}.onPreviewKeyEvent { true }

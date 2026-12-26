@@ -330,7 +330,10 @@ internal fun Cartpatch(
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val compact = com.swordfish.lemuroid.app.mobile.feature.main.compactProductHeight()
         val wide = maxWidth >= 680.dp
-        Column(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(
+            Modifier.fillMaxSize().padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 6.dp),
+        ) {
             Row(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -388,7 +391,10 @@ internal fun Cartpatch(
                     }
                 }
                 if (wide && step in 1..3) Column(Modifier.weight(.85f)) { summary() }
-                Column(Modifier.weight(1.25f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(
+                    Modifier.weight(1.25f),
+                    verticalArrangement = Arrangement.spacedBy(if (compact) 5.dp else 10.dp),
+                ) {
                     if (!busy && status.isNotBlank()) Text(status, color = if (failed) colors.error else colors.primary)
                     if (!wide && step in 1..3) summary()
                     when (step) {

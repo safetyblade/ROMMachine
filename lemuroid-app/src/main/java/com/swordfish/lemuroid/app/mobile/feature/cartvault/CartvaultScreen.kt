@@ -147,9 +147,10 @@ internal fun CartvaultScreen(
             }
             val scroll = rememberScrollState()
             LaunchedEffect(page) { scroll.scrollTo(0) }
+            val gap = if (com.swordfish.lemuroid.app.mobile.feature.main.compactProductHeight()) 6.dp else 12.dp
             Column(
-                Modifier.fillMaxWidth().verticalScroll(scroll).padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                Modifier.fillMaxWidth().verticalScroll(scroll).padding(horizontal = 12.dp, vertical = gap),
+                verticalArrangement = Arrangement.spacedBy(gap),
             ) {
                 if (page == "home") {
                     VaultSection("Library")
