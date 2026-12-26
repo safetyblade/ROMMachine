@@ -672,7 +672,7 @@ class MainActivity :
                                     buildString {
                                         outcome.outputData.getString("deferredArchives")?.let {
                                             if (it.isNotBlank()) {
-                                                append(" Deferred · $it. Existing games kept.")
+                                                append(" Deferred · $it. Games from unreadable archives kept.")
                                             }
                                         }
                                         if (outcome.outputData.getInt("unrecognizedSevenZip", 0) > 0) {
