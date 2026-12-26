@@ -21,3 +21,14 @@ class CatalogueTest(unittest.TestCase):
             compile_catalogue(dict(version=1,entries=[
                 dict(original,id=f'style-{i}',title=f'Style {i}') for i in range(38)
             ]),self.baseline)
+
+    def test_generated_section_art_reserves_its_slots(self):
+        section = self.data['entries'][0]
+        inventory = json.loads((HERE.parent / 'custom-07/activation-inventory.json').read_text())
+        duplicate = inventory['section']['activate'][0]
+        with self.assertRaisesRegex(ValueError, 'identifier'):
+            compile_catalogue(dict(version=1, entries=[dict(section, id=duplicate)]), self.baseline)
+        with self.assertRaisesRegex(ValueError, 'limit exceeded'):
+            compile_catalogue(dict(version=1, entries=self.data['entries'] + [
+                dict(section, id='extra', title='Extra')
+            ]), self.baseline)

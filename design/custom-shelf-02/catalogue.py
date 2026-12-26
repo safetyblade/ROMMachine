@@ -39,6 +39,16 @@ def compile_catalogue(source, baseline):
     jsonschema.validate(source,schema)
     limits=json.loads((HERE/'targets.json').read_text())
     ids={k:set(v) for k,v in baseline.items()}
+    # Generated Studio recipes occupy the same production slots as these legacy rows.
+    # Reserve their IDs before admitting additional recipes or resolving references.
+    generated=json.loads((HERE.parent/'custom-07/activation-inventory.json').read_text())
+    for k, record in generated.items():
+        incoming=record['activate']
+        if len(set(incoming)) != len(incoming) or ids[k].intersection(incoming):
+            raise ValueError('Duplicate generated identifier in '+k)
+        ids[k].update(incoming)
+        if len(ids[k]) > limits[k]:
+            raise ValueError('Generated catalogue limit exceeded for '+k)
     rows={k:[] for k in TYPES}
     for e in source['entries']:
         k=e['kind']
