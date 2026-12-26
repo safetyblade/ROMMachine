@@ -1,0 +1,1512 @@
+{
+  "patterns": [
+    {
+      "id": "c07-heritage-eight-bit-revival-pattern",
+      "label": "Eight Bit Revival pattern",
+      "source": "patterns/eight-bit-revival.svg",
+      "tileSize": 64,
+      "authoredRepeatDp": 72,
+      "patternOpacity": 0.21,
+      "shellInk": "#73544C",
+      "secondaryInk": "#F8C260"
+    },
+    {
+      "id": "c07-heritage-sixteen-bit-dream-pattern",
+      "label": "Sixteen Bit Dream pattern",
+      "source": "patterns/sixteen-bit-dream.svg",
+      "tileSize": 64,
+      "authoredRepeatDp": 76,
+      "patternOpacity": 0.21,
+      "shellInk": "#51516E",
+      "secondaryInk": "#F3D78C"
+    },
+    {
+      "id": "c07-heritage-polygon-playground-pattern",
+      "label": "Polygon Playground pattern",
+      "source": "patterns/polygon-playground.svg",
+      "tileSize": 64,
+      "authoredRepeatDp": 80,
+      "patternOpacity": 0.17,
+      "shellInk": "#D6E9E2",
+      "secondaryInk": "#080B10"
+    },
+    {
+      "id": "c07-heritage-indigo-vault-pattern",
+      "label": "Indigo Vault pattern",
+      "source": "patterns/indigo-vault.svg",
+      "tileSize": 64,
+      "authoredRepeatDp": 72,
+      "patternOpacity": 0.17,
+      "shellInk": "#CCC9F6",
+      "secondaryInk": "#080B10"
+    },
+    {
+      "id": "c07-heritage-motion-studio-pattern",
+      "label": "Motion Studio pattern",
+      "source": "patterns/motion-studio.svg",
+      "tileSize": 64,
+      "authoredRepeatDp": 76,
+      "patternOpacity": 0.21,
+      "shellInk": "#376B72",
+      "secondaryInk": "#CBE9E2"
+    },
+    {
+      "id": "c07-heritage-dual-deck-pattern",
+      "label": "Dual Deck pattern",
+      "source": "patterns/dual-deck.svg",
+      "tileSize": 64,
+      "authoredRepeatDp": 80,
+      "patternOpacity": 0.17,
+      "shellInk": "#B7EBE7",
+      "secondaryInk": "#C4F1E8"
+    },
+    {
+      "id": "c07-heritage-pocket-chromatic-pattern",
+      "label": "Pocket Chromatic pattern",
+      "source": "patterns/pocket-chromatic.svg",
+      "tileSize": 64,
+      "authoredRepeatDp": 72,
+      "patternOpacity": 0.21,
+      "shellInk": "#4F6358",
+      "secondaryInk": "#D9F2A6"
+    },
+    {
+      "id": "c07-heritage-pocket-advance-pattern",
+      "label": "Pocket Advance pattern",
+      "source": "patterns/pocket-advance.svg",
+      "tileSize": 64,
+      "authoredRepeatDp": 76,
+      "patternOpacity": 0.17,
+      "shellInk": "#E1DAFA",
+      "secondaryInk": "#080B10"
+    },
+    {
+      "id": "c07-heritage-twin-pocket-pattern",
+      "label": "Twin Pocket pattern",
+      "source": "patterns/twin-pocket.svg",
+      "tileSize": 64,
+      "authoredRepeatDp": 80,
+      "patternOpacity": 0.21,
+      "shellInk": "#645681",
+      "secondaryInk": "#B9E1F1"
+    },
+    {
+      "id": "c07-heritage-disc-dawn-pattern",
+      "label": "Disc Dawn pattern",
+      "source": "patterns/disc-dawn.svg",
+      "tileSize": 64,
+      "authoredRepeatDp": 72,
+      "patternOpacity": 0.21,
+      "shellInk": "#495B7B",
+      "secondaryInk": "#F3C880"
+    },
+    {
+      "id": "c07-heritage-midnight-disc-pattern",
+      "label": "Midnight Disc pattern",
+      "source": "patterns/midnight-disc.svg",
+      "tileSize": 64,
+      "authoredRepeatDp": 76,
+      "patternOpacity": 0.17,
+      "shellInk": "#92BAF5",
+      "secondaryInk": "#82B9FF"
+    },
+    {
+      "id": "c07-heritage-street-pocket-pattern",
+      "label": "Street Pocket pattern",
+      "source": "patterns/street-pocket.svg",
+      "tileSize": 64,
+      "authoredRepeatDp": 80,
+      "patternOpacity": 0.17,
+      "shellInk": "#DCE7F3",
+      "secondaryInk": "#080B10"
+    },
+    {
+      "id": "c07-heritage-crystal-portable-pattern",
+      "label": "Crystal Portable pattern",
+      "source": "patterns/crystal-portable.svg",
+      "tileSize": 64,
+      "authoredRepeatDp": 72,
+      "patternOpacity": 0.17,
+      "shellInk": "#B7F1E8",
+      "secondaryInk": "#080B10"
+    },
+    {
+      "id": "c07-heritage-obsidian-theatre-pattern",
+      "label": "Obsidian Theatre pattern",
+      "source": "patterns/obsidian-theatre.svg",
+      "tileSize": 64,
+      "authoredRepeatDp": 76,
+      "patternOpacity": 0.17,
+      "shellInk": "#EDC78C",
+      "secondaryInk": "#080B10"
+    },
+    {
+      "id": "c07-heritage-emerald-reactor-pattern",
+      "label": "Emerald Reactor pattern",
+      "source": "patterns/emerald-reactor.svg",
+      "tileSize": 64,
+      "authoredRepeatDp": 80,
+      "patternOpacity": 0.17,
+      "shellInk": "#BBEF78",
+      "secondaryInk": "#BEF56B"
+    },
+    {
+      "id": "c07-heritage-circuit-ring-pattern",
+      "label": "Circuit Ring pattern",
+      "source": "patterns/circuit-ring.svg",
+      "tileSize": 64,
+      "authoredRepeatDp": 72,
+      "patternOpacity": 0.21,
+      "shellInk": "#4C7264",
+      "secondaryInk": "#080B10"
+    },
+    {
+      "id": "c07-heritage-speed-foundry-pattern",
+      "label": "Speed Foundry pattern",
+      "source": "patterns/speed-foundry.svg",
+      "tileSize": 64,
+      "authoredRepeatDp": 76,
+      "patternOpacity": 0.17,
+      "shellInk": "#F3A3A3",
+      "secondaryInk": "#D5DAE4"
+    },
+    {
+      "id": "c07-heritage-orbital-archive-pattern",
+      "label": "Orbital Archive pattern",
+      "source": "patterns/orbital-archive.svg",
+      "tileSize": 64,
+      "authoredRepeatDp": 80,
+      "patternOpacity": 0.17,
+      "shellInk": "#E6C1A6",
+      "secondaryInk": "#FFFFFF"
+    },
+    {
+      "id": "c07-heritage-coral-horizon-pattern",
+      "label": "Coral Horizon pattern",
+      "source": "patterns/coral-horizon.svg",
+      "tileSize": 64,
+      "authoredRepeatDp": 72,
+      "patternOpacity": 0.21,
+      "shellInk": "#955447",
+      "secondaryInk": "#080B10"
+    },
+    {
+      "id": "c07-heritage-dos-workshop-pattern",
+      "label": "DOS Workshop pattern",
+      "source": "patterns/dos-workshop.svg",
+      "tileSize": 64,
+      "authoredRepeatDp": 76,
+      "patternOpacity": 0.21,
+      "shellInk": "#52634B",
+      "secondaryInk": "#BCE987"
+    }
+  ],
+  "stamps": [
+    {
+      "id": "c07-heritage-eight-bit-revival-stamp",
+      "label": "Eight Bit Revival seal",
+      "source": "engravings/eight-bit-revival.svg",
+      "viewBox": "0 0 24 24",
+      "stampOpacity": 0.78,
+      "shellInk": "#73544C"
+    },
+    {
+      "id": "c07-heritage-sixteen-bit-dream-stamp",
+      "label": "Sixteen Bit Dream seal",
+      "source": "engravings/sixteen-bit-dream.svg",
+      "viewBox": "0 0 24 24",
+      "stampOpacity": 0.78,
+      "shellInk": "#51516E"
+    },
+    {
+      "id": "c07-heritage-polygon-playground-stamp",
+      "label": "Polygon Playground seal",
+      "source": "engravings/polygon-playground.svg",
+      "viewBox": "0 0 24 24",
+      "stampOpacity": 0.78,
+      "shellInk": "#D6E9E2"
+    },
+    {
+      "id": "c07-heritage-indigo-vault-stamp",
+      "label": "Indigo Vault seal",
+      "source": "engravings/indigo-vault.svg",
+      "viewBox": "0 0 24 24",
+      "stampOpacity": 0.78,
+      "shellInk": "#CCC9F6"
+    },
+    {
+      "id": "c07-heritage-motion-studio-stamp",
+      "label": "Motion Studio seal",
+      "source": "engravings/motion-studio.svg",
+      "viewBox": "0 0 24 24",
+      "stampOpacity": 0.78,
+      "shellInk": "#376B72"
+    },
+    {
+      "id": "c07-heritage-dual-deck-stamp",
+      "label": "Dual Deck seal",
+      "source": "engravings/dual-deck.svg",
+      "viewBox": "0 0 24 24",
+      "stampOpacity": 0.78,
+      "shellInk": "#B7EBE7"
+    },
+    {
+      "id": "c07-heritage-pocket-chromatic-stamp",
+      "label": "Pocket Chromatic seal",
+      "source": "engravings/pocket-chromatic.svg",
+      "viewBox": "0 0 24 24",
+      "stampOpacity": 0.78,
+      "shellInk": "#4F6358"
+    },
+    {
+      "id": "c07-heritage-pocket-advance-stamp",
+      "label": "Pocket Advance seal",
+      "source": "engravings/pocket-advance.svg",
+      "viewBox": "0 0 24 24",
+      "stampOpacity": 0.78,
+      "shellInk": "#E1DAFA"
+    },
+    {
+      "id": "c07-heritage-twin-pocket-stamp",
+      "label": "Twin Pocket seal",
+      "source": "engravings/twin-pocket.svg",
+      "viewBox": "0 0 24 24",
+      "stampOpacity": 0.78,
+      "shellInk": "#645681"
+    },
+    {
+      "id": "c07-heritage-disc-dawn-stamp",
+      "label": "Disc Dawn seal",
+      "source": "engravings/disc-dawn.svg",
+      "viewBox": "0 0 24 24",
+      "stampOpacity": 0.78,
+      "shellInk": "#495B7B"
+    },
+    {
+      "id": "c07-heritage-midnight-disc-stamp",
+      "label": "Midnight Disc seal",
+      "source": "engravings/midnight-disc.svg",
+      "viewBox": "0 0 24 24",
+      "stampOpacity": 0.78,
+      "shellInk": "#92BAF5"
+    },
+    {
+      "id": "c07-heritage-street-pocket-stamp",
+      "label": "Street Pocket seal",
+      "source": "engravings/street-pocket.svg",
+      "viewBox": "0 0 24 24",
+      "stampOpacity": 0.78,
+      "shellInk": "#DCE7F3"
+    },
+    {
+      "id": "c07-heritage-crystal-portable-stamp",
+      "label": "Crystal Portable seal",
+      "source": "engravings/crystal-portable.svg",
+      "viewBox": "0 0 24 24",
+      "stampOpacity": 0.78,
+      "shellInk": "#B7F1E8"
+    },
+    {
+      "id": "c07-heritage-obsidian-theatre-stamp",
+      "label": "Obsidian Theatre seal",
+      "source": "engravings/obsidian-theatre.svg",
+      "viewBox": "0 0 24 24",
+      "stampOpacity": 0.78,
+      "shellInk": "#EDC78C"
+    },
+    {
+      "id": "c07-heritage-emerald-reactor-stamp",
+      "label": "Emerald Reactor seal",
+      "source": "engravings/emerald-reactor.svg",
+      "viewBox": "0 0 24 24",
+      "stampOpacity": 0.78,
+      "shellInk": "#BBEF78"
+    },
+    {
+      "id": "c07-heritage-circuit-ring-stamp",
+      "label": "Circuit Ring seal",
+      "source": "engravings/circuit-ring.svg",
+      "viewBox": "0 0 24 24",
+      "stampOpacity": 0.78,
+      "shellInk": "#4C7264"
+    },
+    {
+      "id": "c07-heritage-speed-foundry-stamp",
+      "label": "Speed Foundry seal",
+      "source": "engravings/speed-foundry.svg",
+      "viewBox": "0 0 24 24",
+      "stampOpacity": 0.78,
+      "shellInk": "#F3A3A3"
+    },
+    {
+      "id": "c07-heritage-orbital-archive-stamp",
+      "label": "Orbital Archive seal",
+      "source": "engravings/orbital-archive.svg",
+      "viewBox": "0 0 24 24",
+      "stampOpacity": 0.78,
+      "shellInk": "#E6C1A6"
+    },
+    {
+      "id": "c07-heritage-coral-horizon-stamp",
+      "label": "Coral Horizon seal",
+      "source": "engravings/coral-horizon.svg",
+      "viewBox": "0 0 24 24",
+      "stampOpacity": 0.78,
+      "shellInk": "#955447"
+    },
+    {
+      "id": "c07-heritage-dos-workshop-stamp",
+      "label": "DOS Workshop seal",
+      "source": "engravings/dos-workshop.svg",
+      "viewBox": "0 0 24 24",
+      "stampOpacity": 0.78,
+      "shellInk": "#52634B"
+    }
+  ],
+  "materialFinishes": [
+    {
+      "id": "c07-heritage-eight-bit-revival-finish",
+      "label": "Moulded ivory ABS and vermilion enamel",
+      "baseColor": "#DDD7C5",
+      "gradient": [
+        {
+          "offset": 0,
+          "color": "#E6E1D4",
+          "opacity": 0.46
+        },
+        {
+          "offset": 0.45,
+          "color": "#DDD7C5",
+          "opacity": 0.28
+        },
+        {
+          "offset": 1,
+          "color": "#948F87",
+          "opacity": 0.48
+        }
+      ],
+      "patternId": "c07-heritage-eight-bit-revival-pattern",
+      "surfaceCharacter": "Moulded ivory ABS and vermilion enamel",
+      "gradientAngle": 15,
+      "edgeHighlight": "#F8C260",
+      "edgeShadow": "#7E7874",
+      "textureTreatment": "Eight Bit Revival motif, layered finish and matched engraving",
+      "patternOpacity": 0.21,
+      "stampOpacity": 0.78,
+      "overlayInk": "#73544C"
+    },
+    {
+      "id": "c07-heritage-sixteen-bit-dream-finish",
+      "label": "Cool silver-grey satin polymer and lilac rubber",
+      "baseColor": "#B7BEC9",
+      "gradient": [
+        {
+          "offset": 0,
+          "color": "#C9CED6",
+          "opacity": 0.46
+        },
+        {
+          "offset": 0.45,
+          "color": "#B7BEC9",
+          "opacity": 0.28
+        },
+        {
+          "offset": 1,
+          "color": "#7A8092",
+          "opacity": 0.48
+        }
+      ],
+      "patternId": "c07-heritage-sixteen-bit-dream-pattern",
+      "surfaceCharacter": "Cool silver-grey satin polymer and lilac rubber",
+      "gradientAngle": 55,
+      "edgeHighlight": "#F3D78C",
+      "edgeShadow": "#676D81",
+      "textureTreatment": "Sixteen Bit Dream motif, layered finish and matched engraving",
+      "patternOpacity": 0.21,
+      "stampOpacity": 0.78,
+      "overlayInk": "#51516E"
+    },
+    {
+      "id": "c07-heritage-polygon-playground-finish",
+      "label": "Smoke translucent resin, teal edge and warm anodised gold",
+      "baseColor": "#666F78",
+      "gradient": [
+        {
+          "offset": 0,
+          "color": "#8C939A",
+          "opacity": 0.46
+        },
+        {
+          "offset": 0.45,
+          "color": "#666F78",
+          "opacity": 0.28
+        },
+        {
+          "offset": 1,
+          "color": "#49545E",
+          "opacity": 0.48
+        }
+      ],
+      "patternId": "c07-heritage-polygon-playground-pattern",
+      "surfaceCharacter": "Smoke translucent resin, teal edge and warm anodised gold",
+      "gradientAngle": 30,
+      "edgeHighlight": "#F2C568",
+      "edgeShadow": "#404C55",
+      "textureTreatment": "Polygon Playground motif, layered finish and matched engraving",
+      "patternOpacity": 0.17,
+      "stampOpacity": 0.78,
+      "overlayInk": "#D6E9E2"
+    },
+    {
+      "id": "c07-heritage-indigo-vault-finish",
+      "label": "Deep indigo anodised polymer with brushed silver and lime detail",
+      "baseColor": "#403B94",
+      "gradient": [
+        {
+          "offset": 0,
+          "color": "#706CAF",
+          "opacity": 0.46
+        },
+        {
+          "offset": 0.45,
+          "color": "#403B94",
+          "opacity": 0.28
+        },
+        {
+          "offset": 1,
+          "color": "#323073",
+          "opacity": 0.48
+        }
+      ],
+      "patternId": "c07-heritage-indigo-vault-pattern",
+      "surfaceCharacter": "Deep indigo anodised polymer with brushed silver and lime detail",
+      "gradientAngle": 135,
+      "edgeHighlight": "#E0F48B",
+      "edgeShadow": "#2D2C69",
+      "textureTreatment": "Indigo Vault motif, layered finish and matched engraving",
+      "patternOpacity": 0.17,
+      "stampOpacity": 0.78,
+      "overlayInk": "#CCC9F6"
+    },
+    {
+      "id": "c07-heritage-motion-studio-finish",
+      "label": "Warm pearl gloss and aquatic soft-touch trim",
+      "baseColor": "#F0EEE6",
+      "gradient": [
+        {
+          "offset": 0,
+          "color": "#F4F2EC",
+          "opacity": 0.46
+        },
+        {
+          "offset": 0.45,
+          "color": "#F0EEE6",
+          "opacity": 0.28
+        },
+        {
+          "offset": 1,
+          "color": "#99A2A2",
+          "opacity": 0.48
+        }
+      ],
+      "patternId": "c07-heritage-motion-studio-pattern",
+      "surfaceCharacter": "Warm pearl gloss and aquatic soft-touch trim",
+      "gradientAngle": 60,
+      "edgeHighlight": "#CBE9E2",
+      "edgeShadow": "#7E8A8D",
+      "textureTreatment": "Motion Studio motif, layered finish and matched engraving",
+      "patternOpacity": 0.21,
+      "stampOpacity": 0.78,
+      "overlayInk": "#376B72"
+    },
+    {
+      "id": "c07-heritage-dual-deck-finish",
+      "label": "Midnight ceramic and blue-glass panel trim",
+      "baseColor": "#283A46",
+      "gradient": [
+        {
+          "offset": 0,
+          "color": "#5E6B74",
+          "opacity": 0.46
+        },
+        {
+          "offset": 0.45,
+          "color": "#283A46",
+          "opacity": 0.28
+        },
+        {
+          "offset": 1,
+          "color": "#20323E",
+          "opacity": 0.48
+        }
+      ],
+      "patternId": "c07-heritage-dual-deck-pattern",
+      "surfaceCharacter": "Midnight ceramic and blue-glass panel trim",
+      "gradientAngle": 90,
+      "edgeHighlight": "#C4F1E8",
+      "edgeShadow": "#1D2F3B",
+      "textureTreatment": "Dual Deck motif, layered finish and matched engraving",
+      "patternOpacity": 0.17,
+      "stampOpacity": 0.78,
+      "overlayInk": "#B7EBE7"
+    },
+    {
+      "id": "c07-heritage-pocket-chromatic-finish",
+      "label": "Soft warm grey shell with translucent candy accents",
+      "baseColor": "#B8B7A3",
+      "gradient": [
+        {
+          "offset": 0,
+          "color": "#CAC9BA",
+          "opacity": 0.46
+        },
+        {
+          "offset": 0.45,
+          "color": "#B8B7A3",
+          "opacity": 0.28
+        },
+        {
+          "offset": 1,
+          "color": "#7C8274",
+          "opacity": 0.48
+        }
+      ],
+      "patternId": "c07-heritage-pocket-chromatic-pattern",
+      "surfaceCharacter": "Soft warm grey shell with translucent candy accents",
+      "gradientAngle": 0,
+      "edgeHighlight": "#D9F2A6",
+      "edgeShadow": "#697265",
+      "textureTreatment": "Pocket Chromatic motif, layered finish and matched engraving",
+      "patternOpacity": 0.21,
+      "stampOpacity": 0.78,
+      "overlayInk": "#4F6358"
+    },
+    {
+      "id": "c07-heritage-pocket-advance-finish",
+      "label": "Translucent indigo resin with silver rail and citrus accent",
+      "baseColor": "#6860A8",
+      "gradient": [
+        {
+          "offset": 0,
+          "color": "#8E88BE",
+          "opacity": 0.46
+        },
+        {
+          "offset": 0.45,
+          "color": "#6860A8",
+          "opacity": 0.28
+        },
+        {
+          "offset": 1,
+          "color": "#4D4A81",
+          "opacity": 0.48
+        }
+      ],
+      "patternId": "c07-heritage-pocket-advance-pattern",
+      "surfaceCharacter": "Translucent indigo resin with silver rail and citrus accent",
+      "gradientAngle": 120,
+      "edgeHighlight": "#F1CC77",
+      "edgeShadow": "#454374",
+      "textureTreatment": "Pocket Advance motif, layered finish and matched engraving",
+      "patternOpacity": 0.17,
+      "stampOpacity": 0.78,
+      "overlayInk": "#E1DAFA"
+    },
+    {
+      "id": "c07-heritage-twin-pocket-finish",
+      "label": "Pearlescent champagne resin with lilac split panels",
+      "baseColor": "#D9D2DD",
+      "gradient": [
+        {
+          "offset": 0,
+          "color": "#E2DDE6",
+          "opacity": 0.46
+        },
+        {
+          "offset": 0.45,
+          "color": "#D9D2DD",
+          "opacity": 0.28
+        },
+        {
+          "offset": 1,
+          "color": "#8F899A",
+          "opacity": 0.48
+        }
+      ],
+      "patternId": "c07-heritage-twin-pocket-pattern",
+      "surfaceCharacter": "Pearlescent champagne resin with lilac split panels",
+      "gradientAngle": 40,
+      "edgeHighlight": "#B9E1F1",
+      "edgeShadow": "#787386",
+      "textureTreatment": "Twin Pocket motif, layered finish and matched engraving",
+      "patternOpacity": 0.21,
+      "stampOpacity": 0.78,
+      "overlayInk": "#645681"
+    },
+    {
+      "id": "c07-heritage-disc-dawn-finish",
+      "label": "Stone grey mineral ABS with optical ultramarine and iridescent rim",
+      "baseColor": "#A8ADB8",
+      "gradient": [
+        {
+          "offset": 0,
+          "color": "#BEC2CA",
+          "opacity": 0.46
+        },
+        {
+          "offset": 0.45,
+          "color": "#A8ADB8",
+          "opacity": 0.28
+        },
+        {
+          "offset": 1,
+          "color": "#717786",
+          "opacity": 0.48
+        }
+      ],
+      "patternId": "c07-heritage-disc-dawn-pattern",
+      "surfaceCharacter": "Stone grey mineral ABS with optical ultramarine and iridescent rim",
+      "gradientAngle": 75,
+      "edgeHighlight": "#F3C880",
+      "edgeShadow": "#5F6776",
+      "textureTreatment": "Disc Dawn motif, layered finish and matched engraving",
+      "patternOpacity": 0.21,
+      "stampOpacity": 0.78,
+      "overlayInk": "#495B7B"
+    },
+    {
+      "id": "c07-heritage-midnight-disc-finish",
+      "label": "Deep smoked graphite with blue anodised inlay",
+      "baseColor": "#262C39",
+      "gradient": [
+        {
+          "offset": 0,
+          "color": "#5C616A",
+          "opacity": 0.46
+        },
+        {
+          "offset": 0.45,
+          "color": "#262C39",
+          "opacity": 0.28
+        },
+        {
+          "offset": 1,
+          "color": "#1D2533",
+          "opacity": 0.48
+        }
+      ],
+      "patternId": "c07-heritage-midnight-disc-pattern",
+      "surfaceCharacter": "Deep smoked graphite with blue anodised inlay",
+      "gradientAngle": 90,
+      "edgeHighlight": "#82B9FF",
+      "edgeShadow": "#1A2331",
+      "textureTreatment": "Midnight Disc motif, layered finish and matched engraving",
+      "patternOpacity": 0.17,
+      "stampOpacity": 0.78,
+      "overlayInk": "#92BAF5"
+    },
+    {
+      "id": "c07-heritage-street-pocket-finish",
+      "label": "Gloss black polymer and electric silver wave inlay",
+      "baseColor": "#34343D",
+      "gradient": [
+        {
+          "offset": 0,
+          "color": "#67676E",
+          "opacity": 0.46
+        },
+        {
+          "offset": 0.45,
+          "color": "#34343D",
+          "opacity": 0.28
+        },
+        {
+          "offset": 1,
+          "color": "#2C2D38",
+          "opacity": 0.48
+        }
+      ],
+      "patternId": "c07-heritage-street-pocket-pattern",
+      "surfaceCharacter": "Gloss black polymer and electric silver wave inlay",
+      "gradientAngle": 25,
+      "edgeHighlight": "#E9B3DA",
+      "edgeShadow": "#292B36",
+      "textureTreatment": "Street Pocket motif, layered finish and matched engraving",
+      "patternOpacity": 0.17,
+      "stampOpacity": 0.78,
+      "overlayInk": "#DCE7F3"
+    },
+    {
+      "id": "c07-heritage-crystal-portable-finish",
+      "label": "Dark blue glass ceramic with jewel teal and amethyst shimmer",
+      "baseColor": "#294F73",
+      "gradient": [
+        {
+          "offset": 0,
+          "color": "#5E7B96",
+          "opacity": 0.46
+        },
+        {
+          "offset": 0.45,
+          "color": "#294F73",
+          "opacity": 0.28
+        },
+        {
+          "offset": 1,
+          "color": "#21405F",
+          "opacity": 0.48
+        }
+      ],
+      "patternId": "c07-heritage-crystal-portable-pattern",
+      "surfaceCharacter": "Dark blue glass ceramic with jewel teal and amethyst shimmer",
+      "gradientAngle": 125,
+      "edgeHighlight": "#E6B8F3",
+      "edgeShadow": "#1E3B59",
+      "textureTreatment": "Crystal Portable motif, layered finish and matched engraving",
+      "patternOpacity": 0.17,
+      "stampOpacity": 0.78,
+      "overlayInk": "#B7F1E8"
+    },
+    {
+      "id": "c07-heritage-obsidian-theatre-finish",
+      "label": "Polished smoky obsidian, satin chrome and golden theatre lighting",
+      "baseColor": "#2A303B",
+      "gradient": [
+        {
+          "offset": 0,
+          "color": "#5F646C",
+          "opacity": 0.46
+        },
+        {
+          "offset": 0.45,
+          "color": "#2A303B",
+          "opacity": 0.28
+        },
+        {
+          "offset": 1,
+          "color": "#202631",
+          "opacity": 0.48
+        }
+      ],
+      "patternId": "c07-heritage-obsidian-theatre-pattern",
+      "surfaceCharacter": "Polished smoky obsidian, satin chrome and golden theatre lighting",
+      "gradientAngle": 40,
+      "edgeHighlight": "#F7CA83",
+      "edgeShadow": "#1C232E",
+      "textureTreatment": "Obsidian Theatre motif, layered finish and matched engraving",
+      "patternOpacity": 0.17,
+      "stampOpacity": 0.78,
+      "overlayInk": "#EDC78C"
+    },
+    {
+      "id": "c07-heritage-emerald-reactor-finish",
+      "label": "Dark graphite grilles with acid-lime reactor light",
+      "baseColor": "#364E3D",
+      "gradient": [
+        {
+          "offset": 0,
+          "color": "#687A6E",
+          "opacity": 0.46
+        },
+        {
+          "offset": 0.45,
+          "color": "#364E3D",
+          "opacity": 0.28
+        },
+        {
+          "offset": 1,
+          "color": "#293F32",
+          "opacity": 0.48
+        }
+      ],
+      "patternId": "c07-heritage-emerald-reactor-pattern",
+      "surfaceCharacter": "Dark graphite grilles with acid-lime reactor light",
+      "gradientAngle": 90,
+      "edgeHighlight": "#BEF56B",
+      "edgeShadow": "#263A2E",
+      "textureTreatment": "Emerald Reactor motif, layered finish and matched engraving",
+      "patternOpacity": 0.17,
+      "stampOpacity": 0.78,
+      "overlayInk": "#BBEF78"
+    },
+    {
+      "id": "c07-heritage-circuit-ring-finish",
+      "label": "Cool white enamel with sage radial vents and graphite trim",
+      "baseColor": "#E0E3DE",
+      "gradient": [
+        {
+          "offset": 0,
+          "color": "#E8EAE6",
+          "opacity": 0.46
+        },
+        {
+          "offset": 0.45,
+          "color": "#E0E3DE",
+          "opacity": 0.28
+        },
+        {
+          "offset": 1,
+          "color": "#919C98",
+          "opacity": 0.48
+        }
+      ],
+      "patternId": "c07-heritage-circuit-ring-pattern",
+      "surfaceCharacter": "Cool white enamel with sage radial vents and graphite trim",
+      "gradientAngle": 0,
+      "edgeHighlight": "#A9E8C6",
+      "edgeShadow": "#798783",
+      "textureTreatment": "Circuit Ring motif, layered finish and matched engraving",
+      "patternOpacity": 0.21,
+      "stampOpacity": 0.78,
+      "overlayInk": "#4C7264"
+    },
+    {
+      "id": "c07-heritage-speed-foundry-finish",
+      "label": "Charcoal moulded alloy with metallic silver and crimson track accents",
+      "baseColor": "#383A43",
+      "gradient": [
+        {
+          "offset": 0,
+          "color": "#6A6B72",
+          "opacity": 0.46
+        },
+        {
+          "offset": 0.45,
+          "color": "#383A43",
+          "opacity": 0.28
+        },
+        {
+          "offset": 1,
+          "color": "#2F323D",
+          "opacity": 0.48
+        }
+      ],
+      "patternId": "c07-heritage-speed-foundry-pattern",
+      "surfaceCharacter": "Charcoal moulded alloy with metallic silver and crimson track accents",
+      "gradientAngle": 60,
+      "edgeHighlight": "#D5DAE4",
+      "edgeShadow": "#2C303B",
+      "textureTreatment": "Speed Foundry motif, layered finish and matched engraving",
+      "patternOpacity": 0.17,
+      "stampOpacity": 0.78,
+      "overlayInk": "#F3A3A3"
+    },
+    {
+      "id": "c07-heritage-orbital-archive-finish",
+      "label": "Matte graphite, copper anodising and orbital indigo",
+      "baseColor": "#444856",
+      "gradient": [
+        {
+          "offset": 0,
+          "color": "#737680",
+          "opacity": 0.46
+        },
+        {
+          "offset": 0.45,
+          "color": "#444856",
+          "opacity": 0.28
+        },
+        {
+          "offset": 1,
+          "color": "#363C4E",
+          "opacity": 0.48
+        }
+      ],
+      "patternId": "c07-heritage-orbital-archive-pattern",
+      "surfaceCharacter": "Matte graphite, copper anodising and orbital indigo",
+      "gradientAngle": 120,
+      "edgeHighlight": "#BEC6FA",
+      "edgeShadow": "#32384B",
+      "textureTreatment": "Orbital Archive motif, layered finish and matched engraving",
+      "patternOpacity": 0.17,
+      "stampOpacity": 0.78,
+      "overlayInk": "#E6C1A6"
+    },
+    {
+      "id": "c07-heritage-coral-horizon-finish",
+      "label": "Pearlescent warm ivory, coral lacquer and blue airflow lines",
+      "baseColor": "#EBE6DC",
+      "gradient": [
+        {
+          "offset": 0,
+          "color": "#F0ECE5",
+          "opacity": 0.46
+        },
+        {
+          "offset": 0.45,
+          "color": "#EBE6DC",
+          "opacity": 0.28
+        },
+        {
+          "offset": 1,
+          "color": "#989FA2",
+          "opacity": 0.48
+        }
+      ],
+      "patternId": "c07-heritage-coral-horizon-pattern",
+      "surfaceCharacter": "Pearlescent warm ivory, coral lacquer and blue airflow lines",
+      "gradientAngle": 15,
+      "edgeHighlight": "#87BCE8",
+      "edgeShadow": "#7E8890",
+      "textureTreatment": "Coral Horizon motif, layered finish and matched engraving",
+      "patternOpacity": 0.21,
+      "stampOpacity": 0.78,
+      "overlayInk": "#955447"
+    },
+    {
+      "id": "c07-heritage-dos-workshop-finish",
+      "label": "Warm beige matte polymer, dark vents and phosphor green accents",
+      "baseColor": "#BAAE90",
+      "gradient": [
+        {
+          "offset": 0,
+          "color": "#CBC2AC",
+          "opacity": 0.46
+        },
+        {
+          "offset": 0.45,
+          "color": "#BAAE90",
+          "opacity": 0.28
+        },
+        {
+          "offset": 1,
+          "color": "#7C7B66",
+          "opacity": 0.48
+        }
+      ],
+      "patternId": "c07-heritage-dos-workshop-pattern",
+      "surfaceCharacter": "Warm beige matte polymer, dark vents and phosphor green accents",
+      "gradientAngle": 45,
+      "edgeHighlight": "#BCE987",
+      "edgeShadow": "#696B59",
+      "textureTreatment": "DOS Workshop motif, layered finish and matched engraving",
+      "patternOpacity": 0.21,
+      "stampOpacity": 0.78,
+      "overlayInk": "#52634B"
+    }
+  ],
+  "playerProfileBanners": [
+    {
+      "id": "c07-heritage-eight-bit-revival-profile",
+      "label": "Eight Bit Revival",
+      "source": "profile-banners/eight-bit-revival.svg",
+      "safeTextRect": [
+        12,
+        14,
+        157,
+        127
+      ],
+      "aspectRatio": "9:4",
+      "profileText": "#FFFFFF"
+    },
+    {
+      "id": "c07-heritage-sixteen-bit-dream-profile",
+      "label": "Sixteen Bit Dream",
+      "source": "profile-banners/sixteen-bit-dream.svg",
+      "safeTextRect": [
+        12,
+        14,
+        157,
+        127
+      ],
+      "aspectRatio": "9:4",
+      "profileText": "#FFFFFF"
+    },
+    {
+      "id": "c07-heritage-polygon-playground-profile",
+      "label": "Polygon Playground",
+      "source": "profile-banners/polygon-playground.svg",
+      "safeTextRect": [
+        12,
+        14,
+        157,
+        127
+      ],
+      "aspectRatio": "9:4",
+      "profileText": "#FFFFFF"
+    },
+    {
+      "id": "c07-heritage-indigo-vault-profile",
+      "label": "Indigo Vault",
+      "source": "profile-banners/indigo-vault.svg",
+      "safeTextRect": [
+        12,
+        14,
+        157,
+        127
+      ],
+      "aspectRatio": "9:4",
+      "profileText": "#FFFFFF"
+    },
+    {
+      "id": "c07-heritage-motion-studio-profile",
+      "label": "Motion Studio",
+      "source": "profile-banners/motion-studio.svg",
+      "safeTextRect": [
+        12,
+        14,
+        157,
+        127
+      ],
+      "aspectRatio": "9:4",
+      "profileText": "#FFFFFF"
+    },
+    {
+      "id": "c07-heritage-dual-deck-profile",
+      "label": "Dual Deck",
+      "source": "profile-banners/dual-deck.svg",
+      "safeTextRect": [
+        12,
+        14,
+        157,
+        127
+      ],
+      "aspectRatio": "9:4",
+      "profileText": "#FFFFFF"
+    },
+    {
+      "id": "c07-heritage-pocket-chromatic-profile",
+      "label": "Pocket Chromatic",
+      "source": "profile-banners/pocket-chromatic.svg",
+      "safeTextRect": [
+        12,
+        14,
+        157,
+        127
+      ],
+      "aspectRatio": "9:4",
+      "profileText": "#FFFFFF"
+    },
+    {
+      "id": "c07-heritage-pocket-advance-profile",
+      "label": "Pocket Advance",
+      "source": "profile-banners/pocket-advance.svg",
+      "safeTextRect": [
+        12,
+        14,
+        157,
+        127
+      ],
+      "aspectRatio": "9:4",
+      "profileText": "#FFFFFF"
+    },
+    {
+      "id": "c07-heritage-twin-pocket-profile",
+      "label": "Twin Pocket",
+      "source": "profile-banners/twin-pocket.svg",
+      "safeTextRect": [
+        12,
+        14,
+        157,
+        127
+      ],
+      "aspectRatio": "9:4",
+      "profileText": "#FFFFFF"
+    },
+    {
+      "id": "c07-heritage-disc-dawn-profile",
+      "label": "Disc Dawn",
+      "source": "profile-banners/disc-dawn.svg",
+      "safeTextRect": [
+        12,
+        14,
+        157,
+        127
+      ],
+      "aspectRatio": "9:4",
+      "profileText": "#FFFFFF"
+    },
+    {
+      "id": "c07-heritage-midnight-disc-profile",
+      "label": "Midnight Disc",
+      "source": "profile-banners/midnight-disc.svg",
+      "safeTextRect": [
+        12,
+        14,
+        157,
+        127
+      ],
+      "aspectRatio": "9:4",
+      "profileText": "#FFFFFF"
+    },
+    {
+      "id": "c07-heritage-street-pocket-profile",
+      "label": "Street Pocket",
+      "source": "profile-banners/street-pocket.svg",
+      "safeTextRect": [
+        12,
+        14,
+        157,
+        127
+      ],
+      "aspectRatio": "9:4",
+      "profileText": "#FFFFFF"
+    },
+    {
+      "id": "c07-heritage-crystal-portable-profile",
+      "label": "Crystal Portable",
+      "source": "profile-banners/crystal-portable.svg",
+      "safeTextRect": [
+        12,
+        14,
+        157,
+        127
+      ],
+      "aspectRatio": "9:4",
+      "profileText": "#FFFFFF"
+    },
+    {
+      "id": "c07-heritage-obsidian-theatre-profile",
+      "label": "Obsidian Theatre",
+      "source": "profile-banners/obsidian-theatre.svg",
+      "safeTextRect": [
+        12,
+        14,
+        157,
+        127
+      ],
+      "aspectRatio": "9:4",
+      "profileText": "#FFFFFF"
+    },
+    {
+      "id": "c07-heritage-emerald-reactor-profile",
+      "label": "Emerald Reactor",
+      "source": "profile-banners/emerald-reactor.svg",
+      "safeTextRect": [
+        12,
+        14,
+        157,
+        127
+      ],
+      "aspectRatio": "9:4",
+      "profileText": "#FFFFFF"
+    },
+    {
+      "id": "c07-heritage-circuit-ring-profile",
+      "label": "Circuit Ring",
+      "source": "profile-banners/circuit-ring.svg",
+      "safeTextRect": [
+        12,
+        14,
+        157,
+        127
+      ],
+      "aspectRatio": "9:4",
+      "profileText": "#FFFFFF"
+    },
+    {
+      "id": "c07-heritage-speed-foundry-profile",
+      "label": "Speed Foundry",
+      "source": "profile-banners/speed-foundry.svg",
+      "safeTextRect": [
+        12,
+        14,
+        157,
+        127
+      ],
+      "aspectRatio": "9:4",
+      "profileText": "#FFFFFF"
+    },
+    {
+      "id": "c07-heritage-orbital-archive-profile",
+      "label": "Orbital Archive",
+      "source": "profile-banners/orbital-archive.svg",
+      "safeTextRect": [
+        12,
+        14,
+        157,
+        127
+      ],
+      "aspectRatio": "9:4",
+      "profileText": "#FFFFFF"
+    },
+    {
+      "id": "c07-heritage-coral-horizon-profile",
+      "label": "Coral Horizon",
+      "source": "profile-banners/coral-horizon.svg",
+      "safeTextRect": [
+        12,
+        14,
+        157,
+        127
+      ],
+      "aspectRatio": "9:4",
+      "profileText": "#FFFFFF"
+    },
+    {
+      "id": "c07-heritage-dos-workshop-profile",
+      "label": "DOS Workshop",
+      "source": "profile-banners/dos-workshop.svg",
+      "safeTextRect": [
+        12,
+        14,
+        157,
+        127
+      ],
+      "aspectRatio": "9:4",
+      "profileText": "#FFFFFF"
+    }
+  ],
+  "shelfSectionBanners": [
+    {
+      "id": "c07-heritage-eight-bit-revival-shelf",
+      "label": "Eight Bit Revival",
+      "source": "shelf-banners/eight-bit-revival.svg",
+      "safeTextRect": [
+        12,
+        10,
+        160,
+        72
+      ],
+      "aspectRatio": "15:4",
+      "sectionText": "#FFFFFF"
+    },
+    {
+      "id": "c07-heritage-sixteen-bit-dream-shelf",
+      "label": "Sixteen Bit Dream",
+      "source": "shelf-banners/sixteen-bit-dream.svg",
+      "safeTextRect": [
+        12,
+        10,
+        160,
+        72
+      ],
+      "aspectRatio": "15:4",
+      "sectionText": "#FFFFFF"
+    },
+    {
+      "id": "c07-heritage-polygon-playground-shelf",
+      "label": "Polygon Playground",
+      "source": "shelf-banners/polygon-playground.svg",
+      "safeTextRect": [
+        12,
+        10,
+        160,
+        72
+      ],
+      "aspectRatio": "15:4",
+      "sectionText": "#FFFFFF"
+    },
+    {
+      "id": "c07-heritage-indigo-vault-shelf",
+      "label": "Indigo Vault",
+      "source": "shelf-banners/indigo-vault.svg",
+      "safeTextRect": [
+        12,
+        10,
+        160,
+        72
+      ],
+      "aspectRatio": "15:4",
+      "sectionText": "#FFFFFF"
+    },
+    {
+      "id": "c07-heritage-motion-studio-shelf",
+      "label": "Motion Studio",
+      "source": "shelf-banners/motion-studio.svg",
+      "safeTextRect": [
+        12,
+        10,
+        160,
+        72
+      ],
+      "aspectRatio": "15:4",
+      "sectionText": "#FFFFFF"
+    },
+    {
+      "id": "c07-heritage-dual-deck-shelf",
+      "label": "Dual Deck",
+      "source": "shelf-banners/dual-deck.svg",
+      "safeTextRect": [
+        12,
+        10,
+        160,
+        72
+      ],
+      "aspectRatio": "15:4",
+      "sectionText": "#FFFFFF"
+    },
+    {
+      "id": "c07-heritage-pocket-chromatic-shelf",
+      "label": "Pocket Chromatic",
+      "source": "shelf-banners/pocket-chromatic.svg",
+      "safeTextRect": [
+        12,
+        10,
+        160,
+        72
+      ],
+      "aspectRatio": "15:4",
+      "sectionText": "#FFFFFF"
+    },
+    {
+      "id": "c07-heritage-pocket-advance-shelf",
+      "label": "Pocket Advance",
+      "source": "shelf-banners/pocket-advance.svg",
+      "safeTextRect": [
+        12,
+        10,
+        160,
+        72
+      ],
+      "aspectRatio": "15:4",
+      "sectionText": "#FFFFFF"
+    },
+    {
+      "id": "c07-heritage-twin-pocket-shelf",
+      "label": "Twin Pocket",
+      "source": "shelf-banners/twin-pocket.svg",
+      "safeTextRect": [
+        12,
+        10,
+        160,
+        72
+      ],
+      "aspectRatio": "15:4",
+      "sectionText": "#FFFFFF"
+    },
+    {
+      "id": "c07-heritage-disc-dawn-shelf",
+      "label": "Disc Dawn",
+      "source": "shelf-banners/disc-dawn.svg",
+      "safeTextRect": [
+        12,
+        10,
+        160,
+        72
+      ],
+      "aspectRatio": "15:4",
+      "sectionText": "#FFFFFF"
+    },
+    {
+      "id": "c07-heritage-midnight-disc-shelf",
+      "label": "Midnight Disc",
+      "source": "shelf-banners/midnight-disc.svg",
+      "safeTextRect": [
+        12,
+        10,
+        160,
+        72
+      ],
+      "aspectRatio": "15:4",
+      "sectionText": "#FFFFFF"
+    },
+    {
+      "id": "c07-heritage-street-pocket-shelf",
+      "label": "Street Pocket",
+      "source": "shelf-banners/street-pocket.svg",
+      "safeTextRect": [
+        12,
+        10,
+        160,
+        72
+      ],
+      "aspectRatio": "15:4",
+      "sectionText": "#FFFFFF"
+    },
+    {
+      "id": "c07-heritage-crystal-portable-shelf",
+      "label": "Crystal Portable",
+      "source": "shelf-banners/crystal-portable.svg",
+      "safeTextRect": [
+        12,
+        10,
+        160,
+        72
+      ],
+      "aspectRatio": "15:4",
+      "sectionText": "#FFFFFF"
+    },
+    {
+      "id": "c07-heritage-obsidian-theatre-shelf",
+      "label": "Obsidian Theatre",
+      "source": "shelf-banners/obsidian-theatre.svg",
+      "safeTextRect": [
+        12,
+        10,
+        160,
+        72
+      ],
+      "aspectRatio": "15:4",
+      "sectionText": "#FFFFFF"
+    },
+    {
+      "id": "c07-heritage-emerald-reactor-shelf",
+      "label": "Emerald Reactor",
+      "source": "shelf-banners/emerald-reactor.svg",
+      "safeTextRect": [
+        12,
+        10,
+        160,
+        72
+      ],
+      "aspectRatio": "15:4",
+      "sectionText": "#FFFFFF"
+    },
+    {
+      "id": "c07-heritage-circuit-ring-shelf",
+      "label": "Circuit Ring",
+      "source": "shelf-banners/circuit-ring.svg",
+      "safeTextRect": [
+        12,
+        10,
+        160,
+        72
+      ],
+      "aspectRatio": "15:4",
+      "sectionText": "#FFFFFF"
+    },
+    {
+      "id": "c07-heritage-speed-foundry-shelf",
+      "label": "Speed Foundry",
+      "source": "shelf-banners/speed-foundry.svg",
+      "safeTextRect": [
+        12,
+        10,
+        160,
+        72
+      ],
+      "aspectRatio": "15:4",
+      "sectionText": "#FFFFFF"
+    },
+    {
+      "id": "c07-heritage-orbital-archive-shelf",
+      "label": "Orbital Archive",
+      "source": "shelf-banners/orbital-archive.svg",
+      "safeTextRect": [
+        12,
+        10,
+        160,
+        72
+      ],
+      "aspectRatio": "15:4",
+      "sectionText": "#FFFFFF"
+    },
+    {
+      "id": "c07-heritage-coral-horizon-shelf",
+      "label": "Coral Horizon",
+      "source": "shelf-banners/coral-horizon.svg",
+      "safeTextRect": [
+        12,
+        10,
+        160,
+        72
+      ],
+      "aspectRatio": "15:4",
+      "sectionText": "#FFFFFF"
+    },
+    {
+      "id": "c07-heritage-dos-workshop-shelf",
+      "label": "DOS Workshop",
+      "source": "shelf-banners/dos-workshop.svg",
+      "safeTextRect": [
+        12,
+        10,
+        160,
+        72
+      ],
+      "aspectRatio": "15:4",
+      "sectionText": "#FFFFFF"
+    }
+  ]
+}
