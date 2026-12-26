@@ -406,6 +406,7 @@ class MainActivity :
             remember {
                 com.swordfish.lemuroid.app.shared.setup.SystemExclusionStore.open(applicationContext).observe()
             }.collectAsState(com.swordfish.lemuroid.app.shared.setup.SystemExclusionState()).value
+        val registrationOnly = remember { mutableStateOf(false) }
         val deleteCandidate = remember { mutableStateOf<Game?>(null) }
         LaunchedEffect(profileHost.activeProfile?.profileId) {
             shelfViewModel.reload(clearUndo = true)
@@ -1681,11 +1682,23 @@ class MainActivity :
                                             }
                                         }
                                     },
+                                    onRemoveRegistration =
+                                        if (mainUIState.operationInProgress) {
+                                            null
+                                        } else {
+                                            { game ->
+                                                registrationOnly.value = true
+                                                deleteCandidate.value = game
+                                            }
+                                        },
                                     onDeleteGame =
                                         if (mainUIState.operationInProgress) {
                                             null
                                         } else {
-                                            { game -> deleteCandidate.value = game }
+                                            { game ->
+                                                registrationOnly.value = false
+                                                deleteCandidate.value = game
+                                            }
                                         },
                                     onCreateModified = createModified,
                                     onOpenCartridgeManagement = { game ->
@@ -1712,15 +1725,32 @@ class MainActivity :
             }
 
             deleteCandidate.value?.let { game ->
+                val detach = registrationOnly.value
+                val vita =
+                    com.swordfish.lemuroid.app.shared.game.vita.VitaLaunchContract.titleId(
+                        game.systemId,
+                        game.fileUri,
+                    )
+                val managed =
+                    game.fileUri.startsWith("cartdeck-rii:") || game.fileName.startsWith("edition-") ||
+                        game.fileUri.contains("/cartvault-installed/") || vita != null
+                val action = if (detach) "Remove from library" else "Uninstall game"
                 val deleteProgress = remember(game.cartridgeId) { mutableStateOf(false) }
                 AlertDialog(
                     onDismissRequest = { deleteCandidate.value = null },
-                    title = { Text("Delete game media permanently?") },
+                    title = { Text("$action?") },
                     text = {
                         androidx.compose.foundation.layout.Column {
                             Text(game.displayName())
                             Text(
                                 when {
+                                    detach -> "Remove for all players. Files stay. Restore in Game Library."
+                                    vita != null -> "Remove the installed Vita title. Keep firmware and shared data."
+                                    game.fileUri.contains(
+                                        "/cartvault-installed/",
+                                    ) -> "Delete this installed copy and its tracks. The source archive stays."
+                                    game.fileName.endsWith(".cue", true) && !game.fileUri.contains("#") ->
+                                        "Delete this CUE and unshared tracks."
                                     game.fileUri.startsWith("cartdeck-rii:") || game.fileName.startsWith("edition-") ->
                                         "Remove this installation only. The original game stays."
                                     game.fileUri.contains(
@@ -1733,14 +1763,15 @@ class MainActivity :
                                     else -> "Delete the source file from storage."
                                 },
                             )
-                            Text("To keep all files, cancel and choose Hide from Shelf.")
-                            Text("Keep saves and cartridge records unless you select the option below.")
-                            androidx.compose.foundation.layout.Row {
-                                androidx.compose.material3.Checkbox(
-                                    checked = deleteProgress.value,
-                                    onCheckedChange = { deleteProgress.value = it },
-                                )
-                                Text("Also permanently delete this cartridge’s saves and records")
+                            Text("Saves, states and SafeSave backups are kept by default.")
+                            if (!managed && !detach) {
+                                androidx.compose.foundation.layout.Row {
+                                    androidx.compose.material3.Checkbox(
+                                        checked = deleteProgress.value,
+                                        onCheckedChange = { deleteProgress.value = it },
+                                    )
+                                    Text("Also permanently delete this cartridge’s saves and records")
+                                }
                             }
                         }
                     },
@@ -1753,22 +1784,36 @@ class MainActivity :
                                 val result =
                                     runCatching {
                                         withContext(Dispatchers.IO) {
-                                            LibraryIndexWork.refreshLock.withLock {
-                                                check(
-                                                    GameProcessLock.withIdleAccess(applicationContext) {
-                                                        deleteResult =
-                                                            GameDeleter(
-                                                                applicationContext,
-                                                                retrogradeDb,
-                                                                cartridgeSaveBinding,
-                                                                CustomCoverManager(applicationContext),
-                                                            ).delete(
-                                                                game,
-                                                                vaultVisibility,
-                                                                deleteProgress = removeProgress,
-                                                            )
-                                                    },
-                                                ) { "Close the running game first" }
+                                            if (vita != null && !detach) {
+                                                VitaInstalledCatalogue.uninstall(
+                                                    applicationContext,
+                                                    retrogradeDb,
+                                                    vita,
+                                                )
+                                            } else {
+                                                LibraryIndexWork.refreshLock.withLock {
+                                                    check(
+                                                        GameProcessLock.withIdleAccess(applicationContext) {
+                                                            val deleter =
+                                                                GameDeleter(
+                                                                    applicationContext,
+                                                                    retrogradeDb,
+                                                                    cartridgeSaveBinding,
+                                                                    CustomCoverManager(applicationContext),
+                                                                )
+                                                            if (detach) {
+                                                                deleter.removeRegistration(game)
+                                                            } else {
+                                                                deleteResult =
+                                                                    deleter.delete(
+                                                                        game,
+                                                                        vaultVisibility,
+                                                                        deleteProgress = removeProgress,
+                                                                    )
+                                                            }
+                                                        },
+                                                    ) { "Close the running game first" }
+                                                }
                                             }
                                         }
                                     }
@@ -1779,7 +1824,9 @@ class MainActivity :
                                     // restore the deleted game.
                                     val cleanupFailures = deleteResult?.cleanupFailures.orEmpty()
                                     if (cleanupFailures.isEmpty()) {
-                                        refreshMessages.showSnackbar("Game deleted")
+                                        refreshMessages.showSnackbar(
+                                            if (detach) "Registration removed" else "Uninstalled",
+                                        )
                                     } else {
                                         refreshMessages.showSnackbar(
                                             "Game deleted. Could not clean up: " +
@@ -1799,7 +1846,7 @@ class MainActivity :
                                     )
                                 }
                             }
-                        }) { Text("Delete permanently") }
+                        }) { Text(action) }
                     },
                     dismissButton = {
                         TextButton(onClick = { deleteCandidate.value = null }) {

@@ -28,6 +28,7 @@ class DisplayEngineOptions(private val context: Context) {
     )
 
     enum class GraphicsCategory(val title: String, val detail: String) {
+        LIGHTING("Lighting and colour", "Higher precision can change the original shading or dithering."),
         PERFORMANCE("Performance", "Threading and frame pacing"),
         WIDESCREEN(
             "Widescreen",
@@ -365,6 +366,27 @@ class DisplayEngineOptions(private val context: Context) {
                             restartRequired = true,
                         ),
                         Option(
+                            key = "dolphin_pixel_lighting",
+                            title = "Per-pixel lighting",
+                            values = listOf("disabled", "enabled"),
+                            labels = listOf("Original lighting", "Per-pixel · higher GPU load"),
+                            restartRequired = true,
+                        ),
+                        Option(
+                            key = "dolphin_force_true_color",
+                            title = "Colour precision",
+                            values = listOf("disabled", "enabled"),
+                            labels = listOf("Original dithering", "24-bit colour"),
+                            restartRequired = true,
+                        ),
+                        Option(
+                            key = "dolphin_force_texture_filtering_mode",
+                            title = "Texture filtering",
+                            values = listOf("0", "1", "2"),
+                            labels = listOf("Game default", "Nearest · crisp", "Linear · smooth"),
+                            restartRequired = true,
+                        ),
+                        Option(
                             key = "dolphin_max_anisotropy",
                             title = "Anisotropic filtering",
                             values = listOf("0", "1", "2", "3", "4"),
@@ -505,6 +527,7 @@ class DisplayEngineOptions(private val context: Context) {
                 setOf(
                     "dolphin_efb_scale",
                     "dolphin_anti_aliasing",
+                    "dolphin_force_texture_filtering_mode",
                     "dolphin_max_anisotropy",
                     "citra_resolution_factor",
                     "play_res_multi",
@@ -518,6 +541,7 @@ class DisplayEngineOptions(private val context: Context) {
         }
 
         fun graphicsCategory(key: String): GraphicsCategory? {
+            if (key in setOf("dolphin_pixel_lighting", "dolphin_force_true_color")) return GraphicsCategory.LIGHTING
             if (key in setOf("reicast_threaded_rendering", "reicast_vblank_pacing"))return GraphicsCategory.PERFORMANCE
             if (key in setOf("reicast_widescreen_cheats", "reicast_widescreen_hack", "dolphin_widescreen_hack")) {
                 return GraphicsCategory.WIDESCREEN

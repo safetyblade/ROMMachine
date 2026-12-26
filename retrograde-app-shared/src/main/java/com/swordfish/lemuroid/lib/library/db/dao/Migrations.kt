@@ -4,6 +4,13 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 object Migrations {
+    val VERSION_14_15: Migration =
+        object : Migration(14, 15) {
+            override fun migrate(database: SupportSQLiteDatabase) {
+                database.execSQL("ALTER TABLE retired_cartridges ADD COLUMN removedFiles TEXT")
+            }
+        }
+
     val VERSION_13_14: Migration =
         object : Migration(13, 14) {
             override fun migrate(database: SupportSQLiteDatabase) {

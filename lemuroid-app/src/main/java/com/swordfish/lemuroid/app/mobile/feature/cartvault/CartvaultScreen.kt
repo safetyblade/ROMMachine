@@ -52,6 +52,7 @@ import com.swordfish.lemuroid.lib.library.SystemID
 import com.swordfish.lemuroid.lib.library.db.entity.Game
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
@@ -88,6 +89,7 @@ internal fun CartvaultScreen(
     restartModified: ((Game) -> Unit)? = null,
 ) {
     var page by rememberSaveable { mutableStateOf(initialPage) }
+    var archiveReturn by rememberSaveable { mutableStateOf("home") }
     var requestedGame by rememberSaveable { mutableStateOf(patchBaseId) }
     LaunchedEffect(initialPage) {
         if (initialPage != "home") {
@@ -97,7 +99,7 @@ internal fun CartvaultScreen(
         }
     }
     BackHandler(enabled = page != "home") {
-        page = "home"
+        page = if (page == "archive") archiveReturn else "home"
         requestedGame = null
     }
 
@@ -116,6 +118,13 @@ internal fun CartvaultScreen(
                 ScreenshotGallery(games) { page = "home" }
                 return@Surface
             }
+            if (page == "archive" && (titleDatabase == null || !enabled)) {
+                Column(Modifier.padding(16.dp)) {
+                    Text("Wait for library setup or refresh to finish, then try again.")
+                    OutlinedButton(onClick = { page = archiveReturn }) { Text("Back") }
+                }
+                return@Surface
+            }
             if (page == "archive" && titleDatabase != null) {
                 ArchiveInstallation(
                     titleDatabase,
@@ -123,7 +132,7 @@ internal fun CartvaultScreen(
                     onOpenGuest,
                     onOpenCartridge,
                     onOpenShelf,
-                ) { page = "library" }
+                ) { page = archiveReturn }
                 return@Surface
             }
             if (page == "patch") {
@@ -144,6 +153,18 @@ internal fun CartvaultScreen(
             ) {
                 if (page == "home") {
                     VaultSection("Library")
+                    VaultDestinationTile(
+                        VaultDestination(
+                            "Install from archive",
+                            "Select games from a ZIP or 7z file",
+                            R.drawable.cartdeck_brand_shelf,
+                            "archive",
+                        ),
+                        Modifier.fillMaxWidth(),
+                    ) {
+                        archiveReturn = "home"
+                        page = "archive"
+                    }
                     VaultDestinationRow(
                         VaultDestination(
                             "Game Library",
@@ -331,7 +352,9 @@ internal fun CartvaultScreen(
                         "library", "sources" -> {
                             com.swordfish.lemuroid.app.mobile.feature.help.TopicHelp("archive_help", "Archive help")
                             Text("Game Library", style = MaterialTheme.typography.titleLarge)
+                            if (titleDatabase != null) RemovedGames(titleDatabase, enabled, authoriseVita)
                             OutlinedButton(onClick = {
+                                archiveReturn = "library"
                                 page = "archive"
                             }, enabled = enabled && titleDatabase != null, modifier = Modifier.fillMaxWidth()) {
                                 Text(
@@ -587,4 +610,59 @@ internal fun VaultSection(label: String) {
         color = MaterialTheme.colorScheme.primary,
         fontWeight = FontWeight.SemiBold,
     )
+}
+
+@Composable
+private fun RemovedGames(
+    database: com.swordfish.lemuroid.lib.library.db.RetrogradeDatabase,
+    enabled: Boolean,
+    approve: suspend () -> Boolean,
+) {
+    val context = LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var revision by rememberSaveable { mutableStateOf(0) }
+    var busy by androidx.compose.runtime.remember { mutableStateOf(false) }
+    var status by rememberSaveable { mutableStateOf("") }
+    val removed by produceState(emptyList<com.swordfish.lemuroid.lib.library.db.entity.RetiredCartridge>(), revision) {
+        value =
+            withContext(Dispatchers.IO) {
+                database.retiredCartridgeDao().selectAll().filter { it.removedFiles != null }
+            }
+    }
+    if (status.isNotBlank()) Text(status)
+    if (removed.isEmpty()) return
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    OutlinedButton(onClick = { expanded = !expanded }) { Text("Removed games · ${removed.size}") }
+    if (expanded) {
+        for (entry in removed) {
+            OutlinedButton(enabled = enabled && !busy, onClick = {
+                busy = true
+                scope.launch {
+                    try {
+                        if (!approve()) {
+                            status = "Manager approval required."
+                            return@launch
+                        }
+                        val restored =
+                            withContext(Dispatchers.IO) {
+                                com.swordfish.lemuroid.app.shared.library.LibraryIndexWork.refreshLock.withLock {
+                                    com.swordfish.lemuroid.app.shared.game.GameProcessLock.withIdleAccess(context) {
+                                        com.swordfish.lemuroid.app.shared.library.GameDeleter.restoreRegistration(
+                                            database,
+                                            entry,
+                                        )
+                                    }
+                                }
+                            }
+                        status = if (restored) "Restored. Keep storage connected." else "Close the running game first."
+                        revision++
+                    } catch (e: Exception) {
+                        status = "Could not restore. Check whether this game is already registered."
+                    } finally {
+                        busy = false
+                    }
+                }
+            }) { Text("Restore · ${entry.displayName()} · ${entry.systemId.uppercase()}") }
+        }
+    }
 }

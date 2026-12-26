@@ -29,6 +29,8 @@ data class RetiredCartridge(
     val legacyFileName: String?,
     val legacySourceUri: String?,
     val retiredAt: Long,
+    // Null denotes ordinary retirement. A non-null list retains ownership until explicit reimport.
+    val removedFiles: String? = null,
 ) {
     fun restore(candidate: Game): Game {
         require(candidate.systemId == systemId) { "Cartridge system mismatch" }

@@ -40,6 +40,7 @@ fun MainGameContextActions(
     onCreateModified: ((Game) -> Unit)? = null,
     onOpenVault: (() -> Unit)? = null,
     onHideFromShelf: ((Game) -> Unit)? = null,
+    onRemoveRegistration: ((Game) -> Unit)? = null,
     onDeleteGame: ((Game) -> Unit)? = null,
     onShelfFlip: ((Game) -> Unit)? = null,
 ) {
@@ -163,9 +164,21 @@ fun MainGameContextActions(
                         },
                     )
                 }
-                if (onDeleteGame != null) {
+                if (onRemoveRegistration != null) {
                     ContextActionEntry(
-                        label = "Delete game",
+                        label = "Remove from library",
+                        icon = R.drawable.cartdeck_action_folder,
+                        onClick = {
+                            dismiss()
+                            onRemoveRegistration(selectedGame)
+                        },
+                    )
+                }
+                if (onDeleteGame != null) {
+                    androidx.compose.material3.HorizontalDivider()
+                    ContextActionEntry(
+                        label = "Uninstall game",
+                        destructive = true,
                         icon = R.drawable.cartdeck_action_close,
                         onClick = {
                             dismiss()
@@ -222,6 +235,7 @@ private fun ContextActionEntry(
     modifier: Modifier = Modifier,
     label: String,
     icon: Int,
+    destructive: Boolean = false,
     onClick: () -> Unit,
 ) {
     Row(
@@ -239,6 +253,12 @@ private fun ContextActionEntry(
         )
         Text(
             modifier = Modifier.padding(start = 16.dp),
+            color =
+                if (destructive) {
+                    androidx.compose.material3.MaterialTheme.colorScheme.error
+                } else {
+                    androidx.compose.material3.LocalContentColor.current
+                },
             text = label,
         )
     }

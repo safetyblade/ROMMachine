@@ -41,6 +41,7 @@ import com.swordfish.lemuroid.app.shared.game.DiscTimingPreferences
 import com.swordfish.lemuroid.app.shared.game.DisplayEngineOptions
 import com.swordfish.lemuroid.app.shared.game.DisplaySettingsStore
 import com.swordfish.lemuroid.app.shared.game.DualScreen
+import com.swordfish.lemuroid.app.shared.game.GraphicsQuality
 import com.swordfish.lemuroid.app.shared.game.ImageQuality
 import com.swordfish.lemuroid.app.shared.game.NativeSmartVisual
 import com.swordfish.lemuroid.app.shared.game.ShaderChooser
@@ -175,6 +176,7 @@ fun DisplaySettingsScreen(
 
     @Composable
     fun androidx.compose.foundation.layout.ColumnScope.ImageProcessing() {
+        Text("Screen effects", style = MaterialTheme.typography.titleLarge)
         Text("Image Quality", style = MaterialTheme.typography.titleMedium)
         Text(
             "Choose how gameplay looks. SmartVisual changes image processing, not game resolution or screen fit.",
@@ -431,7 +433,8 @@ fun DisplaySettingsScreen(
             Text("Bundled widescreen patch", style = MaterialTheme.typography.titleMedium)
             Text(
                 "Save in the game before switching. Reopen to apply or remove the patch on a matching " +
-                    "ISO or GCM disc. A change may skip automatic resume.",
+                    "ISO, GCM or Nintendo CISO. A match uses a wide frame without the hack. " +
+                    "Reopen with the patch off to restore your settings. Resume may be skipped.",
             )
             GameMenuLink(if (enabled) "Patch requested · Turn off" else "Off · Request patch", enabled = editable) {
                 scope.launch {
@@ -481,11 +484,46 @@ fun DisplaySettingsScreen(
                     listOf(NativeSmartVisual.hakuxEdges, NativeSmartVisual.hakuxUpscale)
                 else -> emptyList()
             }
+        var consoleDefaults by androidx.compose.runtime.saveable.rememberSaveable(cartridge, namespace) {
+            mutableStateOf(false)
+        }
+        val target = if (consoleDefaults) null else cartridge
+        val editing = if (consoleDefaults) rememberDisplaySettings(null) else snapshot
+        if (!libretro && cartridge != null && startupOptions.isNotEmpty()) {
+            Text("Graphics quality", style = MaterialTheme.typography.titleMedium)
+            Text(if (consoleDefaults) "Editing console defaults for this engine." else "Editing this cartridge.")
+            GameMenuLink(if (consoleDefaults) "Edit this game" else "Edit console defaults") {
+                consoleDefaults = !consoleDefaults
+            }
+            val ns = startupOptions.first().namespace
+            val keys =
+                startupOptions.map { it.key } +
+                    if (ns == NativeSmartVisual.ARMSX2_NAMESPACE) {
+                        listOf(NativeSmartVisual.RENDERER)
+                    } else {
+                        emptyList()
+                    }
+            if (keys.any { "$ns:$it" in editing.own.engineOptions }) {
+                GameMenuLink(
+                    if (consoleDefaults) "Reset engine defaults" else "Use console graphics defaults",
+                    enabled = editable,
+                ) {
+                    scope.launch {
+                        message =
+                            withContext(Dispatchers.IO) {
+                                runCatching { store.updateEngineOptions(target, ns, keys.associateWith { null }) }.fold(
+                                    { "Reopen the game to apply." }, { "Could not restore the graphics defaults." },
+                                )
+                            }
+                    }
+                }
+            }
+        }
         if (!libretro && cartridge != null) {
             for (option in startupOptions) {
                 Text(option.title, style = MaterialTheme.typography.titleMedium)
                 Text("Requires reopening the game. Engine default is retained until explicitly selected.")
-                val saved = snapshot.effective.engineOptions["${option.namespace}:${option.key}"]
+                val saved = editing.effective.engineOptions["${option.namespace}:${option.key}"]
                 for ((value, label) in option.values) {
                     GameMenuLink(label + if (saved == value) " · saved" else "", enabled = editable) {
                         scope.launch {
@@ -493,7 +531,7 @@ fun DisplaySettingsScreen(
                                 withContext(Dispatchers.IO) {
                                     runCatching {
                                         store.setEngineOption(
-                                            cartridge, option.namespace, option.key, value, option.values.keys,
+                                            target, option.namespace, option.key, value, option.values.keys,
                                         )
                                     }.fold(
                                         { "Saved. Reopen the game to apply." },
@@ -507,9 +545,9 @@ fun DisplaySettingsScreen(
         }
         if (!libretro && selectedEngine?.host == NativeEngineRegistry.Host.ARMSX2_ANDROID && cartridge != null) {
             val selected =
-                snapshot.effective.engineOptions[
+                editing.effective.engineOptions[
                     "${NativeSmartVisual.ARMSX2_NAMESPACE}:${NativeSmartVisual.RENDERER}",
-                ] ?: NativeSmartVisual.armsx2Renderer(context, cartridge)
+                ] ?: NativeSmartVisual.armsx2Renderer(context, target)
             Text("Graphics backend", style = MaterialTheme.typography.titleMedium)
             Text("Requires reopening the game. Uses the stock system driver.")
             for (renderer in NativeSmartVisual.renderers) {
@@ -517,7 +555,7 @@ fun DisplaySettingsScreen(
                     scope.launch {
                         message =
                             withContext(Dispatchers.IO) {
-                                runCatching { NativeSmartVisual.setArmsx2Renderer(context, cartridge, renderer) }
+                                runCatching { NativeSmartVisual.setArmsx2Renderer(context, target, renderer) }
                                     .fold(
                                         { "Saved. Reopen the game to apply $renderer." },
                                         { "Renderer preference was not saved." },
@@ -542,6 +580,69 @@ fun DisplaySettingsScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+        val qualityOptions = engineOptions.filter { DisplayEngineOptions.graphicsCategory(it.key) != null }
+        if (libretro && namespace != null && cartridge != null && qualityOptions.isNotEmpty()) {
+            val original = GraphicsQuality.preset(qualityOptions, false)
+            val enhanced = GraphicsQuality.preset(qualityOptions, true)
+
+            fun applyBatch(changes: Map<String, String?>) {
+                scope.launch {
+                    message =
+                        withContext(Dispatchers.IO) {
+                            runCatching { store.updateEngineOptions(target, namespace, changes) }.fold(
+                                { "Saved. Reopen the game to apply renderer changes." },
+                                { "Could not save graphics. Check available storage." },
+                            )
+                        }
+                }
+            }
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Graphics quality", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        if (consoleDefaults) {
+                            "Editing console defaults for this engine. Game overrides still win."
+                        } else {
+                            "Editing this cartridge. Unchanged options follow console defaults."
+                        },
+                    )
+                    GameMenuLink(if (consoleDefaults) "Edit this game" else "Edit console defaults") {
+                        consoleDefaults = !consoleDefaults
+                    }
+                    if (original.isNotEmpty()) {
+                        val state =
+                            when {
+                                original.all {
+                                        (k, v) ->
+                                    editing.effective.engineOptions["$namespace:$k"] == v
+                                } -> "Original"
+                                enhanced.all {
+                                        (k, v) ->
+                                    editing.effective.engineOptions["$namespace:$k"] == v
+                                } -> "Enhanced"
+                                original.keys.none { "$namespace:$it" in editing.effective.engineOptions } ->
+                                    "Engine default"
+                                else -> "Custom"
+                            }
+                        Text("Detail · $state")
+                        Text(
+                            "Higher detail may slow play. Screen size stays unchanged. Reopen to apply.",
+                        )
+                        GameMenuLink("Original detail", enabled = editable) { applyBatch(original) }
+                        GameMenuLink("Enhanced detail", enabled = editable) { applyBatch(enhanced) }
+                    }
+                    Text("Custom · Adjust individual renderer options below.")
+                    if (qualityOptions.any { "$namespace:${it.key}" in editing.own.engineOptions }) {
+                        GameMenuLink(
+                            if (consoleDefaults) "Reset engine defaults" else "Use console graphics defaults",
+                            enabled = editable,
+                        ) {
+                            applyBatch(qualityOptions.associate { it.key to null })
+                        }
+                    }
+                }
+            }
+        }
         for (category in DisplayEngineOptions.GraphicsCategory.entries) {
             val matching =
                 engineOptions.filter { DisplayEngineOptions.graphicsCategory(it.key) == category }
@@ -556,7 +657,7 @@ fun DisplaySettingsScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     for (option in matching) {
-                        val saved = snapshot.effective.engineOptions["$namespace:${option.key}"]
+                        val saved = editing.effective.engineOptions["$namespace:${option.key}"]
                         val prior =
                             legacyPrefsSnapshot[
                                 CoreVariablesManager.computeSharedPreferenceKey(
@@ -599,7 +700,7 @@ fun DisplaySettingsScreen(
                                         withContext(Dispatchers.IO) {
                                             runCatching {
                                                 store.setEngineOption(
-                                                    cartridge,
+                                                    target,
                                                     requireNotNull(namespace),
                                                     option.key,
                                                     value,

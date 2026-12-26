@@ -627,6 +627,10 @@ internal object HelpCentreCatalog {
                     listOf(
                         "Open Game Menu → Graphics for supported resolution, filters and widescreen effects. " +
                             "Use Display for screen size and aspect ratio, and Appearance for borders.",
+                        "Use Original detail or Enhanced detail where available. Edit console defaults applies " +
+                            "to this console and engine. Choose Use console graphics defaults to inherit.",
+                        "Screen effects include CRT, LCD, sharp pixels and smoothing on supported engines. " +
+                            "Colour correction replaces the active look until switched off.",
                         "Choose Authentic where available to return to the original look. Check individual " +
                             "game overrides too. Graphics changes leave native saves intact.",
                     ),
@@ -1562,6 +1566,9 @@ internal object HelpCentreCatalog {
                     listOf(
                         "In Display choose Force standard (4:3) for a fixed shape. Auto follows the game and " +
                             "may switch during videos. Screen size controls the space used within the layout.",
+                        "On matching ISO, GCM and Nintendo CISO discs, requesting a verified 16:9 patch " +
+                            "uses a wide frame and suppresses the geometry hack for that session. Compare scenery " +
+                            "at the same camera position. A wider frame alone does not prove a patch worked.",
                         "Save in the game before switching patches. Changing the patch may skip automatic resume.",
                         "In Graphics turn off the geometry hack and bundled patch, then exit and reopen. A " +
                             "forced wide frame alone cannot reveal more of the scene. A hack can distort menus. A" +
@@ -1721,12 +1728,33 @@ internal object HelpCentreCatalog {
                 actions = listOf(HelpActionTarget.OPEN_CARTVAULT),
             ),
             HelpArticle(
+                id = "shelf_uninstall",
+                category = HelpCategory.GETTING_STARTED_SHELF,
+                title = "How do I uninstall a game or restore a removed cartridge?",
+                summary = "Open Full Setup → More actions from the Shelf.",
+                body =
+                    listOf(
+                        "Hide keeps registration. Remove from library skips refresh and keeps files. " +
+                            "Use CARTVAULT → Game Library → Removed games to restore the registration.",
+                        "Uninstall game deletes owned media for all players. Keep the default to retain progress. " +
+                            "A managed archive copy or modification can be removed without deleting the original.",
+                        "Uninstall targets linked archives. Shared files and uncertain groups " +
+                            "are protected. Reconnect storage and grant write access to the same folder to retry.",
+                    ),
+                keywords = listOf("uninstall", "delete", "remove", "restore", "saves"),
+                relatedIds = listOf("archive_help"),
+                actions = listOf(HelpActionTarget.OPEN_CARTVAULT),
+            ),
+            HelpArticle(
                 id = "archive_help",
                 category = HelpCategory.GETTING_STARTED_SHELF,
                 title = "Why is a ZIP or 7z missing after refresh?",
                 summary = "Check the contents and the selected folder.",
                 body =
                     listOf(
+                        "Choose CARTVAULT → Install from archive or use Game Library. Select ZIP or 7z, " +
+                            "review the games and storage, then install. This creates independent copies. " +
+                            "Automatic refresh is a separate operation.",
                         "Only supported games inside readable archives can appear. A patch package belongs " +
                             "in CARTPATCH or Riivolution. Use PlayStation Vita management for installable Vita " +
                             "packages.",

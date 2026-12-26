@@ -240,7 +240,9 @@ class GameViewModelRetroGameView(
             } else {
                 "verified_group"
             }
-        return "disc=$patchIdentity launch_request=$patchRequested match=$match submitted=$submitted visual=unknown"
+        val frame = if (matchedCode != null) "16:9_hack_off" else "preferences"
+        return "disc=$patchIdentity launch_request=$patchRequested match=$match submitted=$submitted " +
+            "frame_policy=$frame visual=unknown"
     }
 
     // A quick state can contain guest RAM written by a previous code. Never delete
@@ -249,7 +251,9 @@ class GameViewModelRetroGameView(
 
     internal fun recordProjection() {
         val key = receiptKey ?: return
-        appContext.getSharedPreferences("dolphin-projection", 0).edit().putBoolean(key, matchedCode != null).apply()
+        appContext.getSharedPreferences("dolphin-projection", 0).edit()
+            .putBoolean(key, matchedCode != null)
+            .putString("$key.disc", patchIdentity.takeIf { matchedCode != null }).apply()
     }
 
     private val observesPerformance = systemCoreConfig.coreID in setOf(CoreID.DOLPHIN_MODERN, CoreID.PLAY_MODERN)
@@ -598,14 +602,16 @@ class GameViewModelRetroGameView(
                                 run {
                                     val saved = applicationContext.getSharedPreferences("dolphin-projection", 0)
                                     val prior = saved.all[projectionKey] as? Boolean
+                                    val priorDisc = saved.getString("$projectionKey.disc", null)
                                     val choice = launchDisplay.own.engineOptions[DolphinPresentation.PATCH]
-                                    DolphinPresentation.skipResume(prior, choice, wideCode != null)
+                                    DolphinPresentation.skipResume(prior, choice, wideCode != null) ||
+                                        (wideCode != null && priorDisc != patchIdentity)
                                 }
                         if (requestWide && wideCode == null) {
                             withContext(Dispatchers.Main) {
                                 android.widget.Toast.makeText(
                                     applicationContext,
-                                    "No matching bundled widescreen patch for this disc. Graphics unchanged.",
+                                    "No matching disc code. Check the region and use a raw ISO, GCM or Nintendo CISO.",
                                     android.widget.Toast.LENGTH_LONG,
                                 ).show()
                             }
@@ -658,7 +664,9 @@ class GameViewModelRetroGameView(
                             )
                         val projectionOptions =
                             if (dolphin) {
-                                DolphinPresentation.options(system.id, display.engineOptions, displayNamespace)
+                                DolphinPresentation.options(
+                                    system.id, display.engineOptions, displayNamespace, wideCode != null,
+                                )
                             } else {
                                 emptyList()
                             }
@@ -1279,7 +1287,13 @@ class GameViewModelRetroGameView(
         val refresh = CoreOptionRefresh.recoveryRefresh(system.id, desired)
         val live =
             if (systemCoreConfig.coreID == CoreID.DOLPHIN_MODERN) {
-                val projection = DolphinPresentation.options(system.id, display.engineOptions, namespace)
+                val projection =
+                    DolphinPresentation.options(
+                        system.id,
+                        display.engineOptions,
+                        namespace,
+                        matchedCode != null,
+                    )
                 DolphinPresentation.refresh(system.id, DolphinPresentation.reconcile(refresh, projection))
             } else {
                 refresh

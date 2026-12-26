@@ -24,6 +24,7 @@ internal object DolphinPresentation {
         system: SystemID,
         saved: Map<String, String>,
         namespace: String,
+        patched: Boolean = false,
     ): List<CoreVariable> {
         if (system != SystemID.GAMECUBE && system != SystemID.WII) return emptyList()
 
@@ -38,8 +39,10 @@ internal object DolphinPresentation {
             return choice?.let { CoreVariable(key, it) }
         }
         return listOfNotNull(
-            value(ASPECT, setOf("0", "1", "2"), "0"),
-            value(HACK, setOf("enabled", "disabled"), "disabled"),
+            // A matched 16:9 projection needs a wide frame, never a second geometry correction.
+            // Session-only overrides leave the unpatched preferences intact.
+            if (patched) CoreVariable(ASPECT, "1") else value(ASPECT, setOf("0", "1", "2"), "0"),
+            if (patched) CoreVariable(HACK, "disabled") else value(HACK, setOf("enabled", "disabled"), "disabled"),
             saved["$namespace:$SCALE"]?.takeIf { it in setOf("1", "2", "3") }?.let { CoreVariable(SCALE, it) },
         )
     }

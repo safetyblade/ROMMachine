@@ -54,6 +54,80 @@ class DisplayPatchTest {
         )
     }
 
+    @Test fun cisoAtThreeTimesScaleSelectsTheDiscCodeWithoutStackingTheHack() {
+        val header = ByteArray(32)
+        "GXXE01".toByteArray().copyInto(header)
+        header[7] = 0
+        java.nio.ByteBuffer.wrap(header).putInt(28, 0xc2339f3d.toInt())
+        val ciso = ByteArray(0x8000) + header
+        "CISO".toByteArray().copyInto(ciso)
+        ciso[6] = 32
+        ciso[8] = 1
+
+        fun read(bytes: ByteArray) =
+            DolphinWidePatch.header { dest, offset ->
+                val count = minOf(71, dest.size - offset, bytes.size - offset)
+                bytes.copyInto(dest, offset, offset, offset + count)
+                count
+            }
+        assertTrue(read(ciso).contentEquals(read(header)))
+        val buffer = java.io.ByteArrayOutputStream()
+        ZipOutputStream(buffer).use { zip ->
+            zip.putNextEntry(ZipEntry("GameSettings/GXXE01.ini"))
+            val code =
+                "[ActionReplay]\n$16:9 Widescreen\n044ED860 3FC962F9\n" +
+                    "[AR_RetroAchievements_Verified]\n$16:9 Widescreen"
+            zip.write(code.toByteArray())
+        }
+        val bundle =
+            System.getenv("CARTDECK_DISC_SETTINGS")?.let { java.io.File(it).readBytes() } ?: buffer.toByteArray()
+        val match = DolphinWidePatch.match(read(ciso), bundle.inputStream())
+        assertTrue(match.disc == "GXXE01" && match.revision == 0 && match.code == "044ED860 3FC962F9")
+        val policy = DolphinPresentation
+        val saved = mapOf("gc:${policy.HACK}" to "enabled", "gc:${policy.SCALE}" to "3")
+
+        fun values(active: Boolean) =
+            policy.options(
+                com.swordfish.lemuroid.lib.library.SystemID.GAMECUBE,
+                saved,
+                "gc",
+                active,
+            ).associate { it.key to it.value }
+        val on = values(true)
+        assertTrue(on[policy.ASPECT] == "1" && on[policy.HACK] == "disabled" && on[policy.SCALE] == "3")
+        assertTrue(values(false)[policy.HACK] == "enabled" && values(false)[policy.ASPECT] == "0")
+        assertTrue(runCatching { read(ciso.copyOf(0x8001)) }.isFailure)
+        ciso[8] = 0
+        assertTrue(runCatching { read(ciso) }.isFailure)
+    }
+
+    @Test fun exactRevisionOnlyAndDoubleDashV2() {
+        val out = java.io.ByteArrayOutputStream()
+        ZipOutputStream(out).use { zip ->
+            for (name in listOf("GALE01r0", "GM4E01")) {
+                zip.putNextEntry(ZipEntry("GameSettings/$name.ini"))
+                val group = if (name == "GM4E01") "16:9 Widescreen v2" else "Proper 16:9 Widescreen Support"
+                val ini = "[Gecko]\n$$group [Author]\n04003F20 809F4EB4\n[Gecko_RetroAchievements_Verified]\n$$group"
+                zip.write(ini.toByteArray())
+            }
+        }
+        val bundle = System.getenv("CARTDECK_DISC_SETTINGS")?.let { java.io.File(it).readBytes() } ?: out.toByteArray()
+
+        fun code(
+            id: String,
+            revision: Int,
+        ): String? {
+            val header = id.toByteArray().copyOf(32)
+            header[7] = revision.toByte()
+            java.nio.ByteBuffer.wrap(header).putInt(28, 0xc2339f3d.toInt())
+            return DolphinWidePatch.match(header, bundle.inputStream()).code
+        }
+        assertTrue(code("GM4E01", 0)?.startsWith("04003F20 809F4EB4") == true)
+        assertTrue(code("GALE01", 0) != null)
+        assertTrue(code("GALE01", 1) == null)
+        assertTrue(code("GM8E01", 0) == null)
+    }
+
     @Test fun changingBundledCodeDoesNotResumePatchedGuestRam() {
         val policy = DolphinPresentation
         assertTrue(policy.skipResume(true, "off", false))

@@ -14,9 +14,11 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.room.Room
 import com.swordfish.lemuroid.app.mobile.feature.filemanager.FileManagerDestination
 import com.swordfish.lemuroid.app.mobile.feature.product.SafeSaveRecordedLibrary
@@ -714,6 +716,94 @@ class Stage3BTo3DVerificationTest {
         }
         compose.onNodeWithText("Select the fonts PUP.").assertIsDisplayed()
         capture("guided-console-receipts")
+    }
+
+    @Test
+    @Config(qualifiers = "w780dp-h390dp-land")
+    fun bothArchiveRoutesUseSameInstaller() {
+        val db = Room.inMemoryDatabaseBuilder(compose.activity, RetrogradeDatabase::class.java).build()
+        try {
+            compose.setContent {
+                CartridgeLibraryTheme {
+                    com.swordfish.lemuroid.app.mobile.feature.cartvault.CartvaultScreen(
+                        enabled = true,
+                        games = emptyList(),
+                        onOpenGuest = {},
+                        onOpenShelf = {},
+                        titleDatabase = db,
+                    )
+                }
+            }
+            compose.onNodeWithText("Install from archive").performScrollTo().performClick()
+            compose.onNodeWithText("Choose ZIP or 7z").assertIsDisplayed()
+            capture("graphics-archive")
+            compose.onNodeWithText("‹ Library").performClick()
+            compose.onNodeWithText("Game Library").performScrollTo().performClick()
+            compose.onNodeWithText("Install from archive").performScrollTo().performClick()
+            compose.onNodeWithText("Choose ZIP or 7z").assertIsDisplayed()
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w393dp-h852dp-port")
+    fun graphicsDetail() {
+        val game = sampleGames().first().copy(systemId = "gc", title = "Pokémon XD")
+        val config =
+            com.swordfish.lemuroid.lib.library.GameSystem.findById("gc").systemCoreConfigs.first()
+                .copy(coreID = com.swordfish.lemuroid.lib.library.CoreID.DOLPHIN_MODERN)
+        compose.setContent {
+            CartridgeLibraryTheme {
+                com.swordfish.lemuroid.app.mobile.feature.gamemenu.DisplaySettingsScreen(
+                    game,
+                    libretroHost = true,
+                    coreConfig = config,
+                    initialSection = "Graphics",
+                )
+            }
+        }
+        compose.onNodeWithText("Graphics quality").performScrollTo().assertIsDisplayed()
+        capture("graphics-quality")
+        compose.onNodeWithText("Edit console defaults").performScrollTo().performClick()
+        compose.onNodeWithText("Enhanced detail").performScrollTo().performClick()
+        val store = com.swordfish.lemuroid.app.shared.game.DisplaySettingsStore(compose.activity)
+        val key = "gc:DOLPHIN_MODERN:dolphin_efb_scale"
+        compose.waitUntil(5000) { store.read(null).own.engineOptions[key] == "2" }
+        compose.onNodeWithText("Edit this game").performScrollTo().performClick()
+        compose.onNodeWithText("Original detail").performScrollTo().performClick()
+        compose.waitUntil(5000) { store.read(game.cartridgeId).own.engineOptions[key] == "1" }
+        assertTrue(store.read(null).own.engineOptions[key] == "2")
+        compose.waitUntil(5000) {
+            compose.onAllNodesWithText("Use console graphics defaults").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithText("Use console graphics defaults").performScrollTo().performClick()
+        compose.waitUntil(5000) { store.read(game.cartridgeId).effective.engineOptions[key] == "2" }
+    }
+
+    @Test
+    fun distinctRemovalActions() {
+        var action = ""
+        compose.setContent {
+            CartridgeLibraryTheme {
+                androidx.compose.material3.Surface {
+                    androidx.compose.foundation.layout.Column {
+                        MainGameContextActions(
+                            sampleGames().first(), "More actions", {}, {}, emptyList(), { _, _ -> },
+                            false, {}, { _, _ -> }, {}, { _, _ -> }, {}, onHideFromShelf = { action = "hide" },
+                            onRemoveRegistration = { action = "remove" }, onDeleteGame = { action = "uninstall" },
+                        )
+                    }
+                }
+            }
+        }
+        capture("graphics-removal")
+        compose.onNodeWithText("Hide from Shelf").performClick()
+        assertTrue(action == "hide")
+        compose.onNodeWithText("Remove from library").performClick()
+        assertTrue(action == "remove")
+        compose.onNodeWithText("Uninstall game").performClick()
+        assertTrue(action == "uninstall")
     }
 
     private fun capture(

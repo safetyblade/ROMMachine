@@ -96,7 +96,15 @@ class AndroidGameSourceDeleter(
                         cursor.getInt(0) and DocumentsContract.Document.FLAG_SUPPORTS_DELETE != 0 &&
                         cursor.getString(1) != DocumentsContract.Document.MIME_TYPE_DIR
                 } == true
-            deletable && DocumentsContract.deleteDocument(context.contentResolver, uri)
+            deletable && DocumentsContract.deleteDocument(context.contentResolver, uri) &&
+                try {
+                    context.contentResolver.query(
+                        uri, arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID),
+                        null, null, null,
+                    )?.use { !it.moveToFirst() } == true
+                } catch (_: java.io.FileNotFoundException) {
+                    true
+                }
         }.getOrDefault(false)
     },
 ) : GameSourceDeleter {

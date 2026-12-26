@@ -169,7 +169,22 @@ class LemuroidLibrary(
                 // Re-read player metadata at commit time, so edits made during
                 // slow provider enumeration cannot be replaced by stale copies.
                 val current = retrogradedb.gameDao().selectShelfGames().first()
-                val games = entries.filterIsInstance<ScanEntry.GameFile>()
+                val removed =
+                    retrogradedb.retiredCartridgeDao().selectAll().filter {
+                        it.removedFiles != null
+                    }.map { it.fileUri }.toSet()
+                val games =
+                    entries.filterIsInstance<ScanEntry.GameFile>().filterNot { candidate ->
+                        val uri = candidate.game.fileUri
+                        uri in removed ||
+                            removed.any { old ->
+                                old.substringAfter('#', "") == uri.substringAfter('#', "") &&
+                                    CartridgeSourceMatch.sameDocument(
+                                        old.substringBefore('#'),
+                                        uri.substringBefore('#'),
+                                    )
+                            }
+                    }
                 val refreshed =
                     games.map {
                         buildScanEntry(
@@ -275,7 +290,7 @@ class LemuroidLibrary(
         before: List<Game>,
         scannedAt: Long,
     ): List<CartridgeSourceMatch.Relocation> {
-        val retired = retrogradedb.retiredCartridgeDao().selectAll()
+        val retired = retrogradedb.retiredCartridgeDao().selectAll().filter { it.removedFiles == null }
         if (retired.isEmpty()) return emptyList()
         val scanned = retrogradedb.gameDao().selectShelfGames().first()
         val matches = CartridgeSourceMatch.uniqueRetiredMatches(retired, before, scanned, scannedAt)

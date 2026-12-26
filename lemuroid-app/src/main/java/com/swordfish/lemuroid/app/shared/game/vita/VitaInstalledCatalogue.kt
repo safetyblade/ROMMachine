@@ -168,7 +168,11 @@ object VitaInstalledCatalogue {
                 val existing = dao.selectByFileUri(uri)
                 if (existing != null) continue
                 val matches = old.filter { it.fileUri == uri }
-                if (matches.size > 1 || (matches.isEmpty() && !admitNew)) continue
+                if (matches.any { it.removedFiles != null } ||
+                    matches.size > 1 || (matches.isEmpty() && !admitNew)
+                ) {
+                    continue
+                }
                 val candidate =
                     Game(
                         fileName = title.id,

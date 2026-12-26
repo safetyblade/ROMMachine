@@ -48,6 +48,50 @@ class GameDeleterTest {
     private val context: Application
         get() = ApplicationProvider.getApplicationContext()
 
+    @Test fun deliberateRemovalSurvivesRefreshAndCanRestoreTheExactCartridge() =
+        runBlocking {
+            withLibrary { library, db, provider ->
+                provider.files = listOf(file("kept.gba", "kept"))
+                library.indexLibrary()
+                val game = db.gameDao().selectShelfGames().first().single()
+                deleter(db, { error("registration only") }).removeRegistration(game)
+                library.indexLibrary()
+                assertTrue(db.gameDao().selectShelfGames().first().isEmpty())
+                val record = db.retiredCartridgeDao().selectAll().single()
+                GameDeleter.restoreRegistration(db, record)
+                library.indexLibrary()
+                assertEquals(game.cartridgeId, db.gameDao().selectShelfGames().first().single().cartridgeId)
+                assertTrue(db.retiredCartridgeDao().selectAll().isEmpty())
+            }
+        }
+
+    @Test fun archiveUninstallRemovesOnlyTheOwnedDirectory() =
+        runBlocking {
+            withLibrary { _, db, _ ->
+                val id = UUID.randomUUID().toString()
+                val folder = File(context.filesDir, "cartvault-installed/$id").apply { mkdirs() }
+                val disc = File(folder, "one.cue").apply { writeText("test") }
+                File(folder, "track.bin").writeText("track")
+                val original = File(context.cacheDir, "one.zip").apply { writeText("original") }
+                val game =
+                    Game(
+                        fileName = disc.name,
+                        fileUri = Uri.fromFile(disc).toString(),
+                        title = "One",
+                        systemId = "psx",
+                        developer = null,
+                        coverFrontUrl = null,
+                        lastIndexedAt = 1,
+                        cartridgeId = id,
+                    )
+                val row = game.copy(id = db.gameDao().insert(listOf(game)).single().toInt())
+                deleter(db, { error("managed") }).delete(row, deleteProgress = false)
+                assertFalse(folder.exists())
+                assertEquals("original", original.readText())
+                assertEquals(id, db.retiredCartridgeDao().selectAll().single().cartridgeId)
+            }
+        }
+
     @Test
     fun verifiedGdiDeletionChecksEveryGrantBeforeRemovingTracksAndRetiresOnlySelectedCartridge() =
         runBlocking {
@@ -100,6 +144,50 @@ class GameDeleterTest {
                 assertTrue(other.isFile)
                 assertEquals(game.cartridgeId, db.retiredCartridgeDao().selectAll().single().cartridgeId)
                 assertTrue(db.gameDao().selectByCartridgeId(game.cartridgeId) == null)
+            }
+        }
+
+    @Test fun removedOwnerStillProtectsCueTrackAndRestoringRecoversDependencies() =
+        runBlocking {
+            withLibrary { _, db, _ ->
+                val dir = File(context.cacheDir, UUID.randomUUID().toString()).apply { mkdirs() }
+                val track = File(dir, "a.bin").apply { writeText("track") }
+                val rows =
+                    listOf("one", "two").map { name ->
+                        val cue = File(dir, "$name.cue").apply { writeText("FILE a.bin BINARY\n  TRACK 01 MODE1/2352") }
+                        val game =
+                            Game(
+                                fileName = cue.name,
+                                fileUri = Uri.fromFile(cue).toString(),
+                                title = name,
+                                systemId = "psx",
+                                developer = null,
+                                coverFrontUrl = null,
+                                lastIndexedAt = 1,
+                            )
+                        val id = db.gameDao().insert(listOf(game)).single().toInt()
+                        db.dataFileDao().insert(
+                            DataFile(
+                                gameId = id,
+                                fileName = track.name,
+                                fileUri = Uri.fromFile(track).toString(),
+                                lastIndexedAt = 1,
+                                path = null,
+                            ),
+                        )
+                        game.copy(id = id)
+                    }
+                val service = deleter(db, com.swordfish.lemuroid.lib.storage.AndroidGameSourceDeleter(context))
+                service.removeRegistration(rows.first())
+                assertTrue(runCatching { service.delete(rows.last(), deleteProgress = false) }.isFailure)
+                assertTrue(track.isFile)
+                GameDeleter.restoreRegistration(db, db.retiredCartridgeDao().selectAll().single())
+                val restored = requireNotNull(db.gameDao().selectByCartridgeId(rows.first().cartridgeId))
+                assertEquals("a.bin", db.dataFileDao().selectDataFilesForGame(restored.id).single().fileName)
+                db.gameDao().delete(listOf(rows.last()))
+                service.delete(restored, deleteProgress = false)
+                assertFalse(track.exists())
+                assertFalse(File(dir, "one.cue").exists())
             }
         }
 
