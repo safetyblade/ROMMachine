@@ -57,15 +57,15 @@ internal class PatchDecoder(private val maxOutputBytes: Long = 8L shl 30) {
                         }
                         RandomAccessFile(stage, "rw").use { ips(input, it, parent, cancelled) }
                     }
-                    0x42505331, 0x55505331 ->
+                    0x55505331 -> {
+                        UpsDecoder.decode(base, patch, stage, maxOutputBytes) { _, done ->
+                            check(progress(done)) { "UPS cancelled" }
+                        }
+                        return
+                    }
+                    0x42505331 ->
                         RandomAccessFile(base, "r").use { original ->
-                            RandomAccessFile(stage, "rw").use {
-                                if (magic == 0x55505331) {
-                                    ups(input, original, it, parent, cancelled)
-                                } else {
-                                    bps(input, original, it, parent, cancelled)
-                                }
-                            }
+                            RandomAccessFile(stage, "rw").use { bps(input, original, it, parent, cancelled) }
                         }
                     0xd6c3c400.toInt() ->
                         check(
@@ -270,54 +270,6 @@ internal class PatchDecoder(private val maxOutputBytes: Long = 8L shl 30) {
             result += shift
         }
         error("patch integer too long")
-    }
-
-    // Apply the forward direction only. XOR runs can extend past a shorter output.
-    private fun ups(
-        input: RandomAccessFile,
-        base: RandomAccessFile,
-        output: RandomAccessFile,
-        parent: File,
-        cancelled: () -> Boolean,
-    ) {
-        val end = input.length() - 12
-        require(variable(input, end) == base.length()) { "Wrong UPS source size" }
-        val target = variable(input, end)
-        require(target in 1..maxOutputBytes)
-        check(parent.usableSpace >= target + RESERVE) { "Insufficient space" }
-        val buffer = ByteArray(65536)
-        val span = maxOf(base.length(), target)
-        var change = if (input.filePointer < end) variable(input, end) else span
-        var offset = 0L
-        var inRun = false
-        while (offset < span) {
-            check(!cancelled())
-            val count = minOf(buffer.size.toLong(), span - offset).toInt()
-            buffer.fill(0)
-            if (offset < base.length()) base.readFully(buffer, 0, minOf(count.toLong(), base.length() - offset).toInt())
-            while (change < offset + count) {
-                require(input.filePointer < end) { "Truncated UPS run" }
-                val xor = input.readUnsignedByte()
-                val i = (change - offset).toInt()
-                buffer[i] = (buffer[i].toInt() xor xor).toByte()
-                change++
-                inRun = xor != 0
-                if (!inRun) {
-                    if (input.filePointer == end) {
-                        change = span
-                    } else {
-                        val gap = variable(input, end)
-                        require(gap < span - change) { "UPS offset out of range" }
-                        change += gap
-                    }
-                }
-            }
-            if (offset < target) output.write(buffer, 0, minOf(count.toLong(), target - offset).toInt())
-            offset += count
-        }
-        if (inRun) require(input.filePointer < end && input.readUnsignedByte() == 0)
-        require(input.filePointer == end) { "Trailing UPS commands" }
-        verify(input, base, output, cancelled)
     }
 
     private fun crc(

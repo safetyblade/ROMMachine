@@ -62,6 +62,15 @@ internal data class PatchChoice(
                     base.sha1 != "e2929e10fccc0aa84e5776227e798abc07cedabf"
             ) ->
                 "Smash Remix needs Super Smash Bros. USA v1.0 in Z64 byte order (CRC32 EB97929E). Choose another base."
+            format == "UPS" && sourceCrc != null && (base.crc != sourceCrc || base.size != requiredSource) ->
+                "UPS needs CRC32 %08X (%d bytes). Selected %08X (%d bytes). ".format(
+                    sourceCrc, requiredSource, base.crc, base.size,
+                ) +
+                    if (base.sparse) {
+                        "Omitted blocks may differ. Choose the matching unmodified disc dump."
+                    } else {
+                        "Select the exact original revision required by this patch."
+                    }
             sourceCrc != null && (base.crc != sourceCrc || base.size != requiredSource) ->
                 "Wrong source revision. This $format patch needs CRC32 %08X and %d bytes.".format(
                     sourceCrc,

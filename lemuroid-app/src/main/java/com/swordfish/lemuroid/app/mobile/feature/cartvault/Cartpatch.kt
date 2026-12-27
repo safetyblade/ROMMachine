@@ -229,9 +229,16 @@ internal class Editions(context: Context, val db: RetrogradeDatabase) {
                 val actual = file.inputStream().use { it.digestTo(null) { n -> tick(stage, n) } }
                 check(actual == hash) { missing }
             }
-            verify(input, original.name, original.size, original.sha256)
+            val ups = selected.format == "UPS"
+            if (ups) {
+                check(input.length() == original.size && patch.length() == selected.bytes) {
+                    "Staged UPS files changed. Select the original and patch again."
+                }
+            } else {
+                verify(input, original.name, original.size, original.sha256)
+            }
             checkRaw(input)
-            verify(patch, selected.label, selected.bytes, selected.hash)
+            if (!ups) verify(patch, selected.label, selected.bytes, selected.hash)
             val src = original.sha256
             val diff = selected.hash
             report("Matching ${selected.label} to ${original.name}")
@@ -270,10 +277,16 @@ internal class Editions(context: Context, val db: RetrogradeDatabase) {
             ) { "This edition is already installed" }
             val out = File(work, name)
             report("Applying ${selected.label}")
-            PatchDecoder().decode(input, patch, out) { offset ->
-                tick("Applying ${selected.label}", offset)
-                job.isActive
-            }
+            val upsDigest =
+                if (ups) {
+                    UpsDecoder.decode(input, patch, out, 8L shl 30, src, diff, ::tick)
+                } else {
+                    PatchDecoder().decode(input, patch, out) { offset ->
+                        tick("Applying ${selected.label}", offset)
+                        job.isActive
+                    }
+                    null
+                }
             report("Verifying output")
             checkRaw(out)
             require(selected.format == "IPS" || out.length() == selected.target) { "Incomplete output image." }
@@ -301,7 +314,8 @@ internal class Editions(context: Context, val db: RetrogradeDatabase) {
                     ) { "Smash Remix output header mismatch. Check the base and patch." }
                 }
             }
-            val digest = out.inputStream().use { it.digestTo(null) { n -> tick("Verifying output", n) } }
+            val digest =
+                upsDigest ?: out.inputStream().use { it.digestTo(null) { n -> tick("Verifying output", n) } }
             require(digest != src) { "Patch made no changes" }
             report("Writing cartridge receipt · $title")
             File(work, "receipt").writeText(listOf(system, src, diff, digest).joinToString("\n"))

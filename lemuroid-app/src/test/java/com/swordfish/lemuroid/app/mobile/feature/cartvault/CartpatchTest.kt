@@ -312,4 +312,70 @@ class CartpatchTest {
                 db.close()
             }
         }
+
+    @Test fun stagedUpsCancelsWithoutRegistrationAndRetriesFromPrivateCopies() =
+        runBlocking {
+            val context = RuntimeEnvironment.getApplication()
+            val db =
+                Room.inMemoryDatabaseBuilder(context, RetrogradeDatabase::class.java)
+                    .allowMainThreadQueries().build()
+            try {
+                val editions = Editions(context, db)
+                editions.recover()
+                // The connected build registers GameCube. Exercise publication on the base
+                // Android flavour as well, using its supported raw cartridge format.
+                val gc = systems("iso").any { it.id.dbname == "gc" }
+                val system = if (gc) "gc" else "gba"
+                val ext = if (gc) "iso" else "gba"
+                val bytes =
+                    java.nio.ByteBuffer.allocate(65536).apply {
+                        put("TEST01".toByteArray())
+                        if (gc) putInt(28, 0xc2339f3d.toInt())
+                    }.array()
+                val changed = bytes.clone().apply { this[64] = 42 }
+                val original = temp.newFile().apply { writeBytes(bytes) }
+                val delta = temp.newFile()
+                val body = java.io.ByteArrayOutputStream()
+
+                fun checkSum(data: ByteArray) {
+                    val crc = CRC32().apply { update(data) }.value
+                    repeat(4) { body.write((crc ushr (8 * it)).toInt()) }
+                }
+                body.write("UPS1".toByteArray())
+                repeat(2) { body.write(byteArrayOf(0, 127, -126)) }
+                body.write(byteArrayOf(-64, 42, 0))
+                checkSum(bytes)
+                checkSum(changed)
+                checkSum(body.toByteArray())
+                delta.writeBytes(body.toByteArray())
+                val src = Uri.fromFile(original)
+                val mod = Uri.fromFile(delta)
+                PatchSession(context).use { session ->
+                    val base = session.stageBase(src, "fixture.$ext") {}
+                    val pick = session.stagePackage(mod, "fixture.ups") { _, _ -> }.single()
+                    var cancel = true
+
+                    suspend fun install() =
+                        editions.publish(
+                            src, mod, ext, system, "UPS edition", null, null, session, {
+                                if (cancel && it.startsWith("Checking UPS output")) {
+                                    throw kotlinx.coroutines.CancellationException()
+                                }
+                            }, pick, base,
+                        )
+                    val result = runCatching { install() }
+                    assertTrue(result.toString(), result.exceptionOrNull() is kotlinx.coroutines.CancellationException)
+                    assertFalse(File(editions.root, "incoming").exists())
+                    assertTrue(db.gameDao().selectByCartridgeId(editionId(system, base.sha256, pick.hash)) == null)
+                    cancel = false
+                    val game = install()
+                    editions.recover()
+                    assertEquals(game, db.gameDao().selectByCartridgeId(game.cartridgeId))
+                    assertTrue(editions.file(game).readBytes().contentEquals(changed))
+                    assertTrue(original.readBytes().contentEquals(bytes))
+                }
+            } finally {
+                db.close()
+            }
+        }
 }
