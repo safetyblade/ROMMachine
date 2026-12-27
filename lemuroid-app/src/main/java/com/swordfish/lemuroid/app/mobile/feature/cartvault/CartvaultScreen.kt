@@ -80,6 +80,7 @@ internal fun CartvaultScreen(
     onInitialPageConsumed: (() -> Unit)? = null,
     librarySyncInProgress: Boolean = !enabled,
     authoriseVita: suspend () -> Boolean = { false },
+    storageDeleter: com.swordfish.lemuroid.app.shared.library.GameDeleter? = null,
     titleDatabase: com.swordfish.lemuroid.lib.library.db.RetrogradeDatabase? = null,
     onVitaCatalogueChanged: suspend (Boolean) -> Unit = {},
     onOpenVitaFirmware: (() -> Unit)? = null,
@@ -236,7 +237,7 @@ internal fun CartvaultScreen(
                     VaultDestinationRow(
                         VaultDestination(
                             "Storage Management",
-                            "Files, checksums and cache",
+                            "Storage Manager · games and cleanup",
                             R.drawable.cartdeck_action_folder,
                             "managed",
                         ),
@@ -294,6 +295,11 @@ internal fun CartvaultScreen(
                         }
                         "managed" ->
                             ManagedStorage(
+                                games,
+                                titleDatabase,
+                                storageDeleter,
+                                requestedGame,
+                                onOpenSafeSave,
                                 onOpenStorageBrowser,
                                 onOpenConsoleManager,
                                 authoriseVita,
@@ -504,23 +510,65 @@ internal fun WorkshopPanel(
 
 @Composable
 private fun ManagedStorage(
+    games: List<Game>,
+    db: com.swordfish.lemuroid.lib.library.db.RetrogradeDatabase?,
+    deleter: com.swordfish.lemuroid.app.shared.library.GameDeleter?,
+    initial: String?,
+    saves: (() -> Unit)?,
     browser: (() -> Unit)?,
     consoles: (() -> Unit)?,
     authorise: suspend () -> Boolean,
     navigate: (String) -> Unit,
 ) {
     val context = LocalContext.current
-    val scope = androidx.compose.runtime.rememberCoroutineScope()
     var revision by rememberSaveable { mutableStateOf(0) }
-    var confirm by rememberSaveable { mutableStateOf(false) }
-    var notice by rememberSaveable { mutableStateOf("") }
     val result by produceState<Result<StorageManagementSnapshot>?>(null, revision) {
         value =
             withContext(Dispatchers.IO) {
                 runCatching { StorageManagementInventory.inspect(context, emptyList(), 0) }
             }
     }
-    Text("Storage Management", style = MaterialTheme.typography.titleLarge)
+    Text("Storage Manager", style = MaterialTheme.typography.titleLarge)
+    val snapshot = result?.getOrNull()
+    if (snapshot == null) {
+        Text(if (result == null) "Measuring storage…" else "Storage details unavailable.")
+        return
+    }
+    if (db != null) {
+        StorageManagerPanel(
+            snapshot,
+            games,
+            db,
+            deleter?.let {
+                StorageLifecycle(context, db, it)
+            },
+            initial,
+            authorise,
+            revision,
+            { revision++ },
+            browser,
+        ) {
+            saves?.let { SystemToolRow("SafeSave", "Back up progress before removing installations", it) }
+            StorageTools(browser, consoles, authorise, navigate, snapshot) { revision++ }
+        }
+    } else {
+        StorageTools(browser, consoles, authorise, navigate, snapshot) { revision++ }
+    }
+}
+
+@Composable
+private fun StorageTools(
+    browser: (() -> Unit)?,
+    consoles: (() -> Unit)?,
+    authorise: suspend() -> Boolean,
+    navigate: (String) -> Unit,
+    snapshot: StorageManagementSnapshot,
+    refresh: () -> Unit,
+) {
+    val context = LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var confirm by rememberSaveable { mutableStateOf(false) }
+    var notice by rememberSaveable { mutableStateOf("") }
     Text(
         "Installed content stays in managed storage. Use the console actions below to remove a title. " +
             "Keep the original Wii game for every modification. Back up saves and installation sources.",
@@ -538,11 +586,6 @@ private fun ManagedStorage(
     }
     browser?.let {
         SystemToolRow("Storage Browser", "Review disposable ROM copies and confirm safe cleanup", it)
-    }
-    val snapshot = result?.getOrNull()
-    if (snapshot == null) {
-        Text(if (result == null) "Measuring storage…" else "Storage details unavailable.")
-        return
     }
     Text("Free space · ${ByteFormat.format(snapshot.freeDeviceBytes)}", style = MaterialTheme.typography.titleMedium)
     if (notice.isNotBlank()) Text(notice)
@@ -564,7 +607,7 @@ private fun ManagedStorage(
                                 withContext(Dispatchers.IO) {
                                     StorageManagementInventory.clearShaderCache(context)
                                 }
-                            revision++
+                            refresh()
                         }
                     }
                 }) { Text("Clear cache") }

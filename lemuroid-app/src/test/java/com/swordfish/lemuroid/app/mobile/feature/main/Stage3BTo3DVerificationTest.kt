@@ -806,6 +806,70 @@ class Stage3BTo3DVerificationTest {
         assertTrue(action == "uninstall")
     }
 
+    @Test
+    @Config(qualifiers = "w393dp-h852dp-port")
+    fun storageManagerPortrait() = storageManager("portrait")
+
+    @Test
+    @Config(qualifiers = "w852dp-h393dp-land")
+    fun storageManagerLandscape() = storageManager("landscape")
+
+    private fun storageManager(layout: String) {
+        val db =
+            androidx.room.Room.inMemoryDatabaseBuilder(
+                compose.activity,
+                com.swordfish.lemuroid.lib.library.db.RetrogradeDatabase::class.java,
+            ).allowMainThreadQueries().build()
+        try {
+            val demo =
+                sampleGames().filterNot { it.systemId == "ps3" }.mapIndexed { index, game ->
+                    val id = java.util.UUID.randomUUID().toString()
+                    val file = File(compose.activity.filesDir, "cartvault-installed/$id/" + game.fileName)
+                    file.parentFile!!.mkdirs()
+                    java.io.RandomAccessFile(file, "rw").use { it.setLength((3 - index) * 1024L * 1024) }
+                    game.copy(
+                        cartridgeId = id,
+                        fileUri = android.net.Uri.fromFile(file).toString(),
+                        lastIndexedAt = 1700000000000,
+                    )
+                }
+            db.gameDao().insert(demo)
+            val app = compose.activity
+            val deleter =
+                com.swordfish.lemuroid.app.shared.library.GameDeleter(
+                    app,
+                    db,
+                    CartridgeSaveBinding(DirectoriesManager(app), installedGames = { demo }),
+                    com.swordfish.lemuroid.lib.library.covers.CustomCoverManager(app),
+                )
+            compose.setContent {
+                CartridgeLibraryTheme {
+                    com.swordfish.lemuroid.app.mobile.feature.cartvault.CartvaultScreen(
+                        enabled = true,
+                        games = demo,
+                        storageDeleter = deleter,
+                        onOpenGuest = {},
+                        onOpenShelf = {},
+                        titleDatabase = db,
+                        initialPage = "managed",
+                    )
+                }
+            }
+            compose.waitUntil(15000) {
+                compose.onAllNodesWithText("Installed library ·", substring = true).fetchSemanticsNodes().isNotEmpty()
+            }
+            capture("storage-overview-$layout")
+            compose.onNodeWithText("Installed library ·", substring = true).performScrollTo().performClick()
+            compose.onNodeWithText("Ape Escape").performScrollTo()
+            capture("storage-library-$layout")
+            compose.onNodeWithText("Ape Escape").performClick()
+            compose.onNodeWithText("Files").performScrollTo()
+            capture("storage-detail-$layout")
+        } finally {
+            db.close()
+        }
+    }
+
     private fun capture(
         name: String,
         expectedSurface: Int? = null,

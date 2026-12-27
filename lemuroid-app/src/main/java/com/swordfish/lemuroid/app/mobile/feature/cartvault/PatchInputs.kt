@@ -73,7 +73,7 @@ internal data class PatchChoice(
 }
 
 internal object PatchInputs {
-    private const val PATCH_LIMIT = 512 * MB
+    private const val PATCH_LIMIT = 4096 * MB
     private const val OUTPUT_LIMIT = 8192 * MB
 
     fun base(
@@ -206,7 +206,7 @@ internal object PatchInputs {
             limit: Long = PATCH_LIMIT,
         ): String =
             stream.digestTo(dest) {
-                require(it <= limit) { "Patch or package exceeds the size limit." }
+                require(it <= limit) { "Patch or package exceeds 4 GiB. Select a smaller individual patch." }
                 tick(action, it)
             }
         val hash = copy(input, packed, "Reading modification")
@@ -250,7 +250,7 @@ internal object PatchInputs {
                 ) {
                     continue
                 }
-                require(e.size in 0..PATCH_LIMIT) { "ZIP entry exceeds the safe size limit." }
+                require(e.size in 0..PATCH_LIMIT) { "ZIP entry exceeds 4 GiB. Select the individual patch." }
                 if (e.size < 4) continue
                 zip.getInputStream(e).buffered().use entry@{ stream ->
                     stream.mark(8)
@@ -258,7 +258,12 @@ internal object PatchInputs {
                     stream.reset()
                     if (signature !in signatures) return@entry
                     expanded += e.size
-                    require(expanded <= 1024 * MB && results.size < 64) { "ZIP contains too much patch data." }
+                    require(
+                        expanded <= OUTPUT_LIMIT && results.size < 64,
+                    ) { "ZIP exceeds 8 GiB of patches or 64 choices." }
+                    check(folder.usableSpace >= e.size + 70 * MB) {
+                        "Free space for the extracted patch (${(e.size + MB - 1) / MB} MiB) plus 70 MiB."
+                    }
                     val crc = CRC32()
                     val label = path.substringAfterLast('/')
                     val digest = copy(java.util.zip.CheckedInputStream(stream, crc), patch, "Extracting $label", e.size)

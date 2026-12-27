@@ -9,7 +9,9 @@ import com.swordfish.lemuroid.app.gemrating.GemActivityStats
 import com.swordfish.lemuroid.app.gemrating.GemLocalCorrections
 import com.swordfish.lemuroid.app.gemrating.GemRatingLocalStore
 import com.swordfish.lemuroid.app.mobile.feature.cartvault.Editions
+import com.swordfish.lemuroid.app.mobile.feature.cartvault.StoragePolicy
 import com.swordfish.lemuroid.app.mobile.feature.cartvault.VaultVisibility
+import com.swordfish.lemuroid.app.mobile.feature.cartvault.archiveDirectory
 import com.swordfish.lemuroid.lib.game.rii.Riivolution
 import com.swordfish.lemuroid.lib.library.CartridgeSourceMatch
 import com.swordfish.lemuroid.lib.library.DiscReferences
@@ -124,6 +126,7 @@ class GameDeleter(
         game: Game,
         vaultVisibility: VaultVisibility? = null,
         deleteProgress: Boolean = true,
+        offload: Boolean = false,
     ): GameDeleteResult =
         withContext(Dispatchers.IO) {
             val current =
@@ -132,7 +135,14 @@ class GameDeleter(
             check(current.id == game.id && current.fileUri == game.fileUri && current.fileName == game.fileName) {
                 "Cartridge changed. Reopen it before deleting."
             }
+            val policy = StoragePolicy(appContext)
+            check(!policy.protected(current)) { "Protected in Storage Manager. Remove protection before uninstalling." }
             val managed = managedDirectory(current)
+            if (offload) {
+                check(
+                    !deleteProgress && managed?.parentFile?.name == "cartvault-installed" && managed.isDirectory,
+                )
+            }
             val removed = database.retiredCartridgeDao().selectAll().filter { it.removedFiles != null }
             val owners = database.gameDao().selectShelfGames().first() + removed.map { detachedGame(it) }
             if (current.systemId == "wii" && !Riivolution.installed(current)) {
@@ -167,6 +177,18 @@ class GameDeleter(
                     val path = File(requireNotNull(uri.path)).canonicalFile.toPath()
                     check(!path.startsWith(managed.toPath())) { common }
                 }
+                if (offload) {
+                    val pending = File(managed.parentFile, ".pending-" + java.util.UUID.randomUUID())
+                    policy.mark(current.cartridgeId, true)
+                    if (!managed.renameTo(pending)) {
+                        policy.mark(current.cartridgeId, false)
+                        error("Storage busy. The installation was kept.")
+                    }
+                    check(
+                        pending.deleteRecursively(),
+                    ) { "Game offloaded. Finish temporary cleanup on next archive install." }
+                    return@withContext GameDeleteResult(emptyList())
+                }
                 check(managed.deleteRecursively() && !managed.exists()) {
                     "Installation cleanup stopped. Keep the cartridge and retry Uninstall game."
                 }
@@ -188,7 +210,14 @@ class GameDeleter(
 
     private fun managedDirectory(game: Game): File? {
         val archive = game.fileUri.contains("/cartvault-installed/${game.cartridgeId}/")
-        val root = (if (archive) appContext.filesDir else appContext.noBackupFilesDir).canonicalFile
+        val root =
+            if (archive) {
+                checkNotNull(
+                    archiveDirectory(appContext, game)?.parentFile?.parentFile,
+                ) { "Reconnect installation storage." }
+            } else {
+                appContext.noBackupFilesDir.canonicalFile
+            }
         val editions = Editions(appContext, database)
         val directory =
             when {

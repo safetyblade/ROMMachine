@@ -52,6 +52,7 @@ import com.swordfish.lemuroid.R
 import com.swordfish.lemuroid.app.gemrating.GemAchievementLedger
 import com.swordfish.lemuroid.app.gemrating.GemAchievementReview
 import com.swordfish.lemuroid.app.gemrating.PlayerActivityRoute
+import com.swordfish.lemuroid.app.mobile.feature.cartvault.StoragePolicy
 import com.swordfish.lemuroid.app.mobile.feature.cartvault.VaultVisibility
 import com.swordfish.lemuroid.app.mobile.feature.favorites.FavoritesScreen
 import com.swordfish.lemuroid.app.mobile.feature.favorites.FavoritesViewModel
@@ -712,7 +713,18 @@ class MainActivity :
                 }
             }
 
-            val launchIfPermitted: (Game, Boolean) -> Unit = { game, restart ->
+            fun openStorage(game: Game) {
+                patchBaseId.value = game.cartridgeId
+                cartvaultInitialPage.value = "managed"
+                navController.navigateToRoute(MainRoute.CARTVAULT)
+            }
+            val launchIfPermitted: (Game, Boolean) -> Unit = play@{ game, restart ->
+                if (game.fileUri.contains("/cartvault-installed/") &&
+                    StoragePolicy(applicationContext).offline(game.cartridgeId)
+                ) {
+                    openStorage(game)
+                    return@play
+                }
                 val active = profileHost.activeProfile
                 if (active?.kind == com.swordfish.lemuroid.app.shared.profile.ProfileKind.JUNIOR) {
                     refreshScope.launch {
@@ -990,6 +1002,13 @@ class MainActivity :
                     }
                     composable(MainRoute.CARTVAULT) {
                         com.swordfish.lemuroid.app.mobile.feature.cartvault.CartvaultScreen(
+                            storageDeleter =
+                                GameDeleter(
+                                    applicationContext,
+                                    retrogradeDb,
+                                    cartridgeSaveBinding,
+                                    CustomCoverManager(applicationContext),
+                                ),
                             titleDatabase = retrogradeDb,
                             modifier = Modifier.padding(padding),
                             enabled = !mainUIState.operationInProgress,
@@ -1646,6 +1665,7 @@ class MainActivity :
                                             null
                                         },
                                     selectedGame = record, dismiss = close, group = group, navigate = navigate,
+                                    onStorageManager = { openStorage(it) },
                                     sections = shelfState.layout?.sections.orEmpty(),
                                     onMove = { game, sectionId ->
                                         val key =

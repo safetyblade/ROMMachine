@@ -23,6 +23,33 @@ import java.util.zip.CRC32
 class CartpatchTest {
     @get:Rule val temp = TemporaryFolder()
 
+    @Test fun largeDiscPackageAndMemberCrossFormerLimit() {
+        val archive = temp.newFile()
+        java.util.zip.ZipOutputStream(archive.outputStream().buffered()).use { zip ->
+            zip.setLevel(0)
+            zip.putNextEntry(java.util.zip.ZipEntry("Plus v3.3/fixture.ips"))
+            zip.write("PATCH".toByteArray())
+            val block = ByteArray(65535)
+            val header = byteArrayOf(0, 0, 0, -1, -1)
+            repeat(8193) {
+                zip.write(header)
+                zip.write(block)
+            }
+            zip.write("EOF".toByteArray())
+            zip.closeEntry()
+        }
+        val scratch = temp.newFolder()
+        assertTrue(archive.length() > 512L * 1048576)
+        val steps = mutableMapOf<String, Long>()
+        val choice =
+            archive.inputStream().use { input ->
+                PatchInputs.read(input, "Double Dash Plus.zip", scratch) { name, count -> steps[name] = count }.single()
+            }
+        assertEquals("fixture.ips", choice.label)
+        assertTrue(steps.getValue("Extracting fixture.ips") > 512L * 1048576)
+        assertTrue(scratch.listFiles()!!.isEmpty())
+    }
+
     private fun ips() = "PATCH".toByteArray() + byteArrayOf(0, 0, 1, 0, 1, 90) + "EOF".toByteArray()
 
     @Test fun bpsChecksEveryChecksumAndDiscardsIncompleteOutput() {

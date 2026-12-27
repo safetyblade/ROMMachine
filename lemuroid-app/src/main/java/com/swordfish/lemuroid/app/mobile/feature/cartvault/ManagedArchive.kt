@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import androidx.room.withTransaction
 import com.swordfish.lemuroid.app.shared.game.GameProcessLock
+import com.swordfish.lemuroid.app.shared.library.insertManaged
 import com.swordfish.lemuroid.lib.library.DiscReferences
 import com.swordfish.lemuroid.lib.library.GameSystem
 import com.swordfish.lemuroid.lib.library.NativeGameSystems
@@ -32,15 +33,21 @@ internal data class ArchiveGame(
 }
 
 internal class ManagedArchive(private val context: Context, private val db: RetrogradeDatabase) {
-    private val root = File(context.filesDir, "cartvault-installed")
+    val stagedBytes get() = if (::image.isInitialized) image.length() else 0L
     private val session = File(context.cacheDir, "archive-review/" + UUID.randomUUID())
     private lateinit var image: File
-    private val reserve = 64L * 1024 * 1024
+    private val policy = StoragePolicy(context)
+    private val reserve get() = policy.reserve
+    private lateinit var archiveHash: String
+    var retentionWarning = false
+        private set
+    private lateinit var sourceUri: Uri
     var skipped = 0
         private set
 
     fun close() {
         session.deleteRecursively()
+        active.remove(session)
     }
 
     suspend fun inspect(
@@ -48,10 +55,9 @@ internal class ManagedArchive(private val context: Context, private val db: Retr
         report: (String) -> Unit,
     ): List<ArchiveGame> {
         close()
-        session.parentFile?.listFiles()?.filter {
-            it.name.matches(Regex("[0-9a-f-]{36}")) && System.currentTimeMillis() - it.lastModified() > 86400000L
-        }?.forEach { it.deleteRecursively() }
+        sourceUri = uri
         check(session.mkdirs()) { "Cannot create inspection storage." }
+        active.add(session)
         skipped = 0
         val tmp = File(session, "source")
         try {
@@ -69,7 +75,9 @@ internal class ManagedArchive(private val context: Context, private val db: Retr
                         else -> error("Choose a complete ZIP or 7z file. Split volumes are unsupported.")
                     }
                 image = File(session, "source.$ext")
-                copy(stream, tmp, null, null) { report("Preparing $ext · ${it / 1048576} MiB") }
+                archiveHash =
+                    copy(stream, tmp, null, null) { report("Preparing $ext · ${it / 1048576} MiB") }
+                        .joinToString("") { "%02x".format(it) }
             }
             check(tmp.renameTo(image)) { "Cannot stage the selected document." }
             report("Checking archive and disc families")
@@ -163,7 +171,7 @@ internal class ManagedArchive(private val context: Context, private val db: Retr
                 if (n < 0) break
                 check(n > 0 && total + n <= (expected ?: (32L shl 30))) { "Archive length exceeds safe limits." }
                 if (total == 0L || total / 4194304 != (total + n) / 4194304) {
-                    check(session.usableSpace > reserve) { "Free more device storage and retry." }
+                    check(out.parentFile!!.usableSpace > reserve) { "Free more device storage and retry." }
                     progress(total + n)
                 }
                 hash.update(buffer, 0, n)
@@ -179,13 +187,63 @@ internal class ManagedArchive(private val context: Context, private val db: Retr
         return hash.digest()
     }
 
+    fun openMember(name: String) = ArchiveReader.openEntry(context, Uri.fromFile(image), name)
+
+    suspend fun restore(
+        game: Game,
+        selected: ArchiveGame,
+        report: (String) -> Unit,
+    ) {
+        val live = requireNotNull(archiveDirectory(context, game))
+        val root = requireNotNull(live.parentFile)
+        check(
+            GameProcessLock.withIdleAccess(context) {
+                check(!live.exists() && db.gameDao().selectByCartridgeId(game.cartridgeId) == game)
+                check(
+                    root.parentFile!!.usableSpace >= selected.bytes + reserve,
+                ) { "Free more destination storage for extraction and reserve." }
+                root.mkdirs()
+                val pending = File(root, ".pending-" + UUID.randomUUID())
+                check(pending.mkdir())
+                try {
+                    val digest = MessageDigest.getInstance("SHA-256")
+                    digest.update(game.systemId.toByteArray())
+                    for ((name, member) in selected.sources) {
+                        require(DiscReferences.safeName(name) && !name.startsWith("."))
+                        val hash =
+                            openMember(member.name).use {
+                                copy(
+                                    it,
+                                    File(pending, name),
+                                    member.size,
+                                    null,
+                                ) { done -> report("Restoring $name · ${done / 1048576} MiB") }
+                            }
+                        digest.update(hash)
+                    }
+                    check(UUID.nameUUIDFromBytes(digest.digest()).toString() == game.cartridgeId) {
+                        "Archive revision changed. Select the exact original. Your cartridge is still offloaded."
+                    }
+                    currentCoroutineContext().ensureActive()
+                    check(pending.renameTo(live)) { "Cannot publish the restored game." }
+                    policy.mark(game.cartridgeId, false)
+                } finally {
+                    pending.deleteRecursively()
+                }
+            },
+        ) { "Close the running game and retry." }
+    }
+
     suspend fun install(
         chosen: Map<ArchiveGame, String>,
         report: (String) -> Unit,
     ): List<Game> {
         require(chosen.isNotEmpty())
         val bytes = chosen.keys.sumOf { it.bytes }
-        check(session.usableSpace >= bytes + reserve) { "Free more device storage before installing." }
+        val volume = policy.destination(chosen.values)
+        val root = File(volume.folder, "cartvault-installed")
+        check(root.canonicalFile == root.absoluteFile)
+        check(volume.folder.usableSpace >= bytes + reserve) { "Free more device storage before installing." }
         val batch = mutableListOf<Pair<Game, List<File>>>()
         val staged = mutableListOf<File>()
         val published = mutableListOf<File>()
@@ -194,7 +252,8 @@ internal class ManagedArchive(private val context: Context, private val db: Retr
                 root.mkdirs()
                 // The lock excludes live installers. Resolve abandoned publications against committed Room IDs.
                 for (dir in root.listFiles().orEmpty()) {
-                    if (dir.name.startsWith(".pending-")) {
+                    if (dir.canonicalFile != dir.absoluteFile || !dir.isDirectory) continue
+                    if (dir.name.matches(Regex("[.]pending-[a-f0-9-]{36}"))) {
                         dir.deleteRecursively()
                     } else if (File(dir, ".registering").isFile && db.gameDao().selectByCartridgeId(dir.name) == null) {
                         dir.deleteRecursively()
@@ -269,7 +328,7 @@ internal class ManagedArchive(private val context: Context, private val db: Retr
                                 val live = File(root, row.cartridgeId)
                                 check(staged[i].renameTo(live))
                                 published += live
-                                val key = db.gameDao().insert(listOf(row)).single().toInt()
+                                val key = db.insertManaged(row)
                                 check(key > 0)
                                 db.dataFileDao().insert(
                                     parts.map {
@@ -285,6 +344,19 @@ internal class ManagedArchive(private val context: Context, private val db: Retr
                             }
                         }
                         committed = true
+                        for ((index, pair) in batch.withIndex()) {
+                            val row = pair.first
+                            policy.mark(row.cartridgeId, false)
+                            // Providers with transient access still support ordinary installation.
+                            runCatching { policy.link(row, sourceUri, chosen.keys.elementAt(index).name) }
+                        }
+                        if (policy.prefs.getBoolean("retain", false)) {
+                            retentionWarning =
+                                runCatching {
+                                    val ids = batch.map { it.first.cartridgeId }
+                                    RetainedInstallers(policy).retain(image, archiveHash, ids)
+                                }.isFailure
+                        }
                         published.forEach { File(it, ".registering").delete() }
                     }
                 } finally {
@@ -295,5 +367,23 @@ internal class ManagedArchive(private val context: Context, private val db: Retr
         ) { "Close the running game or storage operation and retry." }
         close()
         return batch.map { requireNotNull(db.gameDao().selectByCartridgeId(it.first.cartridgeId)) }
+    }
+
+    companion object {
+        private val active = java.util.concurrent.ConcurrentHashMap.newKeySet<File>()
+
+        fun abandoned(context: Context): List<File> {
+            val root = File(context.cacheDir, "archive-review")
+            return root.listFiles().orEmpty().filter { dir ->
+                dir !in active && dir.isDirectory && dir.canonicalFile == dir.absoluteFile &&
+                    runCatching { UUID.fromString(dir.name).toString() == dir.name }.getOrDefault(false) &&
+                    System.currentTimeMillis() - dir.lastModified() > 86400000L
+            }.flatMap { dir ->
+                dir.listFiles().orEmpty().filter {
+                    it.name in setOf("source", "source.zip", "source.7z") &&
+                        it.isFile && it.canonicalFile == it.absoluteFile
+                }
+            }
+        }
     }
 }

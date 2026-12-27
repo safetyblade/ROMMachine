@@ -6,6 +6,7 @@ import androidx.room.withTransaction
 import com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfStore
 import com.swordfish.lemuroid.app.shared.library.LibraryIndexWork
 import com.swordfish.lemuroid.app.shared.library.LibraryRefreshJournal
+import com.swordfish.lemuroid.app.shared.library.repairManagedIdentities
 import com.swordfish.lemuroid.app.shared.setup.SystemExclusionStore
 import com.swordfish.lemuroid.lib.library.db.RetrogradeDatabase
 import com.swordfish.lemuroid.lib.library.db.entity.Game
@@ -86,18 +87,38 @@ object VitaInstalledCatalogue {
                 com.swordfish.lemuroid.app.shared.game.StorageOperationKind.GAME_INSTALL,
             ) {
                 LibraryIndexWork.refreshLock.withLock {
-                    val titles = requireNotNull(read(context)) { "Refresh installed Vita titles before removing." }
-                    val selected = requireNotNull(titles.singleOrNull { it.id == id })
-                    if (removeImportedMedia) {
-                        VitaTitleFiles.recover(context.filesDir.canonicalFile)
-                        VitaGameData.removeSharedImports(context.filesDir.canonicalFile, id, selected.name)
-                    }
-                    val uri = requireNotNull(VitaLaunchContract.installedTitleUri(id))
+                    val uri = checkNotNull(VitaLaunchContract.installedTitleUri(id)) { "Invalid installed Vita title." }
                     val dao = database.gameDao()
                     val retired = database.retiredCartridgeDao()
                     val journal = LibraryRefreshJournal(context)
+                    journal.reconcile(dao.selectShelfGames().first(), ShelfStore(context), retired.selectAll())
+                    database.repairManagedIdentities(context)
+                    val titles = read(context)
+                    val row = dao.selectByFileUri(uri)
+                    val selected = titles?.singleOrNull { it.id == id }
+                    // The native catalogue expires on APK upgrades. Never admit stale titles or scan by name.
+                    if (selected == null) {
+                        check(
+                            row != null && row.systemId == VitaLaunchContract.SYSTEM_ID && row.fileName == id &&
+                                !removeImportedMedia && removeSaveFor == null,
+                        ) {
+                            "Refresh installed titles in CARTVAULT → PlayStation Vita before removing extra data."
+                        }
+                    }
+                    val policy = com.swordfish.lemuroid.app.mobile.feature.cartvault.StoragePolicy(context)
+                    check(
+                        row == null || !policy.protected(row),
+                    ) { "Remove protection in Storage Manager before uninstalling." }
                     journal.prepare(dao.selectShelfGames().first(), retired.selectAll())
                     try {
+                        if (removeImportedMedia) {
+                            VitaTitleFiles.recover(context.filesDir.canonicalFile)
+                            VitaGameData.removeSharedImports(
+                                context.filesDir.canonicalFile,
+                                id,
+                                requireNotNull(selected).name,
+                            )
+                        }
                         VitaTitleFiles.remove(context.filesDir.canonicalFile, id, removeSaveFor, removeImportedMedia) {
                             database.withTransaction {
                                 dao.selectByFileUri(uri)?.let { game ->
@@ -107,12 +128,12 @@ object VitaInstalledCatalogue {
                                     retired.insert(listOf(record))
                                     dao.delete(listOf(game))
                                 }
-                                publish(context, titles.filterNot { it.id == id })
+                                if (titles != null) publish(context, titles.filterNot { it.id == id })
                             }
                         }
                     } catch (e: Exception) {
                         if (File(context.filesDir, "cartdeck/vita-owner/vita/ux0/app/$id").isDirectory) {
-                            publish(context, titles)
+                            if (titles != null) publish(context, titles)
                         }
                         throw e
                     } finally {
@@ -134,6 +155,7 @@ object VitaInstalledCatalogue {
         LibraryIndexWork.refreshLock.withLock {
             val journal = LibraryRefreshJournal(context)
             val shelf = ShelfStore(context)
+            database.repairManagedIdentities(context)
             val games = database.gameDao().selectShelfGames().first()
             val retired = database.retiredCartridgeDao().selectAll()
             journal.reconcile(games, shelf, retired)

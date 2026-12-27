@@ -1081,6 +1081,8 @@ private fun storageCategoryColor(category: StorageCategoryId): androidx.compose.
         StorageCategoryId.ARTWORK_AND_IMAGES -> androidx.compose.ui.graphics.Color(0xFFE39BB5) // Dusty rose
         StorageCategoryId.STAGED_ROM_COPIES -> androidx.compose.ui.graphics.Color(0xFFF0B86E) // Reclaimable ochre
         StorageCategoryId.APP_CACHE -> androidx.compose.ui.graphics.Color(0xFFD9946C) // Warm terracotta
+        StorageCategoryId.INSTALLATIONS -> androidx.compose.ui.graphics.Color(0xFF75C2C2)
+        StorageCategoryId.SHARED_AND_OTHER -> androidx.compose.ui.graphics.Color(0xFF92A0B0)
         StorageCategoryId.TEMP_AND_INTERRUPTED -> androidx.compose.ui.graphics.Color(0xFFB5A9C4) // Muted lavender
     }
 

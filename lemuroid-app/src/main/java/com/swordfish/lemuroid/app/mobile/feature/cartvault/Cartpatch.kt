@@ -2,6 +2,8 @@ package com.swordfish.lemuroid.app.mobile.feature.cartvault
 
 import android.content.Context
 import android.net.Uri
+import androidx.room.withTransaction
+import com.swordfish.lemuroid.app.shared.library.insertManaged
 import com.swordfish.lemuroid.lib.library.GameSystem
 import com.swordfish.lemuroid.lib.library.NativeGameSystems
 import com.swordfish.lemuroid.lib.library.db.RetrogradeDatabase
@@ -298,7 +300,7 @@ internal class Editions(context: Context, val db: RetrogradeDatabase) {
                 if (live.exists()) check(previous != null && live.renameTo(backup))
                 try {
                     check(work.renameTo(live)) { "Cannot publish $title. Check free space and retry." }
-                    if (previous == null) check(dao.insert(listOf(game)).single() > 0)
+                    if (previous == null) db.withTransaction { db.insertManaged(game) }
                 } catch (e: Throwable) {
                     if (!work.exists()) live.renameTo(work)
                     if (backup.exists()) backup.renameTo(live)

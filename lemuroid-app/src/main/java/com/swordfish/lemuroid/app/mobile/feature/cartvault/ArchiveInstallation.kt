@@ -58,6 +58,7 @@ internal fun ArchiveInstallation(
     var document by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("") }
     var source by remember { mutableStateOf<Uri?>(null) }
+    var destination by remember { mutableStateOf("") }
     var free by remember { mutableStateOf(0L) }
     DisposableEffect(session) {
         onDispose {
@@ -101,6 +102,7 @@ internal fun ArchiveInstallation(
                     } else {
                         installed = withContext(Dispatchers.IO) { session.install(chosen) { status = it } }
                         status = "Installed ${installed.size} · Original archive unchanged"
+                        if (session.retentionWarning) status += " · Recovery copy unavailable. Keep original."
                     }
                 } catch (e: CancellationException) {
                     status = "Cancelled"
@@ -132,7 +134,7 @@ internal fun ArchiveInstallation(
         }
     val list = androidx.compose.runtime.key(step) { androidx.compose.foundation.lazy.rememberLazyListState() }
     androidx.compose.runtime.LaunchedEffect(busy, step) { if (busy) list.scrollToItem(0) }
-    val needed = chosen.keys.sumOf { it.bytes } + 67108864L
+    val needed = chosen.keys.sumOf { it.bytes } + StoragePolicy(context).reserve
 
     fun size(bytes: Long) = android.text.format.Formatter.formatShortFileSize(context, bytes)
 
@@ -179,10 +181,14 @@ internal fun ArchiveInstallation(
                 item {
                     if (review) {
                         Text(
-                            "Internal storage · " + size(needed) + " including reserve",
+                            destination + " · " + size(needed) + " more with reserve",
                             style = MaterialTheme.typography.titleMedium,
                         )
                         Text(size(free) + " available. All selected games install together.")
+                        Text(
+                            "Peak files · " + size(session.stagedBytes + chosen.keys.sumOf { it.bytes }) +
+                                " including " + size(session.stagedBytes) + " already staged internally.",
+                        )
                     } else if (!busy) {
                         TextButton(onClick = { picker.launch(arrayOf("*/*")) }) { Text("Change archive") }
                     }
@@ -244,9 +250,19 @@ internal fun ArchiveInstallation(
                 !review ->
                     Button(
                         onClick = {
-                            free = context.filesDir.usableSpace
-                            review = true
-                            status = ""
+                            scope.launch {
+                                runCatching {
+                                    withContext(Dispatchers.IO) {
+                                        val target = StoragePolicy(context).destination(chosen.values)
+                                        target.name to target.folder.usableSpace
+                                    }
+                                }.onSuccess {
+                                    destination = it.first
+                                    free = it.second
+                                    review = true
+                                    status = ""
+                                }.onFailure { status = it.message.orEmpty() }
+                            }
                         },
                         enabled = chosen.isNotEmpty(),
                         modifier = Modifier.fillMaxWidth(),

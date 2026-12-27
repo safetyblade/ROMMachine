@@ -42,6 +42,7 @@ fun MainGameContextActions(
     onHideFromShelf: ((Game) -> Unit)? = null,
     onRemoveRegistration: ((Game) -> Unit)? = null,
     onDeleteGame: ((Game) -> Unit)? = null,
+    onStorageManager: ((Game) -> Unit)? = null,
     onShelfFlip: ((Game) -> Unit)? = null,
 ) {
     var showCustomNameDialog by remember { mutableStateOf(false) }
@@ -100,6 +101,12 @@ fun MainGameContextActions(
                 }
             }
             "Cartridge management" -> {
+                onStorageManager?.let { open ->
+                    ContextActionEntry(label = "Storage Manager", icon = R.drawable.cartdeck_action_folder, onClick = {
+                        dismiss()
+                        open(selectedGame)
+                    })
+                }
                 if (onCreateModified != null &&
                     com.swordfish.lemuroid.app.mobile.feature.cartvault.patchable(selectedGame)
                 ) {
