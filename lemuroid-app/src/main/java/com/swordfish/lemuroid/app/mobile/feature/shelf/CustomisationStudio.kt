@@ -2243,29 +2243,17 @@ private fun StudioDesignerCollectionsContent(
                     color = MaterialTheme.colorScheme.surface,
                 ) {
                     Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        val scene = Studio06.scenes[design.id]
-                        val match = Studio06.matches[design.id]?.let { StandardCartPreset.valueOf(it) }
-                        Box(Modifier.fillMaxWidth().height(98.dp).clip(MaterialTheme.shapes.medium)) {
-                            if (scene != null) {
-                                androidx.compose.foundation.Image(
-                                    androidx.compose.ui.res.painterResource(scene),
-                                    null,
-                                    Modifier.matchParentSize(),
-                                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                                )
-                            } else {
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    CartdeckConsoleHardwarePreview(preview, 98.dp, Modifier.weight(1f))
-                                    CartdeckAppearancePreview(preview, height = 98.dp, modifier = Modifier.weight(1f))
-                                }
-                            }
-                            if (match != null) {
-                                ProfileIdentityArtwork(
-                                    CartProfileIdentity(match.identity),
-                                    "Matching CARTY",
-                                    Modifier.align(Alignment.BottomEnd).size(40.dp),
-                                )
-                            }
+                        // Keep the same two surfaces at the same scale for every collection.
+                        // Authored scene art and the matching CARTY stay on the collection detail page.
+                        Row(
+                            modifier =
+                                Modifier.fillMaxWidth().height(98.dp).semantics {
+                                    contentDescription = "${design.title} handheld and Shelf preview"
+                                },
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            CartdeckConsoleHardwarePreview(preview, 98.dp, Modifier.weight(1f))
+                            CartdeckAppearancePreview(preview, height = 98.dp, modifier = Modifier.weight(1f))
                         }
                         Text(
                             if (isSelected) "✓ ${design.title}" else design.title,

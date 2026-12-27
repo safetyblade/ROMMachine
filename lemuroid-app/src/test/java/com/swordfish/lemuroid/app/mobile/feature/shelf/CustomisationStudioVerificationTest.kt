@@ -141,7 +141,18 @@ class CustomisationStudioVerificationTest {
         }
         compose.waitForIdle()
         compose.onNodeWithText("Designer collections").assertIsDisplayed()
+        val previews =
+            CartdeckCuratedDesigns.designerCollections.map { design ->
+                compose.onNodeWithContentDescription(
+                    "${design.title} handheld and Shelf preview",
+                    useUnmergedTree = true,
+                ).fetchSemanticsNode().size
+            }
+        assertEquals(70, previews.size)
+        assertTrue(previews.all { it.height == previews.first().height && it.width > 0 })
         capture("studio-cs03-designer").recycle()
+        compose.onNodeWithText("Ascension").performScrollTo()
+        capture("consistent-designer").recycle()
         compose.onNodeWithText("Console Heritage").performScrollTo().performClick()
         compose.onNodeWithText("Showing 20 of 70 collections").performScrollTo().assertIsDisplayed()
         capture("custom08-heritage").recycle()
