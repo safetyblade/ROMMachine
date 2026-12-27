@@ -295,7 +295,7 @@ internal fun CartIdentityJourney(
                         }
                         IdentityPage.QUICK -> {
                             val quickColumns =
-                                if (maxWidth >= 720.dp && fontScale <= 1.2f) 3 else 2
+                                if (this@BoxWithConstraints.maxWidth >= 720.dp && fontScale <= 1.2f) 3 else 2
                             if (kind != ProfileKind.JUNIOR) {
                                 Text(
                                     "Standard presets (${StandardCartPreset.values().size})",
