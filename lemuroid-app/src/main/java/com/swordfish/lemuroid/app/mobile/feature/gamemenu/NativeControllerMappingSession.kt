@@ -362,7 +362,7 @@ internal class NativeControllerMappingSession(
             )
             .forEach { (code, down) ->
                 if (pending == null && !guidedSwap && !pressAssignment.active) {
-                    (context as? android.app.Activity)?.currentFocus?.dispatchKeyEvent(
+                    (context as? android.app.Activity)?.window?.superDispatchKeyEvent(
                         KeyEvent(
                             event.downTime, event.eventTime,
                             if (down) KeyEvent.ACTION_DOWN else KeyEvent.ACTION_UP,

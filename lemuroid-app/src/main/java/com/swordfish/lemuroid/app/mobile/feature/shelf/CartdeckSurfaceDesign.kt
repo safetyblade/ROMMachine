@@ -260,7 +260,12 @@ internal fun DrawScope.drawCartdeckSurfaceDesign(
     }
     if (patternId != CartdeckSurfaceDesign.PATTERN_NONE) {
         val approvedVectorPattern = CartdeckSurfaceVectors.patterns[patternId]
-        val repeat = recipe?.let { minOf(it.repeatDp.dp.toPx(), frame.width, frame.height) } ?: cellSize
+        // Artwork repeat is authored for physical hardware. Miniatures need the same
+        // relative density, otherwise every tile crosses a protected control or screen.
+        val repeat =
+            recipe?.let {
+                minOf(it.repeatDp.dp.toPx(), frame.width / 5f, frame.height / 5f)
+            } ?: cellSize
         CartdeckSurfaceDesign.safeTiles(frame, exclusions, repeat, clearance).forEach { tile ->
             if (approvedVectorPattern != null) {
                 val tint =

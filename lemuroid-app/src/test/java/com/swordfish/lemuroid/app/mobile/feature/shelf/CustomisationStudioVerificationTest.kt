@@ -273,6 +273,26 @@ class CustomisationStudioVerificationTest {
     @Config(qualifiers = "w840dp-h430dp-land-mdpi")
     fun catalogueWide() = renderCatalogue(true)
 
+    @Test
+    fun authoredDesignerWorkshop() {
+        compose.setContent {
+            Column {
+                listOf("ascension", "phantom-spirit", "roxy-retro-lounge", "ring-general").forEach {
+                    val design = CartdeckCuratedDesigns.apply(ShelfAppearance(), "c06-$it")
+                    CartridgeLibraryTheme(design) {
+                        Surface {
+                            Column {
+                                Text(CartdeckCuratedDesigns.displayTitle(design))
+                                CartdeckConsoleHardwarePreview(design, 146.dp, landscape = true)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        capture("owner-designer").recycle()
+    }
+
     private fun renderCatalogue(landscape: Boolean) {
         val stage = androidx.compose.runtime.mutableStateOf(0)
         val mode = if (landscape)"wide" else "portrait"

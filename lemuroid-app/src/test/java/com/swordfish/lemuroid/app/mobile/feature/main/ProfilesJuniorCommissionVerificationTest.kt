@@ -804,7 +804,10 @@ class ProfilesJuniorCommissionVerificationTest {
         assertEquals(initial, Wave3ProfileHost(context).state)
     }
 
-    private fun openBuilderForResponsiveTest(fontScale: Float = 1f): Pair<Wave3ProfileHost, ProfileRegistryState> {
+    private fun openBuilderForResponsiveTest(
+        fontScale: Float = 1f,
+        landscape: Boolean = false,
+    ): Pair<Wave3ProfileHost, ProfileRegistryState> {
         val host = Wave3ProfileHost(compose.activity.applicationContext)
         val owner = ManagedProfile(PlayerProfile.LEGACY_OWNER_ID, "Owner", ProfileKind.MANAGER)
         val player = ManagedProfile(UUID.randomUUID().toString(), "Taylor", ProfileKind.STANDARD)
@@ -823,6 +826,7 @@ class ProfilesJuniorCommissionVerificationTest {
                 }
             }
         }
+        if (landscape) captureScreen("owner-profile-landscape.png")
         compose.onNodeWithText("My profile").performScrollTo().performClick()
         compose.onNodeWithText("Build or choose your CARTY").performScrollTo().performClick()
         compose.onNodeWithText("Build Your CARTY").performScrollTo().performClick()
@@ -832,7 +836,7 @@ class ProfilesJuniorCommissionVerificationTest {
     @Test
     @Config(qualifiers = "w852dp-h393dp-land")
     fun landscapeBuilderKeepsPreviewAndSupportsDraftDiscard() {
-        val (host, initial) = openBuilderForResponsiveTest()
+        val (host, initial) = openBuilderForResponsiveTest(landscape = true)
         compose.onNodeWithText("Shield").performScrollTo().performClick().assertIsSelected()
         compose.onNodeWithContentDescription("Live profile identity preview").assertIsDisplayed()
         compose.onNodeWithText("Save CARTY").assertIsDisplayed()

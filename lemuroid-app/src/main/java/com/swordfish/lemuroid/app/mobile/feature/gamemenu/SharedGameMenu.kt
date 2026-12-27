@@ -51,13 +51,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
@@ -96,12 +100,16 @@ internal fun GameMenuPanel(
 ) {
     val backFocus = remember { FocusRequester() }
     val menuView = LocalView.current
+    val focus = LocalFocusManager.current
+    val mode = LocalInputModeManager.current
     val menuEdge = remember { ControllerMenuEdge() }
     val backEdge = remember { ControllerMenuEdge() }
     // Nested routes start with a reachable Back control. Home keeps its
     // separate first-action focus, so opening a menu selects Resume.
     LaunchedEffect(page, canGoBack, LocalWindowInfo.current.isWindowFocused) {
         if (canGoBack) {
+            mode.requestInputMode(InputMode.Keyboard)
+            menuView.requestFocusFromTouch()
             withFrameNanos { }
             backFocus.requestFocus()
         }
@@ -109,7 +117,20 @@ internal fun GameMenuPanel(
     BackHandler(onBack = onBack)
     BoxWithConstraints(
         Modifier.fillMaxSize().testTag("game-menu").onPreviewKeyEvent { event ->
-            when (event.nativeKeyEvent.keyCode) {
+            val key = event.nativeKeyEvent
+            val direction =
+                when (key.keyCode) {
+                    KeyEvent.KEYCODE_DPAD_UP -> FocusDirection.Up
+                    KeyEvent.KEYCODE_DPAD_DOWN -> FocusDirection.Down
+                    KeyEvent.KEYCODE_DPAD_LEFT -> FocusDirection.Left
+                    KeyEvent.KEYCODE_DPAD_RIGHT -> FocusDirection.Right
+                    else -> null
+                }
+            if (direction != null && !canGoBack) {
+                if (key.action == KeyEvent.ACTION_DOWN) focus.moveFocus(direction)
+                return@onPreviewKeyEvent true
+            }
+            when (key.keyCode) {
                 KeyEvent.KEYCODE_BUTTON_A -> {
                     val raw = event.nativeKeyEvent
                     menuView.dispatchKeyEvent(
@@ -231,8 +252,12 @@ internal fun SharedGameMenuHome(
 ) {
     val firstFocus = remember { FocusRequester() }
     val owner = LocalView.current
+    val mode = LocalInputModeManager.current
     LaunchedEffect(canResume, LocalWindowInfo.current.isWindowFocused) {
-        if (!owner.hasFocus()) owner.requestFocus()
+        // Native hosts may still have a focused SurfaceView. Acquire the Compose
+        // owner even after touch input and when the window regains focus.
+        mode.requestInputMode(InputMode.Keyboard)
+        owner.requestFocusFromTouch()
         firstFocus.requestFocus()
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 8.dp)) {

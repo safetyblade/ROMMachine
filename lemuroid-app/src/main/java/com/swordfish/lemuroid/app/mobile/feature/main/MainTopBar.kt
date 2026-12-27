@@ -51,6 +51,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
 import androidx.navigation.NavHostController
 import com.swordfish.lemuroid.R
@@ -272,7 +273,7 @@ private fun BrandHeader(
             }
         if (wordmark != null) {
             val logo = painterResource(wordmark)
-            val height = if (compactProductHeight()) 24.dp else 26.dp
+            val height = if (compactProductHeight()) 19.dp else 26.dp
             Icon(
                 logo,
                 contentDescription = title,
@@ -284,7 +285,7 @@ private fun BrandHeader(
                 text = title,
                 style =
                     if (compactProductHeight()) {
-                        MaterialTheme.typography.titleMedium
+                        MaterialTheme.typography.titleLarge.copy(fontSize = 20.sp, lineHeight = 24.sp)
                     } else {
                         MaterialTheme.typography.titleLarge
                     },

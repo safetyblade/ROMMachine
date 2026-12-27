@@ -8,6 +8,7 @@ import com.swordfish.lemuroid.app.mobile.feature.shelf.CartdeckCuratedDesigns
 import com.swordfish.lemuroid.app.mobile.feature.shelf.CartdeckLighting
 import com.swordfish.lemuroid.app.mobile.feature.shelf.CartdeckPersonalDecal
 import com.swordfish.lemuroid.app.mobile.feature.shelf.CartdeckSurfaceDesign
+import com.swordfish.lemuroid.app.mobile.feature.shelf.OverlayRecipe
 import com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfAppearance
 import com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfStore
 import com.swordfish.lemuroid.app.mobile.feature.shelf.forHandheld
@@ -60,9 +61,9 @@ internal fun resolveCartdeckAppearance(
                 appearance.copy(
                     edition = design.baseEdition,
                     custom = design.colours,
-                    patternId = design.patternId,
-                    stampId = design.stampId,
-                    finishId = design.finishId,
+                    patternId = OverlayRecipe.collections[design.id]?.pattern ?: design.patternId,
+                    stampId = OverlayRecipe.collections[design.id]?.seal ?: design.stampId,
+                    finishId = OverlayRecipe.collections[design.id]?.finish ?: design.finishId,
                 )
             } ?: appearance
         } else {

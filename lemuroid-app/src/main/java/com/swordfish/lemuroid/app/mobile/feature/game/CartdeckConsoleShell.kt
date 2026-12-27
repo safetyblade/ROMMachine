@@ -70,7 +70,9 @@ internal fun CartdeckConsoleShell(
         if (minimal) {
             Canvas(Modifier.fillMaxSize()) {
                 if (hole != null) {
-                    val trim = 3.dp.toPx()
+                    // Only draw complete trim outside the video, never an isolated rail.
+                    val trim = exteriorTrim(hole, size.width, size.height, 3.dp.toPx())
+                    if (trim <= 0f) return@Canvas
                     val outer =
                         Rect(
                             (hole.left - trim).coerceAtLeast(0f),
@@ -323,7 +325,9 @@ internal fun CartdeckConsoleShell(
             }
             hole?.let { display ->
                 val dsPortrait = isDualScreen && !isLandscape
-                val border = if (dsPortrait) 3.dp.toPx() else 7.dp.toPx()
+                val requested = if (dsPortrait) 3.dp.toPx() else 7.dp.toPx()
+                val border = exteriorTrim(display, size.width, size.height, requested)
+                if (border < requested) return@let
                 val rim =
                     Rect(
                         display.left - border,
@@ -558,3 +562,12 @@ internal fun CartdeckConsoleShell(
         }
     }
 }
+
+internal fun exteriorTrim(
+    video: Rect,
+    width: Float,
+    height: Float,
+    requested: Float,
+): Float =
+    minOf(requested, video.left, video.top, width - video.right, height - video.bottom)
+        .takeIf { it >= 1f } ?: 0f

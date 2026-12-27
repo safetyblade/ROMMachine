@@ -968,33 +968,44 @@ internal fun ProfileManagerDestination(
                 )
                 return@Surface
             }
+            val compactProfile = compactProductHeight()
+            val gap = if (compactProfile) 8.dp else 12.dp
+            val profileScroll = rememberScrollState()
+            androidx.compose.runtime.LaunchedEffect(selectedTab, showMyProfile, editProfileName) {
+                profileScroll.scrollTo(0)
+            }
             Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()).padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                modifier =
+                    Modifier.fillMaxWidth().verticalScroll(
+                        profileScroll,
+                    ).padding(horizontal = 16.dp, vertical = gap),
+                verticalArrangement = Arrangement.spacedBy(gap),
             ) {
-                // Top segmented navigation separating dedicated Player Selection from Administration (B1)
                 androidx.compose.foundation.layout.Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    androidx.compose.material3.FilterChip(
-                        selected = selectedTab == ProfileSurfaceTab.PLAYERS,
-                        onClick = {
-                            editProfileName = false
-                            showMyProfile = false
-                            selectedTab = ProfileSurfaceTab.PLAYERS
-                        },
-                        label = { Text("Who's playing") },
-                        modifier = Modifier.weight(1f),
-                    )
-                    androidx.compose.material3.FilterChip(
-                        selected = selectedTab == ProfileSurfaceTab.MANAGE,
-                        onClick = { selectedTab = ProfileSurfaceTab.MANAGE },
-                        label = { Text("Manage profiles") },
-                        modifier = Modifier.weight(1f),
-                    )
+                    listOf(ProfileSurfaceTab.PLAYERS to "Who's playing", ProfileSurfaceTab.MANAGE to "Manage profiles")
+                        .forEach { (tab, label) ->
+                            val current = selectedTab == tab
+                            val palette = androidx.compose.material3.MaterialTheme.colorScheme
+                            androidx.compose.material3.OutlinedButton(
+                                modifier = Modifier.weight(1f),
+                                onClick = {
+                                    editProfileName = false
+                                    showMyProfile = false
+                                    selectedTab = tab
+                                },
+                                colors =
+                                    androidx.compose.material3.ButtonDefaults.outlinedButtonColors(
+                                        containerColor = if (current) palette.primaryContainer else palette.surface,
+                                        contentColor = if (current) palette.onPrimaryContainer else palette.onSurface,
+                                    ),
+                                contentPadding = androidx.compose.foundation.layout.PaddingValues(8.dp),
+                                shape = RoundedCornerShape(14.dp),
+                            ) { Text(label) }
+                        }
                 }
-
                 if (persistFailed) {
                     StatusLine("Profile changes could not be saved to storage.", StatusKind.ERROR)
                 }
@@ -1060,7 +1071,7 @@ internal fun ProfileManagerDestination(
                         if (editProfileName) "Edit name" else "My profile",
                         style = androidx.compose.material3.MaterialTheme.typography.headlineSmall,
                     )
-                    Text(profile?.displayName ?: "Owner")
+                    if (editProfileName) Text(profile?.displayName ?: "Owner")
                     com.swordfish.lemuroid.app.shared.profile.ProfileRoleMarker(
                         profile?.kind ?: ProfileKind.MANAGER,
                         profile == null || profile.profileId == ownerId,
@@ -1170,7 +1181,8 @@ internal fun ProfileManagerDestination(
                                 },
                                 modifier = Modifier.fillMaxWidth(),
                             ) { Text("Build or choose your CARTY") }
-                            TextButton(
+                            androidx.compose.material3.OutlinedButton(
+                                modifier = Modifier.fillMaxWidth(),
                                 enabled = !busy,
                                 onClick = {
                                     addingIdentity = false
@@ -1184,7 +1196,8 @@ internal fun ProfileManagerDestination(
                             }
                         }
                         if (profile != null && (profile.kind == ProfileKind.STANDARD || managerVerified)) {
-                            androidx.compose.material3.Button(
+                            androidx.compose.material3.OutlinedButton(
+                                modifier = Modifier.fillMaxWidth(),
                                 enabled = !busy,
                                 onClick = {
                                     draftProfileName = profile.displayName
@@ -1209,50 +1222,30 @@ internal fun ProfileManagerDestination(
                     // DEDICATED PLAYER SELECTION SURFACE (B1)
                     val currentDisplayName = activeProfile?.displayName ?: "Owner"
                     val currentKind = activeProfile?.kind ?: ProfileKind.MANAGER
-                    androidx.compose.material3.Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(20.dp),
-                        tonalElevation = 4.dp,
-                    ) {
-                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text(
-                                "Current player",
-                                style = androidx.compose.material3.MaterialTheme.typography.labelLarge,
-                                color = androidx.compose.material3.MaterialTheme.colorScheme.primary,
-                            )
-                            androidx.compose.foundation.layout.Row(
-                                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            ) {
-                                ProfileIdentityArtwork(
-                                    CartProfileIdentity.forProfile(activeProfile),
-                                    "CARTY for $currentDisplayName",
-                                    Modifier.size(56.dp),
-                                )
-                                Column(Modifier.weight(1f)) {
-                                    Text(
-                                        currentDisplayName,
-                                        style = androidx.compose.material3.MaterialTheme.typography.titleLarge,
-                                    )
-                                    Text(
-                                        when (currentKind) {
-                                            ProfileKind.MANAGER -> "Owner · Manager · Full access & original saves"
-                                            ProfileKind.JUNIOR ->
-                                                "JUNIOR Playroom · Approved cartridges & isolated saves"
-                                            ProfileKind.STANDARD ->
-                                                "Standard Player · Isolated saves on supported consoles"
-                                        },
-                                        style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
-                                        color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                            }
-                            if (!inJuniorSession) {
-                                TextButton(onClick = { showMyProfile = true }) { Text("My profile") }
-                            }
+                    val activeAppearance = com.swordfish.lemuroid.app.mobile.feature.shelf.LocalShelfAppearance.current
+                    val role =
+                        when (currentKind) {
+                            ProfileKind.MANAGER -> "Owner · Manager · Original saves"
+                            ProfileKind.JUNIOR -> "JUNIOR Playroom · Approved games"
+                            ProfileKind.STANDARD -> "Standard player · Separate saves where supported"
                         }
+                    Text("Current player", style = androidx.compose.material3.MaterialTheme.typography.titleMedium)
+                    com.swordfish.lemuroid.app.mobile.feature.shelf.PlayerBannerCard(
+                        banner =
+                            com.swordfish.lemuroid.app.mobile.feature.shelf.CartdeckBannerCatalogue.byId(
+                                activeAppearance.bannerId,
+                            ),
+                        playerName = currentDisplayName,
+                        identity = CartProfileIdentity.forProfile(activeProfile),
+                        subtitle = role,
+                        highContrast = activeAppearance.highContrast,
+                    )
+                    if (!inJuniorSession) {
+                        androidx.compose.material3.OutlinedButton(
+                            modifier = Modifier.fillMaxWidth(),
+                            onClick = { showMyProfile = true },
+                        ) { Text("My profile") }
                     }
-
                     if (!inJuniorSession) {
                         androidx.compose.material3.Button(
                             enabled = !busy,

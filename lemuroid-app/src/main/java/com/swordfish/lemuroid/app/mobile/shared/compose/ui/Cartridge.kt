@@ -98,9 +98,9 @@ fun CartridgeLibraryTheme(
                 appearance.copy(
                     edition = design.baseEdition,
                     custom = design.colours,
-                    patternId = design.patternId,
-                    stampId = design.stampId,
-                    finishId = design.finishId,
+                    patternId = OverlayRecipe.collections[design.id]?.pattern ?: design.patternId,
+                    stampId = OverlayRecipe.collections[design.id]?.seal ?: design.stampId,
+                    finishId = OverlayRecipe.collections[design.id]?.finish ?: design.finishId,
                 )
             } ?: appearance
         } else {
@@ -213,6 +213,10 @@ fun CartridgeLibraryTheme(
                         titleMedium = type.style(CartdeckTypography.titleMedium),
                         titleSmall = type.style(CartdeckTypography.titleSmall),
                         headlineMedium = type.style(CartdeckTypography.headlineMedium),
+                        headlineSmall = type.style(CartdeckTypography.headlineSmall),
+                        headlineLarge = type.style(CartdeckTypography.headlineLarge),
+                        labelLarge = type.style(CartdeckTypography.labelLarge),
+                        labelMedium = type.style(CartdeckTypography.labelMedium),
                     )
                 },
             content = content,

@@ -3,6 +3,7 @@ package com.swordfish.lemuroid.app.mobile.feature.gamemenu
 import android.app.Application
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.requiredSize
@@ -31,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfAppearance
 import com.swordfish.lemuroid.app.mobile.feature.shelf.shelfMaterials
 import com.swordfish.lemuroid.app.shared.game.xbox360.Xbox360PipelineAB
+import com.swordfish.lemuroid.app.shared.input.ControllerHatEdges
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -232,6 +234,44 @@ class SharedGameMenuTest {
             assertEquals(GameMenuAction.CONTROLS, action)
             assertEquals(listOf("c06-ascension"), observed.distinct())
         }
+    }
+
+    @Test
+    fun windowNavigationUsesMenuAfterPadReplacement() {
+        var selected: GameMenuAction? = null
+        var backs = 0
+        compose.setContent {
+            MaterialTheme {
+                GameMenuPanel("Game", "Console", "Home", false, { backs++ }, {}) {
+                    SharedGameMenuHome(GameMenuCapabilities(controls = true)) { selected = it }
+                }
+            }
+        }
+
+        fun dispatch(
+            code: Int,
+            device: Int,
+        ) {
+            compose.runOnIdle {
+                for (action in listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP)) {
+                    compose.activity.window.superDispatchKeyEvent(
+                        KeyEvent(1, 2, action, code, 0, 0, device, 0, 0, android.view.InputDevice.SOURCE_GAMEPAD),
+                    )
+                }
+            }
+        }
+        compose.onNodeWithText("Resume").assertIsFocused()
+        val edges = ControllerHatEdges()
+        dispatch(edges.navigation(0f, 0f, 0f, 0.8f).single().first, 14)
+        compose.onNodeWithText("Controls").assertIsFocused()
+        edges.clear()
+        dispatch(edges.navigation(0f, -1f, 0f, 0f).single().first, 21)
+        compose.onNodeWithText("Resume").assertIsFocused()
+        dispatch(KeyEvent.KEYCODE_DPAD_DOWN, 21)
+        dispatch(KeyEvent.KEYCODE_BUTTON_A, 21)
+        assertEquals(GameMenuAction.CONTROLS, selected)
+        dispatch(KeyEvent.KEYCODE_BUTTON_B, 21)
+        assertEquals(1, backs)
     }
 
     @Test fun unavailableResumeWithoutAdvancedFocusesShelf() {

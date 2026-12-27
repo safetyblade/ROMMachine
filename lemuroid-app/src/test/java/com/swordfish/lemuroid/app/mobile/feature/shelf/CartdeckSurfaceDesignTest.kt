@@ -1,6 +1,7 @@
 package com.swordfish.lemuroid.app.mobile.feature.shelf
 
 import androidx.compose.ui.geometry.Rect
+import com.swordfish.lemuroid.app.mobile.feature.game.exteriorTrim
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -9,6 +10,30 @@ import org.junit.Test
 
 /** Defensive proof that decorative art cannot occupy measured game or control pixels. */
 class CartdeckSurfaceDesignTest {
+    @Test
+    fun designerArtworkBindingsAndTrimBounds() {
+        val all = CartdeckCuratedDesigns.designerCollections
+        assertTrue(all.size >= 70)
+        assertEquals(12, CartdeckCuratedDesigns.quickEditionIds.size)
+        for (item in all) {
+            val applied = CartdeckCuratedDesigns.apply(ShelfAppearance(), item.id)
+            val authored = OverlayRecipe.collections[item.id]?.pattern ?: item.patternId
+            assertEquals(authored, applied.forHandheld().patternId)
+            assertTrue(CartdeckSurfaceDesign.validPattern(authored))
+            if (item in Studio06.designers) assertNotNull(CartdeckSurfaceVectors.patterns[authored])
+        }
+        val ids = listOf("ascension", "phantom-spirit", "roxy-retro-lounge", "ring-general")
+        val vectors =
+            ids.map {
+                val style = CartdeckCuratedDesigns.apply(ShelfAppearance(), "c06-$it").forHandheld()
+                CartdeckSurfaceVectors.patterns.getValue(style.patternId)
+            }
+        assertEquals(4, vectors.distinct().size)
+        val trim = ::exteriorTrim
+        assertEquals(0f, trim(Rect(1f, 0f, 2340f, 1080f), 2340f, 1080f, 3f))
+        assertEquals(3f, trim(Rect(10f, 8f, 320f, 640f), 360f, 720f, 3f))
+    }
+
     @Test
     fun newShelfStartsWithSignatureWithoutReplacingOtherPresets() {
         val initial = ShelfLayout().appearance

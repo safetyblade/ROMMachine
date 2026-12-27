@@ -935,7 +935,7 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
                 LaunchedEffect(glass) { viewModel.retroGameView.dualGlass.value = glass }
             }
             val contouredPivot = pivotPlacement != null && jointPlacement == null && viewModel.systemId != SystemID.GBA
-            if (showBorder) {
+            if (showBorder && !(hardwareBorder && fullscreenWithGamepad)) {
                 CartdeckConsoleShell(
                     tokens = shellTokens,
                     videoBounds = viewPos,
@@ -948,7 +948,7 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
                     highContrast = appearance.highContrast,
                     feedbackStrength = reactiveLightStrength,
                     isDualScreen = dual,
-                    minimal = !hardwareBorder || fullscreenWithGamepad,
+                    minimal = !hardwareBorder,
                     mountedPivotDeck = contouredPivot,
                     controlBounds =
                         if (touchControlsVisibleState.value) {

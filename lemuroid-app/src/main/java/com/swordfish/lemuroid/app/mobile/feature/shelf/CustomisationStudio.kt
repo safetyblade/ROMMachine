@@ -673,6 +673,7 @@ internal fun CustomisationStudioScreen(
     val overrides = remember { mutableStateMapOf<String, Long>().apply { putAll(appearance.custom) } }
     val named = remember { mutableStateListOf<NamedAppearance>().apply { addAll(appearance.profiles) } }
     var selectedProfileId by remember { mutableStateOf(appearance.activeProfileId) }
+    var originalDesignId by remember { mutableStateOf(appearance.curatedDesignId) }
     var selectedDesignId by remember { mutableStateOf(appearance.curatedDesignId) }
     var patternId by remember { mutableStateOf(appearance.patternId) }
     var stampId by remember { mutableStateOf(appearance.stampId) }
@@ -780,7 +781,8 @@ internal fun CustomisationStudioScreen(
         named.clear()
         named.addAll(appliedBaseline.profiles)
         selectedProfileId = appliedBaseline.activeProfileId
-        selectedDesignId = appliedBaseline.curatedDesignId
+        originalDesignId = appliedBaseline.curatedDesignId
+        selectedDesignId = originalDesignId
         patternId = appliedBaseline.patternId
         stampId = appliedBaseline.stampId
         handheldStyle = appliedBaseline.handheldStyle
@@ -798,6 +800,7 @@ internal fun CustomisationStudioScreen(
     }
 
     fun selectFactoryQuick(id: String) {
+        originalDesignId = CartdeckCuratedDesigns.byId(id)?.id
         if (id in listOf("original", "pink", "green")) {
             edition = id
             overrides.clear()
@@ -835,6 +838,7 @@ internal fun CustomisationStudioScreen(
     }
 
     fun selectPersonalDesign(item: NamedAppearance) {
+        originalDesignId = null
         edition = item.baseEdition
         overrides.clear()
         overrides.putAll(item.custom)
@@ -1172,6 +1176,11 @@ internal fun CustomisationStudioScreen(
                                     overrides.remove(role)
                                     modified = true
                                     statusMessage = null
+                                },
+                                original = CartdeckCuratedDesigns.byId(originalDesignId),
+                                onRestoreOriginal = { design ->
+                                    selectCuratedDesign(design)
+                                    statusMessage = "Restored ${design.title} in preview. Apply to keep."
                                 },
                                 onResetCategory = {
                                     val baseline = appliedBaseline
@@ -1913,7 +1922,7 @@ private fun StudioHomeContent(
                                 StudioDestination.DESIGNER -> {
                                     val scene =
                                         Studio06.scenes[draftAppearance.curatedDesignId]
-                                            ?: Studio06.scenes.values.firstOrNull()
+
                                     if (scene != null) {
                                         androidx.compose.foundation.Image(
                                             androidx.compose.ui.res.painterResource(scene),
@@ -2417,6 +2426,8 @@ private fun StudioCreatorWorkshopContent(
     onSelectBaseEdition: (String) -> Unit,
     onPickColour: (String) -> Unit,
     onResetRole: (String) -> Unit,
+    original: CartdeckCuratedDesign?,
+    onRestoreOriginal: (CartdeckCuratedDesign) -> Unit,
     onResetCategory: () -> Unit,
     onResetWorkspace: () -> Unit,
     onSelectFinish: (String) -> Unit,
@@ -2439,6 +2450,9 @@ private fun StudioCreatorWorkshopContent(
         )
     }
     WorkshopTabs(CreatorDomain.entries, domain, { it.title }, onDomain)
+    if (original != null) {
+        OutlinedButton(onClick = { onRestoreOriginal(original) }) { Text("Reset to Original Design") }
+    }
     TextButton(onClick = onResetCategory) { Text("Restore applied " + domain.title.lowercase()) }
     val effectiveHardware = draft.forHandheld()
     val recipes =

@@ -293,6 +293,20 @@ internal fun CartdeckConsoleHardwarePreview(
                 .padding(10.dp),
         contentAlignment = Alignment.Center,
     ) {
+        if (!appearance.highContrast && resolved.patternId != CartdeckSurfaceDesign.PATTERN_NONE) {
+            Canvas(Modifier.fillMaxSize()) {
+                drawCartdeckSurfaceDesign(
+                    resolved.patternId,
+                    CartdeckSurfaceDesign.STAMP_NONE,
+                    Rect(Offset.Zero, size),
+                    emptyList(),
+                    accent,
+                    ink,
+                    32.dp.toPx(),
+                    0f,
+                )
+            }
+        }
         val targetAspect = if (landscape) 1.92f else 0.58f
         val availW = maxWidth
         val availH = maxHeight

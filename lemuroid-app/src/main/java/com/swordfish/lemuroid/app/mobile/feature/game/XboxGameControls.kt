@@ -146,7 +146,7 @@ internal fun XboxGameControls(
                     onViewport,
                     presentationAspect,
                     isTv,
-                    border != DisplaySettingsStore.Border.OFF,
+                    border == DisplaySettingsStore.Border.MINIMAL,
                     lighting = resolved.lighting,
                     highContrast = appearance.highContrast,
                     surroundArt = display.effective.surroundArt,
