@@ -64,9 +64,12 @@ internal object AdaptiveControllers : Application.ActivityLifecycleCallbacks {
         connected: List<InputDevice>,
     ) {
         val store = ControllerProfileStore(context)
+        val counts =
+            InputDevice.getDeviceIds().asSequence().mapNotNull { InputDevice.getDevice(it) }
+                .filter { ControllerHardwareProfile.isGameplayPad(it) }.groupingBy { it.descriptor }.eachCount()
         val pads =
             connected.map {
-                val duplicate = collision(it.descriptor)
+                val duplicate = it.descriptor.isBlank() || counts[it.descriptor] != 1
                 val preference = if (duplicate) null else runCatching { store.read(it.descriptor).mount }.getOrNull()
                 PhysicalProfiles.resolve(identity(it), preference ?: PhysicalAssignment(), duplicate)
             }
@@ -108,9 +111,10 @@ internal object AdaptiveControllers : Application.ActivityLifecycleCallbacks {
     override fun onActivityCreated(
         activity: Activity,
         state: Bundle?,
-    ) {
+    ) = ensurePresence(activity.application)
+
+    private fun ensurePresence(app: Application) {
         if (presence == null) {
-            val app = activity.application
             presence =
                 GameplayControllerPresence(app).also {
                     it.start { list -> update(app, list) }
@@ -119,10 +123,14 @@ internal object AdaptiveControllers : Application.ActivityLifecycleCallbacks {
     }
 
     override fun onActivityStarted(activity: Activity) {
+        // A previous window may have destroyed the last listener between create and start.
+        ensurePresence(activity.application)
         windows.getOrPut(activity) { AdaptiveWindow(activity) }.applyProfile()
     }
 
     override fun onActivityResumed(activity: Activity) {
+        // Reconcile Bluetooth sleep and mode changes missed while backgrounded.
+        presence?.let { update(activity.application, it.connected()) }
         windows[activity]?.applyProfile()
     }
 

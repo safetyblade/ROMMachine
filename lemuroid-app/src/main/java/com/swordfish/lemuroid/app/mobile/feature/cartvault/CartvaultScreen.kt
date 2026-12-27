@@ -524,6 +524,7 @@ private fun ManagedStorage(
     val context = LocalContext.current
     var revision by rememberSaveable { mutableStateOf(0) }
     val result by produceState<Result<StorageManagementSnapshot>?>(null, revision) {
+        value = null
         value =
             withContext(Dispatchers.IO) {
                 runCatching { StorageManagementInventory.inspect(context, emptyList(), 0) }
@@ -532,7 +533,12 @@ private fun ManagedStorage(
     Text("Storage Manager", style = MaterialTheme.typography.titleLarge)
     val snapshot = result?.getOrNull()
     if (snapshot == null) {
-        Text(if (result == null) "Measuring storage…" else "Storage details unavailable.")
+        if (result == null) {
+            Text("Measuring storage…")
+        } else {
+            Text("Storage scan interrupted. Check that your drives are unlocked and connected.")
+            OutlinedButton(onClick = { revision++ }) { Text("Retry storage scan") }
+        }
         return
     }
     if (db != null) {

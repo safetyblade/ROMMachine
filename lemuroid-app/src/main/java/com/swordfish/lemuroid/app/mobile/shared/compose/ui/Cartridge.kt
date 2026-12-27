@@ -821,10 +821,9 @@ private fun CartridgeSpineVisual(
                 color = palette.consoleBadgeInk,
                 textAlign = TextAlign.Center,
                 style =
-                    MaterialTheme.typography.labelMedium.copy(
+                    ProductType(LocalShelfAppearance.current.lettering).badge.copy(
                         fontSize = (12f * scale / textScale).coerceIn(5.5f, 14f).sp,
                         lineHeight = (14f * scale / textScale).coerceIn(6.5f, 16f).sp,
-                        fontWeight = FontWeight.Bold,
                     ),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -1251,10 +1250,9 @@ private fun CartridgeFrontArtwork(
                 lineHeight = (unit.value * 16.5f / textScale).coerceAtLeast(7.5f).sp,
             )
         val badgeStyle =
-            MaterialTheme.typography.labelSmall.copy(
+            ProductType(effectiveAppearance.lettering).badge.copy(
                 fontSize = (unit.value * 11.5f / textScale).coerceAtLeast(6f).sp,
                 lineHeight = (unit.value * 14f / textScale).coerceAtLeast(7f).sp,
-                fontWeight = FontWeight.Bold,
             )
         Row(
             modifier =

@@ -99,13 +99,22 @@ internal suspend fun storageLibrary(
         val path = uri.path ?: return raw
         return runCatching { Uri.fromFile(File(path).canonicalFile).toString() }.getOrDefault(raw)
     }
+    // Count owners in the same namespace used to measure bytes, including native
+    // Vita title components. Never probe a synthetic component as a document URI.
+    val nativeSizes = titleBytes.keys.groupBy { it.substringBeforeLast('/') }
     val paths =
-        games.associateWith {
-                g ->
-            (listOf(g.fileUri) + parts[g.id].orEmpty().map { it.fileUri }).map(::key).distinct()
+        games.map { game ->
+            currentCoroutineContext().ensureActive()
+            val title = VitaLaunchContract.titleId(game.systemId, game.fileUri)
+            val native = title?.let { nativeSizes["vita/$it"] }
+            if (native != null) {
+                native
+            } else {
+                (listOf(game.fileUri) + parts[game.id].orEmpty().map { it.fileUri }).map(::key).distinct()
+            }
         }
-    val refs = paths.values.flatten().groupingBy { it }.eachCount()
-    return games.map { game ->
+    val refs = paths.asSequence().flatten().groupingBy { it }.eachCount()
+    return games.mapIndexed { index, game ->
         currentCoroutineContext().ensureActive()
         val id = game.cartridgeId
         val access = if ("/cartvault-installed/" in game.fileUri) installationAccess(game, volumes) else null
@@ -115,10 +124,11 @@ internal suspend fun storageLibrary(
         val stats = receipts[id].orEmpty()
         val vita = VitaLaunchContract.titleId(game.systemId, game.fileUri)
         val files =
-            if (vita != null && titleBytes.containsKey("vita/$vita/app")) {
-                titleBytes.filterKeys { it.startsWith("vita/$vita/") }
+            if (vita != null && nativeSizes.containsKey("vita/$vita")) {
+                paths[index].associateWith { titleBytes.getValue(it) }
             } else {
-                paths.getValue(game).associateWith { path ->
+                paths[index].associateWith { path ->
+                    currentCoroutineContext().ensureActive()
                     if (path !in measured) {
                         val uri = Uri.parse(path)
                         measured[path] =
@@ -139,6 +149,8 @@ internal suspend fun storageLibrary(
         val source = policy.source(id) ?: RetainedInstallers(policy).source(id)
         val recovery =
             when {
+                vita != null && "vita/$vita/app" !in titleBytes ->
+                    "Vita application unavailable. Check installed titles in CARTVAULT. Updates and saves are kept."
                 access == null || offline -> null
                 dir == null -> access.guidance
                 absent -> "Folder missing. Choose the original archive to verify and recover."

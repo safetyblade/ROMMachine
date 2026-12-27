@@ -42,6 +42,19 @@ class AdaptiveProfilesTest {
         assertEquals(7, PhysicalProfiles.catalogue.map { it.structure }.distinct().size)
     }
 
+    @Test fun liveMountSurvivesCapabilityAndRuntimeIdChanges() {
+        val old = pad("Gamesir Pocket 1", id = 8)
+        val other =
+            pad("Xbox Wireless Controller", "telescopic", id = 2).let {
+                it.copy(device = it.device.copy(descriptor = "other"))
+            }
+        val changed = old.copy(device = old.device.copy(axes = setOf(15, 16)))
+        assertEquals(changed, PhysicalProfiles.owner(listOf(other, changed), old))
+        val awake = changed.copy(device = changed.device.copy(id = 11))
+        assertEquals(awake, PhysicalProfiles.owner(listOf(other, awake), changed))
+        assertEquals(other, PhysicalProfiles.owner(listOf(other, awake.copy(ambiguous = true)), changed))
+    }
+
     @Test fun secondPadDoesNotStealTheScreen() {
         val clip = pad("Gamesir Pocket 1")
         val assigned = pad("Wireless", "telescopic", id = 2)

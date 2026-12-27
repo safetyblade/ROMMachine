@@ -654,8 +654,12 @@ class MainActivity :
                 reveal.value = null
             }
 
-            val onRefreshLibrary: () -> Unit = {
+            val runningRefresh = remember { mutableStateOf<java.util.UUID?>(null) }
+            val onRefreshLibrary: () -> Unit = refresh@{
+                // Coalesce duplicate Shelf taps only. Import and recovery work keeps its own ordering.
+                if (runningRefresh.value != null) return@refresh
                 val requestId = LibraryIndexScheduler.scheduleLibrarySync(applicationContext)
+                runningRefresh.value = requestId
                 refreshScope.launch {
                     try {
                         val outcome =
@@ -664,7 +668,12 @@ class MainActivity :
                                 .getWorkInfoByIdFlow(requestId)
                                 .filterNotNull()
                                 .first { it.state.isFinished }
-                        if (outcome.state == WorkInfo.State.SUCCEEDED) {
+                        if (runningRefresh.value == requestId) runningRefresh.value = null
+                        if (outcome.state == WorkInfo.State.CANCELLED) {
+                            refreshMessages.showSnackbar(
+                                "Refresh cancelled. Recheck the library before removing files.",
+                            )
+                        } else if (outcome.state == WorkInfo.State.SUCCEEDED) {
                             shelfViewModel.reload(clearUndo = true)
                             val held = outcome.outputData.getInt("ownershipReview", 0)
                             if (held > 0) {
@@ -723,8 +732,12 @@ class MainActivity :
                                     .setPrimaryClip(ClipData.newPlainText("CARTDECK refresh", report))
                             }
                         }
+                    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                        throw cancelled
                     } catch (error: Exception) {
                         refreshMessages.showSnackbar(getString(R.string.cartdeck_refresh_failed))
+                    } finally {
+                        if (runningRefresh.value == requestId) runningRefresh.value = null
                     }
                 }
             }

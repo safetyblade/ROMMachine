@@ -286,6 +286,24 @@ Java_org_vita3k_emulator_NativeLib_cartdeckPresented(JNIEnv *, jobject, jint wid
     return list(changes)
 
 
+def patch_ring_bounds(root):
+    """Vita3K #4788, 5003855bea1c153176bd3b6893b5c7665d2de4c3."""
+    name = "vita3k/vkutil/src/objects.cpp"
+    path = root / name
+    source = path.read_text()
+    anchor = "    memcpy(static_cast<uint8_t *>(buffer.mapped_data) + data_offset + offset, data, size);"
+    if source.count(anchor) != 1 or "void HostRingBuffer::copy(" not in source:
+        raise ValueError("Unexpected Vita ring copy")
+    guard = """    // Uniform offsets can still refer to the original, unclamped allocation.
+    if (static_cast<uint64_t>(data_offset) + offset + size > buffer.size) {
+        LOG_ERROR("Ring buffer {}: {} bytes at offset {} do not fit, skipping the copy", name, size, offset);
+        return;
+    }
+"""
+    path.write_text(source.replace(anchor, guard + anchor))
+    return [name]
+
+
 def isolate(root, evidence):
     root = root.resolve()
     sdl = root / "external/sdl"
@@ -310,7 +328,7 @@ def isolate(root, evidence):
         raise ValueError("SDL JNI prefix missing")
     if "package dev.prestwich.cartdeck.vita.sdl;" not in activity.read_text():
         raise ValueError("SDL Java package missing")
-    vita_files = sorted(set(vita_files + patch_rear_touch(root) + patch_session_audio(root) + patch_presentation(root)))
+    vita_files = sorted(set(vita_files + patch_rear_touch(root) + patch_session_audio(root) + patch_presentation(root) + patch_ring_bounds(root)))
     evidence.mkdir(parents=True, exist_ok=False)
     for directory, name, files in ((sdl, "sdl.patch", sdl_files), (root, "vita.patch", vita_files)):
         git(directory, "diff", "--check", "--", *files)

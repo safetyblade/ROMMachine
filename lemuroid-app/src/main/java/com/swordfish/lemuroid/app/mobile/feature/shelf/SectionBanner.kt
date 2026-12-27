@@ -143,7 +143,7 @@ internal fun SectionBanner(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             style =
-                ProductType(LocalShelfAppearance.current.lettering).section,
+                ProductType(LocalShelfAppearance.current.lettering).let { if (tab) it.section else it.nameplate },
         )
         if (selected) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(3.dp).background(scheme.primary))
     }

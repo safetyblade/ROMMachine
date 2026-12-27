@@ -136,7 +136,13 @@ internal fun StorageManagerPanel(
     var detail by rememberSaveable { mutableStateOf(initial) }
     var pending by remember { mutableStateOf<Pair<StorageAction, List<StorageGame>>?>(null) }
     var trim by remember { mutableStateOf(false) }
-    val result by produceState<Result<Pair<List<StorageVolume>, List<StorageGame>>>?>(null, revision, games) {
+    val result by produceState<Result<Pair<List<StorageVolume>, List<StorageGame>>>?>(
+        null,
+        revision,
+        games,
+        snapshot.titleBytes,
+    ) {
+        value = null
         value =
             withContext(Dispatchers.IO) {
                 runCatching { storageVolumes(context) to storageLibrary(context, db, games, snapshot.titleBytes) }
@@ -247,7 +253,15 @@ internal fun StorageManagerPanel(
         TextButton(onClick = refresh, enabled = job == null) { Text("Refresh") }
     }
     if (data == null) {
-        Text(if (result == null) "Reading games…" else "Storage unavailable. Reconnect and refresh.")
+        Text(
+            when (result?.exceptionOrNull()) {
+                null -> "Reading games…"
+                is SecurityException -> "Storage permission missing. Restore folder access in Game Library and refresh."
+                is java.io.IOException -> "Storage read failed. Check the volume and refresh."
+                is android.database.sqlite.SQLiteException -> "Library busy or unavailable. Retry."
+                else -> "Inventory could not be completed. Refresh to retry. No files were removed."
+            },
+        )
         return
     }
     val systems = rows.map { it.game.systemId }.distinct().sorted()
@@ -255,6 +269,28 @@ internal fun StorageManagerPanel(
     when (section) {
         "Overview" -> {
             StorageOverview(snapshot, data.first, policy.reserve, warn)
+            val review = com.swordfish.lemuroid.app.shared.library.LibraryIndexWork.lastReview
+            if (review.isNotEmpty()) {
+                var reviewPage by remember(review) { mutableStateOf(-1) }
+                OutlinedButton(onClick = { reviewPage = if (reviewPage < 0) 0 else -1 }) {
+                    Text(if (reviewPage < 0) "Review last scan · ${review.size}" else "Hide scan details")
+                }
+                if (reviewPage >= 0) {
+                    Text(
+                        "This session · skipped files and protected records",
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                    val first = reviewPage * 10
+                    review.subList(first, minOf(first + 10, review.size)).forEach { (name, reason) ->
+                        Text(name.substringAfterLast('/'), style = MaterialTheme.typography.titleSmall)
+                        Text(reason, style = MaterialTheme.typography.bodyMedium)
+                    }
+                    Row {
+                        TextButton(enabled = first > 0, onClick = { reviewPage-- }) { Text("Previous") }
+                        TextButton(enabled = first + 10 < review.size, onClick = { reviewPage++ }) { Text("Next") }
+                    }
+                }
+            }
             val affected = rows.filter { it.recovery != null }
             if (affected.isNotEmpty()) {
                 VaultSection("Installation recovery · ${affected.size}")

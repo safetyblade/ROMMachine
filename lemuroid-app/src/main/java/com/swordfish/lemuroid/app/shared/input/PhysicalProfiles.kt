@@ -120,7 +120,14 @@ internal object PhysicalProfiles {
         previous: MountedPad?,
     ): MountedPad? {
         val eligible = pads.filter { it.adapted }
-        return eligible.find { it.device == previous?.device }
+        // A HAT/axis capability change must not transfer the phone to a second pad.
+        val incumbent = previous?.device
+        return eligible.singleOrNull {
+            incumbent != null && it.device.id == incumbent.id && it.device.descriptor == incumbent.descriptor
+        } ?: eligible.singleOrNull {
+            previous != null && !it.ambiguous && !previous.ambiguous &&
+                it.device.descriptor == previous.device.descriptor
+        }
             ?: eligible.minWithOrNull(compareBy({ it.assignment.profile == null }, { it.device.id }))
     }
 }

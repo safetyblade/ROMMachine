@@ -18,7 +18,7 @@ EXTRA_SCRIPTS["armsx2"] = [
     "scripts/ci/ps2_sdl_contract.py",
     "scripts/ci/ci01_current_engines.py",
 ]
-PATCHES["armsx2"] = ["armsx2-ipu.patch", "armsx2-timing.inc"]
+PATCHES["armsx2"] = ["armsx2-ipu.patch", "armsx2-timing.inc", "armsx2-loop.patch"]
 
 if __name__ == "__main__":
     main()

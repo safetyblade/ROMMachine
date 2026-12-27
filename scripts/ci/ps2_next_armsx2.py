@@ -300,6 +300,37 @@ def collect_notices(source):
     return sorted(notices)
 
 
+def patch_dynamic_loop(source):
+    """ARMSX2 3.0.6, clear a dynamic feedback loop before ending its owning pass."""
+    patch = pathlib.Path(__file__).resolve().parent / "patches/armsx2-loop.patch"
+    run("git", "-C", source, "apply", patch)
+    vk = source / "pcsx2/GS/Renderers/Vulkan/GSDeviceVK.cpp"
+    text = vk.read_text()
+    if "m_loop_declared_in_pass" in text or "if (m_declared_loop != 0)" not in text:
+        raise ValueError("Incomplete dynamic loop backport")
+    return {"path": patch.name, "sha256": sha256(patch), "renderer_sha256": sha256(vk),
+            "upstream": "57f5d034573c58eaf25d2844fd1a43f244ebb85b"}
+
+
+def patch_fractional_depth(source):
+    """ARMSX2 16a7c986bd440437e12f85e338b7062595280c11, temporary depth only."""
+    path = source / "pcsx2/GS/Renderers/HW/GSRendererHW.cpp"
+    text = path.read_text()
+    old = "GSVector2i ds_size = m_using_temp_z ? GSVector2i(g_texture_cache->GetTemporaryZ()->GetSize() / ds->m_scale) : (ds ? ds->m_unscaled_size : GSVector2i(0,0));"
+    if text.count(old) != 1:
+        raise ValueError("Unexpected GS temporary depth calculation")
+    new = """GSVector2i ds_size = ds ? ds->m_unscaled_size : GSVector2i(0,0);
+            if (m_using_temp_z)
+            {
+                const GSTexture* const temp_z = g_texture_cache->GetTemporaryZ();
+                ds_size = GSVector2i(static_cast<int>(temp_z->GetWidth() / ds->m_scale),
+                                     static_cast<int>(temp_z->GetHeight() / ds->m_scale));
+            }"""
+    path.write_text(text.replace(old, new))
+    return {"path": "pcsx2/GS/Renderers/HW/GSRendererHW.cpp", "sha256": sha256(path),
+            "upstream": "16a7c986bd440437e12f85e338b7062595280c11"}
+
+
 def patch_ipu(source):
     """PCSX2 #15320, merge 6025d9289441b8e58d8978ba164a8370d58d5cc1."""
     patch = pathlib.Path(__file__).resolve().parent / "patches/armsx2-ipu.patch"
@@ -397,6 +428,8 @@ def execute(args):
     submodules = output("git", "-C", source, "submodule", "status", "--recursive")
     shaderc = stage_shaderc_dependencies(source)
     notices = collect_notices(source)
+    loop_patch = patch_dynamic_loop(source)
+    depth_patch = patch_fractional_depth(source)
     ipu_patch = patch_ipu(source)
     # Only the Android bridge changes. The pinned CDVD scheduler owns the acceleration policy.
     bridge = source / "platforms/android/app/src/main/cpp/native-lib.cpp"
@@ -418,7 +451,7 @@ def execute(args):
         "rust_toolchain": rust,
         "submodules": submodules.splitlines(),
         "shaderc_dependencies": shaderc,
-        "source_patches": [rust_linker_patch, ipu_patch, timing_patch],
+        "source_patches": [rust_linker_patch, ipu_patch, timing_patch, depth_patch, loop_patch],
         "notices": notices,
         "notice_count": len(notices),
         "artifacts": [],

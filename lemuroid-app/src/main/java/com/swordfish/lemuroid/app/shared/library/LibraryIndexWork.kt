@@ -103,6 +103,8 @@ class LibraryIndexWork(context: Context, workerParams: WorkerParameters) :
                         )
                         publish("shelf_reconciliation")
                         retrogradeDb.replayRefreshJournal(journal, shelf)
+                        // Names stay in this process, never in diagnostics, logs or WorkManager Data.
+                        lastReview = report.localReview
                         report
                     }
                 }
@@ -152,6 +154,10 @@ class LibraryIndexWork(context: Context, workerParams: WorkerParameters) :
     }
 
     companion object {
+        @Volatile
+        internal var lastReview: List<Pair<String, String>> = emptyList()
+            private set
+
         internal val refreshLock = Mutex()
     }
 

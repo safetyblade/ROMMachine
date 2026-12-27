@@ -1023,7 +1023,7 @@ internal fun CustomisationStudioScreen(
             ) {
                 val isExpanded = maxWidth >= 840.dp
                 val isMedium = maxWidth >= 600.dp && maxWidth < 840.dp
-                val sideCharacter = maxWidth > maxHeight
+                val sideCharacter = maxWidth > maxHeight || maxWidth >= 840.dp
                 val characterWidth = (maxWidth * 0.29f).coerceAtMost(256.dp)
                 val characterSize = (maxHeight * 0.22f).coerceAtMost(176.dp)
                 val isShortLandscape = maxWidth > maxHeight && maxHeight < 480.dp

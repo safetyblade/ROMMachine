@@ -65,6 +65,7 @@ class LemuroidLibrary(
         val excludedByPolicy: Int = 0,
         val deferredArchives: String = "",
         val unclassified: Int = 0,
+        val localReview: List<Pair<String, String>> = emptyList(),
     )
 
     /**
@@ -89,6 +90,8 @@ class LemuroidLibrary(
         // reuse an index marker and leave removed games on the shelf.
         val startedAtMs = maxOf(System.currentTimeMillis(), (previousGames.maxOfOrNull { it.lastIndexedAt } ?: 0L) + 1)
         val before = previousGames.map { it.systemId to it.fileUri }.toSet()
+        val knownByUri = previousGames.associateBy { it.fileUri }
+        val review = mutableListOf<Pair<String, String>>()
         val staged = mutableListOf<Pair<StorageProvider, ScanEntry>>()
         val deferred = mutableMapOf<String, Int>()
         val deferredSources = mutableSetOf<String>()
@@ -114,10 +117,13 @@ class LemuroidLibrary(
                                 when (e) {
                                     is ArchiveReader.Failure -> e.stage
                                     is SecurityException -> "document access"
-                                    is java.io.IOException -> "archive integrity or structure"
+                                    is java.io.FileNotFoundException -> "source unavailable"
+                                    is java.util.zip.ZipException -> "archive integrity or structure"
+                                    is java.io.IOException -> "archive read failed · check access and retry"
                                     is IllegalArgumentException -> "member validation"
                                     else -> throw e
                                 }
+                            review += source.name to "Archive deferred · $reason"
                             deferredSources += ArchiveEntryUri.source(source.uri).toString()
                             deferred[reason] = (deferred[reason] ?: 0) + 1
                             emptyList()
@@ -129,7 +135,9 @@ class LemuroidLibrary(
                     currentCoroutineContext().ensureActive()
                     // Bound metadata memory; overflow fails before touching Room.
                     check(staged.size < 100_000) { "Library scan staging limit exceeded" }
-                    val existing = fetchEntriesFromDatabase(file)
+                    val existing =
+                        knownByUri[file.primaryFile.uri.toString()]?.let { ScanEntry.GameFile(file, it) }
+                            ?: fetchEntriesFromDatabase(file)
                     val entry =
                         if (existing is ScanEntry.File) {
                             buildEntryFromMetadata(file, provider, metadata, startedAtMs, onPhase)
@@ -146,10 +154,10 @@ class LemuroidLibrary(
         val skipped = entries.count { it is ScanEntry.File }
         val unrecognizedSevenZip =
             entries.count {
-                it is ScanEntry.File && it.file.primaryFile.extension.equals("7z", ignoreCase = true)
+                it is ScanEntry.File && !it.incomplete &&
+                    it.file.primaryFile.extension.equals("7z", ignoreCase = true)
             }
-        val discProblems =
-            entries.count { it is ScanEntry.File && it.file.primaryFile.extension in setOf("gdi", "cue", "m3u") }
+        val discProblems = entries.count { it is ScanEntry.File && it.incomplete }
         currentCoroutineContext().ensureActive()
         onPhase("validate")
         val uris =
@@ -164,7 +172,21 @@ class LemuroidLibrary(
         // provider reads before the library transaction; never delete on failure.
         onPhase("bios_import")
         for ((provider, entry) in staged) {
-            if (entry is ScanEntry.File) handleUnknownFiles(provider, entry.file.allFiles(), startedAtMs)
+            if (entry is ScanEntry.File) {
+                currentCoroutineContext().ensureActive()
+                val candidate = handleUnknownFiles(provider, entry.file.allFiles(), startedAtMs)
+                val file = entry.file.primaryFile
+                val reason =
+                    when {
+                        entry.incomplete -> "Disc family incomplete or invalid · check descriptor and tracks"
+                        candidate -> "Firmware candidate · check console readiness"
+                        file.extension.equals("7z", true) -> "Unrecognised 7z · inspect in Game Library"
+                        file.extension.lowercase() in setOf("iso", "bin", "chd", "cue", "gdi", "m3u") ->
+                            "Unidentified disc · check console folder and format"
+                        else -> "No supported cartridge match · check file type"
+                    }
+                review += file.name to reason
+            }
         }
         currentCoroutineContext().ensureActive()
         onPhase("database")
@@ -179,6 +201,8 @@ class LemuroidLibrary(
                 val disputed = ledger.filter { it.cartridgeId in activeIds }
                 val heldIds = disputed.mapTo(mutableSetOf()) { it.cartridgeId }
                 val frozen = current.filter { it.cartridgeId in heldIds }
+                frozen.forEach { review += it.fileName to "Protected ownership · review in Game Library" }
+                val currentByUri = current.associateBy { it.fileUri }
                 val removed =
                     frozen.map { it.fileUri }.toSet() +
                         ledger.filter {
@@ -200,7 +224,8 @@ class LemuroidLibrary(
                     games.map {
                         buildScanEntry(
                             it.file,
-                            retrogradedb.gameDao().selectByFileUri(it.game.fileUri) ?: it.game,
+                            currentByUri[it.game.fileUri]
+                                ?: retrogradedb.gameDao().selectByFileUri(it.game.fileUri) ?: it.game,
                         )
                     }
                         .filterIsInstance<ScanEntry.GameFile>()
@@ -233,6 +258,7 @@ class LemuroidLibrary(
                             it.cartridgeId in declinedCandidates && it.cartridgeId !in recoveredIds
                         }
                     retrogradedb.gameDao().delete(declined)
+                    declined.forEach { review += it.fileName to "Automatic import disabled · ${it.systemId}" }
                     excludedDiscoveries = declined.size
                 }
                 onPhase("database_cleanup")
@@ -250,6 +276,7 @@ class LemuroidLibrary(
             added = (after - before).size,
             removed = (before - after).size,
             skipped = skipped + excludedDiscoveries + deferred.values.sum(),
+            localReview = review,
             unclassified = skipped - discProblems - unrecognizedSevenZip,
             deferredArchives = deferred.entries.joinToString { "${it.value} × ${it.key}" },
             discProblems = discProblems,
@@ -429,10 +456,12 @@ class LemuroidLibrary(
         provider: StorageProvider,
         files: List<BaseStorageFile>,
         startedAtMs: Long,
-    ) {
+    ): Boolean {
+        var candidate = false
         files.forEach { baseStorageFile ->
             val storageFile = safeStorageFile(provider, baseStorageFile)
             if (storageFile != null && biosManager.isBiosCandidate(storageFile)) {
+                candidate = true
                 // Opening all unknown game files here leaked descriptors on
                 // every refresh and could abort large Android SAF scans.
                 // BIOS import is the only consumer, and its stream is owned
@@ -442,6 +471,7 @@ class LemuroidLibrary(
                 }
             }
         }
+        return candidate
     }
 
     private suspend fun buildEntryFromMetadata(
@@ -462,23 +492,39 @@ class LemuroidLibrary(
                     DiscReferences.resolve(it, names) == null
                 }
             ) {
-                return ScanEntry.File(groupedStorageFile)
+                return ScanEntry.File(groupedStorageFile, incomplete = true)
             }
         }
         for (playlist in groupedStorageFile.allFiles().filter { it.extension.equals("m3u", ignoreCase = true) }) {
-            if (playlist.size !in 1..DiscPlaylist.MAX_BYTES) return ScanEntry.File(groupedStorageFile)
+            if (playlist.size !in 1..DiscPlaylist.MAX_BYTES) {
+                return ScanEntry.File(
+                    groupedStorageFile,
+                    incomplete = true,
+                )
+            }
             val text =
                 provider.getInputStream(playlist.uri)?.use { it.bufferedReader().readText() }
                     ?: throw java.io.IOException("Cannot read disc playlist ${playlist.name}")
-            if (!DiscPlaylist.containsAllDiscs(text, names)) return ScanEntry.File(groupedStorageFile)
+            if (!DiscPlaylist.containsAllDiscs(
+                    text,
+                    names,
+                )
+            ) {
+                return ScanEntry.File(groupedStorageFile, incomplete = true)
+            }
         }
         for (descriptor in groupedStorageFile.allFiles().filter { it.extension.equals("gdi", ignoreCase = true) }) {
-            if (descriptor.size !in 1..65536) return ScanEntry.File(groupedStorageFile)
+            if (descriptor.size !in 1..65536) return ScanEntry.File(groupedStorageFile, incomplete = true)
             val text =
                 provider.getInputStream(descriptor.uri)?.use { it.bufferedReader().readText() }
                     ?: throw java.io.IOException("Cannot read GDI descriptor ${descriptor.name}")
             val identity = NextGenDiscIdentity.probe(descriptor.name, gdiText = text, availableTrackNames = names)
-            if (identity.platform != NextGenDiscIdentity.Platform.DREAMCAST) return ScanEntry.File(groupedStorageFile)
+            if (identity.platform != NextGenDiscIdentity.Platform.DREAMCAST) {
+                return ScanEntry.File(
+                    groupedStorageFile,
+                    incomplete = true,
+                )
+            }
         }
         // Descriptor identity owns the cartridge. Do not let an arbitrary track's
         // database filename override a positively identified Dreamcast disc/playlist.
@@ -680,7 +726,7 @@ class LemuroidLibrary(
             val explicitAdmission: Boolean = false,
         ) : ScanEntry()
 
-        data class File(val file: GroupedStorageFiles) : ScanEntry()
+        data class File(val file: GroupedStorageFiles, val incomplete: Boolean = false) : ScanEntry()
     }
 
     companion object {

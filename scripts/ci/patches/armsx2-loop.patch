@@ -1,0 +1,142 @@
+ARMSX2 57f5d034573c58eaf25d2844fd1a43f244ebb85b (GPL-3.0-or-later), renderer files only.
+--- a/pcsx2/GS/Renderers/Common/GSDynamicFeedbackLoopPolicy.h
++++ b/pcsx2/GS/Renderers/Common/GSDynamicFeedbackLoopPolicy.h
+@@ -31,8 +31,8 @@
+ //     only when a set changes it, so a pass whose first reader declares what the previous pass
+ //     ended on is never untiled, and its reads sample stale memory (Beyond Good & Evil on the
+ //     Adreno 740: a draw-shaped patch of the previous frame). The create flag is re-read at every
+-//     pass begin and does not have this. GSLoopEnableWritesForDraw makes the first reader of each
+-//     pass write zero first.
++//     pass begin and does not have this. So a pass that ends with a loop declared sets none first
++//     (GSDeviceVK::EndRenderPass), and every pass starts from none.
+ //   * the primitive mode follows `dyn.feedback_loops | pipeline_feedback_loops`, so with the
+ //     pipeline half zero it changes draw by draw.
+ //   * the pipeline half is zero: vk_graphics_state.c derives feedback_loop_not_input_only from
+@@ -44,9 +44,12 @@
+ // attachment in VK_IMAGE_LAYOUT_ATTACHMENT_FEEDBACK_LOOP_OPTIMAL_EXT, which it always is on this
+ // road, so the layout is what makes the read legal, not either spelling.
+ //
+-// ⚠️ Mesa resets the dynamic feedback-loop value to zero when filling a pipeline's static state
+-// and copies it on every bind, so on any Mesa driver it must be re-set after binding the pipeline
+-// and before each draw. It cannot be set once per pass.
++// ⚠️ The value belongs to the command buffer, not to the pipeline. Binding a pipeline that has the
++// dynamic state leaves the value alone, and draws that read alternate with draws that do not, so each
++// of them sets its own after the bind. Binding a pipeline without the dynamic state should put "none"
++// in place, and Turnip does not do it on the Adreno 6xx. A loop still declared there after its pass
++// makes the GPU finish all earlier draws before each later one, and keeps draws out of the driver's
++// run entry, until something sets none.
+ //
+ // The spelling changes nothing visible: the declared draws, the passes opened and the attachment
+ // layout are unchanged, so the pass collapse the carry buys is preserved.
+@@ -113,24 +116,6 @@ constexpr bool GSLoopSpellingFallsBackToCreateFlag(const GSDynamicFeedbackLoopIn
+ 	       !in.dynamic_state_available;
+ }
+
+-/// The values one draw hands vkCmdSetAttachmentFeedbackLoopEnableEXT, in order.
+-struct GSLoopEnableWrites
+-{
+-	u32 count;
+-	u32 values[2];
+-};
+-
+-/// What to write for a draw declaring `aspects`, given whether an earlier draw in the same render
+-/// pass already declared a loop. The first reader of a pass writes zero before its aspects so the
+-/// value always changes: the runtime marks the state dirty only on a change, and it keeps the value
+-/// across passes, so a pass opening on the aspects the previous pass ended on would stay tiled.
+-constexpr GSLoopEnableWrites GSLoopEnableWritesForDraw(u32 aspects, bool declared_in_pass)
+-{
+-	if (aspects != 0 && !declared_in_pass)
+-		return {2, {0, aspects}};
+-	return {1, {aspects, 0}};
+-}
+-
+ // These pin the default. One failing means the shipped road changed spelling by accident.
+
+ // Per draw wherever there is a loop to declare and the extension to declare it with, on a
+--- a/pcsx2/GS/Renderers/Vulkan/GSDeviceVK.cpp
++++ b/pcsx2/GS/Renderers/Vulkan/GSDeviceVK.cpp
+@@ -9512,7 +9512,6 @@ void GSDeviceVK::BeginRenderPass(VkRenderPass rp, const GSVector4i& rect)
+ 		EndRenderPass();
+
+ 	m_current_render_pass = rp;
+-	m_loop_declared_in_pass = false;
+ 	m_current_render_pass_area = rect;
+ 	CountRenderPassArea(rect);
+
+@@ -9540,7 +9539,6 @@ void GSDeviceVK::BeginClearRenderPass(VkRenderPass rp, const GSVector4i& rect, c
+ 		EndRenderPass();
+
+ 	m_current_render_pass = rp;
+-	m_loop_declared_in_pass = false;
+ 	m_current_render_pass_area = rect;
+ 	CountRenderPassArea(rect);
+
+@@ -9591,6 +9589,10 @@ void GSDeviceVK::EndRenderPass()
+ 	m_render_passes_since_submit++;
+ 	m_render_pass_serial++;
+
++	// A loop the last draw declared would stay declared for the draws of the passes after this one, whose pipelines need
++	// not have the dynamic state (GSDynamicFeedbackLoopPolicy.h). The pipeline that declared it is still bound here.
++	if (m_declared_loop != 0)
++		DeclareFeedbackLoop(0);
+ 	vkCmdEndRenderPass(GetCurrentCommandBuffer());
+ }
+
+@@ -11897,7 +11899,9 @@ void GSDeviceVK::DeclareDrawFeedbackLoop(const GSHWDrawConfig& config, const Pip
+ 	// only they may be SET: calling a dynamic-state setter for state the bound pipeline specified
+ 	// statically is itself illegal (VUID-vkCmdDraw*-None-08608, which the Khronos layer raises on
+ 	// every ordinary draw if this early-out is missing). A pipeline without the dynamic state has
+-	// no loop to declare anyway -- its static value is "none", which is what those draws want.
++	// no loop to declare: its own value is "none". Turnip on the Adreno 6xx keeps the value set last
++	// instead, and that is "none" too: EndRenderPass sees to it, and a pass with a declared loop
++	// holds no such pipeline after its first reader.
+ 	if (!pipe.IsRTFeedbackLoop() && !pipe.IsTestingAndSamplingDepth())
+ 		return;
+
+@@ -11916,15 +11920,11 @@ void GSDeviceVK::DeclareDrawFeedbackLoop(const GSHWDrawConfig& config, const Pip
+
+ void GSDeviceVK::DeclareFeedbackLoop(VkImageAspectFlags aspects)
+ {
+-	// ⚠️ Issued after the pipeline bind, every draw, deliberately. The Mesa runtime resets this
+-	// value while filling a bound pipeline's static state, so a value set once per pass would be
+-	// gone by the second draw. VK_IMAGE_ASPECT_NONE is the legal way to say "no loop". The first
+-	// reader of a pass writes it twice; see GSLoopEnableWritesForDraw.
+-	const GSLoopEnableWrites writes = GSLoopEnableWritesForDraw(aspects, m_loop_declared_in_pass);
+-	for (u32 i = 0; i < writes.count; i++)
+-		vkCmdSetAttachmentFeedbackLoopEnableEXT(GetCurrentCommandBuffer(), writes.values[i]);
+-	if (aspects != 0)
+-		m_loop_declared_in_pass = true;
++	// ⚠️ Issued after the pipeline bind, every draw, deliberately: the value stays until it is set
++	// again, and a draw that reads nothing must not have the one of a reader before it.
++	// VK_IMAGE_ASPECT_NONE is the legal way to say "no loop".
++	vkCmdSetAttachmentFeedbackLoopEnableEXT(GetCurrentCommandBuffer(), aspects);
++	m_declared_loop = aspects;
+ }
+
+ void GSDeviceVK::SendHWDraw(const GSHWDrawConfig& config, GSTextureVK* draw_rt, GSTextureVK* draw_ds,
+--- a/pcsx2/GS/Renderers/Vulkan/GSDeviceVK.h
++++ b/pcsx2/GS/Renderers/Vulkan/GSDeviceVK.h
+@@ -238,8 +238,8 @@ class GSDeviceVK final : public GSDevice
+ 	// exists -- a pipeline's dynamic-state list cannot be changed afterwards -- and read in
+ 	// CreateTFXPipeline and per draw in DoRenderHW.
+ 	bool m_declare_loop_per_draw = false;
+-	// A draw in the current render pass has declared a feedback loop (GSLoopEnableWritesForDraw).
+-	bool m_loop_declared_in_pass = false;
++	// The aspects the last vkCmdSetAttachmentFeedbackLoopEnableEXT set. None between render passes.
++	VkImageAspectFlags m_declared_loop = 0;
+
+ 	// Take the attachment-feedback-loop spelling even on a device that advertises
+ 	// rasterization-order attachment access. Decided by GSSelfReadRoadPolicy.h, written once in
+@@ -1289,9 +1289,9 @@ class GSDeviceVK final : public GSDevice
+
+ 	/// The per-draw half of the dynamic feedback-loop spelling. Declares this draw's loop (or its
+ 	/// absence) with vkCmdSetAttachmentFeedbackLoopEnableEXT. A no-op
+-	/// unless m_declare_loop_per_draw. Must be called AFTER the pipeline bind and before the
+-	/// draw: the Mesa runtime resets the dynamic value on every bind, so it cannot be set once
+-	/// per pass. See GSDynamicFeedbackLoopPolicy.h.
++	/// unless m_declare_loop_per_draw. Must be called for every draw, AFTER the pipeline bind and
++	/// before the draw: the value of the draw before stays set otherwise. See
++	/// GSDynamicFeedbackLoopPolicy.h.
+ 	void DeclareDrawFeedbackLoop(const GSHWDrawConfig& config, const PipelineSelector& pipe);
+ 	/// Writes `aspects` as the bound pipeline's feedback loop (the per-draw spelling only), after its bind.
+ 	void DeclareFeedbackLoop(VkImageAspectFlags aspects);

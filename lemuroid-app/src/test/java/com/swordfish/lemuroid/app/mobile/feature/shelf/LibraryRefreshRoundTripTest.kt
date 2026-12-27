@@ -125,11 +125,15 @@ class LibraryRefreshRoundTripTest {
                 provider.failedArchive = archive.uri
                 provider.files = listOf(archive, file("New.gba", "new"))
                 val scan = library.indexLibrary()
-                assertEquals("1 × archive integrity or structure", scan.deferredArchives)
+                assertEquals("1 × archive read failed · check access and retry", scan.deferredArchives)
+                assertEquals(archive.name, scan.localReview.single().first)
+                assertEquals(true, scan.localReview.single().second.contains("archive read failed"))
                 assertEquals(2, scan.removed)
                 assertEquals(1, scan.added)
                 assertEquals(null, db.gameDao().selectByFileUri(missing.uri.toString()))
                 assertEquals(true, db.retiredCartridgeDao().selectAll().any { it.cartridgeId == original.cartridgeId })
+                provider.archiveFailure = java.util.zip.ZipException("Invalid directory")
+                assertEquals("1 × archive integrity or structure", library.indexLibrary().deferredArchives)
                 assertEquals(0, library.indexLibrary().removed)
                 assertEquals(kept, db.gameDao().selectByFileUri(member.uri.toString()))
                 assertEquals("Track.bin", db.dataFileDao().selectDataFilesForGame(kept.id).single().fileName)
@@ -332,9 +336,10 @@ class LibraryRefreshRoundTripTest {
     private class FakeProvider : StorageProvider {
         var files = emptyList<BaseStorageFile>()
         var failedArchive: Uri? = null
+        var archiveFailure: IOException = IOException("Read failed")
 
         override fun expandArchiveEntries(baseStorageFile: BaseStorageFile): List<BaseStorageFile> {
-            if (baseStorageFile.uri == failedArchive) throw IOException("Incomplete archive")
+            if (baseStorageFile.uri == failedArchive) throw archiveFailure
             return listOf(baseStorageFile)
         }
 

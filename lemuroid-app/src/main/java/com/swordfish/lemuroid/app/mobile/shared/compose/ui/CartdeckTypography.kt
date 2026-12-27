@@ -96,6 +96,7 @@ internal class ProductType(private val settings: WorkshopType) {
     val nameplate get() = settings[TypeArea.Sections].style(original.titleMedium)
     val player get() = settings[TypeArea.Player].style(original.titleLarge)
     val profileControl get() = settings[TypeArea.Player].style(original.labelLarge)
+    val badge get() = settings[TypeArea.Labels].style(original.labelSmall.copy(fontWeight = FontWeight.Bold))
     val spine get() = settings[TypeArea.Labels].style(original.labelLarge.copy(fontWeight = FontWeight.SemiBold))
     val face get() = settings[TypeArea.Labels].style(original.labelSmall.copy(fontWeight = FontWeight.SemiBold))
 

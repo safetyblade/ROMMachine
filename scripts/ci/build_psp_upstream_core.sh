@@ -49,7 +49,7 @@ test -s "$core"
 cp "$core" "$out/libppsspp_modern_libretro_android.so"
 "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip" --strip-debug "$out/libppsspp_modern_libretro_android.so"
 
-# A matching, immutable asset archive is built from the EXACT SAME source commit.
+# Build from the pinned tree and apply the title-specific compatibility delta in the output only.
 test -s "$source/assets/compat.ini"
 python3 - "$source/assets" "$out/ppsspp-modern-assets.zip" <<'PY'
 import os
@@ -57,6 +57,20 @@ import sys
 import zipfile
 
 source, destination = sys.argv[1:3]
+# PPSSPP 22071e49c2fa8e8fc6970510ef9696f041dfffbd. Only retail disc identifiers.
+def wwe_compat(data):
+    section = b"[DisallowFramebufferAtOffset]"
+    if data.count(section) != 1:
+        raise ValueError("Missing offset compatibility section")
+    ids = b"ULKS46125 ULES00931 ULES00932 ULUS10281 ULES01165 ULES01166 ULUS10384 ULKS46195 ULUS10452 ULES01339 ULUS10543 ULES01472 ULKS46260".split()
+    lines = data.split(section)[1].split(b"[", 1)[0].splitlines()
+    existing = {line.partition(b"=")[0].strip() for line in lines}
+    if b"ULUS10050" not in existing or existing.intersection(ids):
+        raise ValueError("Review updated WWE compatibility baseline")
+    nl = b"\r\n" if b"\r\n" in data else b"\n"
+    return data.replace(section, section + nl + nl.join(k + b" = true" for k in ids))
+
+
 with zipfile.ZipFile(destination, 'w', compression=zipfile.ZIP_DEFLATED) as archive:
     for root, directories, filenames in os.walk(source):
         directories[:] = sorted(name for name in directories if name != ".git")
@@ -70,9 +84,14 @@ with zipfile.ZipFile(destination, 'w', compression=zipfile.ZIP_DEFLATED) as arch
             entry.compress_type = zipfile.ZIP_DEFLATED
             entry.external_attr = 0o100644 << 16
             with open(path, 'rb') as asset:
-                archive.writestr(entry, asset.read())
+                data = asset.read()
+                if entry.filename == "compat.ini":
+                    data = wwe_compat(data)
+                    with open(os.path.join(os.path.dirname(destination), "compat.ini"), "wb") as compat:
+                        compat.write(data)
+                archive.writestr(entry, data)
 PY
-cp "$source/assets/compat.ini" "$out/compat.ini"
+test -s "$out/compat.ini"
 python3 - "$out" "$SOURCE_SHA" <<'PYMANIFEST'
 import hashlib
 import pathlib

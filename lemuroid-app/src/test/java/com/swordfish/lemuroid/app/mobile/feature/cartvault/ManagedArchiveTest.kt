@@ -183,6 +183,26 @@ class ManagedArchiveTest {
                 val progress = File(ux, "user/00/savedata/$title/save")
                 progress.parentFile!!.mkdirs()
                 progress.writeText("retained")
+                for ((part, bytes) in listOf("patch" to 13, "addcont" to 17)) {
+                    val component = File(ux, "$part/$title/content")
+                    component.parentFile!!.mkdirs()
+                    component.writeBytes(ByteArray(bytes))
+                }
+                val snapshot =
+                    com.swordfish.lemuroid.app.shared.filemanager.StorageManagementInventory
+                        .inspect(context, emptyList(), 0)
+                val sizes = snapshot.titleBytes + ("vita/OTHER/app" to 2000L)
+                val missingApp = storageLibrary(context, db, listOf(vita), sizes - "vita/$title/app").single()
+                assertEquals(30L, missingApp.bytes)
+                assertTrue(!missingApp.ready && !missingApp.removable && missingApp.recovery != null)
+                val mixed = storageLibrary(context, db, listOf(again, vita), sizes)
+                assertEquals(37L, mixed.last().bytes)
+                assertTrue(!mixed.last().shared && mixed.last().ready && !mixed.last().removable)
+                assertEquals(0L, mixed.last().recoverable)
+                val mirrored = vita.copy(id = 90, cartridgeId = java.util.UUID.randomUUID().toString())
+                val sharedTitle = storageLibrary(context, db, listOf(vita, mirrored), sizes)
+                assertTrue(sharedTitle.all { it.shared })
+                assertEquals(37L, sharedTitle.flatMap { it.files.entries }.distinctBy { it.key }.sumOf { it.value!! })
                 journal.prepare(listOf(again, vita))
                 assertEquals(null, VitaInstalledCatalogue.read(context))
                 VitaInstalledCatalogue.uninstall(context, db, title)
