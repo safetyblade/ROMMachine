@@ -542,7 +542,9 @@ fun ShelfSection.rows(columns: Int): List<ShelfRow> {
 
 /** Legacy palettes share colour roles. A modular handheld must leave the room and cartridge untouched. */
 internal val padKeys by lazy {
-    Studio06.hardware.first().third.keys.associateWith { "pad" + it.replaceFirstChar(Char::uppercaseChar) }
+    (Studio06.hardware.first().third.keys + (detailLabels.keys - "cartDetailInk")).associateWith {
+        "pad" + it.replaceFirstChar(Char::uppercaseChar)
+    }
 }
 
 internal fun ShelfAppearance.forHandheld(): ShelfAppearance {

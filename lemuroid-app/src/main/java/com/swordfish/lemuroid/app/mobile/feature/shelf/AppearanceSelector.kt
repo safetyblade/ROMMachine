@@ -365,6 +365,8 @@ internal fun CartdeckConsoleHardwarePreview(
                 drawCartdeckSurfaceDesign(
                     patternId = resolved.patternId,
                     stampId = resolved.stampId,
+                    patternTint = resolved.tokens.details["patternInk"],
+                    sealTint = resolved.tokens.details["engravingInk"],
                     frame = Rect(0f, 0f, w, h),
                     exclusions = exclusions,
                     lineColour = accent,

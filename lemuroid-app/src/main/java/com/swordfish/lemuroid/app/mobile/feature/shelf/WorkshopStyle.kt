@@ -47,13 +47,17 @@ enum class Lettering {
 
 enum class TypeArea(val title: String) {
     Headings("Application headings"),
+    Interface("Interface and navigation"),
     Sections("Shelf sections"),
     Labels("Cartridge labels"),
     Player("Player banners"),
 }
 
 data class WorkshopType(val choices: Map<TypeArea, Lettering> = emptyMap()) {
-    operator fun get(area: TypeArea) = choices[area] ?: Lettering.Original
+    operator fun get(area: TypeArea): Lettering =
+        choices[area]
+            ?: (if (area == TypeArea.Interface) choices[TypeArea.Headings] else null)
+            ?: Lettering.Original
 
     fun json() = JSONObject().apply { choices.forEach { (key, value) -> put(key.name, value.name) } }
 

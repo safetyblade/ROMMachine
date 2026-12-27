@@ -26,7 +26,7 @@ class ProductionCatalogueTest {
         val adults = StandardCartPreset.entries.filter { it.name.startsWith("C07_") }
         check(adults.size == 33)
         check(Studio06.platforms.size == 20)
-        check(OverlayRecipe.collections.size == 54)
+        check(OverlayRecipe.collections.size == 66)
         check(TypeArea.entries.all { old.lettering[it] == Lettering.Original })
         Studio06.designers.forEachIndexed { i, d ->
             val theme = CartdeckCuratedDesigns.apply(old, d.id)
@@ -133,7 +133,7 @@ class ProductionCatalogueTest {
                 }
             val delivered =
                 JSONObject(
-                    File("../design/custom-07/activation-inventory.json").readText(),
+                    File("../design/custom-08/activation-inventory.json").readText(),
                 ).getJSONObject(kind)
             val additions = delivered.getJSONArray("activate")
             val all = required + (0 until additions.length()).map(additions::getString)

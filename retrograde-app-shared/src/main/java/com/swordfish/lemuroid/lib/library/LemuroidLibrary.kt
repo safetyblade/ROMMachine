@@ -64,6 +64,7 @@ class LemuroidLibrary(
         val unrecognizedSevenZip: Int = 0,
         val excludedByPolicy: Int = 0,
         val deferredArchives: String = "",
+        val unclassified: Int = 0,
     )
 
     /**
@@ -249,6 +250,7 @@ class LemuroidLibrary(
             added = (after - before).size,
             removed = (before - after).size,
             skipped = skipped + excludedDiscoveries + deferred.values.sum(),
+            unclassified = skipped - discProblems - unrecognizedSevenZip,
             deferredArchives = deferred.entries.joinToString { "${it.value} × ${it.key}" },
             discProblems = discProblems,
             unrecognizedSevenZip = unrecognizedSevenZip,

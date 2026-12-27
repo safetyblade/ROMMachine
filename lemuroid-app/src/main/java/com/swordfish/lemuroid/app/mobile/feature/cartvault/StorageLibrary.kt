@@ -25,9 +25,11 @@ internal data class StorageGame(
     val duration: Long,
     val shared: Boolean,
     val location: String,
+    val recovery: String? = null,
+    val missingFolder: Boolean = false,
 ) {
     val bytes get() = files.values.filterNotNull().sum()
-    val ready get() = !offline && files.isNotEmpty() && files.values.all { it != null }
+    val ready get() = recovery == null && !offline && files.isNotEmpty() && files.values.all { it != null }
     val removable get() = managed && ready && !shared && !protected
     val recoverable get() = if (removable && source != null) bytes else 0L
 
@@ -65,10 +67,13 @@ internal data class StorageVolume(val name: String, val total: Long, val availab
 
 internal fun storageVolumes(context: Context): List<StorageVolume> {
     val manager = context.getSystemService(Context.STORAGE_SERVICE) as StorageManager
-    return context.getExternalFilesDirs(null).filterNotNull().mapNotNull { dir ->
-        val volume = manager.getStorageVolume(dir) ?: return@mapNotNull null
-        if (volume.isPrimary && android.os.Environment.isExternalStorageEmulated(dir)) return@mapNotNull null
-        StorageVolume(volume.getDescription(context), dir.totalSpace, dir.usableSpace)
+    val roots = runCatching { context.getExternalFilesDirs(null).filterNotNull() }.getOrDefault(emptyList())
+    return roots.mapNotNull { dir ->
+        runCatching {
+            val volume = manager.getStorageVolume(dir) ?: return@runCatching null
+            if (volume.isPrimary && android.os.Environment.isExternalStorageEmulated(dir)) return@runCatching null
+            StorageVolume(volume.getDescription(context), dir.totalSpace, dir.usableSpace)
+        }.getOrNull()
     }
 }
 
@@ -87,7 +92,13 @@ internal suspend fun storageLibrary(
     val volumes = installVolumes(context)
     val measured = mutableMapOf<String, Long?>()
 
-    fun key(value: String) = value.substringBefore('#')
+    fun key(value: String): String {
+        val raw = value.substringBefore('#')
+        val uri = Uri.parse(raw)
+        if (uri.scheme != "file" || !uri.authority.isNullOrEmpty()) return raw
+        val path = uri.path ?: return raw
+        return runCatching { Uri.fromFile(File(path).canonicalFile).toString() }.getOrDefault(raw)
+    }
     val paths =
         games.associateWith {
                 g ->
@@ -97,8 +108,10 @@ internal suspend fun storageLibrary(
     return games.map { game ->
         currentCoroutineContext().ensureActive()
         val id = game.cartridgeId
-        val dir = archiveDirectory(context, game, volumes)
-        val offline = dir != null && policy.offline(id) && !dir.exists()
+        val access = if ("/cartvault-installed/" in game.fileUri) installationAccess(game, volumes) else null
+        val dir = access?.directory
+        val absent = dir != null && java.nio.file.Files.notExists(dir.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS)
+        val offline = absent && policy.offline(id)
         val stats = receipts[id].orEmpty()
         val vita = VitaLaunchContract.titleId(game.systemId, game.fileUri)
         val files =
@@ -124,13 +137,23 @@ internal suspend fun storageLibrary(
                 }
             }
         val source = policy.source(id) ?: RetainedInstallers(policy).source(id)
+        val recovery =
+            when {
+                access == null || offline -> null
+                dir == null -> access.guidance
+                absent -> "Folder missing. Choose the original archive to verify and recover."
+                files.values.any {
+                    it == null
+                } -> "Installation incomplete or unreadable. Check the original drive. Existing files are protected."
+                else -> null
+            }
         val location =
             when {
                 vita != null -> "Vita · application, updates and DLC"
                 dir != null ->
                     volumes.firstOrNull { it.folder == dir.parentFile?.parentFile }?.name
                         ?: "Installation storage"
-                game.fileUri.contains("/cartvault-installed/") -> "Reconnect installation storage"
+                access != null -> "Installation needs review"
                 game.fileUri.contains("/cartpatch/") -> "Internal · CARTPATCH"
                 else -> Uri.parse(game.fileUri).authority?.takeIf { it.isNotBlank() } ?: "Console storage"
             }
@@ -140,7 +163,7 @@ internal suspend fun storageLibrary(
             policy.prefs.getLong("installed.$id", 0).takeIf { it > 0 }
                 ?: game.lastIndexedAt.takeIf { dir != null },
             stats.maxOfOrNull { it.lastPlayed }, stats.sumOf { it.millis },
-            files.keys.any { refs.getValue(it) > 1 }, location,
+            files.keys.any { refs.getValue(it) > 1 }, location, recovery, absent && !offline,
         )
     }
 }

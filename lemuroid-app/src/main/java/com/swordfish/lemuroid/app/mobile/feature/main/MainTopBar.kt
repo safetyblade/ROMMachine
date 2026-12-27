@@ -17,10 +17,11 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.HelpOutline
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -50,6 +51,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import androidx.navigation.NavHostController
@@ -163,17 +167,7 @@ fun LemuroidTopAppBar(
     val tools: @Composable () -> Unit = {
         val helpArticle = remember(route) { contextualHelpArticleFor(route) }
         if (helpArticle != null && !isJuniorSession) {
-            TextButton(
-                onClick = { navController.navigate(MainRoute.helpCentreRoute(articleId = helpArticle)) },
-            ) {
-                Text(
-                    text = "Help",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = topBarInk,
-                    maxLines = 1,
-                    softWrap = false,
-                )
-            }
+            ProductHelpIcon(topBarInk) { navController.navigate(MainRoute.helpCentreRoute(articleId = helpArticle)) }
         }
         if (onOpenProfiles != null && route != MainRoute.SEARCH) {
             val badgeLabel =
@@ -269,31 +263,17 @@ private fun BrandHeader(
             modifier = Modifier.size(if (compactProductHeight()) 24.dp else 26.dp),
         )
         val ink = readableColor(sectionInk, listOf(backdrop), 4.5f)
-        val wordmark =
-            when (title) {
-                "CARTDECK" -> R.drawable.cartdeck_wordmark_native
-                "GEM" -> R.drawable.cartdeck_brand_gem_wordmark
-                "SafeSave" -> R.drawable.cartdeck_brand_safesave_wordmark
-                "CARTVAULT" -> R.drawable.cartdeck_brand_cartvault_wordmark
-                else -> null
-            }
-        if (wordmark != null) {
-            val logo = painterResource(wordmark)
-            val height = if (compactProductHeight()) 19.dp else 26.dp
-            Icon(
-                logo,
-                contentDescription = title,
-                tint = ink,
-                modifier = Modifier.height(height).width(height * logo.intrinsicSize.let { it.width / it.height }),
-            )
-        } else {
-            Text(
-                text = title,
-                style = ProductType.product(MaterialTheme.typography, compactProductHeight()),
-                color = ink,
-                maxLines = 1,
-            )
-        }
+        Text(
+            text = title,
+            style = ProductType.product(MaterialTheme.typography, compactProductHeight()),
+            color = ink,
+            maxLines = 1,
+            modifier =
+                Modifier.clearAndSetSemantics {
+                    contentDescription = title
+                    heading()
+                },
+        )
     }
 }
 
@@ -423,4 +403,14 @@ internal fun compactProductHeight(): Boolean {
     val display = androidx.compose.ui.platform.LocalConfiguration.current
     return display.smallestScreenWidthDp < 600 && display.screenWidthDp > display.screenHeightDp &&
         display.screenHeightDp <= 500
+}
+
+@Composable
+internal fun ProductHelpIcon(
+    tint: androidx.compose.ui.graphics.Color,
+    onClick: () -> Unit,
+) {
+    IconButton(onClick = onClick, modifier = Modifier.size(48.dp)) {
+        Icon(Icons.Outlined.HelpOutline, contentDescription = "Help", tint = tint)
+    }
 }

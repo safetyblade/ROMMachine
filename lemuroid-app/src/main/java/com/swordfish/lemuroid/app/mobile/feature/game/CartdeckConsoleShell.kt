@@ -2,6 +2,7 @@ package com.swordfish.lemuroid.app.mobile.feature.game
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
@@ -161,6 +162,7 @@ internal fun CartdeckConsoleShell(
                     }
                 val exclusions = listOf(hole) + controls + listOfNotNull(reservedBrand)
                 drawCartdeckSurfaceDesign(
+                    patternTint = tokens.details["patternInk"], sealTint = tokens.details["engravingInk"],
                     patternId = patternId,
                     stampId = stampId,
                     frame =
@@ -260,7 +262,7 @@ internal fun CartdeckConsoleShell(
                         style = Stroke(2.dp.toPx()),
                     )
                     drawRoundRect(
-                        color = hardwareInlay(tokens),
+                        color = tokens.details["screenTrim"] ?: hardwareInlay(tokens),
                         topLeft = Offset(panel.left + 2.dp.toPx(), panel.top + 2.dp.toPx()),
                         size =
                             androidx.compose.ui.geometry.Size(
@@ -298,6 +300,7 @@ internal fun CartdeckConsoleShell(
                 clipPath(shellPath) {
                     decoration.bands.forEach { band ->
                         drawCartdeckSurfaceDesign(
+                            patternTint = tokens.details["patternInk"], sealTint = tokens.details["engravingInk"],
                             patternId = patternId,
                             stampId = CartdeckSurfaceDesign.STAMP_NONE,
                             frame = band,
@@ -310,6 +313,7 @@ internal fun CartdeckConsoleShell(
                     }
                     decoration.stampSeat?.let { seat ->
                         drawCartdeckSurfaceDesign(
+                            patternTint = tokens.details["patternInk"], sealTint = tokens.details["engravingInk"],
                             patternId = CartdeckSurfaceDesign.PATTERN_NONE,
                             stampId = stampId,
                             frame = seat,
@@ -513,13 +517,20 @@ internal fun CartdeckConsoleShell(
         if (!isLandscape && seatFits) {
             val fullWordmarkFits = maxWidth >= 360.dp
             val inks = listOf(tokens.onChassis, tokens.onButton, Color.White, Color.Black)
-            val brandInk = inks.maxBy { colorContrast(it, tokens.secondary) }
+            val brandInk =
+                tokens.details["brandLettering"]?.takeIf { colorContrast(it, tokens.secondary) >= 4.5f }
+                    ?: inks.maxBy { colorContrast(it, tokens.secondary) }
             Row(
                 modifier =
                     Modifier
                         .align(Alignment.TopCenter)
                         .padding(top = badgeTop)
                         .background(tokens.secondary, RoundedCornerShape(10.dp))
+                        .then(
+                            tokens.details["brandSurround"]?.let {
+                                Modifier.border(1.dp, it, RoundedCornerShape(10.dp))
+                            } ?: Modifier,
+                        )
                         .padding(horizontal = 12.dp, vertical = 7.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -542,13 +553,20 @@ internal fun CartdeckConsoleShell(
         }
         if (footerSeat) {
             val inks = listOf(tokens.onChassis, tokens.onButton, Color.White, Color.Black)
-            val brandInk = inks.maxBy { colorContrast(it, tokens.secondary) }
+            val brandInk =
+                tokens.details["brandLettering"]?.takeIf { colorContrast(it, tokens.secondary) >= 4.5f }
+                    ?: inks.maxBy { colorContrast(it, tokens.secondary) }
             Row(
                 modifier =
                     Modifier
                         .align(Alignment.BottomCenter)
                         .padding(bottom = 17.dp)
                         .background(tokens.secondary, RoundedCornerShape(7.dp))
+                        .then(
+                            tokens.details["brandSurround"]?.let {
+                                Modifier.border(1.dp, it, RoundedCornerShape(7.dp))
+                            } ?: Modifier,
+                        )
                         .padding(horizontal = 8.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {

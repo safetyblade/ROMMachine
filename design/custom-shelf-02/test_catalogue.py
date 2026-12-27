@@ -24,7 +24,7 @@ class CatalogueTest(unittest.TestCase):
 
     def test_generated_section_art_reserves_its_slots(self):
         section = self.data['entries'][0]
-        inventory = json.loads((HERE.parent / 'custom-07/activation-inventory.json').read_text())
+        inventory = json.loads((HERE.parent / 'custom-08/activation-inventory.json').read_text())
         duplicate = inventory['section']['activate'][0]
         with self.assertRaisesRegex(ValueError, 'identifier'):
             compile_catalogue(dict(version=1, entries=[dict(section, id=duplicate)]), self.baseline)

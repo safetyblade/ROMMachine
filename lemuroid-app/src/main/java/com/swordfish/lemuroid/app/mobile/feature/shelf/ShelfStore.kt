@@ -380,6 +380,15 @@ internal fun lightingToJson(lighting: CartdeckLighting): JSONObject =
         put("intensity", lighting.intensity)
         put("colour", lighting.colour ?: JSONObject.NULL)
         put("zones", JSONArray(lighting.zones.sorted()))
+        if (lighting.zoneOverrides.isNotEmpty() || lighting.baseline != 100) {
+            put("baseline", lighting.baseline)
+            put(
+                "zoneOverrides",
+                JSONObject().apply {
+                    lighting.zoneOverrides.forEach { (key, z) -> put(key, z.json()) }
+                },
+            )
+        }
     }
 
 internal fun lightingFromJson(json: JSONObject): CartdeckLighting {
@@ -397,5 +406,7 @@ internal fun lightingFromJson(json: JSONObject): CartdeckLighting {
         intensity = json.optInt("intensity", defaults.intensity),
         colour = if (json.isNull("colour")) null else json.getLong("colour"),
         zones = zones,
+        zoneOverrides = readZones(json),
+        baseline = if (json.has("baseline")) (json.get("baseline") as Int) else 100,
     ).validate()
 }

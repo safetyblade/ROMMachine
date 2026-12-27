@@ -103,6 +103,7 @@ import com.swordfish.lemuroid.app.shared.input.CartridgeNavigationMotion
 import com.swordfish.lemuroid.app.shared.input.InputDeviceManager
 import com.swordfish.lemuroid.app.shared.library.GameDeleteResult
 import com.swordfish.lemuroid.app.shared.library.GameDeleter
+import com.swordfish.lemuroid.app.shared.library.InstallationUnavailable
 import com.swordfish.lemuroid.app.shared.library.LibraryIndexScheduler
 import com.swordfish.lemuroid.app.shared.library.LibraryIndexWork
 import com.swordfish.lemuroid.app.shared.main.BusyActivity
@@ -691,18 +692,19 @@ class MainActivity :
                                                     append(" Deferred · $it. Games from unreadable archives kept.")
                                                 }
                                             }
-                                            if (outcome.outputData.getInt("unrecognizedSevenZip", 0) > 0) {
-                                                append(" 7z skipped. Extract into the console folder and refresh.")
+                                            val data = outcome.outputData
+                                            for ((key, label) in listOf(
+                                                "unclassified" to "other files",
+                                                "unrecognizedSevenZip" to "unrecognised 7z",
+                                                "excludedByPolicy" to "excluded by import settings",
+                                                "discProblems" to "unresolved disc descriptors",
+                                            )) {
+                                                val count = data.getInt(key, 0)
+                                                if (count > 0) append(" · $count $label")
                                             }
-                                            if (outcome.outputData.getInt("excludedByPolicy", 0) > 0) {
-                                                append(" Some games were excluded by automatic import settings.")
+                                            if (data.getInt("discProblems", 0) > 0) {
+                                                append(" · Keep disc descriptors with their tracks.")
                                             }
-                                        } +
-                                        if (outcome.outputData.getInt("discProblems", 0) > 0) {
-                                            " Some discs were skipped. Restore the descriptor and tracks " +
-                                                "in one folder; ambiguous discs need a console folder."
-                                        } else {
-                                            ""
                                         },
                                 )
                             }
@@ -1877,6 +1879,13 @@ class MainActivity :
                                                 ". Those records are inert and cannot restore the game.",
                                         )
                                     }
+                                } else if (result.exceptionOrNull() is InstallationUnavailable) {
+                                    val response =
+                                        refreshMessages.showSnackbar(
+                                            result.exceptionOrNull()?.message ?: "Review installation storage.",
+                                            actionLabel = "Storage Manager",
+                                        )
+                                    if (response == SnackbarResult.ActionPerformed) openStorage(game)
                                 } else {
                                     refreshMessages.showSnackbar(
                                         when (val cause = result.exceptionOrNull()) {

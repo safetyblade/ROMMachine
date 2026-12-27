@@ -27,6 +27,15 @@ overlays=extend(art,parts,presets,collections,mods,counts,inventory)
 inv=additive/'activation-inventory.json'
 if write:inv.write_text(json.dumps(inventory,indent=2)+'\n')
 else:assert json.loads(inv.read_text())==inventory
+bright=root.parent/'custom-08'
+sys.path.insert(0,str(bright))
+import bright as expansion
+if not write:subprocess.run([sys.executable,str(bright/'raster.py')],check=True)
+legacy_lights=mods.copy()
+lights,details=expansion.extend(art,parts,presets,collections,mods,counts,inventory,overlays)
+inv=bright/'activation-inventory.json'
+if write:inv.write_text(json.dumps(inventory,indent=2)+'\n')
+else:assert json.loads(inv.read_text())==inventory
 def emit(file,data):
  data=re.sub(r'"(M[^"]{90,})"',lambda m:' +\n'.join(q(m[1][i:i+70]) for i in range(0,len(m[1]),70)),data)
  if write:
@@ -41,8 +50,12 @@ def rgb(s):
  assert re.fullmatch('#[0-9a-fA-F]{6}',s)
  return '0xFF'+s[1:].upper()+'L'
 def fl(n):return str(float(n))+'f'
-def res(group,path):return ('R.drawable.c07_' if path.count('/')>1 else 'R.drawable.c06_')+group+'_'+Path(path).stem.replace('-','_')
+def res(group,path):return ('R.drawable.c08_' if path.startswith('bright/') else 'R.drawable.c07_' if path.count('/')>1 else 'R.drawable.c06_')+group+'_'+Path(path).stem.replace('-','_')
 def svg(row):
+ if row['source'].startswith('bright/'):
+  src=bright/row['source'][7:]
+  assert src.resolve().is_relative_to(bright)
+  return ET.parse(src).getroot()
  folder=additive if row['source'].count('/')>1 else root
  src=folder/row['source']
  assert src.resolve().is_relative_to(folder)
@@ -67,7 +80,7 @@ for k in ('pattern','stamp'):
  check(k,art[k+'s'])
  table(out,k+'s',art[k+'s'],tile)
 def finish(x):
- stops=','.join(f'CartdeckMaterialStop({fl(g["offset"])},{rgb(g["color"])},{fl(g.get("opacity",0.38) if x["id"].startswith("c07-") else 0.38)})' for g in x['gradient'])
+ stops=','.join(f'CartdeckMaterialStop({fl(g["offset"])},{rgb(g["color"])},{fl(g.get("opacity",0.38) if x["id"].startswith(("c07-","c08-")) else 0.38)})' for g in x['gradient'])
  return f'CartdeckMaterialFinish({q(x["id"])},{q(x["label"])},listOf({stops}),{q(x["patternId"])},{fl(x["patternOpacity"])},{fl(x["gradientAngle"])})'
 check('finish',art['materialFinishes'])
 table(out,'finishes',art['materialFinishes'],finish)
@@ -85,8 +98,18 @@ def lighting(x):
  zone={'chassis-edge':'side-rails','shelf-edge':'shelf-rail','cartridge-edge':'cartridge-edge','ambient':'ambient'}[y['target']]
  assert not y['defaultEnabled'] and y['mode']=='static'
  return f'Triple({q(y["id"])},{q(x["title"])},CartdeckLighting("static",{round(y["intensity"]*100)},{rgb(y["colour"])},setOf({q(zone)})))'
-check('lighting',[x['lighting'] for x in mods])
-table(out,'lighting',mods,lighting)
+def bright_light(y):
+ assert y['mode']=='static' and not y['defaultEnabled']
+ assert set(y['zones'])==set(y['zoneOverrides'])
+ def zone(key,z):
+  other=rgb(z['secondaryColour']) if 'secondaryColour' in z else 'null'
+  return f'{q(key)} to ZoneLight({rgb(z["colour"])},{z["intensity"]},{q(z["finish"])},{q(z.get("layout","uniform"))},{other})'
+ zones=','.join(map(q,y['zones']))
+ overrides=','.join(zone(k,z) for k,z in y['zoneOverrides'].items())
+ return f'Triple({q(y["id"])},{q(y["title"])},CartdeckLighting("static",{y["intensity"]},{rgb(y["colour"])},setOf({zones}),{q(y["finish"])},mapOf({overrides}),{y["intensity"]}))'
+check('lighting',[x['lighting'] for x in legacy_lights]+lights)
+table(out,'lighting',legacy_lights+lights,lambda x:lighting(x) if 'lighting' in x else bright_light(x))
+table(out,'details',details,lambda d:q(d['collectionId'])+' to mapOf('+','.join(q(k)+' to '+rgb(v) for k,v in d['colours'].items())+')','mapOf')
 for domain,kind,prefix in [('handheld','hardware',''),('cartridge','cartridges','cart'),('application','interface','app'),('shelf','shelf','')]:
  check(kind,[x[domain] for x in mods])
  def module(x):

@@ -12,6 +12,7 @@ import com.swordfish.lemuroid.lib.library.db.entity.Game
 import com.swordfish.lemuroid.lib.saves.safesave.SaveStorageLease
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.withLock
 import java.io.DataInputStream
 import java.io.File
@@ -78,23 +79,88 @@ internal class StoragePolicy(val context: Context) {
     }
 }
 
+internal data class InstallationAccess(val directory: File?, val guidance: String)
+
+internal fun registeredFile(
+    value: String,
+    expected: File,
+): Boolean {
+    val uri = Uri.parse(value)
+    if (uri.scheme != "file" || !uri.authority.isNullOrEmpty() ||
+        uri.query != null || uri.fragment != null
+    ) {
+        return false
+    }
+    val path = uri.path ?: return false
+    if (!path.startsWith('/') || path.split('/').any { it == ".." || it == "." }) return false
+    val actual = File(path)
+    return actual.name == expected.name && actual.canonicalFile == expected && expected.canonicalFile == expected
+}
+
+// Only Android supplies roots. An alias above the app's files directory is legitimate.
+// Links within the installation, stale IDs and foreign roots never grant deletion rights.
+internal fun installationAccess(
+    game: Game,
+    volumes: List<InstallVolume>,
+): InstallationAccess {
+    val id = game.cartridgeId
+    val review =
+        InstallationAccess(null, "Installation identity or path changed. Review ownership in Game Library. Files kept.")
+    if (runCatching { UUID.fromString(id).toString() }.getOrNull() != id ||
+        !DiscReferences.safeName(game.fileName)
+    ) {
+        return review
+    }
+    val uri = Uri.parse(game.fileUri)
+    val file = File(uri.path ?: return review)
+    val parent = file.parentFile ?: return review
+    if (uri.scheme != "file" || file.name != game.fileName || parent.name != id ||
+        parent.parentFile?.name != "cartvault-installed"
+    ) {
+        return review
+    }
+    return try {
+        val storedRoot = parent.parentFile?.parentFile ?: return review
+        val volume =
+            volumes.singleOrNull { it.folder.canonicalFile == storedRoot.canonicalFile }
+                ?: return if (storedRoot.path.startsWith("/storage/")) {
+                    InstallationAccess(null, "Reinsert or unlock the original drive. Recheck in Storage Manager.")
+                } else {
+                    review
+                }
+        val root = volume.folder.canonicalFile
+        val dir = File(root, "cartvault-installed/$id")
+        if (dir.canonicalFile != dir || !registeredFile(game.fileUri, File(dir, game.fileName))) return review
+        if (!root.canRead() || !root.canWrite()) {
+            return InstallationAccess(
+                null,
+                "Unlock installation storage and recheck in Storage Manager.",
+            )
+        }
+        InstallationAccess(dir, volume.name)
+    } catch (_: java.io.IOException) {
+        InstallationAccess(
+            null,
+            "Cannot read installation storage. Reconnect the original drive and recheck in Storage Manager.",
+        )
+    } catch (_: SecurityException) {
+        InstallationAccess(null, "Access denied. Unlock the original storage and recheck in Storage Manager.")
+    }
+}
+
 internal fun archiveDirectory(
     context: Context,
     game: Game,
     volumes: List<InstallVolume>? = null,
-): File? {
-    val id = game.cartridgeId
-    if (!game.fileUri.contains("/cartvault-installed/") || runCatching {
-            UUID.fromString(id).toString()
-        }.getOrNull() != id ||
-        !DiscReferences.safeName(game.fileName)
-    ) {
-        return null
+): File? =
+    if ("/cartvault-installed/" in game.fileUri) {
+        installationAccess(
+            game,
+            volumes ?: installVolumes(context),
+        ).directory
+    } else {
+        null
     }
-    return (volumes ?: installVolumes(context)).map { File(it.folder, "cartvault-installed/$id") }.singleOrNull { dir ->
-        Uri.fromFile(File(dir, game.fileName)).toString() == game.fileUri && dir.canonicalFile == dir.absoluteFile
-    }
-}
 
 internal enum class StorageAction(val label: String) {
     LINK("Connect archive"),
@@ -120,7 +186,8 @@ internal class StorageLifecycle(
         check(db.retiredCartridgeDao().selectAll().none { it.cartridgeId == id }) {
             "Review cartridge ownership in Game Library before changing storage."
         }
-        val dir = checkNotNull(archiveDirectory(context, game)) { "Use the console installer for this cartridge." }
+        val access = installationAccess(game, installVolumes(context))
+        val dir = checkNotNull(access.directory) { access.guidance }
         check(dir.canonicalFile == dir.absoluteFile)
         val row = checkNotNull(db.gameDao().selectByCartridgeId(id))
         check(row.id == game.id && row.fileUri == game.fileUri && row.systemId == game.systemId)
@@ -128,10 +195,31 @@ internal class StorageLifecycle(
         val names = parts.map { it.fileName } + row.fileName
         check(
             parts.all {
-                DiscReferences.safeName(it.fileName) && Uri.fromFile(File(dir, it.fileName)).toString() == it.fileUri
+                DiscReferences.safeName(it.fileName) && registeredFile(it.fileUri, File(dir, it.fileName))
             },
         )
         check(names.distinct().size == names.size)
+        if (action == StorageAction.RESTORE) {
+            val links = (
+                db.gameDao().selectShelfGames().first().filter { it.id != row.id }.map { it.fileUri } +
+                    db.dataFileDao().selectAll().filter { it.gameId != row.id }.map { it.fileUri } +
+                    db.retiredCartridgeDao().selectAll().flatMap { record ->
+                        listOf(record.fileUri) +
+                            if (record.removedFiles != null) {
+                                GameDeleter.parts(record, 0).map { it.fileUri }
+                            } else {
+                                emptyList()
+                            }
+                    }
+            )
+            check(
+                links.none { value ->
+                    val uri = Uri.parse(value)
+                    uri.scheme == "file" &&
+                        File(requireNotNull(uri.path)).canonicalFile.toPath().startsWith(dir.toPath())
+                },
+            ) { "Another cartridge references this installation. Review Game Library first." }
+        }
         val session = ManagedArchive(context, db)
         try {
             val retained = RetainedInstallers(policy).source(id)
@@ -155,9 +243,20 @@ internal class StorageLifecycle(
                     null
                 }
             if (action == StorageAction.RESTORE) {
-                check(policy.offline(id) && !dir.exists()) { "Installation already present. Refresh storage." }
+                check(
+                    java.nio.file.Files.notExists(dir.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS) &&
+                        (policy.offline(id) || replacement != null),
+                ) {
+                    "Installation already present. Refresh storage."
+                }
                 session.restore(row, requireNotNull(target), report)
-                if (replacement != null) policy.link(row, replacement, target.name)
+                if (replacement != null) {
+                    try {
+                        policy.link(row, replacement, target.name)
+                    } catch (_: IllegalStateException) {
+                        error("Game restored. Reconnect the archive with persistent access for future offloads.")
+                    }
+                }
                 return@withLock
             }
             check(

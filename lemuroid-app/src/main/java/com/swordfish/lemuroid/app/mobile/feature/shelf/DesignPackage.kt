@@ -101,7 +101,7 @@ internal object DesignPackage {
             "appOnSurface",
             "appPrimary",
             "appOnPrimary",
-            "appOutline", "cartShell", "cartSpine", "cartLabelField", "cartTitleText", "cartAccent",
+            "appOutline", "cartShell", "cartSpine", "cartLabelField", "cartTitleText", "cartAccent", "cartDetailInk",
         )
 
     private fun manifest(design: PortableDesign): ByteArray {
@@ -277,7 +277,7 @@ internal object DesignPackage {
         }
         val text = entry("manifest.json", MAX_JSON).toString(Charsets.UTF_8)
         // Limit recursion before handing untrusted JSON to the platform parser.
-        require(text.count { it == '[' || it == '{' } <= 16)
+        require(text.count { it == '[' || it == '{' } <= 24)
         val o = JSONObject(text)
         require(o.getInt("version") == 1 && o.getString("format") == "cartdeckdesign")
         val palette = o.getJSONObject("custom")

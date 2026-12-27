@@ -78,11 +78,14 @@ import com.swordfish.lemuroid.app.mobile.feature.shelf.LocalShelfAppearance
 import com.swordfish.lemuroid.app.mobile.feature.shelf.LocalShelfMaterials
 import com.swordfish.lemuroid.app.mobile.feature.shelf.OverlayRecipe
 import com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfAppearance
+import com.swordfish.lemuroid.app.mobile.feature.shelf.ambientTint
 import com.swordfish.lemuroid.app.mobile.feature.shelf.colorContrast
+import com.swordfish.lemuroid.app.mobile.feature.shelf.detailInk
 import com.swordfish.lemuroid.app.mobile.feature.shelf.drawCartdeckSurfaceDesign
-import com.swordfish.lemuroid.app.mobile.feature.shelf.drawLightingFinish
+import com.swordfish.lemuroid.app.mobile.feature.shelf.drawNeonRail
 import com.swordfish.lemuroid.app.mobile.feature.shelf.readableColor
 import com.swordfish.lemuroid.app.mobile.feature.shelf.shelfMaterials
+import com.swordfish.lemuroid.app.mobile.feature.shelf.zone
 import com.swordfish.lemuroid.lib.library.db.entity.Game
 import java.util.Locale
 
@@ -454,7 +457,7 @@ internal fun resolveCartridgeVisualPalette(
         shellFill = shellFill,
         shellBorder = shellBorder,
         headerBevelFill = headerBevelFill,
-        detailTrim = detailTrim,
+        detailTrim = appearance.detailInk("cartDetailInk") ?: detailTrim,
         brandAccent = brandAccent,
         hardwareAccentPill = hardwareAccentPill,
         wordmarkInk = wordmarkInk,
@@ -513,7 +516,10 @@ fun CartdeckAppearancePreview(
                 Canvas(Modifier.fillMaxSize()) {
                     drawRect(
                         Brush.radialGradient(
-                            listOf(appearance.lighting.tint(materials.interactionAccent), Color.Transparent),
+                            listOf(
+                                appearance.lighting.ambientTint(materials.interactionAccent),
+                                Color.Transparent,
+                            ),
                             radius = size.maxDimension.coerceAtLeast(1f),
                         ),
                     )
@@ -604,12 +610,7 @@ fun CartdeckAppearancePreview(
                 drawRect(materials.shelfLip, rail.topLeft, rail.size)
                 val light = appearance.lighting
                 if (light.active(CartdeckLighting.SHELF_RAIL, appearance.highContrast)) {
-                    drawLightingFinish(
-                        rail,
-                        light.tint(materials.interactionAccent),
-                        light.finish,
-                        Rect(Offset.Zero, size),
-                    )
+                    drawNeonRail(rail, Rect(Offset.Zero, size), light, materials.interactionAccent)
                 }
             }
         }
@@ -1044,13 +1045,21 @@ private fun CartridgeFrontArtwork(
                 }
                 if (effectiveAppearance.lighting.active(
                         "cartridge-edge",
+                        effectiveAppearance.highContrast,
                     )
                 ) {
-                    drawPath(
-                        shellPath,
-                        effectiveAppearance.lighting.tint(palette.detailTrim),
-                        style = Stroke(9f * u),
-                    )
+                    val light = effectiveAppearance.lighting.zone("cartridge-edge")
+                    val edge = light.tint(palette.detailTrim)
+                    drawPath(shellPath, edge, style = Stroke(9f * u))
+                    if ("cartridge-edge" in effectiveAppearance.lighting.zoneOverrides && light.finish != "solid") {
+                        val core =
+                            lerp(
+                                edge,
+                                Color.White.copy(alpha = edge.alpha),
+                                if (light.finish == "neon").85f else .34f,
+                            )
+                        drawPath(shellPath, core, style = Stroke(3f * u))
+                    }
                 }
             }
             // Top machined grip chamfer strip (strictly above header zone)

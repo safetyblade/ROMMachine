@@ -11,7 +11,8 @@ import com.swordfish.lemuroid.app.gemrating.GemRatingLocalStore
 import com.swordfish.lemuroid.app.mobile.feature.cartvault.Editions
 import com.swordfish.lemuroid.app.mobile.feature.cartvault.StoragePolicy
 import com.swordfish.lemuroid.app.mobile.feature.cartvault.VaultVisibility
-import com.swordfish.lemuroid.app.mobile.feature.cartvault.archiveDirectory
+import com.swordfish.lemuroid.app.mobile.feature.cartvault.installVolumes
+import com.swordfish.lemuroid.app.mobile.feature.cartvault.installationAccess
 import com.swordfish.lemuroid.lib.game.rii.Riivolution
 import com.swordfish.lemuroid.lib.library.CartridgeSourceMatch
 import com.swordfish.lemuroid.lib.library.DiscReferences
@@ -32,6 +33,8 @@ import org.json.JSONArray
 import timber.log.Timber
 import java.io.File
 import java.io.IOException
+
+internal class InstallationUnavailable(message: String) : IllegalStateException(message)
 
 /**
  * Permanent, user-initiated delete of a library game — the direct delete the
@@ -217,12 +220,17 @@ class GameDeleter(
         }
 
     private fun managedDirectory(game: Game): File? {
-        val archive = game.fileUri.contains("/cartvault-installed/${game.cartridgeId}/")
+        val archive = game.fileUri.contains("/cartvault-installed/")
         val root =
             if (archive) {
-                checkNotNull(
-                    archiveDirectory(appContext, game)?.parentFile?.parentFile,
-                ) { "Reconnect installation storage." }
+                val access = installationAccess(game, installVolumes(appContext))
+                val dir = access.directory ?: throw InstallationUnavailable(access.guidance)
+                if (!StoragePolicy(appContext).offline(game.cartridgeId) &&
+                    (!dir.isDirectory || !File(dir, game.fileName).canRead())
+                ) {
+                    throw InstallationUnavailable("Installation missing or unreadable. Verify the original storage.")
+                }
+                requireNotNull(dir.parentFile?.parentFile)
             } else {
                 appContext.noBackupFilesDir.canonicalFile
             }

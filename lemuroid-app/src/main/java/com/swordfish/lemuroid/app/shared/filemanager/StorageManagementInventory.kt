@@ -455,9 +455,11 @@ internal object StorageManagementInventory {
             record(owned, "CARTPATCH editions", File(it, "cartpatch"))
             record(other, "Private settings and shared files", it, 0L)
         }
-        app.getExternalFilesDirs(null).filterNotNull().forEach {
-            record(owned, "Installed from archives · removable", File(it, "cartvault-installed"))
-            record(other, "Other app files · ${it.path.substringBefore("/Android")}", it, 0L)
+        runCatching { app.getExternalFilesDirs(null).filterNotNull() }.getOrDefault(emptyList()).forEach { folder ->
+            val external = runCatching { folder.canonicalFile }.getOrNull() ?: return@forEach
+            if (external != folder.absoluteFile) return@forEach
+            record(owned, "Installed from archives · removable", File(external, "cartvault-installed"))
+            record(other, "Other app files · ${external.path.substringBefore("/Android")}", external, 0L)
         }
         val summaries =
             StorageCategoryId.entries.map { cat ->

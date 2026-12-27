@@ -41,7 +41,7 @@ def compile_catalogue(source, baseline):
     ids={k:set(v) for k,v in baseline.items()}
     # Generated Studio recipes occupy the same production slots as these legacy rows.
     # Reserve their IDs before admitting additional recipes or resolving references.
-    generated=json.loads((HERE.parent/'custom-07/activation-inventory.json').read_text())
+    generated=json.loads((HERE.parent/'custom-08/activation-inventory.json').read_text())
     for k, record in generated.items():
         incoming=record['activate']
         if len(set(incoming)) != len(incoming) or ids[k].intersection(incoming):

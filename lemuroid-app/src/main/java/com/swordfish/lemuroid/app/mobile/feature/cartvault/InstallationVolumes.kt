@@ -9,10 +9,11 @@ internal data class InstallVolume(val key: String, val name: String, val folder:
 
 // Only Android's own mounted app directories. A preference never supplies a filesystem path.
 internal fun installVolumes(context: Context): List<InstallVolume> {
-    val internal = InstallVolume("internal", "Internal storage", context.filesDir)
+    val internal = InstallVolume("internal", "Internal storage", context.filesDir.canonicalFile)
     val manager = context.getSystemService(Context.STORAGE_SERVICE) as StorageManager
     return listOf(internal) +
-        context.getExternalFilesDirs(null).filterNotNull().mapNotNull { folder ->
+        runCatching { context.getExternalFilesDirs(null).filterNotNull() }.getOrDefault(emptyList()).mapNotNull {
+                folder ->
             runCatching {
                 val volume = manager.getStorageVolume(folder) ?: return@runCatching null
                 val uuid = volume.uuid ?: return@runCatching null
@@ -22,7 +23,7 @@ internal fun installVolumes(context: Context): List<InstallVolume> {
                 ) {
                     return@runCatching null
                 }
-                InstallVolume(uuid, volume.getDescription(context) + " · " + uuid.takeLast(4), folder)
+                InstallVolume(uuid, volume.getDescription(context) + " · " + uuid.takeLast(4), folder.canonicalFile)
             }.getOrNull()
         }
 }

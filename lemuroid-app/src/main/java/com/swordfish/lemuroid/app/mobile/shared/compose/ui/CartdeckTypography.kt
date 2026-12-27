@@ -73,6 +73,7 @@ internal val CartdeckTypography =
 internal class ProductType(private val settings: WorkshopType) {
     private val original = CartdeckTypography
     private val heading = settings[TypeArea.Headings]
+    private val general = settings[TypeArea.Interface]
     val theme get() =
         original.copy(
             displayLarge = heading.style(original.displayLarge),
@@ -84,9 +85,12 @@ internal class ProductType(private val settings: WorkshopType) {
             titleLarge = heading.style(original.titleLarge),
             titleMedium = heading.style(original.titleMedium),
             titleSmall = heading.style(original.titleSmall),
-            labelLarge = heading.style(original.labelLarge),
-            labelMedium = heading.style(original.labelMedium),
-            labelSmall = heading.style(original.labelSmall),
+            bodyLarge = general.style(original.bodyLarge),
+            bodyMedium = general.style(original.bodyMedium),
+            bodySmall = general.style(original.bodySmall),
+            labelLarge = general.style(original.labelLarge),
+            labelMedium = general.style(original.labelMedium),
+            labelSmall = general.style(original.labelSmall),
         )
     val section get() = settings[TypeArea.Sections].style(original.labelLarge)
     val nameplate get() = settings[TypeArea.Sections].style(original.titleMedium)

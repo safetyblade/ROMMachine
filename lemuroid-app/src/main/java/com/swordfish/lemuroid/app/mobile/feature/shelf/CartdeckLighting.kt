@@ -16,6 +16,8 @@ data class CartdeckLighting(
     val colour: Long? = null,
     val zones: Set<String> = DEFAULT_ZONES,
     val finish: String = FINISH_GLOW,
+    val zoneOverrides: Map<String, ZoneLight> = emptyMap(),
+    val baseline: Int = 100,
 ) {
     companion object {
         const val MODE_OFF = "off"
@@ -56,13 +58,16 @@ data class CartdeckLighting(
         require(intensity in 0..100) { "Invalid lighting intensity" }
         require(colour == null || colour in 0L..0xFFFFFFFFL) { "Invalid lighting colour" }
         require(zones.all { it in availableZones }) { "Unsupported lighting zone" }
+        require(baseline in 1..100)
+        zoneOverrides.forEach { (id, z) -> z.validate(id) }
         return this
     }
 
     fun active(
         zone: String,
         highContrast: Boolean = false,
-    ): Boolean = !highContrast && mode != MODE_OFF && intensity > 0 && zone in zones
+    ): Boolean =
+        !highContrast && mode != MODE_OFF && intensity > 0 && zone in zones && zoneOverrides[zone]?.intensity != 0
 
     /**
      * Game Feedback adds no more than 35% of the baseline intensity, capped
@@ -158,21 +163,25 @@ internal fun DrawScope.drawCartdeckLighting(
 ) {
     if (video == null || highContrast || lighting.mode == CartdeckLighting.MODE_OFF) return
     val frame = Rect(0f, 0f, size.width, size.height)
-    val strips =
-        CartdeckLightingGeometry.candidates(
-            frame = frame,
-            video = video,
-            controls = controls,
-            thickness = thickness,
-            gap = clearance,
-            settings = lighting,
-            protectedRects = brand,
-        )
-    val colour = lighting.tint(accent, feedbackStrength)
     val blocked = listOf(video) + controls + brand
-    strips.forEach { strip ->
-        val safeHalo = emissionBounds(strip, frame, blocked, thickness * 1.8f)
-        drawLightingFinish(strip, colour, lighting.finish, safeHalo)
+    for (id in lighting.zones) {
+        if (id in shelfZones) continue
+        val resolved = lighting.zone(id)
+        val strips =
+            CartdeckLightingGeometry.candidates(
+                frame = frame,
+                video = video,
+                controls = controls,
+                thickness = thickness,
+                gap = clearance,
+                settings = resolved.copy(zones = setOf(id)),
+                protectedRects = brand,
+            )
+        val colour = resolved.tint(accent, feedbackStrength)
+        strips.forEach { strip ->
+            val safeHalo = emissionBounds(strip, frame, blocked, thickness * 1.8f)
+            drawLightingFinish(strip, colour, resolved.finish, safeHalo)
+        }
     }
 }
 

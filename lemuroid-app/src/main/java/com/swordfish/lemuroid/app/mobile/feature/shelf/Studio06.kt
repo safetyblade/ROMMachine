@@ -1383,6 +1383,190 @@ internal object Studio06 {
                     ),
                 ),
             ),
+            Triple(
+                "c08-petal-circuit-pattern",
+                "Petal Circuit pattern",
+                listOf<SurfaceVectorPrim>(
+                    SurfaceVectorPrim.PathPrim(
+                        "M0 16Q16 0 32 16T64 16M0 48Q16 32 32 48T64 48M16 16q-8 9 0 16q8-7 0-16" +
+                            "M48 48q-8 9 0 16q8-7 0-16M32 32q-8-11-12 0q4 11 12 0q8-11 12 0q-4 11-1" +
+                            "2 0",
+                        false,
+                        true,
+                        1.5f,
+                        true,
+                        1f,
+                    ),
+                ),
+            ),
+            Triple(
+                "c08-ribbon-tempo-pattern",
+                "Ribbon Tempo pattern",
+                listOf<SurfaceVectorPrim>(
+                    SurfaceVectorPrim.PathPrim(
+                        "M-8 8C10 34 24-10 40 16S60 42 72 16M-8 40C10 66 24 22 40 48S60 74 72 4" +
+                            "8M12 7l8 8-8 7M44 39l8 8-8 7M32 8v5m0 38v5",
+                        false,
+                        true,
+                        1.5f,
+                        true,
+                        1f,
+                    ),
+                ),
+            ),
+            Triple(
+                "c08-moon-prism-pattern",
+                "Moon Prism pattern",
+                listOf<SurfaceVectorPrim>(
+                    SurfaceVectorPrim.PathPrim(
+                        "M16 3Q4 13 16 25Q9 11 16 3M48 35Q36 45 48 57Q41 43 48 35M32 0V64M0 32H" +
+                            "64M8 40l4 4-4 4-4-4ZM56 8l4 4-4 4-4-4ZM32 12l8 8-8 8-8-8ZM32 44l8 8-8 " +
+                            "8-8-8",
+                        false,
+                        true,
+                        1.5f,
+                        true,
+                        1f,
+                    ),
+                ),
+            ),
+            Triple(
+                "c08-sweet-quest-pattern",
+                "Sweet Quest pattern",
+                listOf<SurfaceVectorPrim>(
+                    SurfaceVectorPrim.PathPrim(
+                        "M0 0L64 64M-16 16L48 80M16-16L80 48M16 4l7 7-7 7-7-7ZM48 36l7 7-7 7-7-" +
+                            "7ZM8 40h8v6H8M48 8h8v6h-8",
+                        false,
+                        true,
+                        1.5f,
+                        true,
+                        1f,
+                    ),
+                ),
+            ),
+            Triple(
+                "c08-mermaid-cove-pattern",
+                "Mermaid Cove pattern",
+                listOf<SurfaceVectorPrim>(
+                    SurfaceVectorPrim.PathPrim(
+                        "M0 14Q16-2 32 14T64 14M0 30Q16 14 32 30T64 30M0 46Q16 30 32 46T64 46M0" +
+                            " 62Q16 46 32 62T64 62M16 14v8m32 24v8M32 30l4 4-4 4-4-4Z",
+                        false,
+                        true,
+                        1.5f,
+                        true,
+                        1f,
+                    ),
+                ),
+            ),
+            Triple(
+                "c08-peach-court-pattern",
+                "Peach Court pattern",
+                listOf<SurfaceVectorPrim>(
+                    SurfaceVectorPrim.PathPrim(
+                        "M0 0H64V64H0ZM16 0V64M48 0V64M0 16H64M0 48H64M24 24Q32 12 40 24Q46 32 " +
+                            "40 40Q32 52 24 40Q18 32 24 24ZM32 24v16M24 32h16",
+                        false,
+                        true,
+                        1.5f,
+                        true,
+                        1f,
+                    ),
+                ),
+            ),
+            Triple(
+                "c08-strawberry-sprint-pattern",
+                "Strawberry Sprint pattern",
+                listOf<SurfaceVectorPrim>(
+                    SurfaceVectorPrim.PathPrim(
+                        "M-16 16L16-16M0 32L32 0M16 48L48 16M32 64L64 32M48 80L80 48M5 32h9v9H5" +
+                            "ZM14 41h9v9h-9ZM32 5h9v9h-9ZM41 14h9v9h-9",
+                        false,
+                        true,
+                        1.5f,
+                        true,
+                        1f,
+                    ),
+                ),
+            ),
+            Triple(
+                "c08-glitter-arena-pattern",
+                "Glitter Arena pattern",
+                listOf<SurfaceVectorPrim>(
+                    SurfaceVectorPrim.PathPrim(
+                        "M16 0l4 12 12 4-12 4-4 12-4-12-12-4 12-4ZM48 32l4 12 12 4-12 4-4 12-4-" +
+                            "12-12-4 12-4ZM32 12l4 4-4 4-4-4M32 44l4 4-4 4-4-4M0 32H64",
+                        false,
+                        true,
+                        1.5f,
+                        true,
+                        1f,
+                    ),
+                ),
+            ),
+            Triple(
+                "c08-sunbeam-social-pattern",
+                "Sunbeam Social pattern",
+                listOf<SurfaceVectorPrim>(
+                    SurfaceVectorPrim.PathPrim(
+                        "M16 8L16 24M8 16H24M10 10L22 22M10 22L22 10M48 40V56M40 48H56M42 42L54" +
+                            " 54M42 54L54 42M0 32H64M32 0V64M3 42l5 4M38 4l5 4M56 20l5-5",
+                        false,
+                        true,
+                        1.5f,
+                        true,
+                        1f,
+                    ),
+                ),
+            ),
+            Triple(
+                "c08-fairy-garden-pattern",
+                "Fairy Garden pattern",
+                listOf<SurfaceVectorPrim>(
+                    SurfaceVectorPrim.PathPrim(
+                        "M0 0Q48 4 32 32T64 64M32 0Q16 16 32 32T32 64M32 32Q8 8 8 29Q10 40 32 3" +
+                            "2M32 32Q56 56 56 35Q54 24 32 32M16 48Q1 42 5 59Q18 57 16 48",
+                        false,
+                        true,
+                        1.5f,
+                        true,
+                        1f,
+                    ),
+                ),
+            ),
+            Triple(
+                "c08-neon-hearts-pattern",
+                "Neon Hearts pattern",
+                listOf<SurfaceVectorPrim>(
+                    SurfaceVectorPrim.PathPrim(
+                        "M16 30C2 20 0 8 8 7Q14 6 16 13Q19 6 24 7C33 8 30 20 16 30M48 62C34 52 " +
+                            "32 40 40 39Q46 38 48 45Q51 38 56 39C65 40 62 52 48 62M0 32H12L16 36H32" +
+                            "M32 0V8L44 20H64M32 32V48",
+                        false,
+                        true,
+                        1.5f,
+                        true,
+                        1f,
+                    ),
+                ),
+            ),
+            Triple(
+                "c08-starlight-stage-pattern",
+                "Starlight Stage pattern",
+                listOf<SurfaceVectorPrim>(
+                    SurfaceVectorPrim.PathPrim(
+                        "M16 2l4 9 10 1-7 7 2 11-9-5-9 5 2-11-7-7 10-1ZM48 34l4 9 10 1-7 7 2 11" +
+                            "-9-5-9 5 2-11-7-7 10-1ZM32 0V7M32 57V64M0 32H7M57 32H64M32 32l3 3-3 3-" +
+                            "3-3",
+                        false,
+                        true,
+                        1.5f,
+                        true,
+                        1f,
+                    ),
+                ),
+            ),
         )
     }
     val stamps by lazy {
@@ -2650,6 +2834,178 @@ internal object Studio06 {
                         false,
                         true,
                         1.5f,
+                        true,
+                        1f,
+                    ),
+                ),
+            ),
+            Triple(
+                "c08-petal-circuit-stamp",
+                "Petal Circuit seal",
+                listOf<SurfaceVectorPrim>(
+                    SurfaceVectorPrim.PathPrim(
+                        "M12 12Q4 1 3 9Q1 15 12 12Q1 22 9 21Q15 23 12 12Q22 23 21 15Q23 9 12 12" +
+                            "Q21 1 15 3Q9 1 12 12M12 12v9",
+                        false,
+                        true,
+                        1.65f,
+                        true,
+                        1f,
+                    ),
+                ),
+            ),
+            Triple(
+                "c08-ribbon-tempo-stamp",
+                "Ribbon Tempo seal",
+                listOf<SurfaceVectorPrim>(
+                    SurfaceVectorPrim.PathPrim(
+                        "M3 7Q9 3 13 10Q20 3 21 8Q19 14 13 13L17 22 12 18 8 22 11 13Q4 15 3 7ZM11 10h3v3h-3Z",
+                        false,
+                        true,
+                        1.65f,
+                        true,
+                        1f,
+                    ),
+                ),
+            ),
+            Triple(
+                "c08-moon-prism-stamp",
+                "Moon Prism seal",
+                listOf<SurfaceVectorPrim>(
+                    SurfaceVectorPrim.PathPrim(
+                        "M16 2Q4 2 3 12Q4 22 14 22Q21 21 22 14Q11 19 10 10Q10 5 16 2ZM18 2v7M15 5h6",
+                        false,
+                        true,
+                        1.65f,
+                        true,
+                        1f,
+                    ),
+                ),
+            ),
+            Triple(
+                "c08-sweet-quest-stamp",
+                "Sweet Quest seal",
+                listOf<SurfaceVectorPrim>(
+                    SurfaceVectorPrim.PathPrim(
+                        "M6 6h12l4 5-10 11L2 11ZM2 11h20M6 6l6 5 6-5M12 11v11",
+                        false,
+                        true,
+                        1.65f,
+                        true,
+                        1f,
+                    ),
+                ),
+            ),
+            Triple(
+                "c08-mermaid-cove-stamp",
+                "Mermaid Cove seal",
+                listOf<SurfaceVectorPrim>(
+                    SurfaceVectorPrim.PathPrim(
+                        "M2 13Q1 1 12 3Q23 1 22 13L12 22ZM12 3v19M6 4l6 18M18 4l-6 18M2 13h20",
+                        false,
+                        true,
+                        1.65f,
+                        true,
+                        1f,
+                    ),
+                ),
+            ),
+            Triple(
+                "c08-peach-court-stamp",
+                "Peach Court seal",
+                listOf<SurfaceVectorPrim>(
+                    SurfaceVectorPrim.PathPrim(
+                        "M6 4Q14 0 19 7Q23 14 16 18Q11 21 6 15Q0 10 6 4ZM7 6l10 9M3 10l10 9M12 " +
+                            "3l7 8M5 12l10-7M9 16l10-7M16 18l5 5",
+                        false,
+                        true,
+                        1.65f,
+                        true,
+                        1f,
+                    ),
+                ),
+            ),
+            Triple(
+                "c08-strawberry-sprint-stamp",
+                "Strawberry Sprint seal",
+                listOf<SurfaceVectorPrim>(
+                    SurfaceVectorPrim.PathPrim(
+                        "M3 9Q5 3 12 6Q19 3 21 9Q22 15 12 22Q2 15 3 9ZM7 4l5 3 5-3M12 6V2M8 11h1m6 0h1m-5 4h1",
+                        false,
+                        true,
+                        1.65f,
+                        true,
+                        1f,
+                    ),
+                ),
+            ),
+            Triple(
+                "c08-glitter-arena-stamp",
+                "Glitter Arena seal",
+                listOf<SurfaceVectorPrim>(
+                    SurfaceVectorPrim.PathPrim(
+                        "M2 8l4 5 6-9 6 9 4-5-3 12H5ZM5 17h14M12 9l2 4-2 3-2-3Z",
+                        false,
+                        true,
+                        1.65f,
+                        true,
+                        1f,
+                    ),
+                ),
+            ),
+            Triple(
+                "c08-sunbeam-social-stamp",
+                "Sunbeam Social seal",
+                listOf<SurfaceVectorPrim>(
+                    SurfaceVectorPrim.PathPrim(
+                        "M12 6a6 6 0 1 0 0 12a6 6 0 1 0 0-12M12 1v3m0 16v3M1 12h3m16 0h3M4 4l3 " +
+                            "3m10 10 3 3M4 20l3-3m10-10 3-3",
+                        false,
+                        true,
+                        1.65f,
+                        true,
+                        1f,
+                    ),
+                ),
+            ),
+            Triple(
+                "c08-fairy-garden-stamp",
+                "Fairy Garden seal",
+                listOf<SurfaceVectorPrim>(
+                    SurfaceVectorPrim.PathPrim(
+                        "M12 12Q2 1 2 8Q0 15 12 12Q1 15 5 21Q11 25 12 12Q23 15 19 21Q13 25 12 1" +
+                            "2Q24 15 22 8Q22 1 12 12M12 8v13",
+                        false,
+                        true,
+                        1.65f,
+                        true,
+                        1f,
+                    ),
+                ),
+            ),
+            Triple(
+                "c08-neon-hearts-stamp",
+                "Neon Hearts seal",
+                listOf<SurfaceVectorPrim>(
+                    SurfaceVectorPrim.PathPrim(
+                        "M12 21C4 16 1 12 3 6Q7 2 12 9Q17 2 21 6C23 12 20 16 12 21ZM3 13h6l2-4 3 8 2-4h5",
+                        false,
+                        true,
+                        1.65f,
+                        true,
+                        1f,
+                    ),
+                ),
+            ),
+            Triple(
+                "c08-starlight-stage-stamp",
+                "Starlight Stage seal",
+                listOf<SurfaceVectorPrim>(
+                    SurfaceVectorPrim.PathPrim(
+                        "M12 2l3 7 8 1-6 5 2 7-7-4-7 4 2-7-6-5 8-1ZM12 2v16M1 10l18 12M23 10L5 22",
+                        false,
+                        true,
+                        1.65f,
                         true,
                         1f,
                     ),
@@ -4795,6 +5151,294 @@ internal object Studio06 {
                 0.22f,
                 75.0f,
             ),
+            CartdeckMaterialFinish(
+                "c08-petal-circuit-finish",
+                "Pearl blush enamel · pressed botanical engravings",
+                listOf(
+                    CartdeckMaterialStop(
+                        0.0f,
+                        0xFFFDEEF6L,
+                        0.5f,
+                    ),
+                    CartdeckMaterialStop(
+                        0.5f,
+                        0xFFF9CEE4L,
+                        0.28f,
+                    ),
+                    CartdeckMaterialStop(
+                        1.0f,
+                        0xFFD1A7BEL,
+                        0.36f,
+                    ),
+                ),
+                "c08-petal-circuit-pattern",
+                0.2f,
+                30.0f,
+            ),
+            CartdeckMaterialFinish(
+                "c08-ribbon-tempo-finish",
+                "Lilac satin · folded ribbon and engraved musical arcs",
+                listOf(
+                    CartdeckMaterialStop(
+                        0.0f,
+                        0xFFF5F0FFL,
+                        0.5f,
+                    ),
+                    CartdeckMaterialStop(
+                        0.5f,
+                        0xFFE1D2FFL,
+                        0.28f,
+                    ),
+                    CartdeckMaterialStop(
+                        1.0f,
+                        0xFFBBABDBL,
+                        0.36f,
+                    ),
+                ),
+                "c08-ribbon-tempo-pattern",
+                0.2f,
+                55.0f,
+            ),
+            CartdeckMaterialFinish(
+                "c08-moon-prism-finish",
+                "Iridescent opal · crescent facets and constellation etching",
+                listOf(
+                    CartdeckMaterialStop(
+                        0.0f,
+                        0xFFF7F7FFL,
+                        0.5f,
+                    ),
+                    CartdeckMaterialStop(
+                        0.5f,
+                        0xFFE7E8FFL,
+                        0.28f,
+                    ),
+                    CartdeckMaterialStop(
+                        1.0f,
+                        0xFFBCBBD8L,
+                        0.36f,
+                    ),
+                ),
+                "c08-moon-prism-pattern",
+                0.2f,
+                12.0f,
+            ),
+            CartdeckMaterialFinish(
+                "c08-sweet-quest-finish",
+                "Strawberry-milk resin · confectionery stripes and gem etch",
+                listOf(
+                    CartdeckMaterialStop(
+                        0.0f,
+                        0xFFFFF5F8L,
+                        0.5f,
+                    ),
+                    CartdeckMaterialStop(
+                        0.5f,
+                        0xFFFFE3EAL,
+                        0.28f,
+                    ),
+                    CartdeckMaterialStop(
+                        1.0f,
+                        0xFFDCBAC6L,
+                        0.36f,
+                    ),
+                ),
+                "c08-sweet-quest-pattern",
+                0.2f,
+                45.0f,
+            ),
+            CartdeckMaterialFinish(
+                "c08-mermaid-cove-finish",
+                "Abalone pearl · teal scallop channels and sea-shell relief",
+                listOf(
+                    CartdeckMaterialStop(
+                        0.0f,
+                        0xFFE9FAF8L,
+                        0.5f,
+                    ),
+                    CartdeckMaterialStop(
+                        0.5f,
+                        0xFFBDEFE9L,
+                        0.28f,
+                    ),
+                    CartdeckMaterialStop(
+                        1.0f,
+                        0xFF98CBC9L,
+                        0.36f,
+                    ),
+                ),
+                "c08-mermaid-cove-pattern",
+                0.2f,
+                90.0f,
+            ),
+            CartdeckMaterialFinish(
+                "c08-peach-court-finish",
+                "Apricot soft-touch · net lattice and racquet lacquer",
+                listOf(
+                    CartdeckMaterialStop(
+                        0.0f,
+                        0xFFFFF2E7L,
+                        0.5f,
+                    ),
+                    CartdeckMaterialStop(
+                        0.5f,
+                        0xFFFFDAB9L,
+                        0.28f,
+                    ),
+                    CartdeckMaterialStop(
+                        1.0f,
+                        0xFFDBB59AL,
+                        0.36f,
+                    ),
+                ),
+                "c08-peach-court-pattern",
+                0.2f,
+                0.0f,
+            ),
+            CartdeckMaterialFinish(
+                "c08-strawberry-sprint-finish",
+                "Gloss crimson candycoat · racing ribbons and chequer accents",
+                listOf(
+                    CartdeckMaterialStop(
+                        0.0f,
+                        0xFFFFD1DDL,
+                        0.5f,
+                    ),
+                    CartdeckMaterialStop(
+                        0.5f,
+                        0xFFFF789BL,
+                        0.28f,
+                    ),
+                    CartdeckMaterialStop(
+                        1.0f,
+                        0xFFDA6485L,
+                        0.36f,
+                    ),
+                ),
+                "c08-strawberry-sprint-pattern",
+                0.2f,
+                25.0f,
+            ),
+            CartdeckMaterialFinish(
+                "c08-glitter-arena-finish",
+                "Metallic rose alloy · championship filigree and spotlight facets",
+                listOf(
+                    CartdeckMaterialStop(
+                        0.0f,
+                        0xFFFBE0F0L,
+                        0.5f,
+                    ),
+                    CartdeckMaterialStop(
+                        0.5f,
+                        0xFFF3A5D3L,
+                        0.28f,
+                    ),
+                    CartdeckMaterialStop(
+                        1.0f,
+                        0xFFCB86B3L,
+                        0.36f,
+                    ),
+                ),
+                "c08-glitter-arena-pattern",
+                0.2f,
+                60.0f,
+            ),
+            CartdeckMaterialFinish(
+                "c08-sunbeam-social-finish",
+                "Lemon cream polymer · sunburst emboss and confetti inlays",
+                listOf(
+                    CartdeckMaterialStop(
+                        0.0f,
+                        0xFFFFFAE0L,
+                        0.5f,
+                    ),
+                    CartdeckMaterialStop(
+                        0.5f,
+                        0xFFFFF0A5L,
+                        0.28f,
+                    ),
+                    CartdeckMaterialStop(
+                        1.0f,
+                        0xFFD9C987L,
+                        0.36f,
+                    ),
+                ),
+                "c08-sunbeam-social-pattern",
+                0.2f,
+                35.0f,
+            ),
+            CartdeckMaterialFinish(
+                "c08-fairy-garden-finish",
+                "Mint porcelain · hand-etched leaves and butterfly wing veins",
+                listOf(
+                    CartdeckMaterialStop(
+                        0.0f,
+                        0xFFF0FCF0L,
+                        0.5f,
+                    ),
+                    CartdeckMaterialStop(
+                        0.5f,
+                        0xFFD2F5D4L,
+                        0.28f,
+                    ),
+                    CartdeckMaterialStop(
+                        1.0f,
+                        0xFFACD0B3L,
+                        0.36f,
+                    ),
+                ),
+                "c08-fairy-garden-pattern",
+                0.2f,
+                125.0f,
+            ),
+            CartdeckMaterialFinish(
+                "c08-neon-hearts-finish",
+                "Bubblegum acrylic · luminous heart circuitry",
+                listOf(
+                    CartdeckMaterialStop(
+                        0.0f,
+                        0xFFFFD8EEL,
+                        0.5f,
+                    ),
+                    CartdeckMaterialStop(
+                        0.5f,
+                        0xFFFF8CCDL,
+                        0.28f,
+                    ),
+                    CartdeckMaterialStop(
+                        1.0f,
+                        0xFFD172B1L,
+                        0.36f,
+                    ),
+                ),
+                "c08-neon-hearts-pattern",
+                0.2f,
+                15.0f,
+            ),
+            CartdeckMaterialFinish(
+                "c08-starlight-stage-finish",
+                "Electric periwinkle glass · marquee star engraving",
+                listOf(
+                    CartdeckMaterialStop(
+                        0.0f,
+                        0xFFEDE7FFL,
+                        0.5f,
+                    ),
+                    CartdeckMaterialStop(
+                        0.5f,
+                        0xFFC9B9FFL,
+                        0.28f,
+                    ),
+                    CartdeckMaterialStop(
+                        1.0f,
+                        0xFFA897DCL,
+                        0.36f,
+                    ),
+                ),
+                "c08-starlight-stage-pattern",
+                0.2f,
+                45.0f,
+            ),
         )
     }
     val profileArt by lazy {
@@ -4854,6 +5498,18 @@ internal object Studio06 {
             "c07-heritage-orbital-archive-profile" to R.drawable.c07_profile_orbital_archive,
             "c07-heritage-coral-horizon-profile" to R.drawable.c07_profile_coral_horizon,
             "c07-heritage-dos-workshop-profile" to R.drawable.c07_profile_dos_workshop,
+            "c08-petal-circuit-profile" to R.drawable.c08_profile_petal_circuit,
+            "c08-ribbon-tempo-profile" to R.drawable.c08_profile_ribbon_tempo,
+            "c08-moon-prism-profile" to R.drawable.c08_profile_moon_prism,
+            "c08-sweet-quest-profile" to R.drawable.c08_profile_sweet_quest,
+            "c08-mermaid-cove-profile" to R.drawable.c08_profile_mermaid_cove,
+            "c08-peach-court-profile" to R.drawable.c08_profile_peach_court,
+            "c08-strawberry-sprint-profile" to R.drawable.c08_profile_strawberry_sprint,
+            "c08-glitter-arena-profile" to R.drawable.c08_profile_glitter_arena,
+            "c08-sunbeam-social-profile" to R.drawable.c08_profile_sunbeam_social,
+            "c08-fairy-garden-profile" to R.drawable.c08_profile_fairy_garden,
+            "c08-neon-hearts-profile" to R.drawable.c08_profile_neon_hearts,
+            "c08-starlight-stage-profile" to R.drawable.c08_profile_starlight_stage,
         )
     }
     val shelfArt by lazy {
@@ -4913,6 +5569,18 @@ internal object Studio06 {
             "c07-heritage-orbital-archive-shelf" to R.drawable.c07_shelf_orbital_archive,
             "c07-heritage-coral-horizon-shelf" to R.drawable.c07_shelf_coral_horizon,
             "c07-heritage-dos-workshop-shelf" to R.drawable.c07_shelf_dos_workshop,
+            "c08-petal-circuit-shelf" to R.drawable.c08_shelf_petal_circuit,
+            "c08-ribbon-tempo-shelf" to R.drawable.c08_shelf_ribbon_tempo,
+            "c08-moon-prism-shelf" to R.drawable.c08_shelf_moon_prism,
+            "c08-sweet-quest-shelf" to R.drawable.c08_shelf_sweet_quest,
+            "c08-mermaid-cove-shelf" to R.drawable.c08_shelf_mermaid_cove,
+            "c08-peach-court-shelf" to R.drawable.c08_shelf_peach_court,
+            "c08-strawberry-sprint-shelf" to R.drawable.c08_shelf_strawberry_sprint,
+            "c08-glitter-arena-shelf" to R.drawable.c08_shelf_glitter_arena,
+            "c08-sunbeam-social-shelf" to R.drawable.c08_shelf_sunbeam_social,
+            "c08-fairy-garden-shelf" to R.drawable.c08_shelf_fairy_garden,
+            "c08-neon-hearts-shelf" to R.drawable.c08_shelf_neon_hearts,
+            "c08-starlight-stage-shelf" to R.drawable.c08_shelf_starlight_stage,
         )
     }
     val scenes by lazy {
@@ -4972,6 +5640,18 @@ internal object Studio06 {
             "c07-heritage-orbital-archive" to R.drawable.c07_scenes_orbital_archive,
             "c07-heritage-coral-horizon" to R.drawable.c07_scenes_coral_horizon,
             "c07-heritage-dos-workshop" to R.drawable.c07_scenes_dos_workshop,
+            "c08-petal-circuit" to R.drawable.c08_scenes_petal_circuit,
+            "c08-ribbon-tempo" to R.drawable.c08_scenes_ribbon_tempo,
+            "c08-moon-prism" to R.drawable.c08_scenes_moon_prism,
+            "c08-sweet-quest" to R.drawable.c08_scenes_sweet_quest,
+            "c08-mermaid-cove" to R.drawable.c08_scenes_mermaid_cove,
+            "c08-peach-court" to R.drawable.c08_scenes_peach_court,
+            "c08-strawberry-sprint" to R.drawable.c08_scenes_strawberry_sprint,
+            "c08-glitter-arena" to R.drawable.c08_scenes_glitter_arena,
+            "c08-sunbeam-social" to R.drawable.c08_scenes_sunbeam_social,
+            "c08-fairy-garden" to R.drawable.c08_scenes_fairy_garden,
+            "c08-neon-hearts" to R.drawable.c08_scenes_neon_hearts,
+            "c08-starlight-stage" to R.drawable.c08_scenes_starlight_stage,
         )
     }
     val sections by lazy {
@@ -5468,6 +6148,114 @@ internal object Studio06 {
                 ShelfBanner(
                     icon = "",
                     artId = "c07-heritage-dos-workshop-shelf",
+                    compact = false,
+                ),
+            ),
+            Triple(
+                "c08-petal-circuit-shelf",
+                "Petal Circuit",
+                ShelfBanner(
+                    icon = "",
+                    artId = "c08-petal-circuit-shelf",
+                    compact = false,
+                ),
+            ),
+            Triple(
+                "c08-ribbon-tempo-shelf",
+                "Ribbon Tempo",
+                ShelfBanner(
+                    icon = "",
+                    artId = "c08-ribbon-tempo-shelf",
+                    compact = false,
+                ),
+            ),
+            Triple(
+                "c08-moon-prism-shelf",
+                "Moon Prism",
+                ShelfBanner(
+                    icon = "",
+                    artId = "c08-moon-prism-shelf",
+                    compact = false,
+                ),
+            ),
+            Triple(
+                "c08-sweet-quest-shelf",
+                "Sweet Quest",
+                ShelfBanner(
+                    icon = "",
+                    artId = "c08-sweet-quest-shelf",
+                    compact = false,
+                ),
+            ),
+            Triple(
+                "c08-mermaid-cove-shelf",
+                "Mermaid Cove",
+                ShelfBanner(
+                    icon = "",
+                    artId = "c08-mermaid-cove-shelf",
+                    compact = false,
+                ),
+            ),
+            Triple(
+                "c08-peach-court-shelf",
+                "Peach Court",
+                ShelfBanner(
+                    icon = "",
+                    artId = "c08-peach-court-shelf",
+                    compact = false,
+                ),
+            ),
+            Triple(
+                "c08-strawberry-sprint-shelf",
+                "Strawberry Sprint",
+                ShelfBanner(
+                    icon = "",
+                    artId = "c08-strawberry-sprint-shelf",
+                    compact = false,
+                ),
+            ),
+            Triple(
+                "c08-glitter-arena-shelf",
+                "Glitter Arena",
+                ShelfBanner(
+                    icon = "",
+                    artId = "c08-glitter-arena-shelf",
+                    compact = false,
+                ),
+            ),
+            Triple(
+                "c08-sunbeam-social-shelf",
+                "Sunbeam Social",
+                ShelfBanner(
+                    icon = "",
+                    artId = "c08-sunbeam-social-shelf",
+                    compact = false,
+                ),
+            ),
+            Triple(
+                "c08-fairy-garden-shelf",
+                "Fairy Garden",
+                ShelfBanner(
+                    icon = "",
+                    artId = "c08-fairy-garden-shelf",
+                    compact = false,
+                ),
+            ),
+            Triple(
+                "c08-neon-hearts-shelf",
+                "Neon Hearts",
+                ShelfBanner(
+                    icon = "",
+                    artId = "c08-neon-hearts-shelf",
+                    compact = false,
+                ),
+            ),
+            Triple(
+                "c08-starlight-stage-shelf",
+                "Starlight Stage",
+                ShelfBanner(
+                    icon = "",
+                    artId = "c08-starlight-stage-shelf",
                     compact = false,
                 ),
             ),
@@ -5968,6 +6756,114 @@ internal object Studio06 {
                 0xFF26352CL,
                 0xFF2D3D34L,
                 0xFFBCE987L,
+                "none",
+            ),
+            CartdeckPlayerBanner(
+                "c08-petal-circuit-profile",
+                "Petal Circuit",
+                "Pearl blush enamel · pressed botanical engravings",
+                0xFFFFF1F6L,
+                0xFFF5D5E4L,
+                0xFF9D3969L,
+                "none",
+            ),
+            CartdeckPlayerBanner(
+                "c08-ribbon-tempo-profile",
+                "Ribbon Tempo",
+                "Lilac satin · folded ribbon and engraved musical arcs",
+                0xFFF7F0FFL,
+                0xFFE8DDF8L,
+                0xFF6941A7L,
+                "none",
+            ),
+            CartdeckPlayerBanner(
+                "c08-moon-prism-profile",
+                "Moon Prism",
+                "Iridescent opal · crescent facets and constellation etching",
+                0xFFF3F1FFL,
+                0xFFE0DAFAL,
+                0xFF60439FL,
+                "none",
+            ),
+            CartdeckPlayerBanner(
+                "c08-sweet-quest-profile",
+                "Sweet Quest",
+                "Strawberry-milk resin · confectionery stripes and gem etch",
+                0xFFFFF4EFL,
+                0xFFFDE0DDL,
+                0xFF9E3865L,
+                "none",
+            ),
+            CartdeckPlayerBanner(
+                "c08-mermaid-cove-profile",
+                "Mermaid Cove",
+                "Abalone pearl · teal scallop channels and sea-shell relief",
+                0xFFF0FFFDL,
+                0xFFD3F3F1L,
+                0xFF256C7CL,
+                "none",
+            ),
+            CartdeckPlayerBanner(
+                "c08-peach-court-profile",
+                "Peach Court",
+                "Apricot soft-touch · net lattice and racquet lacquer",
+                0xFFFFF5E9L,
+                0xFFFADFCCL,
+                0xFF9D4A45L,
+                "none",
+            ),
+            CartdeckPlayerBanner(
+                "c08-strawberry-sprint-profile",
+                "Strawberry Sprint",
+                "Gloss crimson candycoat · racing ribbons and chequer accents",
+                0xFFFFF0F6L,
+                0xFFF9C9DBL,
+                0xFF891F48L,
+                "none",
+            ),
+            CartdeckPlayerBanner(
+                "c08-glitter-arena-profile",
+                "Glitter Arena",
+                "Metallic rose alloy · championship filigree and spotlight facets",
+                0xFFFFF0F8L,
+                0xFFF1C8E5L,
+                0xFF7C2366L,
+                "none",
+            ),
+            CartdeckPlayerBanner(
+                "c08-sunbeam-social-profile",
+                "Sunbeam Social",
+                "Lemon cream polymer · sunburst emboss and confetti inlays",
+                0xFFFFFBEAL,
+                0xFFF8EDC3L,
+                0xFF78541AL,
+                "none",
+            ),
+            CartdeckPlayerBanner(
+                "c08-fairy-garden-profile",
+                "Fairy Garden",
+                "Mint porcelain · hand-etched leaves and butterfly wing veins",
+                0xFFF2FFF2L,
+                0xFFE0F1D8L,
+                0xFF346D56L,
+                "none",
+            ),
+            CartdeckPlayerBanner(
+                "c08-neon-hearts-profile",
+                "Neon Hearts",
+                "Bubblegum acrylic · luminous heart circuitry",
+                0xFFFFF0FAL,
+                0xFFF2C9ECL,
+                0xFF74268DL,
+                "none",
+            ),
+            CartdeckPlayerBanner(
+                "c08-starlight-stage-profile",
+                "Starlight Stage",
+                "Electric periwinkle glass · marquee star engraving",
+                0xFFF5F0FFL,
+                0xFFE7D7FAL,
+                0xFF6343A5L,
                 "none",
             ),
         )
@@ -6634,6 +7530,1663 @@ internal object Studio06 {
                     ),
                 ),
             ),
+            Triple(
+                "c08-petal-circuit-light",
+                "Petal Circuit lighting",
+                CartdeckLighting(
+                    "static",
+                    33,
+                    0xFFFF72BAL,
+                    setOf(
+                        "shelf-rail",
+                        "ambient",
+                        "cartridge-edge",
+                        "screen",
+                        "side-rails",
+                        "control-wells",
+                    ),
+                    "glow",
+                    mapOf(
+                        "shelf-rail" to
+                            ZoneLight(
+                                0xFFFF72BAL,
+                                33,
+                                "glow",
+                                "uniform",
+                                null,
+                            ),
+                        "ambient" to
+                            ZoneLight(
+                                0xFFFFC36DL,
+                                18,
+                                "glow",
+                                "uniform",
+                                null,
+                            ),
+                        "cartridge-edge" to
+                            ZoneLight(
+                                0xFFFFB8DBL,
+                                21,
+                                "solid",
+                                "uniform",
+                                null,
+                            ),
+                        "screen" to
+                            ZoneLight(
+                                0xFFFFC36DL,
+                                28,
+                                "glow",
+                                "uniform",
+                                null,
+                            ),
+                        "side-rails" to
+                            ZoneLight(
+                                0xFFFF72BAL,
+                                33,
+                                "glow",
+                                "uniform",
+                                null,
+                            ),
+                        "control-wells" to
+                            ZoneLight(
+                                0xFFFFB8DBL,
+                                21,
+                                "glow",
+                                "uniform",
+                                null,
+                            ),
+                    ),
+                    33,
+                ),
+            ),
+            Triple(
+                "c08-ribbon-tempo-light",
+                "Ribbon Tempo lighting",
+                CartdeckLighting(
+                    "static",
+                    42,
+                    0xFFCB79FFL,
+                    setOf(
+                        "shelf-rail",
+                        "ambient",
+                        "cartridge-edge",
+                        "screen",
+                        "side-rails",
+                        "control-wells",
+                    ),
+                    "neon",
+                    mapOf(
+                        "shelf-rail" to
+                            ZoneLight(
+                                0xFFCB79FFL,
+                                42,
+                                "neon",
+                                "alternating-rows",
+                                0xFFFF9CD6L,
+                            ),
+                        "ambient" to
+                            ZoneLight(
+                                0xFFFF9CD6L,
+                                23,
+                                "glow",
+                                "uniform",
+                                null,
+                            ),
+                        "cartridge-edge" to
+                            ZoneLight(
+                                0xFFA6D5FFL,
+                                26,
+                                "solid",
+                                "uniform",
+                                null,
+                            ),
+                        "screen" to
+                            ZoneLight(
+                                0xFFFF9CD6L,
+                                36,
+                                "neon",
+                                "uniform",
+                                null,
+                            ),
+                        "side-rails" to
+                            ZoneLight(
+                                0xFFCB79FFL,
+                                42,
+                                "neon",
+                                "uniform",
+                                null,
+                            ),
+                        "control-wells" to
+                            ZoneLight(
+                                0xFFA6D5FFL,
+                                27,
+                                "glow",
+                                "uniform",
+                                null,
+                            ),
+                    ),
+                    42,
+                ),
+            ),
+            Triple(
+                "c08-moon-prism-light",
+                "Moon Prism lighting",
+                CartdeckLighting(
+                    "static",
+                    33,
+                    0xFFAE85FFL,
+                    setOf(
+                        "shelf-rail",
+                        "ambient",
+                        "cartridge-edge",
+                        "screen",
+                        "side-rails",
+                        "control-wells",
+                    ),
+                    "glow",
+                    mapOf(
+                        "shelf-rail" to
+                            ZoneLight(
+                                0xFFAE85FFL,
+                                33,
+                                "glow",
+                                "uniform",
+                                null,
+                            ),
+                        "ambient" to
+                            ZoneLight(
+                                0xFF6AE1FFL,
+                                18,
+                                "glow",
+                                "uniform",
+                                null,
+                            ),
+                        "cartridge-edge" to
+                            ZoneLight(
+                                0xFFFFB3EAL,
+                                21,
+                                "solid",
+                                "uniform",
+                                null,
+                            ),
+                        "screen" to
+                            ZoneLight(
+                                0xFF6AE1FFL,
+                                28,
+                                "glow",
+                                "uniform",
+                                null,
+                            ),
+                        "side-rails" to
+                            ZoneLight(
+                                0xFFAE85FFL,
+                                33,
+                                "glow",
+                                "uniform",
+                                null,
+                            ),
+                        "control-wells" to
+                            ZoneLight(
+                                0xFFFFB3EAL,
+                                21,
+                                "glow",
+                                "uniform",
+                                null,
+                            ),
+                    ),
+                    33,
+                ),
+            ),
+            Triple(
+                "c08-sweet-quest-light",
+                "Sweet Quest lighting",
+                CartdeckLighting(
+                    "static",
+                    33,
+                    0xFFFF8FB4L,
+                    setOf(
+                        "shelf-rail",
+                        "ambient",
+                        "cartridge-edge",
+                        "screen",
+                        "side-rails",
+                        "control-wells",
+                    ),
+                    "glow",
+                    mapOf(
+                        "shelf-rail" to
+                            ZoneLight(
+                                0xFFFF8FB4L,
+                                33,
+                                "glow",
+                                "uniform",
+                                null,
+                            ),
+                        "ambient" to
+                            ZoneLight(
+                                0xFFFFE092L,
+                                18,
+                                "glow",
+                                "uniform",
+                                null,
+                            ),
+                        "cartridge-edge" to
+                            ZoneLight(
+                                0xFFB3FFDBL,
+                                21,
+                                "solid",
+                                "uniform",
+                                null,
+                            ),
+                        "screen" to
+                            ZoneLight(
+                                0xFFFFE092L,
+                                28,
+                                "glow",
+                                "uniform",
+                                null,
+                            ),
+                        "side-rails" to
+                            ZoneLight(
+                                0xFFFF8FB4L,
+                                33,
+                                "glow",
+                                "uniform",
+                                null,
+                            ),
+                        "control-wells" to
+                            ZoneLight(
+                                0xFFB3FFDBL,
+                                21,
+                                "glow",
+                                "uniform",
+                                null,
+                            ),
+                    ),
+                    33,
+                ),
+            ),
+            Triple(
+                "c08-mermaid-cove-light",
+                "Mermaid Cove lighting",
+                CartdeckLighting(
+                    "static",
+                    33,
+                    0xFF71FDE2L,
+                    setOf(
+                        "shelf-rail",
+                        "ambient",
+                        "cartridge-edge",
+                        "screen",
+                        "side-rails",
+                        "control-wells",
+                    ),
+                    "glow",
+                    mapOf(
+                        "shelf-rail" to
+                            ZoneLight(
+                                0xFF71FDE2L,
+                                33,
+                                "glow",
+                                "uniform",
+                                null,
+                            ),
+                        "ambient" to
+                            ZoneLight(
+                                0xFF85C4FFL,
+                                18,
+                                "glow",
+                                "uniform",
+                                null,
+                            ),
+                        "cartridge-edge" to
+                            ZoneLight(
+                                0xFFFFB8D9L,
+                                21,
+                                "solid",
+                                "uniform",
+                                null,
+                            ),
+                        "screen" to
+                            ZoneLight(
+                                0xFF85C4FFL,
+                                28,
+                                "glow",
+                                "uniform",
+                                null,
+                            ),
+                        "side-rails" to
+                            ZoneLight(
+                                0xFF71FDE2L,
+                                33,
+                                "glow",
+                                "uniform",
+                                null,
+                            ),
+                        "control-wells" to
+                            ZoneLight(
+                                0xFFFFB8D9L,
+                                21,
+                                "glow",
+                                "uniform",
+                                null,
+                            ),
+                    ),
+                    33,
+                ),
+            ),
+            Triple(
+                "c08-peach-court-light",
+                "Peach Court lighting",
+                CartdeckLighting(
+                    "static",
+                    33,
+                    0xFFFFB578L,
+                    setOf(
+                        "shelf-rail",
+                        "ambient",
+                        "cartridge-edge",
+                        "screen",
+                        "side-rails",
+                        "control-wells",
+                    ),
+                    "glow",
+                    mapOf(
+                        "shelf-rail" to
+                            ZoneLight(
+                                0xFFFFB578L,
+                                33,
+                                "glow",
+                                "split",
+                                0xFFFF86AEL,
+                            ),
+                        "ambient" to
+                            ZoneLight(
+                                0xFFFF86AEL,
+                                18,
+                                "glow",
+                                "uniform",
+                                null,
+                            ),
+                        "cartridge-edge" to
+                            ZoneLight(
+                                0xFFFFF1A1L,
+                                21,
+                                "solid",
+                                "uniform",
+                                null,
+                            ),
+                        "screen" to
+                            ZoneLight(
+                                0xFFFF86AEL,
+                                28,
+                                "glow",
+                                "uniform",
+                                null,
+                            ),
+                        "side-rails" to
+                            ZoneLight(
+                                0xFFFFB578L,
+                                33,
+                                "glow",
+                                "uniform",
+                                null,
+                            ),
+                        "control-wells" to
+                            ZoneLight(
+                                0xFFFFF1A1L,
+                                21,
+                                "glow",
+                                "uniform",
+                                null,
+                            ),
+                    ),
+                    33,
+                ),
+            ),
+            Triple(
+                "c08-strawberry-sprint-light",
+                "Strawberry Sprint lighting",
+                CartdeckLighting(
+                    "static",
+                    42,
+                    0xFFFF398BL,
+                    setOf(
+                        "shelf-rail",
+                        "ambient",
+                        "cartridge-edge",
+                        "screen",
+                        "side-rails",
+                        "control-wells",
+                    ),
+                    "neon",
+                    mapOf(
+                        "shelf-rail" to
+                            ZoneLight(
+                                0xFFFF398BL,
+                                42,
+                                "neon",
+                                "uniform",
+                                null,
+                            ),
+                        "ambient" to
+                            ZoneLight(
+                                0xFFFFAEDEL,
+                                23,
+                                "glow",
+                                "uniform",
+                                null,
+                            ),
+                        "cartridge-edge" to
+                            ZoneLight(
+                                0xFFFFE274L,
+                                26,
+                                "solid",
+                                "uniform",
+                                null,
+                            ),
+                        "screen" to
+                            ZoneLight(
+                                0xFFFFAEDEL,
+                                36,
+                                "neon",
+                                "uniform",
+                                null,
+                            ),
+                        "side-rails" to
+                            ZoneLight(
+                                0xFFFF398BL,
+                                42,
+                                "neon",
+                                "uniform",
+                                null,
+                            ),
+                        "control-wells" to
+                            ZoneLight(
+                                0xFFFFE274L,
+                                27,
+                                "glow",
+                                "uniform",
+                                null,
+                            ),
+                    ),
+                    42,
+                ),
+            ),
+            Triple(
+                "c08-glitter-arena-light",
+                "Glitter Arena lighting",
+                CartdeckLighting(
+                    "static",
+                    42,
+                    0xFFFF55C6L,
+                    setOf(
+                        "shelf-rail",
+                        "ambient",
+                        "cartridge-edge",
+                        "screen",
+                        "side-rails",
+                        "control-wells",
+                    ),
+                    "neon",
+                    mapOf(
+                        "shelf-rail" to
+                            ZoneLight(
+                                0xFFFF55C6L,
+                                42,
+                                "neon",
+                                "uniform",
+                                null,
+                            ),
+                        "ambient" to
+                            ZoneLight(
+                                0xFFFFD37DL,
+                                23,
+                                "glow",
+                                "uniform",
+                                null,
+                            ),
+                        "cartridge-edge" to
+                            ZoneLight(
+                                0xFFC27BFFL,
+                                26,
+                                "solid",
+                                "uniform",
+                                null,
+                            ),
+                        "screen" to
+                            ZoneLight(
+                                0xFFFFD37DL,
+                                36,
+                                "neon",
+                                "uniform",
+                                null,
+                            ),
+                        "side-rails" to
+                            ZoneLight(
+                                0xFFFF55C6L,
+                                42,
+                                "neon",
+                                "uniform",
+                                null,
+                            ),
+                        "control-wells" to
+                            ZoneLight(
+                                0xFFC27BFFL,
+                                27,
+                                "glow",
+                                "uniform",
+                                null,
+                            ),
+                    ),
+                    42,
+                ),
+            ),
+            Triple(
+                "c08-sunbeam-social-light",
+                "Sunbeam Social lighting",
+                CartdeckLighting(
+                    "static",
+                    33,
+                    0xFFFFE768L,
+                    setOf(
+                        "shelf-rail",
+                        "ambient",
+                        "cartridge-edge",
+                        "screen",
+                        "side-rails",
+                        "control-wells",
+                    ),
+                    "glow",
+                    mapOf(
+                        "shelf-rail" to
+                            ZoneLight(
+                                0xFFFFE768L,
+                                33,
+                                "glow",
+                                "uniform",
+                                null,
+                            ),
+                        "ambient" to
+                            ZoneLight(
+                                0xFFFFAF73L,
+                                18,
+                                "glow",
+                                "uniform",
+                                null,
+                            ),
+                        "cartridge-edge" to
+                            ZoneLight(
+                                0xFFA7F7D8L,
+                                21,
+                                "solid",
+                                "uniform",
+                                null,
+                            ),
+                        "screen" to
+                            ZoneLight(
+                                0xFFFFAF73L,
+                                28,
+                                "glow",
+                                "uniform",
+                                null,
+                            ),
+                        "side-rails" to
+                            ZoneLight(
+                                0xFFFFE768L,
+                                33,
+                                "glow",
+                                "uniform",
+                                null,
+                            ),
+                        "control-wells" to
+                            ZoneLight(
+                                0xFFA7F7D8L,
+                                21,
+                                "glow",
+                                "uniform",
+                                null,
+                            ),
+                    ),
+                    33,
+                ),
+            ),
+            Triple(
+                "c08-fairy-garden-light",
+                "Fairy Garden lighting",
+                CartdeckLighting(
+                    "static",
+                    33,
+                    0xFFA5FFBBL,
+                    setOf(
+                        "shelf-rail",
+                        "ambient",
+                        "cartridge-edge",
+                        "screen",
+                        "side-rails",
+                        "control-wells",
+                    ),
+                    "glow",
+                    mapOf(
+                        "shelf-rail" to
+                            ZoneLight(
+                                0xFFA5FFBBL,
+                                33,
+                                "glow",
+                                "uniform",
+                                null,
+                            ),
+                        "ambient" to
+                            ZoneLight(
+                                0xFFFCA9DEL,
+                                18,
+                                "glow",
+                                "uniform",
+                                null,
+                            ),
+                        "cartridge-edge" to
+                            ZoneLight(
+                                0xFFFFF3A9L,
+                                21,
+                                "solid",
+                                "uniform",
+                                null,
+                            ),
+                        "screen" to
+                            ZoneLight(
+                                0xFFFCA9DEL,
+                                28,
+                                "glow",
+                                "uniform",
+                                null,
+                            ),
+                        "side-rails" to
+                            ZoneLight(
+                                0xFFA5FFBBL,
+                                33,
+                                "glow",
+                                "uniform",
+                                null,
+                            ),
+                        "control-wells" to
+                            ZoneLight(
+                                0xFFFFF3A9L,
+                                21,
+                                "glow",
+                                "uniform",
+                                null,
+                            ),
+                    ),
+                    33,
+                ),
+            ),
+            Triple(
+                "c08-neon-hearts-light",
+                "Neon Hearts lighting",
+                CartdeckLighting(
+                    "static",
+                    42,
+                    0xFFFF37B8L,
+                    setOf(
+                        "shelf-rail",
+                        "ambient",
+                        "cartridge-edge",
+                        "screen",
+                        "side-rails",
+                        "control-wells",
+                    ),
+                    "neon",
+                    mapOf(
+                        "shelf-rail" to
+                            ZoneLight(
+                                0xFFFF37B8L,
+                                42,
+                                "neon",
+                                "split",
+                                0xFF6AFEE9L,
+                            ),
+                        "ambient" to
+                            ZoneLight(
+                                0xFF6AFEE9L,
+                                23,
+                                "glow",
+                                "uniform",
+                                null,
+                            ),
+                        "cartridge-edge" to
+                            ZoneLight(
+                                0xFFB482FFL,
+                                26,
+                                "solid",
+                                "uniform",
+                                null,
+                            ),
+                        "screen" to
+                            ZoneLight(
+                                0xFF6AFEE9L,
+                                36,
+                                "neon",
+                                "uniform",
+                                null,
+                            ),
+                        "side-rails" to
+                            ZoneLight(
+                                0xFFFF37B8L,
+                                42,
+                                "neon",
+                                "uniform",
+                                null,
+                            ),
+                        "control-wells" to
+                            ZoneLight(
+                                0xFFB482FFL,
+                                27,
+                                "glow",
+                                "uniform",
+                                null,
+                            ),
+                    ),
+                    42,
+                ),
+            ),
+            Triple(
+                "c08-starlight-stage-light",
+                "Starlight Stage lighting",
+                CartdeckLighting(
+                    "static",
+                    42,
+                    0xFFA775FFL,
+                    setOf(
+                        "shelf-rail",
+                        "ambient",
+                        "cartridge-edge",
+                        "screen",
+                        "side-rails",
+                        "control-wells",
+                    ),
+                    "neon",
+                    mapOf(
+                        "shelf-rail" to
+                            ZoneLight(
+                                0xFFA775FFL,
+                                42,
+                                "neon",
+                                "alternating-rows",
+                                0xFFFF77CCL,
+                            ),
+                        "ambient" to
+                            ZoneLight(
+                                0xFFFF77CCL,
+                                23,
+                                "glow",
+                                "uniform",
+                                null,
+                            ),
+                        "cartridge-edge" to
+                            ZoneLight(
+                                0xFF75E8FFL,
+                                26,
+                                "solid",
+                                "uniform",
+                                null,
+                            ),
+                        "screen" to
+                            ZoneLight(
+                                0xFFFF77CCL,
+                                36,
+                                "neon",
+                                "uniform",
+                                null,
+                            ),
+                        "side-rails" to
+                            ZoneLight(
+                                0xFFA775FFL,
+                                42,
+                                "neon",
+                                "uniform",
+                                null,
+                            ),
+                        "control-wells" to
+                            ZoneLight(
+                                0xFF75E8FFL,
+                                27,
+                                "glow",
+                                "uniform",
+                                null,
+                            ),
+                    ),
+                    42,
+                ),
+            ),
+            Triple(
+                "c08-light-candy-shop",
+                "Candy Shop",
+                CartdeckLighting(
+                    "static",
+                    46,
+                    0xFFFF4EA8L,
+                    setOf(
+                        "shelf-rail",
+                        "ambient",
+                        "cartridge-edge",
+                    ),
+                    "neon",
+                    mapOf(
+                        "shelf-rail" to
+                            ZoneLight(
+                                0xFFFF4EA8L,
+                                46,
+                                "neon",
+                                "split",
+                                0xFF66F5FFL,
+                            ),
+                        "ambient" to
+                            ZoneLight(
+                                0xFF66F5FFL,
+                                25,
+                                "glow",
+                                "uniform",
+                                null,
+                            ),
+                        "cartridge-edge" to
+                            ZoneLight(
+                                0xFFFFE6A1L,
+                                29,
+                                "solid",
+                                "uniform",
+                                null,
+                            ),
+                    ),
+                    46,
+                ),
+            ),
+            Triple(
+                "c08-light-pink-diamond",
+                "Pink Diamond",
+                CartdeckLighting(
+                    "static",
+                    44,
+                    0xFFFF42D0L,
+                    setOf(
+                        "shelf-rail",
+                        "ambient",
+                        "cartridge-edge",
+                        "screen",
+                        "side-rails",
+                        "control-wells",
+                    ),
+                    "neon",
+                    mapOf(
+                        "shelf-rail" to
+                            ZoneLight(
+                                0xFFFF42D0L,
+                                44,
+                                "neon",
+                                "uniform",
+                                null,
+                            ),
+                        "ambient" to
+                            ZoneLight(
+                                0xFFC18BFFL,
+                                24,
+                                "glow",
+                                "uniform",
+                                null,
+                            ),
+                        "cartridge-edge" to
+                            ZoneLight(
+                                0xFFF8D6FFL,
+                                28,
+                                "solid",
+                                "uniform",
+                                null,
+                            ),
+                        "screen" to
+                            ZoneLight(
+                                0xFFC18BFFL,
+                                37,
+                                "neon",
+                                "uniform",
+                                null,
+                            ),
+                        "side-rails" to
+                            ZoneLight(
+                                0xFFFF42D0L,
+                                44,
+                                "neon",
+                                "uniform",
+                                null,
+                            ),
+                        "control-wells" to
+                            ZoneLight(
+                                0xFFF8D6FFL,
+                                28,
+                                "glow",
+                                "uniform",
+                                null,
+                            ),
+                    ),
+                    44,
+                ),
+            ),
+            Triple(
+                "c08-light-lavender-ice",
+                "Lavender Ice",
+                CartdeckLighting(
+                    "static",
+                    35,
+                    0xFFBCA4FFL,
+                    setOf(
+                        "shelf-rail",
+                        "ambient",
+                        "cartridge-edge",
+                        "screen",
+                        "side-rails",
+                        "control-wells",
+                    ),
+                    "glow",
+                    mapOf(
+                        "shelf-rail" to
+                            ZoneLight(
+                                0xFFBCA4FFL,
+                                35,
+                                "glow",
+                                "alternating-rows",
+                                0xFF82EBFFL,
+                            ),
+                        "ambient" to
+                            ZoneLight(
+                                0xFF82EBFFL,
+                                19,
+                                "glow",
+                                "uniform",
+                                null,
+                            ),
+                        "cartridge-edge" to
+                            ZoneLight(
+                                0xFFFFFFFFL,
+                                22,
+                                "solid",
+                                "uniform",
+                                null,
+                            ),
+                        "screen" to
+                            ZoneLight(
+                                0xFF82EBFFL,
+                                30,
+                                "glow",
+                                "uniform",
+                                null,
+                            ),
+                        "side-rails" to
+                            ZoneLight(
+                                0xFFBCA4FFL,
+                                35,
+                                "glow",
+                                "uniform",
+                                null,
+                            ),
+                        "control-wells" to
+                            ZoneLight(
+                                0xFFFFFFFFL,
+                                22,
+                                "glow",
+                                "uniform",
+                                null,
+                            ),
+                    ),
+                    35,
+                ),
+            ),
+            Triple(
+                "c08-light-peach-fizz",
+                "Peach Fizz",
+                CartdeckLighting(
+                    "static",
+                    36,
+                    0xFFFFAC6EL,
+                    setOf(
+                        "shelf-rail",
+                        "ambient",
+                        "cartridge-edge",
+                    ),
+                    "glow",
+                    mapOf(
+                        "shelf-rail" to
+                            ZoneLight(
+                                0xFFFFAC6EL,
+                                36,
+                                "glow",
+                                "uniform",
+                                null,
+                            ),
+                        "ambient" to
+                            ZoneLight(
+                                0xFFFF789EL,
+                                20,
+                                "glow",
+                                "uniform",
+                                null,
+                            ),
+                        "cartridge-edge" to
+                            ZoneLight(
+                                0xFFFFE4B5L,
+                                23,
+                                "solid",
+                                "uniform",
+                                null,
+                            ),
+                    ),
+                    36,
+                ),
+            ),
+            Triple(
+                "c08-light-miami-sunrise",
+                "Miami Sunrise",
+                CartdeckLighting(
+                    "static",
+                    46,
+                    0xFFFF56AFL,
+                    setOf(
+                        "shelf-rail",
+                        "ambient",
+                        "cartridge-edge",
+                        "screen",
+                        "side-rails",
+                        "control-wells",
+                    ),
+                    "neon",
+                    mapOf(
+                        "shelf-rail" to
+                            ZoneLight(
+                                0xFFFF56AFL,
+                                46,
+                                "neon",
+                                "split",
+                                0xFF47FFE4L,
+                            ),
+                        "ambient" to
+                            ZoneLight(
+                                0xFF47FFE4L,
+                                25,
+                                "glow",
+                                "uniform",
+                                null,
+                            ),
+                        "cartridge-edge" to
+                            ZoneLight(
+                                0xFFFFB660L,
+                                29,
+                                "solid",
+                                "uniform",
+                                null,
+                            ),
+                        "screen" to
+                            ZoneLight(
+                                0xFF47FFE4L,
+                                39,
+                                "neon",
+                                "uniform",
+                                null,
+                            ),
+                        "side-rails" to
+                            ZoneLight(
+                                0xFFFF56AFL,
+                                46,
+                                "neon",
+                                "uniform",
+                                null,
+                            ),
+                        "control-wells" to
+                            ZoneLight(
+                                0xFFFFB660L,
+                                29,
+                                "glow",
+                                "uniform",
+                                null,
+                            ),
+                    ),
+                    46,
+                ),
+            ),
+            Triple(
+                "c08-light-lagoon-lights",
+                "Lagoon Lights",
+                CartdeckLighting(
+                    "static",
+                    46,
+                    0xFF45FDE4L,
+                    setOf(
+                        "shelf-rail",
+                        "ambient",
+                        "cartridge-edge",
+                    ),
+                    "neon",
+                    mapOf(
+                        "shelf-rail" to
+                            ZoneLight(
+                                0xFF45FDE4L,
+                                46,
+                                "neon",
+                                "uniform",
+                                null,
+                            ),
+                        "ambient" to
+                            ZoneLight(
+                                0xFF258AFFL,
+                                25,
+                                "glow",
+                                "uniform",
+                                null,
+                            ),
+                        "cartridge-edge" to
+                            ZoneLight(
+                                0xFF91FFF0L,
+                                29,
+                                "solid",
+                                "uniform",
+                                null,
+                            ),
+                    ),
+                    46,
+                ),
+            ),
+            Triple(
+                "c08-light-aurora-ribbon",
+                "Aurora Ribbon",
+                CartdeckLighting(
+                    "static",
+                    38,
+                    0xFF86F9C7L,
+                    setOf(
+                        "shelf-rail",
+                        "ambient",
+                        "cartridge-edge",
+                        "screen",
+                        "side-rails",
+                        "control-wells",
+                    ),
+                    "glow",
+                    mapOf(
+                        "shelf-rail" to
+                            ZoneLight(
+                                0xFF86F9C7L,
+                                38,
+                                "glow",
+                                "alternating-rows",
+                                0xFFA187FFL,
+                            ),
+                        "ambient" to
+                            ZoneLight(
+                                0xFFA187FFL,
+                                21,
+                                "glow",
+                                "uniform",
+                                null,
+                            ),
+                        "cartridge-edge" to
+                            ZoneLight(
+                                0xFFF29CE1L,
+                                24,
+                                "solid",
+                                "uniform",
+                                null,
+                            ),
+                        "screen" to
+                            ZoneLight(
+                                0xFFA187FFL,
+                                32,
+                                "glow",
+                                "uniform",
+                                null,
+                            ),
+                        "side-rails" to
+                            ZoneLight(
+                                0xFF86F9C7L,
+                                38,
+                                "glow",
+                                "uniform",
+                                null,
+                            ),
+                        "control-wells" to
+                            ZoneLight(
+                                0xFFF29CE1L,
+                                24,
+                                "glow",
+                                "uniform",
+                                null,
+                            ),
+                    ),
+                    38,
+                ),
+            ),
+            Triple(
+                "c08-light-cherry-blossom",
+                "Cherry Blossom",
+                CartdeckLighting(
+                    "static",
+                    32,
+                    0xFFFFACD6L,
+                    setOf(
+                        "shelf-rail",
+                        "ambient",
+                        "cartridge-edge",
+                    ),
+                    "glow",
+                    mapOf(
+                        "shelf-rail" to
+                            ZoneLight(
+                                0xFFFFACD6L,
+                                32,
+                                "glow",
+                                "uniform",
+                                null,
+                            ),
+                        "ambient" to
+                            ZoneLight(
+                                0xFFF9C97BL,
+                                18,
+                                "glow",
+                                "uniform",
+                                null,
+                            ),
+                        "cartridge-edge" to
+                            ZoneLight(
+                                0xFFFFDDF1L,
+                                20,
+                                "solid",
+                                "uniform",
+                                null,
+                            ),
+                    ),
+                    32,
+                ),
+            ),
+            Triple(
+                "c08-light-rainbow-arcade",
+                "Rainbow Arcade",
+                CartdeckLighting(
+                    "static",
+                    43,
+                    0xFFFF5D90L,
+                    setOf(
+                        "shelf-rail",
+                        "ambient",
+                        "cartridge-edge",
+                        "screen",
+                        "side-rails",
+                        "control-wells",
+                    ),
+                    "neon",
+                    mapOf(
+                        "shelf-rail" to
+                            ZoneLight(
+                                0xFFFF5D90L,
+                                43,
+                                "neon",
+                                "split",
+                                0xFF67E3FFL,
+                            ),
+                        "ambient" to
+                            ZoneLight(
+                                0xFF67E3FFL,
+                                24,
+                                "glow",
+                                "uniform",
+                                null,
+                            ),
+                        "cartridge-edge" to
+                            ZoneLight(
+                                0xFFFFDC65L,
+                                27,
+                                "solid",
+                                "uniform",
+                                null,
+                            ),
+                        "screen" to
+                            ZoneLight(
+                                0xFF67E3FFL,
+                                37,
+                                "neon",
+                                "uniform",
+                                null,
+                            ),
+                        "side-rails" to
+                            ZoneLight(
+                                0xFFFF5D90L,
+                                43,
+                                "neon",
+                                "uniform",
+                                null,
+                            ),
+                        "control-wells" to
+                            ZoneLight(
+                                0xFFFFDC65L,
+                                28,
+                                "glow",
+                                "uniform",
+                                null,
+                            ),
+                    ),
+                    43,
+                ),
+            ),
+            Triple(
+                "c08-light-rose-gold-rails",
+                "Rose Gold Rails",
+                CartdeckLighting(
+                    "static",
+                    40,
+                    0xFFF0B4A5L,
+                    setOf(
+                        "shelf-rail",
+                        "ambient",
+                        "cartridge-edge",
+                    ),
+                    "solid",
+                    mapOf(
+                        "shelf-rail" to
+                            ZoneLight(
+                                0xFFF0B4A5L,
+                                40,
+                                "solid",
+                                "uniform",
+                                null,
+                            ),
+                        "ambient" to
+                            ZoneLight(
+                                0xFFFFD999L,
+                                22,
+                                "glow",
+                                "uniform",
+                                null,
+                            ),
+                        "cartridge-edge" to
+                            ZoneLight(
+                                0xFFF9E3DAL,
+                                25,
+                                "solid",
+                                "uniform",
+                                null,
+                            ),
+                    ),
+                    40,
+                ),
+            ),
+            Triple(
+                "c08-light-diamond-white",
+                "Diamond White",
+                CartdeckLighting(
+                    "static",
+                    30,
+                    0xFFFFF9EAL,
+                    setOf(
+                        "shelf-rail",
+                        "ambient",
+                        "cartridge-edge",
+                        "screen",
+                        "side-rails",
+                        "control-wells",
+                    ),
+                    "glow",
+                    mapOf(
+                        "shelf-rail" to
+                            ZoneLight(
+                                0xFFFFF9EAL,
+                                30,
+                                "glow",
+                                "uniform",
+                                null,
+                            ),
+                        "ambient" to
+                            ZoneLight(
+                                0xFFD7E7FFL,
+                                16,
+                                "glow",
+                                "uniform",
+                                null,
+                            ),
+                        "cartridge-edge" to
+                            ZoneLight(
+                                0xFFF3DCFAL,
+                                19,
+                                "solid",
+                                "uniform",
+                                null,
+                            ),
+                        "screen" to
+                            ZoneLight(
+                                0xFFD7E7FFL,
+                                26,
+                                "glow",
+                                "uniform",
+                                null,
+                            ),
+                        "side-rails" to
+                            ZoneLight(
+                                0xFFFFF9EAL,
+                                30,
+                                "glow",
+                                "uniform",
+                                null,
+                            ),
+                        "control-wells" to
+                            ZoneLight(
+                                0xFFF3DCFAL,
+                                19,
+                                "glow",
+                                "uniform",
+                                null,
+                            ),
+                    ),
+                    30,
+                ),
+            ),
+            Triple(
+                "c08-light-electric-lemon",
+                "Electric Lemon",
+                CartdeckLighting(
+                    "static",
+                    42,
+                    0xFFF9FF72L,
+                    setOf(
+                        "shelf-rail",
+                        "ambient",
+                        "cartridge-edge",
+                        "screen",
+                        "side-rails",
+                        "control-wells",
+                    ),
+                    "neon",
+                    mapOf(
+                        "shelf-rail" to
+                            ZoneLight(
+                                0xFFF9FF72L,
+                                42,
+                                "neon",
+                                "split",
+                                0xFF7CFCB2L,
+                            ),
+                        "ambient" to
+                            ZoneLight(
+                                0xFF7CFCB2L,
+                                23,
+                                "glow",
+                                "uniform",
+                                null,
+                            ),
+                        "cartridge-edge" to
+                            ZoneLight(
+                                0xFFFCEBC7L,
+                                26,
+                                "solid",
+                                "uniform",
+                                null,
+                            ),
+                        "screen" to
+                            ZoneLight(
+                                0xFF7CFCB2L,
+                                36,
+                                "neon",
+                                "uniform",
+                                null,
+                            ),
+                        "side-rails" to
+                            ZoneLight(
+                                0xFFF9FF72L,
+                                42,
+                                "neon",
+                                "uniform",
+                                null,
+                            ),
+                        "control-wells" to
+                            ZoneLight(
+                                0xFFFCEBC7L,
+                                27,
+                                "glow",
+                                "uniform",
+                                null,
+                            ),
+                    ),
+                    42,
+                ),
+            ),
+        )
+    }
+    val details by lazy {
+        mapOf(
+            "c08-petal-circuit" to
+                mapOf(
+                    "hardwareInlay" to 0xFF9D3969L,
+                    "brandSurround" to 0xFF9D3969L,
+                    "brandLettering" to 0xFFFFFFFFL,
+                    "engravingInk" to 0xFF9D3969L,
+                    "patternInk" to 0xFFB14D79L,
+                    "screenTrim" to 0xFF9D3969L,
+                    "controlOutline" to 0xFFD395B2L,
+                    "cartDetailInk" to 0xFF9D3969L,
+                ),
+            "c08-ribbon-tempo" to
+                mapOf(
+                    "hardwareInlay" to 0xFF6941A7L,
+                    "brandSurround" to 0xFF6941A7L,
+                    "brandLettering" to 0xFF000000L,
+                    "engravingInk" to 0xFF6941A7L,
+                    "patternInk" to 0xFF8862B8L,
+                    "screenTrim" to 0xFF6941A7L,
+                    "controlOutline" to 0xFFB7A2E0L,
+                    "cartDetailInk" to 0xFF6941A7L,
+                ),
+            "c08-moon-prism" to
+                mapOf(
+                    "hardwareInlay" to 0xFF60439FL,
+                    "brandSurround" to 0xFF60439FL,
+                    "brandLettering" to 0xFFFFFFFFL,
+                    "engravingInk" to 0xFF60439FL,
+                    "patternInk" to 0xFF8C79B0L,
+                    "screenTrim" to 0xFF60439FL,
+                    "controlOutline" to 0xFFB59DD4L,
+                    "cartDetailInk" to 0xFF60439FL,
+                ),
+            "c08-sweet-quest" to
+                mapOf(
+                    "hardwareInlay" to 0xFF9E3865L,
+                    "brandSurround" to 0xFF9E3865L,
+                    "brandLettering" to 0xFF000000L,
+                    "engravingInk" to 0xFF9E3865L,
+                    "patternInk" to 0xFFBF5484L,
+                    "screenTrim" to 0xFF9E3865L,
+                    "controlOutline" to 0xFFE899B8L,
+                    "cartDetailInk" to 0xFF9E3865L,
+                ),
+            "c08-mermaid-cove" to
+                mapOf(
+                    "hardwareInlay" to 0xFF256C7CL,
+                    "brandSurround" to 0xFF256C7CL,
+                    "brandLettering" to 0xFF000000L,
+                    "engravingInk" to 0xFF256C7CL,
+                    "patternInk" to 0xFF368799L,
+                    "screenTrim" to 0xFF256C7CL,
+                    "controlOutline" to 0xFF93BFC8L,
+                    "cartDetailInk" to 0xFF256C7CL,
+                ),
+            "c08-peach-court" to
+                mapOf(
+                    "hardwareInlay" to 0xFF9D4A45L,
+                    "brandSurround" to 0xFF9D4A45L,
+                    "brandLettering" to 0xFF000000L,
+                    "engravingInk" to 0xFF9D4A45L,
+                    "patternInk" to 0xFFB56852L,
+                    "screenTrim" to 0xFF9D4A45L,
+                    "controlOutline" to 0xFFEBAEA7L,
+                    "cartDetailInk" to 0xFF9D4A45L,
+                ),
+            "c08-strawberry-sprint" to
+                mapOf(
+                    "hardwareInlay" to 0xFF891F48L,
+                    "brandSurround" to 0xFF891F48L,
+                    "brandLettering" to 0xFF000000L,
+                    "engravingInk" to 0xFF891F48L,
+                    "patternInk" to 0xFFA52B56L,
+                    "screenTrim" to 0xFF891F48L,
+                    "controlOutline" to 0xFFFEEFF5L,
+                    "cartDetailInk" to 0xFF891F48L,
+                ),
+            "c08-glitter-arena" to
+                mapOf(
+                    "hardwareInlay" to 0xFF7C2366L,
+                    "brandSurround" to 0xFF7C2366L,
+                    "brandLettering" to 0xFFFFFFFFL,
+                    "engravingInk" to 0xFF7C2366L,
+                    "patternInk" to 0xFFA24C87L,
+                    "screenTrim" to 0xFF7C2366L,
+                    "controlOutline" to 0xFFBE81B0L,
+                    "cartDetailInk" to 0xFF7C2366L,
+                ),
+            "c08-sunbeam-social" to
+                mapOf(
+                    "hardwareInlay" to 0xFF78541AL,
+                    "brandSurround" to 0xFF78541AL,
+                    "brandLettering" to 0xFF000000L,
+                    "engravingInk" to 0xFF78541AL,
+                    "patternInk" to 0xFFAE7933L,
+                    "screenTrim" to 0xFF78541AL,
+                    "controlOutline" to 0xFFFACA9DL,
+                    "cartDetailInk" to 0xFF78541AL,
+                ),
+            "c08-fairy-garden" to
+                mapOf(
+                    "hardwareInlay" to 0xFF346D56L,
+                    "brandSurround" to 0xFF346D56L,
+                    "brandLettering" to 0xFF000000L,
+                    "engravingInk" to 0xFF346D56L,
+                    "patternInk" to 0xFF5B9F78L,
+                    "screenTrim" to 0xFF346D56L,
+                    "controlOutline" to 0xFFAFD3C4L,
+                    "cartDetailInk" to 0xFF346D56L,
+                ),
+            "c08-neon-hearts" to
+                mapOf(
+                    "hardwareInlay" to 0xFF74268DL,
+                    "brandSurround" to 0xFF74268DL,
+                    "brandLettering" to 0xFFFFFFFFL,
+                    "engravingInk" to 0xFF74268DL,
+                    "patternInk" to 0xFFA73591L,
+                    "screenTrim" to 0xFF74268DL,
+                    "controlOutline" to 0xFFA48ECAL,
+                    "cartDetailInk" to 0xFF74268DL,
+                ),
+            "c08-starlight-stage" to
+                mapOf(
+                    "hardwareInlay" to 0xFF6343A5L,
+                    "brandSurround" to 0xFF6343A5L,
+                    "brandLettering" to 0xFF000000L,
+                    "engravingInk" to 0xFF6343A5L,
+                    "patternInk" to 0xFF8261ADL,
+                    "screenTrim" to 0xFF6343A5L,
+                    "controlOutline" to 0xFFF2A0CFL,
+                    "cartDetailInk" to 0xFF6343A5L,
+                ),
         )
     }
     val hardware by lazy {
@@ -7463,6 +10016,186 @@ internal object Studio06 {
                     "focus" to 0xFFBCE987L,
                 ),
             ),
+            Triple(
+                "c08-petal-circuit-handheld",
+                "Petal Circuit",
+                mapOf(
+                    "chassis" to 0xFFF9CEE4L,
+                    "secondary" to 0xFFB64E7FL,
+                    "bezel" to 0xFF421E36L,
+                    "glass" to 0xFF191924L,
+                    "button" to 0xFF421E36L,
+                    "accent" to 0xFFFCE4BDL,
+                    "onChassis" to 0xFF000000L,
+                    "onButton" to 0xFFFFFFFFL,
+                    "focus" to 0xFF9D3969L,
+                ),
+            ),
+            Triple(
+                "c08-ribbon-tempo-handheld",
+                "Ribbon Tempo",
+                mapOf(
+                    "chassis" to 0xFFE1D2FFL,
+                    "secondary" to 0xFF8764CBL,
+                    "bezel" to 0xFF35225BL,
+                    "glass" to 0xFF191924L,
+                    "button" to 0xFF35225BL,
+                    "accent" to 0xFFFBB3ECL,
+                    "onChassis" to 0xFF000000L,
+                    "onButton" to 0xFFFFFFFFL,
+                    "focus" to 0xFF6941A7L,
+                ),
+            ),
+            Triple(
+                "c08-moon-prism-handheld",
+                "Moon Prism",
+                mapOf(
+                    "chassis" to 0xFFE7E8FFL,
+                    "secondary" to 0xFF845BB7L,
+                    "bezel" to 0xFF241B4DL,
+                    "glass" to 0xFF191924L,
+                    "button" to 0xFF241B4DL,
+                    "accent" to 0xFFFFD27CL,
+                    "onChassis" to 0xFF000000L,
+                    "onButton" to 0xFFFFFFFFL,
+                    "focus" to 0xFF60439FL,
+                ),
+            ),
+            Triple(
+                "c08-sweet-quest-handheld",
+                "Sweet Quest",
+                mapOf(
+                    "chassis" to 0xFFFFE3EAL,
+                    "secondary" to 0xFFD85589L,
+                    "bezel" to 0xFF5E2745L,
+                    "glass" to 0xFF191924L,
+                    "button" to 0xFF5E2745L,
+                    "accent" to 0xFFF4A9D1L,
+                    "onChassis" to 0xFF000000L,
+                    "onButton" to 0xFFFFFFFFL,
+                    "focus" to 0xFF9E3865L,
+                ),
+            ),
+            Triple(
+                "c08-mermaid-cove-handheld",
+                "Mermaid Cove",
+                mapOf(
+                    "chassis" to 0xFFBDEFE9L,
+                    "secondary" to 0xFF4B95A3L,
+                    "bezel" to 0xFF164B58L,
+                    "glass" to 0xFF191924L,
+                    "button" to 0xFF164B58L,
+                    "accent" to 0xFFFBD6E5L,
+                    "onChassis" to 0xFF000000L,
+                    "onButton" to 0xFFFFFFFFL,
+                    "focus" to 0xFF256C7CL,
+                ),
+            ),
+            Triple(
+                "c08-peach-court-handheld",
+                "Peach Court",
+                mapOf(
+                    "chassis" to 0xFFFFDAB9L,
+                    "secondary" to 0xFFDD786DL,
+                    "bezel" to 0xFF5B302AL,
+                    "glass" to 0xFF191924L,
+                    "button" to 0xFF5B302AL,
+                    "accent" to 0xFFFFE68DL,
+                    "onChassis" to 0xFF000000L,
+                    "onButton" to 0xFFFFFFFFL,
+                    "focus" to 0xFF9D4A45L,
+                ),
+            ),
+            Triple(
+                "c08-strawberry-sprint-handheld",
+                "Strawberry Sprint",
+                mapOf(
+                    "chassis" to 0xFFFF789BL,
+                    "secondary" to 0xFFFEE5EEL,
+                    "bezel" to 0xFF591C37L,
+                    "glass" to 0xFF191924L,
+                    "button" to 0xFF591C37L,
+                    "accent" to 0xFFFFF0A2L,
+                    "onChassis" to 0xFF000000L,
+                    "onButton" to 0xFFFFFFFFL,
+                    "focus" to 0xFF891F48L,
+                ),
+            ),
+            Triple(
+                "c08-glitter-arena-handheld",
+                "Glitter Arena",
+                mapOf(
+                    "chassis" to 0xFFF3A5D3L,
+                    "secondary" to 0xFF922D7CL,
+                    "bezel" to 0xFF3F1742L,
+                    "glass" to 0xFF191924L,
+                    "button" to 0xFF3F1742L,
+                    "accent" to 0xFFFFDA85L,
+                    "onChassis" to 0xFF000000L,
+                    "onButton" to 0xFFFFFFFFL,
+                    "focus" to 0xFF7C2366L,
+                ),
+            ),
+            Triple(
+                "c08-sunbeam-social-handheld",
+                "Sunbeam Social",
+                mapOf(
+                    "chassis" to 0xFFFFF0A5L,
+                    "secondary" to 0xFFF7A75CL,
+                    "bezel" to 0xFF51401CL,
+                    "glass" to 0xFF191924L,
+                    "button" to 0xFF51401CL,
+                    "accent" to 0xFFFFE2A4L,
+                    "onChassis" to 0xFF000000L,
+                    "onButton" to 0xFFFFFFFFL,
+                    "focus" to 0xFF78541AL,
+                ),
+            ),
+            Triple(
+                "c08-fairy-garden-handheld",
+                "Fairy Garden",
+                mapOf(
+                    "chassis" to 0xFFD2F5D4L,
+                    "secondary" to 0xFF79B69DL,
+                    "bezel" to 0xFF234B3EL,
+                    "glass" to 0xFF191924L,
+                    "button" to 0xFF234B3EL,
+                    "accent" to 0xFFF8C6E7L,
+                    "onChassis" to 0xFF000000L,
+                    "onButton" to 0xFFFFFFFFL,
+                    "focus" to 0xFF346D56L,
+                ),
+            ),
+            Triple(
+                "c08-neon-hearts-handheld",
+                "Neon Hearts",
+                mapOf(
+                    "chassis" to 0xFFFF8CCDL,
+                    "secondary" to 0xFF6843A7L,
+                    "bezel" to 0xFF2C184FL,
+                    "glass" to 0xFF191924L,
+                    "button" to 0xFF2C184FL,
+                    "accent" to 0xFFA5FFE9L,
+                    "onChassis" to 0xFF000000L,
+                    "onButton" to 0xFFFFFFFFL,
+                    "focus" to 0xFF74268DL,
+                ),
+            ),
+            Triple(
+                "c08-starlight-stage-handheld",
+                "Starlight Stage",
+                mapOf(
+                    "chassis" to 0xFFC9B9FFL,
+                    "secondary" to 0xFFEA61AFL,
+                    "bezel" to 0xFF311D60L,
+                    "glass" to 0xFF191924L,
+                    "button" to 0xFF311D60L,
+                    "accent" to 0xFFFDF0ADL,
+                    "onChassis" to 0xFF000000L,
+                    "onButton" to 0xFFFFFFFFL,
+                    "focus" to 0xFF6343A5L,
+                ),
+            ),
         )
     }
     val cartridges by lazy {
@@ -8070,6 +10803,138 @@ internal object Studio06 {
                     "cartLabelField" to 0xFF26352CL,
                     "cartTitleText" to 0xFFFFFFFFL,
                     "cartAccent" to 0xFFBCE987L,
+                ),
+            ),
+            Triple(
+                "c08-petal-circuit-cartridge",
+                "Petal Circuit",
+                mapOf(
+                    "cartShell" to 0xFFF9CEE4L,
+                    "cartSpine" to 0xFFB64E7FL,
+                    "cartLabelField" to 0xFFFFF1F6L,
+                    "cartTitleText" to 0xFF000000L,
+                    "cartAccent" to 0xFFFCE4BDL,
+                ),
+            ),
+            Triple(
+                "c08-ribbon-tempo-cartridge",
+                "Ribbon Tempo",
+                mapOf(
+                    "cartShell" to 0xFFE1D2FFL,
+                    "cartSpine" to 0xFF8764CBL,
+                    "cartLabelField" to 0xFFF7F0FFL,
+                    "cartTitleText" to 0xFF000000L,
+                    "cartAccent" to 0xFFFBB3ECL,
+                ),
+            ),
+            Triple(
+                "c08-moon-prism-cartridge",
+                "Moon Prism",
+                mapOf(
+                    "cartShell" to 0xFFE7E8FFL,
+                    "cartSpine" to 0xFF845BB7L,
+                    "cartLabelField" to 0xFFF3F1FFL,
+                    "cartTitleText" to 0xFF000000L,
+                    "cartAccent" to 0xFFFFD27CL,
+                ),
+            ),
+            Triple(
+                "c08-sweet-quest-cartridge",
+                "Sweet Quest",
+                mapOf(
+                    "cartShell" to 0xFFFFE3EAL,
+                    "cartSpine" to 0xFFD85589L,
+                    "cartLabelField" to 0xFFFFF4EFL,
+                    "cartTitleText" to 0xFF000000L,
+                    "cartAccent" to 0xFFF4A9D1L,
+                ),
+            ),
+            Triple(
+                "c08-mermaid-cove-cartridge",
+                "Mermaid Cove",
+                mapOf(
+                    "cartShell" to 0xFFBDEFE9L,
+                    "cartSpine" to 0xFF4B95A3L,
+                    "cartLabelField" to 0xFFF0FFFDL,
+                    "cartTitleText" to 0xFF000000L,
+                    "cartAccent" to 0xFFFBD6E5L,
+                ),
+            ),
+            Triple(
+                "c08-peach-court-cartridge",
+                "Peach Court",
+                mapOf(
+                    "cartShell" to 0xFFFFDAB9L,
+                    "cartSpine" to 0xFFDD786DL,
+                    "cartLabelField" to 0xFFFFF5E9L,
+                    "cartTitleText" to 0xFF000000L,
+                    "cartAccent" to 0xFFFFE68DL,
+                ),
+            ),
+            Triple(
+                "c08-strawberry-sprint-cartridge",
+                "Strawberry Sprint",
+                mapOf(
+                    "cartShell" to 0xFFFF789BL,
+                    "cartSpine" to 0xFFFEE5EEL,
+                    "cartLabelField" to 0xFFFFF0F6L,
+                    "cartTitleText" to 0xFF000000L,
+                    "cartAccent" to 0xFFFFF0A2L,
+                ),
+            ),
+            Triple(
+                "c08-glitter-arena-cartridge",
+                "Glitter Arena",
+                mapOf(
+                    "cartShell" to 0xFFF3A5D3L,
+                    "cartSpine" to 0xFF922D7CL,
+                    "cartLabelField" to 0xFFFFF0F8L,
+                    "cartTitleText" to 0xFF000000L,
+                    "cartAccent" to 0xFFFFDA85L,
+                ),
+            ),
+            Triple(
+                "c08-sunbeam-social-cartridge",
+                "Sunbeam Social",
+                mapOf(
+                    "cartShell" to 0xFFFFF0A5L,
+                    "cartSpine" to 0xFFF7A75CL,
+                    "cartLabelField" to 0xFFFFFBEAL,
+                    "cartTitleText" to 0xFF000000L,
+                    "cartAccent" to 0xFFFFE2A4L,
+                ),
+            ),
+            Triple(
+                "c08-fairy-garden-cartridge",
+                "Fairy Garden",
+                mapOf(
+                    "cartShell" to 0xFFD2F5D4L,
+                    "cartSpine" to 0xFF79B69DL,
+                    "cartLabelField" to 0xFFF2FFF2L,
+                    "cartTitleText" to 0xFF000000L,
+                    "cartAccent" to 0xFFF8C6E7L,
+                ),
+            ),
+            Triple(
+                "c08-neon-hearts-cartridge",
+                "Neon Hearts",
+                mapOf(
+                    "cartShell" to 0xFFFF8CCDL,
+                    "cartSpine" to 0xFF6843A7L,
+                    "cartLabelField" to 0xFFFFF0FAL,
+                    "cartTitleText" to 0xFF000000L,
+                    "cartAccent" to 0xFFA5FFE9L,
+                ),
+            ),
+            Triple(
+                "c08-starlight-stage-cartridge",
+                "Starlight Stage",
+                mapOf(
+                    "cartShell" to 0xFFC9B9FFL,
+                    "cartSpine" to 0xFFEA61AFL,
+                    "cartLabelField" to 0xFFF5F0FFL,
+                    "cartTitleText" to 0xFF000000L,
+                    "cartAccent" to 0xFFFDF0ADL,
                 ),
             ),
         )
@@ -8844,6 +11709,174 @@ internal object Studio06 {
                     "appPrimary" to 0xFFBCE987L,
                     "appOnPrimary" to 0xFF080B10L,
                     "appOutline" to 0xFFBCE987L,
+                ),
+            ),
+            Triple(
+                "c08-petal-circuit-application",
+                "Petal Circuit",
+                mapOf(
+                    "appBackground" to 0xFFFFF1F6L,
+                    "appSurface" to 0xFFF5D5E4L,
+                    "appSurfaceVariant" to 0xFFF6D2E4L,
+                    "appOnBackground" to 0xFF000000L,
+                    "appOnSurface" to 0xFF000000L,
+                    "appPrimary" to 0xFF9D3969L,
+                    "appOnPrimary" to 0xFFFFFFFFL,
+                    "appOutline" to 0xFF9D3969L,
+                ),
+            ),
+            Triple(
+                "c08-ribbon-tempo-application",
+                "Ribbon Tempo",
+                mapOf(
+                    "appBackground" to 0xFFF7F0FFL,
+                    "appSurface" to 0xFFE8DDF8L,
+                    "appSurfaceVariant" to 0xFFE5D9FBL,
+                    "appOnBackground" to 0xFF000000L,
+                    "appOnSurface" to 0xFF000000L,
+                    "appPrimary" to 0xFF6941A7L,
+                    "appOnPrimary" to 0xFFFFFFFFL,
+                    "appOutline" to 0xFF6941A7L,
+                ),
+            ),
+            Triple(
+                "c08-moon-prism-application",
+                "Moon Prism",
+                mapOf(
+                    "appBackground" to 0xFFF3F1FFL,
+                    "appSurface" to 0xFFE0DAFAL,
+                    "appSurfaceVariant" to 0xFFE3DFFCL,
+                    "appOnBackground" to 0xFF000000L,
+                    "appOnSurface" to 0xFF000000L,
+                    "appPrimary" to 0xFF60439FL,
+                    "appOnPrimary" to 0xFFFFFFFFL,
+                    "appOutline" to 0xFF60439FL,
+                ),
+            ),
+            Triple(
+                "c08-sweet-quest-application",
+                "Sweet Quest",
+                mapOf(
+                    "appBackground" to 0xFFFFF4EFL,
+                    "appSurface" to 0xFFFDE0DDL,
+                    "appSurfaceVariant" to 0xFFFEE1E2L,
+                    "appOnBackground" to 0xFF000000L,
+                    "appOnSurface" to 0xFF000000L,
+                    "appPrimary" to 0xFF9E3865L,
+                    "appOnPrimary" to 0xFFFFFFFFL,
+                    "appOutline" to 0xFF9E3865L,
+                ),
+            ),
+            Triple(
+                "c08-mermaid-cove-application",
+                "Mermaid Cove",
+                mapOf(
+                    "appBackground" to 0xFFF0FFFDL,
+                    "appSurface" to 0xFFD3F3F1L,
+                    "appSurfaceVariant" to 0xFFCBF2EEL,
+                    "appOnBackground" to 0xFF000000L,
+                    "appOnSurface" to 0xFF000000L,
+                    "appPrimary" to 0xFF256C7CL,
+                    "appOnPrimary" to 0xFFFFFFFFL,
+                    "appOutline" to 0xFF256C7CL,
+                ),
+            ),
+            Triple(
+                "c08-peach-court-application",
+                "Peach Court",
+                mapOf(
+                    "appBackground" to 0xFFFFF5E9L,
+                    "appSurface" to 0xFFFADFCCL,
+                    "appSurfaceVariant" to 0xFFFCDDC5L,
+                    "appOnBackground" to 0xFF000000L,
+                    "appOnSurface" to 0xFF000000L,
+                    "appPrimary" to 0xFF9D4A45L,
+                    "appOnPrimary" to 0xFFFFFFFFL,
+                    "appOutline" to 0xFF9D4A45L,
+                ),
+            ),
+            Triple(
+                "c08-strawberry-sprint-application",
+                "Strawberry Sprint",
+                mapOf(
+                    "appBackground" to 0xFFFFF0F6L,
+                    "appSurface" to 0xFFF9C9DBL,
+                    "appSurfaceVariant" to 0xFFFBACC4L,
+                    "appOnBackground" to 0xFF000000L,
+                    "appOnSurface" to 0xFF000000L,
+                    "appPrimary" to 0xFF891F48L,
+                    "appOnPrimary" to 0xFFFFFFFFL,
+                    "appOutline" to 0xFF891F48L,
+                ),
+            ),
+            Triple(
+                "c08-glitter-arena-application",
+                "Glitter Arena",
+                mapOf(
+                    "appBackground" to 0xFFFFF0F8L,
+                    "appSurface" to 0xFFF1C8E5L,
+                    "appSurfaceVariant" to 0xFFF2BBDFL,
+                    "appOnBackground" to 0xFF000000L,
+                    "appOnSurface" to 0xFF000000L,
+                    "appPrimary" to 0xFF7C2366L,
+                    "appOnPrimary" to 0xFFFFFFFFL,
+                    "appOutline" to 0xFF7C2366L,
+                ),
+            ),
+            Triple(
+                "c08-sunbeam-social-application",
+                "Sunbeam Social",
+                mapOf(
+                    "appBackground" to 0xFFFFFBEAL,
+                    "appSurface" to 0xFFF8EDC3L,
+                    "appSurfaceVariant" to 0xFFFBEEB8L,
+                    "appOnBackground" to 0xFF000000L,
+                    "appOnSurface" to 0xFF000000L,
+                    "appPrimary" to 0xFF78541AL,
+                    "appOnPrimary" to 0xFFFFFFFFL,
+                    "appOutline" to 0xFF78541AL,
+                ),
+            ),
+            Triple(
+                "c08-fairy-garden-application",
+                "Fairy Garden",
+                mapOf(
+                    "appBackground" to 0xFFF2FFF2L,
+                    "appSurface" to 0xFFE0F1D8L,
+                    "appSurfaceVariant" to 0xFFDBF2D7L,
+                    "appOnBackground" to 0xFF000000L,
+                    "appOnSurface" to 0xFF000000L,
+                    "appPrimary" to 0xFF346D56L,
+                    "appOnPrimary" to 0xFFFFFFFFL,
+                    "appOutline" to 0xFF346D56L,
+                ),
+            ),
+            Triple(
+                "c08-neon-hearts-application",
+                "Neon Hearts",
+                mapOf(
+                    "appBackground" to 0xFFFFF0FAL,
+                    "appSurface" to 0xFFF2C9ECL,
+                    "appSurfaceVariant" to 0xFFF7B3E1L,
+                    "appOnBackground" to 0xFF000000L,
+                    "appOnSurface" to 0xFF000000L,
+                    "appPrimary" to 0xFF74268DL,
+                    "appOnPrimary" to 0xFFFFFFFFL,
+                    "appOutline" to 0xFF74268DL,
+                ),
+            ),
+            Triple(
+                "c08-starlight-stage-application",
+                "Starlight Stage",
+                mapOf(
+                    "appBackground" to 0xFFF5F0FFL,
+                    "appSurface" to 0xFFE7D7FAL,
+                    "appSurfaceVariant" to 0xFFDCCCFCL,
+                    "appOnBackground" to 0xFF000000L,
+                    "appOnSurface" to 0xFF000000L,
+                    "appPrimary" to 0xFF6343A5L,
+                    "appOnPrimary" to 0xFFFFFFFFL,
+                    "appOutline" to 0xFF6343A5L,
                 ),
             ),
         )
@@ -9840,6 +12873,222 @@ internal object Studio06 {
                     "interactionAccent" to 0xFFBCE987L,
                 ),
             ),
+            Triple(
+                "c08-petal-circuit-shelf-recipe",
+                "Petal Circuit",
+                mapOf(
+                    "roomBackdrop" to 0xFFFFF1F6L,
+                    "shelfBackboard" to 0xFFF5D5E4L,
+                    "shelfDeck" to 0xFFF7D2E4L,
+                    "shelfLip" to 0xFFB64E7FL,
+                    "shelfGroove" to 0xFF592845L,
+                    "edgeHighlight" to 0xFF9D3969L,
+                    "shelfShadow" to 0xFFAA889BL,
+                    "sectionDivider" to 0xFF9D3969L,
+                    "vacantCell" to 0xFFF5D5E4L,
+                    "sectionText" to 0xFF000000L,
+                    "focusOutline" to 0xFF9D3969L,
+                    "interactionAccent" to 0xFF9D3969L,
+                ),
+            ),
+            Triple(
+                "c08-ribbon-tempo-shelf-recipe",
+                "Ribbon Tempo",
+                mapOf(
+                    "roomBackdrop" to 0xFFF7F0FFL,
+                    "shelfBackboard" to 0xFFE8DDF8L,
+                    "shelfDeck" to 0xFFE4D8FCL,
+                    "shelfLip" to 0xFF8764CBL,
+                    "shelfGroove" to 0xFF452F71L,
+                    "edgeHighlight" to 0xFF6941A7L,
+                    "shelfShadow" to 0xFF9D8EB6L,
+                    "sectionDivider" to 0xFF6941A7L,
+                    "vacantCell" to 0xFFE8DDF8L,
+                    "sectionText" to 0xFF000000L,
+                    "focusOutline" to 0xFF6941A7L,
+                    "interactionAccent" to 0xFF6941A7L,
+                ),
+            ),
+            Triple(
+                "c08-moon-prism-shelf-recipe",
+                "Moon Prism",
+                mapOf(
+                    "roomBackdrop" to 0xFFF3F1FFL,
+                    "shelfBackboard" to 0xFFE0DAFAL,
+                    "shelfDeck" to 0xFFE4E1FCL,
+                    "shelfLip" to 0xFF845BB7L,
+                    "shelfGroove" to 0xFF372862L,
+                    "edgeHighlight" to 0xFF60439FL,
+                    "shelfShadow" to 0xFF918AB1L,
+                    "sectionDivider" to 0xFF60439FL,
+                    "vacantCell" to 0xFFE0DAFAL,
+                    "sectionText" to 0xFF000000L,
+                    "focusOutline" to 0xFF60439FL,
+                    "interactionAccent" to 0xFF60439FL,
+                ),
+            ),
+            Triple(
+                "c08-sweet-quest-shelf-recipe",
+                "Sweet Quest",
+                mapOf(
+                    "roomBackdrop" to 0xFFFFF4EFL,
+                    "shelfBackboard" to 0xFFFDE0DDL,
+                    "shelfDeck" to 0xFFFEE2E4L,
+                    "shelfLip" to 0xFFD85589L,
+                    "shelfGroove" to 0xFF763053L,
+                    "edgeHighlight" to 0xFF9E3865L,
+                    "shelfShadow" to 0xFFBA929DL,
+                    "sectionDivider" to 0xFF9E3865L,
+                    "vacantCell" to 0xFFFDE0DDL,
+                    "sectionText" to 0xFF000000L,
+                    "focusOutline" to 0xFF9E3865L,
+                    "interactionAccent" to 0xFF9E3865L,
+                ),
+            ),
+            Triple(
+                "c08-mermaid-cove-shelf-recipe",
+                "Mermaid Cove",
+                mapOf(
+                    "roomBackdrop" to 0xFFF0FFFDL,
+                    "shelfBackboard" to 0xFFD3F3F1L,
+                    "shelfDeck" to 0xFFC8F1EDL,
+                    "shelfLip" to 0xFF4B95A3L,
+                    "shelfGroove" to 0xFF215A67L,
+                    "edgeHighlight" to 0xFF256C7CL,
+                    "shelfShadow" to 0xFF84ACB1L,
+                    "sectionDivider" to 0xFF256C7CL,
+                    "vacantCell" to 0xFFD3F3F1L,
+                    "sectionText" to 0xFF000000L,
+                    "focusOutline" to 0xFF256C7CL,
+                    "interactionAccent" to 0xFF256C7CL,
+                ),
+            ),
+            Triple(
+                "c08-peach-court-shelf-recipe",
+                "Peach Court",
+                mapOf(
+                    "roomBackdrop" to 0xFFFFF5E9L,
+                    "shelfBackboard" to 0xFFFADFCCL,
+                    "shelfDeck" to 0xFFFCDCC2L,
+                    "shelfLip" to 0xFFDD786DL,
+                    "shelfGroove" to 0xFF753E37L,
+                    "edgeHighlight" to 0xFF9D4A45L,
+                    "shelfShadow" to 0xFFB79688L,
+                    "sectionDivider" to 0xFF9D4A45L,
+                    "vacantCell" to 0xFFFADFCCL,
+                    "sectionText" to 0xFF000000L,
+                    "focusOutline" to 0xFF9D4A45L,
+                    "interactionAccent" to 0xFF9D4A45L,
+                ),
+            ),
+            Triple(
+                "c08-strawberry-sprint-shelf-recipe",
+                "Strawberry Sprint",
+                mapOf(
+                    "roomBackdrop" to 0xFFFFF0F6L,
+                    "shelfBackboard" to 0xFFF9C9DBL,
+                    "shelfDeck" to 0xFFFCA0BBL,
+                    "shelfLip" to 0xFFFEE5EEL,
+                    "shelfGroove" to 0xFF7A445CL,
+                    "edgeHighlight" to 0xFF891F48L,
+                    "shelfShadow" to 0xFFB68096L,
+                    "sectionDivider" to 0xFF891F48L,
+                    "vacantCell" to 0xFFF9C9DBL,
+                    "sectionText" to 0xFF000000L,
+                    "focusOutline" to 0xFF891F48L,
+                    "interactionAccent" to 0xFF891F48L,
+                ),
+            ),
+            Triple(
+                "c08-glitter-arena-shelf-recipe",
+                "Glitter Arena",
+                mapOf(
+                    "roomBackdrop" to 0xFFFFF0F8L,
+                    "shelfBackboard" to 0xFFF1C8E5L,
+                    "shelfDeck" to 0xFFF2B6DCL,
+                    "shelfLip" to 0xFF922D7CL,
+                    "shelfGroove" to 0xFF501B4EL,
+                    "edgeHighlight" to 0xFF7C2366L,
+                    "shelfShadow" to 0xFFA67EA1L,
+                    "sectionDivider" to 0xFF7C2366L,
+                    "vacantCell" to 0xFFF1C8E5L,
+                    "sectionText" to 0xFF000000L,
+                    "focusOutline" to 0xFF7C2366L,
+                    "interactionAccent" to 0xFF7C2366L,
+                ),
+            ),
+            Triple(
+                "c08-sunbeam-social-shelf-recipe",
+                "Sunbeam Social",
+                mapOf(
+                    "roomBackdrop" to 0xFFFFFBEAL,
+                    "shelfBackboard" to 0xFFF8EDC3L,
+                    "shelfDeck" to 0xFFFCEEB4L,
+                    "shelfLip" to 0xFFF7A75CL,
+                    "shelfGroove" to 0xFF725529L,
+                    "edgeHighlight" to 0xFF78541AL,
+                    "shelfShadow" to 0xFFB2A47DL,
+                    "sectionDivider" to 0xFF78541AL,
+                    "vacantCell" to 0xFFF8EDC3L,
+                    "sectionText" to 0xFF000000L,
+                    "focusOutline" to 0xFF78541AL,
+                    "interactionAccent" to 0xFF78541AL,
+                ),
+            ),
+            Triple(
+                "c08-fairy-garden-shelf-recipe",
+                "Fairy Garden",
+                mapOf(
+                    "roomBackdrop" to 0xFFF2FFF2L,
+                    "shelfBackboard" to 0xFFE0F1D8L,
+                    "shelfDeck" to 0xFFD9F3D6L,
+                    "shelfLip" to 0xFF79B69DL,
+                    "shelfGroove" to 0xFF346051L,
+                    "edgeHighlight" to 0xFF346D56L,
+                    "shelfShadow" to 0xFF91AB97L,
+                    "sectionDivider" to 0xFF346D56L,
+                    "vacantCell" to 0xFFE0F1D8L,
+                    "sectionText" to 0xFF000000L,
+                    "focusOutline" to 0xFF346D56L,
+                    "interactionAccent" to 0xFF346D56L,
+                ),
+            ),
+            Triple(
+                "c08-neon-hearts-shelf-recipe",
+                "Neon Hearts",
+                mapOf(
+                    "roomBackdrop" to 0xFFFFF0FAL,
+                    "shelfBackboard" to 0xFFF2C9ECL,
+                    "shelfDeck" to 0xFFF8AADCL,
+                    "shelfLip" to 0xFF6843A7L,
+                    "shelfGroove" to 0xFF382161L,
+                    "edgeHighlight" to 0xFF74268DL,
+                    "shelfShadow" to 0xFF9F7FAAL,
+                    "sectionDivider" to 0xFF74268DL,
+                    "vacantCell" to 0xFFF2C9ECL,
+                    "sectionText" to 0xFF000000L,
+                    "focusOutline" to 0xFF74268DL,
+                    "interactionAccent" to 0xFF74268DL,
+                ),
+            ),
+            Triple(
+                "c08-starlight-stage-shelf-recipe",
+                "Starlight Stage",
+                mapOf(
+                    "roomBackdrop" to 0xFFF5F0FFL,
+                    "shelfBackboard" to 0xFFE7D7FAL,
+                    "shelfDeck" to 0xFFD8C8FCL,
+                    "shelfLip" to 0xFFEA61AFL,
+                    "shelfGroove" to 0xFF562B70L,
+                    "edgeHighlight" to 0xFF6343A5L,
+                    "shelfShadow" to 0xFF9B89B9L,
+                    "sectionDivider" to 0xFF6343A5L,
+                    "vacantCell" to 0xFFE7D7FAL,
+                    "sectionText" to 0xFF000000L,
+                    "focusOutline" to 0xFF6343A5L,
+                    "interactionAccent" to 0xFF6343A5L,
+                ),
+            ),
         )
     }
     val designers by lazy {
@@ -10504,6 +13753,150 @@ internal object Studio06 {
                 materialSummary = "Warm beige matte polymer, dark vents and phosphor green accents",
                 heritage = true,
             ),
+            CartdeckCuratedDesign(
+                "c08-petal-circuit",
+                "Petal Circuit",
+                "Cozy life sims, gardens and farming",
+                "original",
+                hardware[55].third + cartridges[55].third + shelf[55].third + ui[55].third,
+                "c08-petal-circuit-pattern",
+                "c08-petal-circuit-stamp",
+                "c08-petal-circuit-finish",
+                materialSummary = "Pearl blush enamel · pressed botanical engravings",
+                heritage = false,
+            ),
+            CartdeckCuratedDesign(
+                "c08-ribbon-tempo",
+                "Ribbon Tempo",
+                "Rhythm games, dancing and musical stages",
+                "original",
+                hardware[56].third + cartridges[56].third + shelf[56].third + ui[56].third,
+                "c08-ribbon-tempo-pattern",
+                "c08-ribbon-tempo-stamp",
+                "c08-ribbon-tempo-finish",
+                materialSummary = "Lilac satin · folded ribbon and engraved musical arcs",
+                heritage = false,
+            ),
+            CartdeckCuratedDesign(
+                "c08-moon-prism",
+                "Moon Prism",
+                "Magical adventure RPGs and heroine quests",
+                "original",
+                hardware[57].third + cartridges[57].third + shelf[57].third + ui[57].third,
+                "c08-moon-prism-pattern",
+                "c08-moon-prism-stamp",
+                "c08-moon-prism-finish",
+                materialSummary = "Iridescent opal · crescent facets and constellation etching",
+                heritage = false,
+            ),
+            CartdeckCuratedDesign(
+                "c08-sweet-quest",
+                "Sweet Quest",
+                "Puzzle games, platformers and cheerful collectibles",
+                "original",
+                hardware[58].third + cartridges[58].third + shelf[58].third + ui[58].third,
+                "c08-sweet-quest-pattern",
+                "c08-sweet-quest-stamp",
+                "c08-sweet-quest-finish",
+                materialSummary = "Strawberry-milk resin · confectionery stripes and gem etch",
+                heritage = false,
+            ),
+            CartdeckCuratedDesign(
+                "c08-mermaid-cove",
+                "Mermaid Cove",
+                "Ocean exploration, diving and island adventure",
+                "original",
+                hardware[59].third + cartridges[59].third + shelf[59].third + ui[59].third,
+                "c08-mermaid-cove-pattern",
+                "c08-mermaid-cove-stamp",
+                "c08-mermaid-cove-finish",
+                materialSummary = "Abalone pearl · teal scallop channels and sea-shell relief",
+                heritage = false,
+            ),
+            CartdeckCuratedDesign(
+                "c08-peach-court",
+                "Peach Court",
+                "Arcade tennis, volleyball and sunny sports",
+                "original",
+                hardware[60].third + cartridges[60].third + shelf[60].third + ui[60].third,
+                "c08-peach-court-pattern",
+                "c08-peach-court-stamp",
+                "c08-peach-court-finish",
+                materialSummary = "Apricot soft-touch · net lattice and racquet lacquer",
+                heritage = false,
+            ),
+            CartdeckCuratedDesign(
+                "c08-strawberry-sprint",
+                "Strawberry Sprint",
+                "Kart racing and bright arcade competition",
+                "original",
+                hardware[61].third + cartridges[61].third + shelf[61].third + ui[61].third,
+                "c08-strawberry-sprint-pattern",
+                "c08-strawberry-sprint-stamp",
+                "c08-strawberry-sprint-finish",
+                materialSummary = "Gloss crimson candycoat · racing ribbons and chequer accents",
+                heritage = false,
+            ),
+            CartdeckCuratedDesign(
+                "c08-glitter-arena",
+                "Glitter Arena",
+                "Women's wrestling, fighting and showmanship",
+                "original",
+                hardware[62].third + cartridges[62].third + shelf[62].third + ui[62].third,
+                "c08-glitter-arena-pattern",
+                "c08-glitter-arena-stamp",
+                "c08-glitter-arena-finish",
+                materialSummary = "Metallic rose alloy · championship filigree and spotlight facets",
+                heritage = false,
+            ),
+            CartdeckCuratedDesign(
+                "c08-sunbeam-social",
+                "Sunbeam Social",
+                "Party games, family play and sunny afternoons",
+                "original",
+                hardware[63].third + cartridges[63].third + shelf[63].third + ui[63].third,
+                "c08-sunbeam-social-pattern",
+                "c08-sunbeam-social-stamp",
+                "c08-sunbeam-social-finish",
+                materialSummary = "Lemon cream polymer · sunburst emboss and confetti inlays",
+                heritage = false,
+            ),
+            CartdeckCuratedDesign(
+                "c08-fairy-garden",
+                "Fairy Garden",
+                "Creature collecting, fairy tales and woodland discovery",
+                "original",
+                hardware[64].third + cartridges[64].third + shelf[64].third + ui[64].third,
+                "c08-fairy-garden-pattern",
+                "c08-fairy-garden-stamp",
+                "c08-fairy-garden-finish",
+                materialSummary = "Mint porcelain · hand-etched leaves and butterfly wing veins",
+                heritage = false,
+            ),
+            CartdeckCuratedDesign(
+                "c08-neon-hearts",
+                "Neon Hearts",
+                "Social arcade, stylish street games and high-score nights",
+                "original",
+                hardware[65].third + cartridges[65].third + shelf[65].third + ui[65].third,
+                "c08-neon-hearts-pattern",
+                "c08-neon-hearts-stamp",
+                "c08-neon-hearts-finish",
+                materialSummary = "Bubblegum acrylic · luminous heart circuitry",
+                heritage = false,
+            ),
+            CartdeckCuratedDesign(
+                "c08-starlight-stage",
+                "Starlight Stage",
+                "Pop performances, music games and stage creativity",
+                "original",
+                hardware[66].third + cartridges[66].third + shelf[66].third + ui[66].third,
+                "c08-starlight-stage-pattern",
+                "c08-starlight-stage-stamp",
+                "c08-starlight-stage-finish",
+                materialSummary = "Electric periwinkle glass · marquee star engraving",
+                heritage = false,
+            ),
         )
     }
     val overlays by lazy {
@@ -11102,6 +14495,138 @@ internal object Studio06 {
                 0.78f,
                 76.0f,
             ),
+            OverlayRecipe(
+                "c08-petal-circuit",
+                "c08-petal-circuit-pattern",
+                "c08-petal-circuit-stamp",
+                0xFFB14D79L,
+                0xFFFCE4BDL,
+                0xFF9D3969L,
+                0.2f,
+                0.86f,
+                68.0f,
+            ),
+            OverlayRecipe(
+                "c08-ribbon-tempo",
+                "c08-ribbon-tempo-pattern",
+                "c08-ribbon-tempo-stamp",
+                0xFF8862B8L,
+                0xFFFBB3ECL,
+                0xFF6941A7L,
+                0.2f,
+                0.86f,
+                68.0f,
+            ),
+            OverlayRecipe(
+                "c08-moon-prism",
+                "c08-moon-prism-pattern",
+                "c08-moon-prism-stamp",
+                0xFF8C79B0L,
+                0xFFFFD27CL,
+                0xFF60439FL,
+                0.2f,
+                0.86f,
+                68.0f,
+            ),
+            OverlayRecipe(
+                "c08-sweet-quest",
+                "c08-sweet-quest-pattern",
+                "c08-sweet-quest-stamp",
+                0xFFBF5484L,
+                0xFFF4A9D1L,
+                0xFF9E3865L,
+                0.2f,
+                0.86f,
+                68.0f,
+            ),
+            OverlayRecipe(
+                "c08-mermaid-cove",
+                "c08-mermaid-cove-pattern",
+                "c08-mermaid-cove-stamp",
+                0xFF368799L,
+                0xFFFBD6E5L,
+                0xFF256C7CL,
+                0.2f,
+                0.86f,
+                68.0f,
+            ),
+            OverlayRecipe(
+                "c08-peach-court",
+                "c08-peach-court-pattern",
+                "c08-peach-court-stamp",
+                0xFFB56852L,
+                0xFFFFE68DL,
+                0xFF9D4A45L,
+                0.2f,
+                0.86f,
+                68.0f,
+            ),
+            OverlayRecipe(
+                "c08-strawberry-sprint",
+                "c08-strawberry-sprint-pattern",
+                "c08-strawberry-sprint-stamp",
+                0xFFA52B56L,
+                0xFFFFF0A2L,
+                0xFF891F48L,
+                0.2f,
+                0.86f,
+                68.0f,
+            ),
+            OverlayRecipe(
+                "c08-glitter-arena",
+                "c08-glitter-arena-pattern",
+                "c08-glitter-arena-stamp",
+                0xFFA24C87L,
+                0xFFFFDA85L,
+                0xFF7C2366L,
+                0.2f,
+                0.86f,
+                68.0f,
+            ),
+            OverlayRecipe(
+                "c08-sunbeam-social",
+                "c08-sunbeam-social-pattern",
+                "c08-sunbeam-social-stamp",
+                0xFFAE7933L,
+                0xFFFFE2A4L,
+                0xFF78541AL,
+                0.2f,
+                0.86f,
+                68.0f,
+            ),
+            OverlayRecipe(
+                "c08-fairy-garden",
+                "c08-fairy-garden-pattern",
+                "c08-fairy-garden-stamp",
+                0xFF5B9F78L,
+                0xFFF8C6E7L,
+                0xFF346D56L,
+                0.2f,
+                0.86f,
+                68.0f,
+            ),
+            OverlayRecipe(
+                "c08-neon-hearts",
+                "c08-neon-hearts-pattern",
+                "c08-neon-hearts-stamp",
+                0xFFA73591L,
+                0xFFA5FFE9L,
+                0xFF74268DL,
+                0.2f,
+                0.86f,
+                68.0f,
+            ),
+            OverlayRecipe(
+                "c08-starlight-stage",
+                "c08-starlight-stage-pattern",
+                "c08-starlight-stage-stamp",
+                0xFF8261ADL,
+                0xFFFDF0ADL,
+                0xFF6343A5L,
+                0.2f,
+                0.86f,
+                68.0f,
+            ),
         )
     }
     val platforms by lazy {
@@ -11173,6 +14698,18 @@ internal object Studio06 {
             "c07-heritage-orbital-archive" to "C07_HERITAGE_ORBITAL_ARCHIVE_CARTY",
             "c07-heritage-coral-horizon" to "C07_HERITAGE_CORAL_HORIZON_CARTY",
             "c07-heritage-dos-workshop" to "C07_HERITAGE_DOS_WORKSHOP_CARTY",
+            "c08-petal-circuit" to "C08_PETAL_CIRCUIT_CARTY",
+            "c08-ribbon-tempo" to "C08_RIBBON_TEMPO_CARTY",
+            "c08-moon-prism" to "C08_MOON_PRISM_CARTY",
+            "c08-sweet-quest" to "C08_SWEET_QUEST_CARTY",
+            "c08-mermaid-cove" to "C08_MERMAID_COVE_CARTY",
+            "c08-peach-court" to "C08_PEACH_COURT_CARTY",
+            "c08-strawberry-sprint" to "C08_STRAWBERRY_SPRINT_CARTY",
+            "c08-glitter-arena" to "C08_GLITTER_ARENA_CARTY",
+            "c08-sunbeam-social" to "C08_SUNBEAM_SOCIAL_CARTY",
+            "c08-fairy-garden" to "C08_FAIRY_GARDEN_CARTY",
+            "c08-neon-hearts" to "C08_NEON_HEARTS_CARTY",
+            "c08-starlight-stage" to "C08_STARLIGHT_STAGE_CARTY",
         )
     }
 }

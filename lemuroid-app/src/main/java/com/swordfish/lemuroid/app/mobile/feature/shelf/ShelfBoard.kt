@@ -91,7 +91,12 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.roundToInt
 
-private data class ShelfItem(val key: String, val section: ShelfSection, val row: ShelfRow? = null)
+private data class ShelfItem(
+    val key: String,
+    val section: ShelfSection,
+    val row: ShelfRow? = null,
+    val ordinal: Int = 0,
+)
 
 /** One viewport-relative room layer, independent of pager and lazy shelf rows. */
 @Composable
@@ -99,12 +104,12 @@ internal fun ShelfRoomBackdrop(appearance: ShelfAppearance) {
     val colors = LocalShelfMaterials.current
     Box(Modifier.fillMaxSize().background(colors.roomBackdrop).testTag("cartdeck_stationary_room")) {
         if (!appearance.highContrast) {
-            if (appearance.lighting.active("ambient")) {
+            if (appearance.lighting.active("ambient", appearance.highContrast)) {
                 Canvas(Modifier.fillMaxSize()) {
                     drawRect(
                         androidx.compose.ui.graphics.Brush.radialGradient(
                             listOf(
-                                appearance.lighting.tint(colors.interactionAccent),
+                                appearance.lighting.ambientTint(colors.interactionAccent),
                                 androidx.compose.ui.graphics.Color.Transparent,
                             ),
                             radius = size.maxDimension.coerceAtLeast(1f),
@@ -465,7 +470,7 @@ fun ShelfBoard(
             val items =
                 remember(layout, columns, byKey, showSectionHeadings, arrange) {
                     shown.flatMap { section ->
-                        val rows = section.rows(columns).map { ShelfItem(it.key, section, it) }
+                        val rows = section.rows(columns).mapIndexed { i, r -> ShelfItem(r.key, section, r, i) }
                         if (showSectionHeadings) {
                             listOf(ShelfItem("header:${section.id}", section)) + rows
                         } else {
@@ -873,6 +878,7 @@ fun ShelfBoard(
                             }
                             ShelfRail(
                                 lighting = layout.appearance.lighting,
+                                rowIndex = item.ordinal,
                                 highContrast = layout.appearance.highContrast,
                             )
                         }
@@ -971,6 +977,7 @@ private fun DropSurface(
 fun ShelfRail(
     lighting: CartdeckLighting = CartdeckLighting(),
     highContrast: Boolean = false,
+    rowIndex: Int = 0,
 ) {
     val colors = LocalShelfMaterials.current
     Column(Modifier.fillMaxWidth().height(22.dp).graphicsLayer { shadowElevation = 6.dp.toPx() }) {
@@ -980,7 +987,7 @@ fun ShelfRail(
             drawRect(colors.edgeHighlight, topLeft = track.topLeft, size = track.size)
             if (lighting.active(CartdeckLighting.SHELF_RAIL, highContrast)) {
                 val halo = Rect(0f, 2.dp.toPx(), size.width, size.height)
-                drawLightingFinish(track, lighting.tint(colors.interactionAccent), lighting.finish, halo)
+                drawNeonRail(track, halo, lighting, colors.interactionAccent, rowIndex)
             }
         }
         Box(

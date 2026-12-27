@@ -89,6 +89,15 @@ class GameDeleterTest {
                         cartridgeId = id,
                     )
                 val row = game.copy(id = db.gameDao().insert(listOf(game)).single().toInt())
+                val away = File(folder.parentFile, "disconnected")
+                assertTrue(folder.renameTo(away))
+                val refusal =
+                    runCatching {
+                        deleter(db, { error("managed") }).delete(row, deleteProgress = false)
+                    }.exceptionOrNull()
+                assertTrue(refusal is InstallationUnavailable)
+                assertEquals(row, db.gameDao().selectByCartridgeId(id))
+                assertTrue(away.renameTo(folder))
                 deleter(db, { error("managed") }).delete(row, deleteProgress = false)
                 assertFalse(folder.exists())
                 assertEquals("original", original.readText())

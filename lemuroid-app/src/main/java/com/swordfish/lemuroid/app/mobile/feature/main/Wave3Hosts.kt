@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -1251,7 +1252,7 @@ internal fun ProfileManagerDestination(
                         )
                     }
                     val actions: @Composable () -> Unit = {
-                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(gap)) {
                             if (onOpenStudio != null || onAppearance != null) {
                                 Button(
                                     enabled = !busy,
@@ -1259,7 +1260,13 @@ internal fun ProfileManagerDestination(
                                         onOpenStudio?.invoke(StudioDestination.HOME) ?: onAppearance?.invoke()
                                     },
                                     modifier = Modifier.fillMaxWidth(),
-                                ) { Text("Customisation Studio") }
+                                ) {
+                                    androidx.compose.material3.Icon(
+                                        androidx.compose.material.icons.Icons.Filled.Palette,
+                                        contentDescription = null,
+                                    )
+                                    Text("Customisation Studio", Modifier.padding(start = 8.dp))
+                                }
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 OutlinedButton(
@@ -1289,7 +1296,18 @@ internal fun ProfileManagerDestination(
                         color = palette.surfaceContainer,
                     ) {
                         Column(Modifier.padding(gap), verticalArrangement = Arrangement.spacedBy(gap)) {
-                            Text("Current player", style = MaterialTheme.typography.titleMedium)
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                            ) {
+                                Text("Current player", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                                if (!inJuniorSession && mayEditIdentity && onOpenStudio != null) {
+                                    androidx.compose.material3.TextButton(
+                                        enabled = !busy,
+                                        onClick = { onOpenStudio.invoke(StudioDestination.MY_CARTY) },
+                                    ) { Text("My CARTY") }
+                                }
+                            }
                             BoxWithConstraints(Modifier.fillMaxWidth()) {
                                 if (!inJuniorSession && maxWidth >= 560.dp) {
                                     Row(

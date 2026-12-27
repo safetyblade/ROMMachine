@@ -11,6 +11,7 @@ import com.swordfish.lemuroid.app.mobile.feature.shelf.CartdeckLighting
 import com.swordfish.lemuroid.app.mobile.feature.shelf.CartdeckPersonalDecal
 import com.swordfish.lemuroid.app.mobile.feature.shelf.drawLightingFinish
 import com.swordfish.lemuroid.app.mobile.feature.shelf.emissionBounds
+import com.swordfish.lemuroid.app.mobile.feature.shelf.zone
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.CartdeckEditionTokens
 
 internal data class CartdeckHardwareChannel(
@@ -265,7 +266,8 @@ internal fun DrawScope.drawManufacturedChannels(
 }
 
 /** Permanent accent material is independent of emitted light colour. */
-internal fun hardwareInlay(tokens: CartdeckEditionTokens): Color = lerp(tokens.bezel, tokens.accent, 0.76f)
+internal fun hardwareInlay(tokens: CartdeckEditionTokens): Color =
+    tokens.details["hardwareInlay"] ?: lerp(tokens.bezel, tokens.accent, 0.76f)
 
 /** Soft layered emission stays inside the validated hardware footprint. */
 internal fun DrawScope.drawMaterialTrack(
@@ -294,9 +296,16 @@ internal fun DrawScope.drawMaterialTrack(
     }
 
     layer(0.08f, tokens.bezel)
-    layer(0.48f, hardwareInlay(tokens))
+    val inlay =
+        when (zone) {
+            CartdeckLighting.SCREEN -> tokens.details["screenTrim"]
+            CartdeckLighting.CONTROL_WELLS -> tokens.details["controlOutline"]
+            else -> null
+        }
+    layer(0.48f, inlay ?: hardwareInlay(tokens))
     if (lighting.active(zone, highContrast)) {
-        drawLightingFinish(rect, lighting.tint(tokens.accent, feedbackStrength), lighting.finish, glowBounds)
+        val resolved = lighting.zone(zone)
+        drawLightingFinish(rect, resolved.tint(tokens.accent, feedbackStrength), resolved.finish, glowBounds)
     }
 }
 
@@ -308,6 +317,6 @@ internal fun manufacturedFrameAccent(
 ): Color =
     when {
         highContrast -> Color.White
-        lighting.active(CartdeckLighting.SCREEN) -> lighting.tint(tokens.accent)
-        else -> hardwareInlay(tokens)
+        lighting.active(CartdeckLighting.SCREEN) -> lighting.zone(CartdeckLighting.SCREEN).tint(tokens.accent)
+        else -> tokens.details["screenTrim"] ?: hardwareInlay(tokens)
     }

@@ -4022,6 +4022,286 @@ internal object Carty06 {
                         false,
                     ),
                 ),
+            "C08_PETAL_CIRCUIT_ACCESSORY" to
+                listOf<CartyVectorPrim>(
+                    CartyVectorPrim.PathPrim(
+                        "M15 38Q0 16 24 18Q17 2 43 7M85 38Q100 16 76 18Q83 2 57 7M13 63Q4 54 11" +
+                            " 45M87 63Q96 54 89 45",
+                        null,
+                        CartyTintRole.ACCENT,
+                        3.0f,
+                        true,
+                        true,
+                        1.0f,
+                        false,
+                    ),
+                    CartyVectorPrim.PathPrim(
+                        "M15 38Q0 16 24 18Q17 2 43 7M85 38Q100 16 76 18Q83 2 57 7M13 63Q4 54 11" +
+                            " 45M87 63Q96 54 89 45",
+                        null,
+                        CartyTintRole.LIGHT,
+                        1.0f,
+                        true,
+                        true,
+                        1.0f,
+                        false,
+                    ),
+                ),
+            "C08_RIBBON_TEMPO_ACCESSORY" to
+                listOf<CartyVectorPrim>(
+                    CartyVectorPrim.PathPrim(
+                        "M10 23Q6 2 32 12L50 23L68 12Q94 2 90 23L75 36M25 36L10 23M9 57L18 47M91 57L82 47",
+                        null,
+                        CartyTintRole.ACCENT,
+                        3.0f,
+                        true,
+                        true,
+                        1.0f,
+                        false,
+                    ),
+                    CartyVectorPrim.PathPrim(
+                        "M10 23Q6 2 32 12L50 23L68 12Q94 2 90 23L75 36M25 36L10 23M9 57L18 47M91 57L82 47",
+                        null,
+                        CartyTintRole.LIGHT,
+                        1.0f,
+                        true,
+                        true,
+                        1.0f,
+                        false,
+                    ),
+                ),
+            "C08_MOON_PRISM_ACCESSORY" to
+                listOf<CartyVectorPrim>(
+                    CartyVectorPrim.PathPrim(
+                        "M12 45Q-1 8 38 5Q9 17 23 40M88 45Q101 8 62 5Q91 17 77 40M50 1V16M44 9H56",
+                        null,
+                        CartyTintRole.ACCENT,
+                        3.0f,
+                        true,
+                        true,
+                        1.0f,
+                        false,
+                    ),
+                    CartyVectorPrim.PathPrim(
+                        "M12 45Q-1 8 38 5Q9 17 23 40M88 45Q101 8 62 5Q91 17 77 40M50 1V16M44 9H56",
+                        null,
+                        CartyTintRole.LIGHT,
+                        1.0f,
+                        true,
+                        true,
+                        1.0f,
+                        false,
+                    ),
+                ),
+            "C08_SWEET_QUEST_ACCESSORY" to
+                listOf<CartyVectorPrim>(
+                    CartyVectorPrim.PathPrim(
+                        "M7 38L15 24L5 15L28 17L38 8L43 20M93 38L85 24L95 15L72 17L62 8L57 20",
+                        null,
+                        CartyTintRole.ACCENT,
+                        3.0f,
+                        true,
+                        true,
+                        1.0f,
+                        false,
+                    ),
+                    CartyVectorPrim.PathPrim(
+                        "M7 38L15 24L5 15L28 17L38 8L43 20M93 38L85 24L95 15L72 17L62 8L57 20",
+                        null,
+                        CartyTintRole.LIGHT,
+                        1.0f,
+                        true,
+                        true,
+                        1.0f,
+                        false,
+                    ),
+                ),
+            "C08_MERMAID_COVE_ACCESSORY" to
+                listOf<CartyVectorPrim>(
+                    CartyVectorPrim.PathPrim(
+                        "M10 65Q-1 13 28 18Q42 7 50 18Q58 7 72 18Q101 13 90 65M10 50Q16 25 28 18M90 50Q84 25 72 18",
+                        null,
+                        CartyTintRole.ACCENT,
+                        3.0f,
+                        true,
+                        true,
+                        1.0f,
+                        false,
+                    ),
+                    CartyVectorPrim.PathPrim(
+                        "M10 65Q-1 13 28 18Q42 7 50 18Q58 7 72 18Q101 13 90 65M10 50Q16 25 28 18M90 50Q84 25 72 18",
+                        null,
+                        CartyTintRole.LIGHT,
+                        1.0f,
+                        true,
+                        true,
+                        1.0f,
+                        false,
+                    ),
+                ),
+            "C08_PEACH_COURT_ACCESSORY" to
+                listOf<CartyVectorPrim>(
+                    CartyVectorPrim.PathPrim(
+                        "M9 55Q-1 36 13 19L28 6M91 55Q101 36 87 19L72 6M9 25h12m58 0h12M13 12l14 14m46 0 14-14",
+                        null,
+                        CartyTintRole.ACCENT,
+                        3.0f,
+                        true,
+                        true,
+                        1.0f,
+                        false,
+                    ),
+                    CartyVectorPrim.PathPrim(
+                        "M9 55Q-1 36 13 19L28 6M91 55Q101 36 87 19L72 6M9 25h12m58 0h12M13 12l14 14m46 0 14-14",
+                        null,
+                        CartyTintRole.LIGHT,
+                        1.0f,
+                        true,
+                        true,
+                        1.0f,
+                        false,
+                    ),
+                ),
+            "C08_STRAWBERRY_SPRINT_ACCESSORY" to
+                listOf<CartyVectorPrim>(
+                    CartyVectorPrim.PathPrim(
+                        "M8 54L12 21L34 14M92 54L88 21L66 14M9 39l14-12m-14 25 14-12m68-1-14-12m14 25-14-12",
+                        null,
+                        CartyTintRole.ACCENT,
+                        3.0f,
+                        true,
+                        true,
+                        1.0f,
+                        false,
+                    ),
+                    CartyVectorPrim.PathPrim(
+                        "M8 54L12 21L34 14M92 54L88 21L66 14M9 39l14-12m-14 25 14-12m68-1-14-12m14 25-14-12",
+                        null,
+                        CartyTintRole.LIGHT,
+                        1.0f,
+                        true,
+                        true,
+                        1.0f,
+                        false,
+                    ),
+                ),
+            "C08_GLITTER_ARENA_ACCESSORY" to
+                listOf<CartyVectorPrim>(
+                    CartyVectorPrim.PathPrim(
+                        "M12 35L7 16L24 25L34 7L50 21L66 7L76 25L93 16L88 35M13 65L4 58l9-8m74 15 9-7-9-8",
+                        null,
+                        CartyTintRole.ACCENT,
+                        3.0f,
+                        true,
+                        true,
+                        1.0f,
+                        false,
+                    ),
+                    CartyVectorPrim.PathPrim(
+                        "M12 35L7 16L24 25L34 7L50 21L66 7L76 25L93 16L88 35M13 65L4 58l9-8m74 15 9-7-9-8",
+                        null,
+                        CartyTintRole.LIGHT,
+                        1.0f,
+                        true,
+                        true,
+                        1.0f,
+                        false,
+                    ),
+                ),
+            "C08_SUNBEAM_SOCIAL_ACCESSORY" to
+                listOf<CartyVectorPrim>(
+                    CartyVectorPrim.PathPrim(
+                        "M5 35Q5 5 38 8M95 35Q95 5 62 8M6 29L0 21m18-9-4-9m27 5V1m18 7V1m23 11 4-9m8 26 6-8",
+                        null,
+                        CartyTintRole.ACCENT,
+                        3.0f,
+                        true,
+                        true,
+                        1.0f,
+                        false,
+                    ),
+                    CartyVectorPrim.PathPrim(
+                        "M5 35Q5 5 38 8M95 35Q95 5 62 8M6 29L0 21m18-9-4-9m27 5V1m18 7V1m23 11 4-9m8 26 6-8",
+                        null,
+                        CartyTintRole.LIGHT,
+                        1.0f,
+                        true,
+                        true,
+                        1.0f,
+                        false,
+                    ),
+                ),
+            "C08_FAIRY_GARDEN_ACCESSORY" to
+                listOf<CartyVectorPrim>(
+                    CartyVectorPrim.PathPrim(
+                        "M15 49Q0 18 18 12Q35 1 38 23M85 49Q100 18 82 12Q65 1 62 23M13 30q5-10 " +
+                            "15-10m59 10q-5-10-15-10",
+                        null,
+                        CartyTintRole.ACCENT,
+                        3.0f,
+                        true,
+                        true,
+                        1.0f,
+                        false,
+                    ),
+                    CartyVectorPrim.PathPrim(
+                        "M15 49Q0 18 18 12Q35 1 38 23M85 49Q100 18 82 12Q65 1 62 23M13 30q5-10 " +
+                            "15-10m59 10q-5-10-15-10",
+                        null,
+                        CartyTintRole.LIGHT,
+                        1.0f,
+                        true,
+                        true,
+                        1.0f,
+                        false,
+                    ),
+                ),
+            "C08_NEON_HEARTS_ACCESSORY" to
+                listOf<CartyVectorPrim>(
+                    CartyVectorPrim.PathPrim(
+                        "M10 43Q-2 28 9 17Q21 5 32 23M90 43Q102 28 91 17Q79 5 68 23M3 56l8 5m86-5-8 5",
+                        null,
+                        CartyTintRole.ACCENT,
+                        3.0f,
+                        true,
+                        true,
+                        1.0f,
+                        false,
+                    ),
+                    CartyVectorPrim.PathPrim(
+                        "M10 43Q-2 28 9 17Q21 5 32 23M90 43Q102 28 91 17Q79 5 68 23M3 56l8 5m86-5-8 5",
+                        null,
+                        CartyTintRole.LIGHT,
+                        1.0f,
+                        true,
+                        true,
+                        1.0f,
+                        false,
+                    ),
+                ),
+            "C08_STARLIGHT_STAGE_ACCESSORY" to
+                listOf<CartyVectorPrim>(
+                    CartyVectorPrim.PathPrim(
+                        "M12 42L5 21 25 27 34 6 42 23M88 42L95 21 75 27 66 6 58 23M50 2v12m-6-6h12",
+                        null,
+                        CartyTintRole.ACCENT,
+                        3.0f,
+                        true,
+                        true,
+                        1.0f,
+                        false,
+                    ),
+                    CartyVectorPrim.PathPrim(
+                        "M12 42L5 21 25 27 34 6 42 23M88 42L95 21 75 27 66 6 58 23M50 2v12m-6-6h12",
+                        null,
+                        CartyTintRole.LIGHT,
+                        1.0f,
+                        true,
+                        true,
+                        1.0f,
+                        false,
+                    ),
+                ),
         )
     }
     val decals by lazy {
@@ -4590,6 +4870,166 @@ internal object Carty06 {
                         false,
                     ),
                 ),
+            "C08_PETAL_CIRCUIT_DECAL" to
+                listOf<CartyVectorPrim>(
+                    CartyVectorPrim.PathPrim(
+                        "M12 12Q4 1 3 9Q1 15 12 12Q1 22 9 21Q15 23 12 12Q22 23 21 15Q23 9 12 12" +
+                            "Q21 1 15 3Q9 1 12 12M12 12v9",
+                        null,
+                        CartyTintRole.LIGHT,
+                        1.8f,
+                        true,
+                        true,
+                        1.0f,
+                        false,
+                    ),
+                ),
+            "C08_RIBBON_TEMPO_DECAL" to
+                listOf<CartyVectorPrim>(
+                    CartyVectorPrim.PathPrim(
+                        "M3 7Q9 3 13 10Q20 3 21 8Q19 14 13 13L17 22 12 18 8 22 11 13Q4 15 3 7ZM11 10h3v3h-3Z",
+                        null,
+                        CartyTintRole.LIGHT,
+                        1.8f,
+                        true,
+                        true,
+                        1.0f,
+                        false,
+                    ),
+                ),
+            "C08_MOON_PRISM_DECAL" to
+                listOf<CartyVectorPrim>(
+                    CartyVectorPrim.PathPrim(
+                        "M16 2Q4 2 3 12Q4 22 14 22Q21 21 22 14Q11 19 10 10Q10 5 16 2ZM18 2v7M15 5h6",
+                        null,
+                        CartyTintRole.LIGHT,
+                        1.8f,
+                        true,
+                        true,
+                        1.0f,
+                        false,
+                    ),
+                ),
+            "C08_SWEET_QUEST_DECAL" to
+                listOf<CartyVectorPrim>(
+                    CartyVectorPrim.PathPrim(
+                        "M6 6h12l4 5-10 11L2 11ZM2 11h20M6 6l6 5 6-5M12 11v11",
+                        null,
+                        CartyTintRole.LIGHT,
+                        1.8f,
+                        true,
+                        true,
+                        1.0f,
+                        false,
+                    ),
+                ),
+            "C08_MERMAID_COVE_DECAL" to
+                listOf<CartyVectorPrim>(
+                    CartyVectorPrim.PathPrim(
+                        "M2 13Q1 1 12 3Q23 1 22 13L12 22ZM12 3v19M6 4l6 18M18 4l-6 18M2 13h20",
+                        null,
+                        CartyTintRole.LIGHT,
+                        1.8f,
+                        true,
+                        true,
+                        1.0f,
+                        false,
+                    ),
+                ),
+            "C08_PEACH_COURT_DECAL" to
+                listOf<CartyVectorPrim>(
+                    CartyVectorPrim.PathPrim(
+                        "M6 4Q14 0 19 7Q23 14 16 18Q11 21 6 15Q0 10 6 4ZM7 6l10 9M3 10l10 9M12 " +
+                            "3l7 8M5 12l10-7M9 16l10-7M16 18l5 5",
+                        null,
+                        CartyTintRole.LIGHT,
+                        1.8f,
+                        true,
+                        true,
+                        1.0f,
+                        false,
+                    ),
+                ),
+            "C08_STRAWBERRY_SPRINT_DECAL" to
+                listOf<CartyVectorPrim>(
+                    CartyVectorPrim.PathPrim(
+                        "M3 9Q5 3 12 6Q19 3 21 9Q22 15 12 22Q2 15 3 9ZM7 4l5 3 5-3M12 6V2M8 11h1m6 0h1m-5 4h1",
+                        null,
+                        CartyTintRole.LIGHT,
+                        1.8f,
+                        true,
+                        true,
+                        1.0f,
+                        false,
+                    ),
+                ),
+            "C08_GLITTER_ARENA_DECAL" to
+                listOf<CartyVectorPrim>(
+                    CartyVectorPrim.PathPrim(
+                        "M2 8l4 5 6-9 6 9 4-5-3 12H5ZM5 17h14M12 9l2 4-2 3-2-3Z",
+                        null,
+                        CartyTintRole.LIGHT,
+                        1.8f,
+                        true,
+                        true,
+                        1.0f,
+                        false,
+                    ),
+                ),
+            "C08_SUNBEAM_SOCIAL_DECAL" to
+                listOf<CartyVectorPrim>(
+                    CartyVectorPrim.PathPrim(
+                        "M12 6a6 6 0 1 0 0 12a6 6 0 1 0 0-12M12 1v3m0 16v3M1 12h3m16 0h3M4 4l3 " +
+                            "3m10 10 3 3M4 20l3-3m10-10 3-3",
+                        null,
+                        CartyTintRole.LIGHT,
+                        1.8f,
+                        true,
+                        true,
+                        1.0f,
+                        false,
+                    ),
+                ),
+            "C08_FAIRY_GARDEN_DECAL" to
+                listOf<CartyVectorPrim>(
+                    CartyVectorPrim.PathPrim(
+                        "M12 12Q2 1 2 8Q0 15 12 12Q1 15 5 21Q11 25 12 12Q23 15 19 21Q13 25 12 1" +
+                            "2Q24 15 22 8Q22 1 12 12M12 8v13",
+                        null,
+                        CartyTintRole.LIGHT,
+                        1.8f,
+                        true,
+                        true,
+                        1.0f,
+                        false,
+                    ),
+                ),
+            "C08_NEON_HEARTS_DECAL" to
+                listOf<CartyVectorPrim>(
+                    CartyVectorPrim.PathPrim(
+                        "M12 21C4 16 1 12 3 6Q7 2 12 9Q17 2 21 6C23 12 20 16 12 21ZM3 13h6l2-4 3 8 2-4h5",
+                        null,
+                        CartyTintRole.LIGHT,
+                        1.8f,
+                        true,
+                        true,
+                        1.0f,
+                        false,
+                    ),
+                ),
+            "C08_STARLIGHT_STAGE_DECAL" to
+                listOf<CartyVectorPrim>(
+                    CartyVectorPrim.PathPrim(
+                        "M12 2l3 7 8 1-6 5 2 7-7-4-7 4 2-7-6-5 8-1ZM12 2v16M1 10l18 12M23 10L5 22",
+                        null,
+                        CartyTintRole.LIGHT,
+                        1.8f,
+                        true,
+                        true,
+                        1.0f,
+                        false,
+                    ),
+                ),
         )
     }
     val backgrounds by lazy {
@@ -4637,6 +5077,18 @@ internal object Carty06 {
             "C07_HERITAGE_ORBITAL_ARCHIVE_SCENE" to R.drawable.c07_backgrounds_orbital_archive,
             "C07_HERITAGE_CORAL_HORIZON_SCENE" to R.drawable.c07_backgrounds_coral_horizon,
             "C07_HERITAGE_DOS_WORKSHOP_SCENE" to R.drawable.c07_backgrounds_dos_workshop,
+            "C08_PETAL_CIRCUIT_SCENE" to R.drawable.c08_backgrounds_petal_circuit,
+            "C08_RIBBON_TEMPO_SCENE" to R.drawable.c08_backgrounds_ribbon_tempo,
+            "C08_MOON_PRISM_SCENE" to R.drawable.c08_backgrounds_moon_prism,
+            "C08_SWEET_QUEST_SCENE" to R.drawable.c08_backgrounds_sweet_quest,
+            "C08_MERMAID_COVE_SCENE" to R.drawable.c08_backgrounds_mermaid_cove,
+            "C08_PEACH_COURT_SCENE" to R.drawable.c08_backgrounds_peach_court,
+            "C08_STRAWBERRY_SPRINT_SCENE" to R.drawable.c08_backgrounds_strawberry_sprint,
+            "C08_GLITTER_ARENA_SCENE" to R.drawable.c08_backgrounds_glitter_arena,
+            "C08_SUNBEAM_SOCIAL_SCENE" to R.drawable.c08_backgrounds_sunbeam_social,
+            "C08_FAIRY_GARDEN_SCENE" to R.drawable.c08_backgrounds_fairy_garden,
+            "C08_NEON_HEARTS_SCENE" to R.drawable.c08_backgrounds_neon_hearts,
+            "C08_STARLIGHT_STAGE_SCENE" to R.drawable.c08_backgrounds_starlight_stage,
         )
     }
     val icons by lazy {
@@ -5715,6 +6167,310 @@ internal object Carty06 {
                         null,
                         CartyTintRole.LIGHT,
                         1.45f,
+                        true,
+                        true,
+                        1.0f,
+                        false,
+                    ),
+                ),
+            "C08_PETAL_CIRCUIT_ICON" to
+                listOf<CartyVectorPrim>(
+                    CartyVectorPrim.RectPrim(
+                        1.0f,
+                        1.0f,
+                        22.0f,
+                        22.0f,
+                        5.0f,
+                        CartyTintRole.INK,
+                        null,
+                        0.0f,
+                        1.0f,
+                        false,
+                    ),
+                    CartyVectorPrim.PathPrim(
+                        "M12 12Q4 1 3 9Q1 15 12 12Q1 22 9 21Q15 23 12 12Q22 23 21 15Q23 9 12 12" +
+                            "Q21 1 15 3Q9 1 12 12M12 12v9",
+                        null,
+                        CartyTintRole.LIGHT,
+                        1.65f,
+                        true,
+                        true,
+                        1.0f,
+                        false,
+                    ),
+                ),
+            "C08_RIBBON_TEMPO_ICON" to
+                listOf<CartyVectorPrim>(
+                    CartyVectorPrim.RectPrim(
+                        1.0f,
+                        1.0f,
+                        22.0f,
+                        22.0f,
+                        5.0f,
+                        CartyTintRole.INK,
+                        null,
+                        0.0f,
+                        1.0f,
+                        false,
+                    ),
+                    CartyVectorPrim.PathPrim(
+                        "M3 7Q9 3 13 10Q20 3 21 8Q19 14 13 13L17 22 12 18 8 22 11 13Q4 15 3 7ZM11 10h3v3h-3Z",
+                        null,
+                        CartyTintRole.LIGHT,
+                        1.65f,
+                        true,
+                        true,
+                        1.0f,
+                        false,
+                    ),
+                ),
+            "C08_MOON_PRISM_ICON" to
+                listOf<CartyVectorPrim>(
+                    CartyVectorPrim.RectPrim(
+                        1.0f,
+                        1.0f,
+                        22.0f,
+                        22.0f,
+                        5.0f,
+                        CartyTintRole.INK,
+                        null,
+                        0.0f,
+                        1.0f,
+                        false,
+                    ),
+                    CartyVectorPrim.PathPrim(
+                        "M16 2Q4 2 3 12Q4 22 14 22Q21 21 22 14Q11 19 10 10Q10 5 16 2ZM18 2v7M15 5h6",
+                        null,
+                        CartyTintRole.LIGHT,
+                        1.65f,
+                        true,
+                        true,
+                        1.0f,
+                        false,
+                    ),
+                ),
+            "C08_SWEET_QUEST_ICON" to
+                listOf<CartyVectorPrim>(
+                    CartyVectorPrim.RectPrim(
+                        1.0f,
+                        1.0f,
+                        22.0f,
+                        22.0f,
+                        5.0f,
+                        CartyTintRole.INK,
+                        null,
+                        0.0f,
+                        1.0f,
+                        false,
+                    ),
+                    CartyVectorPrim.PathPrim(
+                        "M6 6h12l4 5-10 11L2 11ZM2 11h20M6 6l6 5 6-5M12 11v11",
+                        null,
+                        CartyTintRole.LIGHT,
+                        1.65f,
+                        true,
+                        true,
+                        1.0f,
+                        false,
+                    ),
+                ),
+            "C08_MERMAID_COVE_ICON" to
+                listOf<CartyVectorPrim>(
+                    CartyVectorPrim.RectPrim(
+                        1.0f,
+                        1.0f,
+                        22.0f,
+                        22.0f,
+                        5.0f,
+                        CartyTintRole.INK,
+                        null,
+                        0.0f,
+                        1.0f,
+                        false,
+                    ),
+                    CartyVectorPrim.PathPrim(
+                        "M2 13Q1 1 12 3Q23 1 22 13L12 22ZM12 3v19M6 4l6 18M18 4l-6 18M2 13h20",
+                        null,
+                        CartyTintRole.LIGHT,
+                        1.65f,
+                        true,
+                        true,
+                        1.0f,
+                        false,
+                    ),
+                ),
+            "C08_PEACH_COURT_ICON" to
+                listOf<CartyVectorPrim>(
+                    CartyVectorPrim.RectPrim(
+                        1.0f,
+                        1.0f,
+                        22.0f,
+                        22.0f,
+                        5.0f,
+                        CartyTintRole.INK,
+                        null,
+                        0.0f,
+                        1.0f,
+                        false,
+                    ),
+                    CartyVectorPrim.PathPrim(
+                        "M6 4Q14 0 19 7Q23 14 16 18Q11 21 6 15Q0 10 6 4ZM7 6l10 9M3 10l10 9M12 " +
+                            "3l7 8M5 12l10-7M9 16l10-7M16 18l5 5",
+                        null,
+                        CartyTintRole.LIGHT,
+                        1.65f,
+                        true,
+                        true,
+                        1.0f,
+                        false,
+                    ),
+                ),
+            "C08_STRAWBERRY_SPRINT_ICON" to
+                listOf<CartyVectorPrim>(
+                    CartyVectorPrim.RectPrim(
+                        1.0f,
+                        1.0f,
+                        22.0f,
+                        22.0f,
+                        5.0f,
+                        CartyTintRole.INK,
+                        null,
+                        0.0f,
+                        1.0f,
+                        false,
+                    ),
+                    CartyVectorPrim.PathPrim(
+                        "M3 9Q5 3 12 6Q19 3 21 9Q22 15 12 22Q2 15 3 9ZM7 4l5 3 5-3M12 6V2M8 11h1m6 0h1m-5 4h1",
+                        null,
+                        CartyTintRole.LIGHT,
+                        1.65f,
+                        true,
+                        true,
+                        1.0f,
+                        false,
+                    ),
+                ),
+            "C08_GLITTER_ARENA_ICON" to
+                listOf<CartyVectorPrim>(
+                    CartyVectorPrim.RectPrim(
+                        1.0f,
+                        1.0f,
+                        22.0f,
+                        22.0f,
+                        5.0f,
+                        CartyTintRole.INK,
+                        null,
+                        0.0f,
+                        1.0f,
+                        false,
+                    ),
+                    CartyVectorPrim.PathPrim(
+                        "M2 8l4 5 6-9 6 9 4-5-3 12H5ZM5 17h14M12 9l2 4-2 3-2-3Z",
+                        null,
+                        CartyTintRole.LIGHT,
+                        1.65f,
+                        true,
+                        true,
+                        1.0f,
+                        false,
+                    ),
+                ),
+            "C08_SUNBEAM_SOCIAL_ICON" to
+                listOf<CartyVectorPrim>(
+                    CartyVectorPrim.RectPrim(
+                        1.0f,
+                        1.0f,
+                        22.0f,
+                        22.0f,
+                        5.0f,
+                        CartyTintRole.INK,
+                        null,
+                        0.0f,
+                        1.0f,
+                        false,
+                    ),
+                    CartyVectorPrim.PathPrim(
+                        "M12 6a6 6 0 1 0 0 12a6 6 0 1 0 0-12M12 1v3m0 16v3M1 12h3m16 0h3M4 4l3 " +
+                            "3m10 10 3 3M4 20l3-3m10-10 3-3",
+                        null,
+                        CartyTintRole.LIGHT,
+                        1.65f,
+                        true,
+                        true,
+                        1.0f,
+                        false,
+                    ),
+                ),
+            "C08_FAIRY_GARDEN_ICON" to
+                listOf<CartyVectorPrim>(
+                    CartyVectorPrim.RectPrim(
+                        1.0f,
+                        1.0f,
+                        22.0f,
+                        22.0f,
+                        5.0f,
+                        CartyTintRole.INK,
+                        null,
+                        0.0f,
+                        1.0f,
+                        false,
+                    ),
+                    CartyVectorPrim.PathPrim(
+                        "M12 12Q2 1 2 8Q0 15 12 12Q1 15 5 21Q11 25 12 12Q23 15 19 21Q13 25 12 1" +
+                            "2Q24 15 22 8Q22 1 12 12M12 8v13",
+                        null,
+                        CartyTintRole.LIGHT,
+                        1.65f,
+                        true,
+                        true,
+                        1.0f,
+                        false,
+                    ),
+                ),
+            "C08_NEON_HEARTS_ICON" to
+                listOf<CartyVectorPrim>(
+                    CartyVectorPrim.RectPrim(
+                        1.0f,
+                        1.0f,
+                        22.0f,
+                        22.0f,
+                        5.0f,
+                        CartyTintRole.INK,
+                        null,
+                        0.0f,
+                        1.0f,
+                        false,
+                    ),
+                    CartyVectorPrim.PathPrim(
+                        "M12 21C4 16 1 12 3 6Q7 2 12 9Q17 2 21 6C23 12 20 16 12 21ZM3 13h6l2-4 3 8 2-4h5",
+                        null,
+                        CartyTintRole.LIGHT,
+                        1.65f,
+                        true,
+                        true,
+                        1.0f,
+                        false,
+                    ),
+                ),
+            "C08_STARLIGHT_STAGE_ICON" to
+                listOf<CartyVectorPrim>(
+                    CartyVectorPrim.RectPrim(
+                        1.0f,
+                        1.0f,
+                        22.0f,
+                        22.0f,
+                        5.0f,
+                        CartyTintRole.INK,
+                        null,
+                        0.0f,
+                        1.0f,
+                        false,
+                    ),
+                    CartyVectorPrim.PathPrim(
+                        "M12 2l3 7 8 1-6 5 2 7-7-4-7 4 2-7-6-5 8-1ZM12 2v16M1 10l18 12M23 10L5 22",
+                        null,
+                        CartyTintRole.LIGHT,
+                        1.65f,
                         true,
                         true,
                         1.0f,

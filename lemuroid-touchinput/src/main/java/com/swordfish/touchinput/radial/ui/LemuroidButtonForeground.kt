@@ -58,7 +58,7 @@ fun LemuroidButtonForeground(
                     !enabled -> theme.palette.trim.copy(alpha = 0.35f)
                     focused -> theme.palette.focus
                     active -> theme.palette.accent
-                    else -> theme.palette.trim
+                    else -> theme.palette.controlOutline ?: theme.palette.trim
                 }
             val surface =
                 if (enabled) theme.foregroundFill(active) else theme.palette.button.copy(alpha = 0.38f)

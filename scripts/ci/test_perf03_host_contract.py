@@ -272,6 +272,7 @@ int main() {
     assert(gameplayAudio.percent() == 100);
 
     // One partial field formerly escaped, followed by padding. Preserve it until primed.
+    audio.gameplayGain.reset(gameplayAudio.percent());
     cartdeck::trilogy.start(true);
     Audio::resetPerformanceCounters();
     audio.onAudioReady(nullptr, output, 4);
@@ -282,9 +283,37 @@ int main() {
     assert(!cartdeck::trilogy.priming);
     audio.fifoBuffer->readable = 2;
     audio.onAudioReady(nullptr, output, 4);
-    assert(cartdeck::trilogy.priming && Audio::performanceCounters()[2] == 3);
+    assert(!cartdeck::trilogy.priming && Audio::performanceCounters()[2] == 3);
+    output[0] = 0;
     audio.onAudioReady(nullptr, output, 4);
-    assert(cartdeck::trilogy.holds == 2 && Audio::performanceCounters()[2] == 3);
+    assert(output[0] == 17 && cartdeck::trilogy.holds == 1 && Audio::performanceCounters()[2] == 6);
+    // Identical 48 kHz input bursts, 566 permille synthetic producer. Count
+    // withheld real PCM separately from empty producer slots. No new samples.
+    for (bool legacy : {true,false}) {
+        cartdeck::trilogy.start(true);
+        int queued = 0, withheld = 0, produced = 0, played = 0, longest = 0, gap = 0;
+        for (int tick=0; tick<11000; ++tick) {
+            const int target = tick * 192 * 566 / 1000 / 801 * 801;
+            queued += target - produced;
+            produced = target;
+            if (tick == 100) gap = longest = 0;
+            if (cartdeck::trilogy.hold(queued,6400,192,801)) {
+                if (queued >= 192) ++withheld;
+                longest = std::max(longest,++gap);
+                continue;
+            }
+            const int read = std::min(queued,192);
+            queued -= read;
+            played += read;
+            if (read) gap = 0; else longest = std::max(longest,++gap);
+            if (legacy && read < 192) cartdeck::trilogy.priming = true;
+        }
+        assert(played + queued == produced);
+        assert(legacy ? withheld > 100 : withheld < 10);
+        assert(legacy ? longest >= 10 : longest <= 3);
+        std::printf("566 permille burst fixture legacy=%d held_with_full_callback=%d longest_after_warmup_ms=%d played=%d\n",
+                    legacy, withheld, 4 * longest, played);
+    }
     for (int request : {192, 1280}) {
         // 60/1.001 Hz, 48 kHz. Sweep initial callback phase for 10 seconds.
         for (int phase = 0; phase < 800; phase += 8) {

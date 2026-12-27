@@ -227,7 +227,7 @@ internal fun StorageManagerPanel(
             val item = rows.find { it.game.cartridgeId == detail }
             if (uri != null && item != null) {
                 perform(
-                    if (item.offline) StorageAction.RESTORE else StorageAction.LINK,
+                    if (item.offline || item.missingFolder) StorageAction.RESTORE else StorageAction.LINK,
                     listOf(item),
                     uri,
                 )
@@ -255,6 +255,17 @@ internal fun StorageManagerPanel(
     when (section) {
         "Overview" -> {
             StorageOverview(snapshot, data.first, policy.reserve, warn)
+            val affected = rows.filter { it.recovery != null }
+            if (affected.isNotEmpty()) {
+                VaultSection("Installation recovery · ${affected.size}")
+                affected.take(5).forEach { row ->
+                    SystemToolRow(row.game.title, requireNotNull(row.recovery)) {
+                        section = "Installed library"
+                        detail = row.game.cartridgeId
+                    }
+                }
+                OutlinedButton(onClick = refresh, enabled = job == null) { Text("Recheck original storage") }
+            }
             Button(onClick = {
                 section = "Installed library"
             }, modifier = Modifier.fillMaxWidth()) { Text("Installed library · ${rows.size} cartridges") }
@@ -403,6 +414,10 @@ internal fun StorageManagerPanel(
                 val id = game.cartridgeId
                 TextButton(onClick = { detail = null }) { Text("‹ All cartridges") }
                 StorageGameCard(item, null, { detail = null }) { }
+                item.recovery?.let {
+                    Text(it)
+                    OutlinedButton(onClick = refresh, enabled = job == null) { Text("Recheck original storage") }
+                }
                 Text("Installation date · " + date(item.installed))
                 Text("Recovery archive · " + (item.source ?: "No linked archive"))
                 Text("Potential offload · " + size(item.recoverable))
@@ -417,10 +432,18 @@ internal fun StorageManagerPanel(
                         toggle(key)
                     }) { Text((if (prefs.getBoolean(key, false)) "Unprotect " else "Protect ") + label) }
                 }
-                if (item.managed && lifecycle != null) {
+                if (item.managed && lifecycle != null && (item.recovery == null || item.missingFolder)) {
                     OutlinedButton(onClick = {
                         picker.launch(arrayOf("*/*"))
-                    }) { Text(if (item.offline) "Reinstall from archive…" else "Connect original archive") }
+                    }) {
+                        Text(
+                            if (item.offline || item.missingFolder) {
+                                "Reinstall from archive…"
+                            } else {
+                                "Connect original archive"
+                            },
+                        )
+                    }
                     if (item.offline || item.removable) {
                         for (action in if (item.offline) {
                             listOf(

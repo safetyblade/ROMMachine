@@ -89,11 +89,11 @@ class MiniatureCartComponentsTest {
             }
         }
         assertEquals(24, JuniorCartPreset.values().map { it.identity }.distinct().size)
-        assertEquals(70, StandardCartPreset.values().size)
-        assertEquals(67, CartIllustratedIcon.values().size)
-        assertEquals(listOf(32, 22, 65, 63, 67, 55), CartBuilderCategory.values().map { cartOptions(it, initial).size })
+        assertEquals(82, StandardCartPreset.values().size)
+        assertEquals(79, CartIllustratedIcon.values().size)
+        assertEquals(listOf(32, 22, 77, 75, 79, 67), CartBuilderCategory.values().map { cartOptions(it, initial).size })
         assertEquals(
-            217,
+            253,
             CartyExpansionVectors.bodies.size +
                 CartyExpansionVectors.expressions.size +
                 CartyExpansionVectors.accessories.size +

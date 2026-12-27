@@ -292,7 +292,14 @@ internal fun PlayerBannerCard(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             ProfileIdentityArtwork(identity, "Player CARTY for $playerName", Modifier.size(68.dp))
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            val bright = banner.id.startsWith("c08-") && !highContrast
+            val caption =
+                if (bright) {
+                    Modifier.background(start.copy(alpha = .96f), RoundedCornerShape(8.dp)).padding(6.dp)
+                } else {
+                    Modifier
+                }
+            Column(Modifier.weight(1f).then(caption), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(
                     playerName,
                     style =
@@ -311,7 +318,7 @@ internal fun PlayerBannerCard(
                 Text(
                     banner.title,
                     style = MaterialTheme.typography.labelMedium,
-                    color = readableColor(accent, listOf(start, end), 3f),
+                    color = readableColor(accent, listOf(start, end), if (bright)4.5f else 3f),
                 )
             }
         }
@@ -590,7 +597,15 @@ internal fun CoordinatedLivePreview(
         }
         when (mode) {
             StudioPreviewMode.SHELF -> CartdeckAppearancePreview(appearance, height = compactHeight)
-            StudioPreviewMode.HANDHELD -> CartdeckConsoleHardwarePreview(appearance, height = compactHeight)
+            StudioPreviewMode.HANDHELD -> {
+                if (appearance.authoredDetails(false).isNotEmpty() || padKeys.values.any { it in appearance.custom } ||
+                    appearance.lighting.zoneOverrides.isNotEmpty()
+                ) {
+                    StudioProductionHandheldPreview(appearance, StudioHandheldSystem.SNES, false, compactHeight)
+                } else {
+                    CartdeckConsoleHardwarePreview(appearance, height = compactHeight)
+                }
+            }
             StudioPreviewMode.APPLICATION -> CartdeckApplicationUiPreview(appearance, height = compactHeight)
         }
     }
@@ -1008,6 +1023,9 @@ internal fun CustomisationStudioScreen(
             ) {
                 val isExpanded = maxWidth >= 840.dp
                 val isMedium = maxWidth >= 600.dp && maxWidth < 840.dp
+                val sideCharacter = maxWidth > maxHeight
+                val characterWidth = (maxWidth * 0.29f).coerceAtMost(256.dp)
+                val characterSize = (maxHeight * 0.22f).coerceAtMost(176.dp)
                 val isShortLandscape = maxWidth > maxHeight && maxHeight < 480.dp
                 val twoPane = isMedium || isExpanded || isShortLandscape
                 val tileColumns =
@@ -1171,6 +1189,10 @@ internal fun CustomisationStudioScreen(
                                     statusMessage = null
                                 },
                                 onPickColour = { pickerRole = it },
+                                onMatchDetails = {
+                                    overrides.putAll(it)
+                                    modified = true
+                                },
                                 onResetRole = { role ->
                                     overrides.remove(role)
                                     modified = true
@@ -1438,19 +1460,15 @@ internal fun CustomisationStudioScreen(
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
-                        TextButton(
-                            onClick = {
-                                context.startActivity(
-                                    com.swordfish.lemuroid.app.mobile.feature.help.HelpCentreActivity.intent(
-                                        context = context,
-                                        articleId = "customisation_levels",
-                                    ),
-                                )
-                            },
-                            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp),
-                            modifier = Modifier.heightIn(min = 48.dp),
+                        com.swordfish.lemuroid.app.mobile.feature.main.ProductHelpIcon(
+                            MaterialTheme.colorScheme.primary,
                         ) {
-                            Text("Help", maxLines = 1, softWrap = false)
+                            context.startActivity(
+                                com.swordfish.lemuroid.app.mobile.feature.help.HelpCentreActivity.intent(
+                                    context = context,
+                                    articleId = "customisation_levels",
+                                ),
+                            )
                         }
                         TextButton(
                             onClick = { requestClose() },
@@ -1478,11 +1496,33 @@ internal fun CustomisationStudioScreen(
                                 ),
                         )
                     }
+                    val editingCarty = destination == StudioDestination.MY_CARTY
+                    if (editingCarty && !sideCharacter) {
+                        Box(Modifier.fillMaxWidth().height(characterSize), contentAlignment = Alignment.Center) {
+                            ProfileIdentityArtwork(
+                                cartyDraft,
+                                "Live CARTY preview for $playerName",
+                                Modifier.size(characterSize),
+                            )
+                        }
+                    }
                     // Body area: Expanded (3-col rail + editor + preview), Medium/ShortLandscape (2-col), Compact (1-col)
                     Row(
                         modifier = Modifier.fillMaxWidth().weight(1f),
                         horizontalArrangement = Arrangement.spacedBy(0.dp),
                     ) {
+                        if (editingCarty && sideCharacter) {
+                            Box(
+                                Modifier.width(characterWidth).fillMaxHeight(),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                ProfileIdentityArtwork(
+                                    cartyDraft,
+                                    "Live CARTY preview for $playerName",
+                                    Modifier.size(224.dp),
+                                )
+                            }
+                        }
                         if (isExpanded && !isShortLandscape && destination != StudioDestination.FULL_PREVIEW) {
                             Column(
                                 modifier =
@@ -1596,7 +1636,7 @@ internal fun CustomisationStudioScreen(
                                     },
                                     compactHeight =
                                         if (isShortLandscape) {
-                                            (this@BoxWithConstraints.maxHeight - 234.dp).coerceIn(96.dp, 170.dp)
+                                            (this@BoxWithConstraints.maxHeight - 266.dp).coerceIn(96.dp, 170.dp)
                                         } else {
                                             230.dp
                                         },
@@ -1672,6 +1712,7 @@ internal fun CustomisationStudioScreen(
                 )
             val current =
                 overrides[role]?.let { Color(it.toInt()) }
+                    ?: (if (baseKey in detailLabels) currentDraft().detailInk(baseKey) ?: baseRoles["accent"] else null)
                     ?: overrides[baseKey]?.let { Color(it.toInt()) } ?: baseRoles[baseKey]
                     ?: MaterialTheme.colorScheme.surface
             StudioColourPickerDialog(
@@ -2182,7 +2223,9 @@ private fun StudioDesignerCollectionsContent(
         singleLine = true,
         modifier = Modifier.fillMaxWidth(),
     )
-    WorkshopTabs(listOf("All", "Console Heritage", "Classic", "Gaming Worlds", "Heritage"), filter, { it }, onFilter)
+    WorkshopTabs(listOf("All", "Bright Editions", "Console Heritage", "Classic", "Gaming Worlds", "Heritage"), filter, {
+        it
+    }, onFilter)
     val query = search.trim().lowercase()
     val filtered =
         CartdeckCuratedDesigns.designerCollections.filter { design ->
@@ -2196,10 +2239,11 @@ private fun StudioDesignerCollectionsContent(
                                 CartdeckCuratedDesigns.ARCANA_GILDED_ID,
                                 CartdeckCuratedDesigns.WILDBOUND_FORGE_ID,
                             )
+                    "Bright Editions" -> design.id in Studio06.details
                     "Console Heritage" -> design.id in Studio06.platforms
                     "Heritage" -> design.heritage
                     "Gaming Worlds" ->
-                        !design.heritage &&
+                        !design.heritage && design.id !in Studio06.details &&
                             design.id !in
                             listOf(
                                 CartdeckCuratedDesigns.SIGNATURE_ID,
@@ -2212,6 +2256,7 @@ private fun StudioDesignerCollectionsContent(
             val matchesQuery =
                 query.isEmpty() ||
                     design.title.lowercase().contains(query) ||
+                    (design.id in Studio06.details && "bright editions".contains(query)) ||
                     Studio06.platforms[design.id]?.lowercase()?.contains(query) == true ||
                     design.description.lowercase().contains(query) ||
                     design.materialSummary.lowercase().contains(query)
@@ -2423,6 +2468,7 @@ private fun StudioCreatorWorkshopContent(
     onRecipe: (String, Map<String, Long>) -> Unit,
     onSelectBaseEdition: (String) -> Unit,
     onPickColour: (String) -> Unit,
+    onMatchDetails: (Map<String, Long>) -> Unit,
     onResetRole: (String) -> Unit,
     original: CartdeckCuratedDesign?,
     onRestoreOriginal: (CartdeckCuratedDesign) -> Unit,
@@ -2452,6 +2498,16 @@ private fun StudioCreatorWorkshopContent(
         OutlinedButton(onClick = { onRestoreOriginal(original) }) { Text("Reset to Original Design") }
     }
     TextButton(onClick = onResetCategory) { Text("Restore applied " + domain.title.lowercase()) }
+    if (domain == CreatorDomain.HARDWARE || domain == CreatorDomain.CARTRIDGES) {
+        DetailWorkshop(
+            draft,
+            domain == CreatorDomain.CARTRIDGES,
+            baseRoles,
+            onPickColour,
+            onResetRole,
+            onMatchDetails,
+        )
+    }
     val effectiveHardware = draft.forHandheld()
     val recipes =
         when (domain) {
@@ -2648,7 +2704,8 @@ private fun StudioCreatorWorkshopContent(
             WorkshopGrid(Lettering.entries) { letter, modifier ->
                 WorkshopTile(modifier, letter.name, draft.lettering[area] == letter, {
                     val rest = draft.lettering.choices - area
-                    onType(WorkshopType(if (letter == Lettering.Original) rest else rest + (area to letter)))
+                    val inherited = letter == Lettering.Original && area != TypeArea.Interface
+                    onType(WorkshopType(if (inherited) rest else rest + (area to letter)))
                 }) {
                     Text(
                         "Aa 08",
@@ -2739,6 +2796,9 @@ private fun StudioCreatorWorkshopContent(
                         Text(title)
                     }
                 }
+                NeonWorkshop(lighting, onUpdateLighting, onPreviewMode)
+            } else {
+                Text("Choose a recipe, then select Static or a feedback mode to turn on lighting.")
             }
             Text("Lighting recipes", style = MaterialTheme.typography.titleMedium)
             val options =
@@ -2746,14 +2806,14 @@ private fun StudioCreatorWorkshopContent(
                     "lighting",
                     ProductionRecipes.lighting,
                     ProductionRecipes.lighting.firstOrNull {
-                        it.third == lighting
+                        lighting.choose(it.third) == lighting
                     }?.first,
                     { it.first },
                     { it.second },
                 )
             WorkshopGrid(options) { (_, name, recipe), modifier ->
-                WorkshopTile(modifier, name, lighting == recipe, {
-                    onUpdateLighting(recipe)
+                WorkshopTile(modifier, name, lighting.choose(recipe) == lighting, {
+                    onUpdateLighting(lighting.choose(recipe))
                     onPreviewMode(
                         if (recipe.zones.any {
                                 it in
@@ -2974,7 +3034,6 @@ private fun StudioMyCartyContent(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        ProfileIdentityArtwork(identity, "Live CARTY preview for $playerName", Modifier.size(168.dp))
         Text(playerName, style = ProductType(LocalShelfAppearance.current.lettering).player)
         if (!canEdit) {
             Text(
@@ -3325,7 +3384,7 @@ private fun <T> WorkshopGrid(
 }
 
 @Composable
-private fun <T> WorkshopTabs(
+internal fun <T> WorkshopTabs(
     items: List<T>,
     active: T,
     title: (T) -> String,
@@ -3433,7 +3492,21 @@ private fun LightSample(
             size = androidx.compose.ui.geometry.Size(5.dp.toPx(), size.height * .5f),
         )
         if (!contrast && light.zones.isNotEmpty() && light.mode != CartdeckLighting.MODE_OFF) {
-            drawLightingFinish(track, light.tint(accent), light.finish, track.inflate(size.height * .25f))
+            if (light.zoneOverrides.isEmpty()) {
+                drawLightingFinish(track, light.tint(accent), light.finish, track.inflate(size.height * .25f))
+            } else {
+                val zones = light.zones.toList()
+                val width = track.width / zones.size
+                zones.forEachIndexed { i, id ->
+                    val rect = track.copy(left = track.left + i * width, right = track.left + (i + 1) * width)
+                    val z = light.zone(id)
+                    if (id == CartdeckLighting.SHELF_RAIL) {
+                        drawNeonRail(rect, rect, light, accent)
+                    } else {
+                        drawLightingFinish(rect, z.tint(accent), z.finish, rect)
+                    }
+                }
+            }
         }
     }
 }

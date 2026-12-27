@@ -11,6 +11,8 @@ import com.swordfish.lemuroid.app.mobile.feature.shelf.CartdeckSurfaceDesign
 import com.swordfish.lemuroid.app.mobile.feature.shelf.OverlayRecipe
 import com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfAppearance
 import com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfStore
+import com.swordfish.lemuroid.app.mobile.feature.shelf.detailInk
+import com.swordfish.lemuroid.app.mobile.feature.shelf.detailLabels
 import com.swordfish.lemuroid.app.mobile.feature.shelf.forHandheld
 import com.swordfish.lemuroid.app.mobile.feature.shelf.readableColor
 import com.swordfish.touchinput.radial.CartdeckPadPalette
@@ -71,6 +73,12 @@ internal fun resolveCartdeckAppearance(
         }
     val tokens =
         base.copy(
+            housingPattern = effective.patternId,
+            housingSeal = effective.stampId,
+            details =
+                (detailLabels.keys - "cartDetailInk").mapNotNull { key ->
+                    effective.detailInk(key)?.let { key to it }
+                }.toMap(),
             chassis = effective.appearanceColour("chassis", base.chassis),
             secondary = effective.appearanceColour("secondary", base.secondary),
             bezel = effective.appearanceColour("bezel", base.bezel),
@@ -88,7 +96,7 @@ internal fun resolveCartdeckAppearance(
         controllerPalette =
             CartdeckPadPalette(
                 chassis = tokens.chassis,
-                trim = tokens.secondary,
+                trim = tokens.secondary, controlOutline = tokens.details["controlOutline"],
                 bezel = tokens.bezel,
                 button = tokens.button,
                 accent = tokens.accent,

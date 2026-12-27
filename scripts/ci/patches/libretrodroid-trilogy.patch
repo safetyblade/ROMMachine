@@ -14,7 +14,7 @@ index cf7a0b8..946e25a 100644
 +        return oboe::DataCallbackResult::Continue;
 +    }
      const int32_t read = fifoBuffer->readNow(temporaryAudioBuffer.get(), requestedSamples);
-+    if (read < requestedSamples && cartdeck::trilogy.active) cartdeck::trilogy.priming = true;
++    // Prime only on start or resume. A short read must not gate the next available PCM.
      if (read < 0) std::fill_n(temporaryAudioBuffer.get(), requestedSamples, 0);
 diff --git a/libretrodroid/src/main/cpp/environment.cpp b/libretrodroid/src/main/cpp/environment.cpp
 index e6067a3..52c6ffd 100644

@@ -221,9 +221,15 @@ internal class ManagedArchive(private val context: Context, private val db: Retr
                         digest.update(hash)
                     }
                     check(UUID.nameUUIDFromBytes(digest.digest()).toString() == game.cartridgeId) {
-                        "Archive revision changed. Select the exact original. Your cartridge is still offloaded."
+                        "Archive revision changed. Select the exact original. Your cartridge is unchanged."
                     }
                     currentCoroutineContext().ensureActive()
+                    check(
+                        archiveDirectory(context, game) == live &&
+                            java.nio.file.Files.notExists(live.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS),
+                    ) {
+                        "Installation storage changed. Recheck before retrying."
+                    }
                     check(pending.renameTo(live)) { "Cannot publish the restored game." }
                     policy.mark(game.cartridgeId, false)
                 } finally {

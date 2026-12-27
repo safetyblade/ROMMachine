@@ -36,6 +36,9 @@ internal data class CartdeckEditionTokens(
     val focus: Color,
     val focusOnChassis: Color,
     val focusOnSecondary: Color,
+    val details: Map<String, Color> = emptyMap(),
+    val housingPattern: String = "none",
+    val housingSeal: String = "none",
 )
 
 /** Resolve a palette on demand; the caller's Compose state owns reactivity. */

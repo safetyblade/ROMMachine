@@ -245,7 +245,12 @@ internal fun DrawScope.drawCartdeckSurfaceDesign(
     clearance: Float,
     stampSeatOverride: Rect? = null,
     finishId: String = CartdeckSurfaceDesign.FINISH_NONE,
+    patternTint: Color? = null,
+    sealTint: Color? = null,
+    repeatLimit: Float = Float.POSITIVE_INFINITY,
 ) {
+    val patternColour = patternTint ?: lineColour
+    val sealColour = sealTint ?: stampColour
     val recipe = OverlayRecipe.patterns[patternId]
     val mark = OverlayRecipe.seals[stampId]
     if (finishId != CartdeckSurfaceDesign.FINISH_NONE) {
@@ -253,7 +258,7 @@ internal fun DrawScope.drawCartdeckSurfaceDesign(
             finishId = finishId,
             frame = frame,
             exclusions = exclusions,
-            textureTint = lineColour,
+            textureTint = patternColour,
             skipTexture = recipe != null && recipe.finish == finishId,
             highContrast = false,
         )
@@ -264,14 +269,15 @@ internal fun DrawScope.drawCartdeckSurfaceDesign(
         // relative density, otherwise every tile crosses a protected control or screen.
         val repeat =
             recipe?.let {
-                minOf(it.repeatDp.dp.toPx(), frame.width / 5f, frame.height / 5f)
+                minOf(it.repeatDp.dp.toPx(), frame.width / 5f, frame.height / 5f).coerceAtMost(repeatLimit)
             } ?: cellSize
         CartdeckSurfaceDesign.safeTiles(frame, exclusions, repeat, clearance).forEach { tile ->
             if (approvedVectorPattern != null) {
                 val tint =
                     recipe?.let {
-                        Color(if (lineColour.luminance() > 0.5f) it.secondary else it.ink).copy(alpha = it.opacity)
-                    } ?: lineColour.copy(alpha = 0.16f)
+                        val authored = if (lineColour.luminance() > 0.5f) it.secondary else it.ink
+                        (patternTint ?: Color(authored)).copy(alpha = it.opacity)
+                    } ?: patternColour.copy(alpha = 0.16f)
                 drawTile64(approvedVectorPattern, tile, tint)
             } else {
                 val cx = tile.center.x
@@ -279,14 +285,14 @@ internal fun DrawScope.drawCartdeckSurfaceDesign(
                 val stroke = maxOf(1f, tile.width * 0.035f)
                 when (patternId) {
                     CartdeckSurfaceDesign.PATTERN_TACTICAL_GRID -> {
-                        val colour = lineColour.copy(alpha = 0.19f)
+                        val colour = patternColour.copy(alpha = 0.19f)
                         drawLine(colour, Offset(tile.left, cy), Offset(tile.right, cy), stroke)
                         drawLine(colour, Offset(cx, tile.top), Offset(cx, tile.bottom), stroke)
                         drawCircle(colour, radius = stroke * 1.5f, center = tile.center)
                     }
                     CartdeckSurfaceDesign.PATTERN_DIAGONAL -> {
                         drawLine(
-                            lineColour.copy(alpha = 0.22f),
+                            patternColour.copy(alpha = 0.22f),
                             Offset(tile.left + tile.width * 0.12f, tile.bottom - tile.height * 0.1f),
                             Offset(tile.right - tile.width * 0.12f, tile.top + tile.height * 0.1f),
                             strokeWidth = stroke * 1.7f,
@@ -302,7 +308,7 @@ internal fun DrawScope.drawCartdeckSurfaceDesign(
                                 lineTo(tile.left + tile.width * 0.25f, tile.bottom - tile.height * 0.19f)
                                 close()
                             }
-                        drawPath(silhouette, lineColour.copy(alpha = 0.14f))
+                        drawPath(silhouette, patternColour.copy(alpha = 0.14f))
                     }
                     CartdeckSurfaceDesign.PATTERN_ARCANA -> {
                         val diamond =
@@ -313,8 +319,8 @@ internal fun DrawScope.drawCartdeckSurfaceDesign(
                                 lineTo(tile.left + tile.width * 0.22f, cy)
                                 close()
                             }
-                        drawPath(diamond, lineColour.copy(alpha = 0.22f), style = Stroke(stroke))
-                        drawCircle(lineColour.copy(alpha = 0.2f), stroke * 1.5f, tile.center)
+                        drawPath(diamond, patternColour.copy(alpha = 0.22f), style = Stroke(stroke))
+                        drawCircle(patternColour.copy(alpha = 0.2f), stroke * 1.5f, tile.center)
                     }
                     CartdeckSurfaceDesign.PATTERN_CONTOUR -> {
                         repeat(3) { index ->
@@ -324,12 +330,12 @@ internal fun DrawScope.drawCartdeckSurfaceDesign(
                                     moveTo(tile.left + tile.width * 0.08f, y)
                                     quadraticBezierTo(cx, y - tile.height * 0.15f, tile.right - tile.width * 0.08f, y)
                                 }
-                            drawPath(contour, lineColour.copy(alpha = 0.18f), style = Stroke(stroke))
+                            drawPath(contour, patternColour.copy(alpha = 0.18f), style = Stroke(stroke))
                         }
                     }
                     CartdeckSurfaceDesign.PATTERN_PIXEL -> {
                         drawRect(
-                            lineColour.copy(alpha = 0.22f),
+                            patternColour.copy(alpha = 0.22f),
                             topLeft = Offset(tile.left + tile.width * 0.2f, tile.top + tile.height * 0.22f),
                             size = androidx.compose.ui.geometry.Size(tile.width * 0.33f, tile.height * 0.33f),
                         )
@@ -355,14 +361,14 @@ internal fun DrawScope.drawCartdeckSurfaceDesign(
             approvedVectorStamp,
             stamp,
             mark?.let {
-                Color(it.engraving).copy(alpha = it.stampOpacity)
-            } ?: stampColour.copy(alpha = 0.55f),
+                (sealTint ?: Color(it.engraving)).copy(alpha = it.stampOpacity)
+            } ?: sealColour.copy(alpha = 0.55f),
         )
         return
     }
     val center = stamp.center
     val radius = minOf(stamp.width, stamp.height) * 0.38f
-    val ink = stampColour.copy(alpha = 0.72f)
+    val ink = sealColour.copy(alpha = 0.72f)
     val stroke = maxOf(1f, radius * 0.12f)
     when (stampId) {
         CartdeckSurfaceDesign.STAMP_CHEVRON -> {
