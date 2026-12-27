@@ -3,7 +3,6 @@ package com.swordfish.lemuroid.app.mobile.feature.cartvault
 import android.content.Context
 import android.net.Uri
 import androidx.room.withTransaction
-import com.swordfish.lemuroid.app.shared.library.insertManaged
 import com.swordfish.lemuroid.lib.library.GameSystem
 import com.swordfish.lemuroid.lib.library.NativeGameSystems
 import com.swordfish.lemuroid.lib.library.db.RetrogradeDatabase
@@ -110,6 +109,21 @@ internal fun InputStream.digestTo(
     }
     require(total > 0) { "The provider returned an empty file. Download it locally and retry." }
     return hash.digest().joinToString("") { "%02x".format(it) }
+}
+
+/** Caller owns the publication transaction. Archive and edition IDs are content derived. */
+internal fun RetrogradeDatabase.insertManaged(game: Game): Int {
+    check(inTransaction())
+    val retired = retiredCartridgeDao()
+    val prior = retired.selectAll().singleOrNull { it.cartridgeId == game.cartridgeId }
+    if (prior != null) {
+        check(prior.removedFiles == null && prior.systemId == game.systemId) {
+            "Restore the existing cartridge from Game Library before installing again."
+        }
+        retired.delete(listOf(prior))
+    }
+    val candidate = prior?.restore(game)?.copy(title = game.title) ?: game
+    return gameDao().insert(listOf(candidate)).single().toInt().also { check(it > 0) }
 }
 
 internal class Editions(context: Context, val db: RetrogradeDatabase) {

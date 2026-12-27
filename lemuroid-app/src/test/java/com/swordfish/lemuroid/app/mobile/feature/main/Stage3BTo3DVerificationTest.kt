@@ -723,6 +723,19 @@ class Stage3BTo3DVerificationTest {
     fun bothArchiveRoutesUseSameInstaller() {
         val db = Room.inMemoryDatabaseBuilder(compose.activity, RetrogradeDatabase::class.java).build()
         try {
+            // Observe both asynchronous Room reads before navigating away or closing the fixture.
+            runBlocking(kotlinx.coroutines.Dispatchers.IO) {
+                val row =
+                    com.swordfish.lemuroid.lib.library.db.entity.RetiredCartridge
+                        .fromGame(sampleGames().first(), 1L).copy(removedFiles = "[]")
+                db.retiredCartridgeDao().insert(listOf(row))
+            }
+
+            fun awaitLibrary() {
+                compose.waitUntil(15000) {
+                    compose.onAllNodesWithText("Removed games · 1").fetchSemanticsNodes().size == 1
+                }
+            }
             compose.setContent {
                 CartridgeLibraryTheme {
                     com.swordfish.lemuroid.app.mobile.feature.cartvault.CartvaultScreen(
@@ -736,10 +749,12 @@ class Stage3BTo3DVerificationTest {
             }
             compose.onNodeWithText("Install from archive").assertDoesNotExist()
             compose.onNodeWithText("Game Library").performScrollTo().performClick()
+            awaitLibrary()
             compose.onNodeWithText("Install from archive").performScrollTo().performClick()
             compose.onNodeWithText("Choose ZIP or 7z").assertIsDisplayed()
             capture("graphics-archive")
             compose.onNodeWithText("‹ Library").performClick()
+            awaitLibrary()
             compose.onNodeWithText("Install from archive").performScrollTo().assertIsDisplayed()
         } finally {
             db.close()
