@@ -12,10 +12,12 @@ import com.swordfish.lemuroid.lib.library.DiscReferences
 import com.swordfish.lemuroid.lib.library.db.RetrogradeDatabase
 import com.swordfish.lemuroid.lib.library.db.entity.Game
 import com.swordfish.lemuroid.lib.saves.safesave.SaveStorageLease
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import java.io.DataInputStream
 import java.io.File
 import java.util.UUID
@@ -212,7 +214,9 @@ internal class StorageLifecycle(
                                 (action == StorageAction.UNINSTALL && edition),
                         )
                         checkNotNull(SaveStorageLease.acquire(context)) { "Wait for SafeSave to finish." }.use {
-                            deleter.delete(row, deleteProgress = false)
+                            currentCoroutineContext().ensureActive()
+                            // Once a provider commits a deletion, finish retiring this exact row.
+                            withContext(NonCancellable) { deleter.delete(row, deleteProgress = false) }
                         }
                     }
                 },

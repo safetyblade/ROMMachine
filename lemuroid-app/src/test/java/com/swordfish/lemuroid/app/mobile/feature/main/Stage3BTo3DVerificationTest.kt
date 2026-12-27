@@ -798,13 +798,14 @@ class Stage3BTo3DVerificationTest {
 
     @Test
     fun distinctRemovalActions() {
+        val game = androidx.compose.runtime.mutableStateOf(sampleGames().first())
         var action = ""
         compose.setContent {
             CartridgeLibraryTheme {
                 androidx.compose.material3.Surface {
                     androidx.compose.foundation.layout.Column {
                         MainGameContextActions(
-                            sampleGames().first(), "More actions", {}, {}, emptyList(), { _, _ -> },
+                            game.value, "More actions", {}, {}, emptyList(), { _, _ -> },
                             false, {}, { _, _ -> }, {}, { _, _ -> }, {}, onHideFromShelf = { action = "hide" },
                             onRemoveRegistration = { action = "remove" }, onDeleteGame = { action = "uninstall" },
                         )
@@ -817,6 +818,14 @@ class Stage3BTo3DVerificationTest {
         assertTrue(action == "hide")
         compose.onNodeWithText("Remove from library").performClick()
         assertTrue(action == "remove")
+        compose.onNodeWithText("Uninstall game").assertDoesNotExist()
+        compose.onNodeWithText("Delete source file").performClick()
+        assertTrue(action == "uninstall")
+        compose.runOnIdle {
+            action = ""
+            game.value = game.value.copy(fileUri = "file:///private/cartvault-installed/edition/game.chd")
+        }
+        compose.onNodeWithText("Delete source file").assertDoesNotExist()
         compose.onNodeWithText("Uninstall game").performClick()
         assertTrue(action == "uninstall")
     }

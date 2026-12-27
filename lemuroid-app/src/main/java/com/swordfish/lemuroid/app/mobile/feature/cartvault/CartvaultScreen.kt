@@ -536,6 +536,7 @@ private fun ManagedStorage(
         measured = true
     }
     Text("Storage Manager", style = MaterialTheme.typography.titleLarge)
+    if (last != null && !measured) Text("Updating storage…")
     if (last != null && measured && result?.isFailure == true) {
         Text("Showing previous totals. Check your drives and retry before making changes.")
         OutlinedButton(onClick = { revision++ }) { Text("Retry storage scan") }

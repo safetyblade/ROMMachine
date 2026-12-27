@@ -666,6 +666,16 @@ class GameDeleterTest {
                 journal.reconcile(after, shelf, db.retiredCartridgeDao().selectAll())
                 assertFalse(journal.pending())
                 assertTrue(File(folder, current.fileName).readBytes().contentEquals(bytes))
+                val linked = inventory.single { it.game.fileUri == provider.files.single().uri.toString() }
+                val storage = StorageLifecycle(context, db, deleter(db, { error("must keep source") }))
+                storage.removeOne(linked, StorageAction.DETACH)
+                db.close()
+                db = open()
+                createLibrary(db, provider).indexLibrary()
+                assertEquals(null, db.gameDao().selectByCartridgeId(linked.game.cartridgeId))
+                assertEquals(id, db.gameDao().selectByCartridgeId(id)?.cartridgeId)
+                assertTrue(File(folder, current.fileName).readBytes().contentEquals(bytes))
+                assertEquals(1, provider.files.size)
             } finally {
                 db.close()
             }

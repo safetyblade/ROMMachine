@@ -134,7 +134,9 @@ internal fun StorageManagerPanel(
     val prefs = policy.prefs
     val scope = rememberCoroutineScope()
     var job by remember { mutableStateOf<Job?>(null) }
-    var notice by rememberSaveable { mutableStateOf("") }
+    var notice by rememberSaveable {
+        mutableStateOf(prefs.getString("lastStorageOutcome", null).orEmpty())
+    }
     var section by rememberSaveable { mutableStateOf(if (initial == null) "Overview" else "Installed library") }
     var filter by rememberSaveable { mutableStateOf("") }
     var console by rememberSaveable { mutableStateOf("") }
@@ -281,7 +283,10 @@ internal fun StorageManagerPanel(
                     " · Saves kept$amount$missing"
                 }
             }
-        notice = "${action.label} · $count of ${batch.size} completed$outcome$error"
+        val summary = "${action.label} · $count of ${batch.size} completed$outcome"
+        // Retain only aggregate counts. Never persist titles, locations or provider errors here.
+        prefs.edit().putString("lastStorageOutcome", summary).apply()
+        notice = summary + error
         selected = selected - completed
         if (action != StorageAction.RESTORE && action != StorageAction.LINK && action != StorageAction.OFFLOAD) {
             if (detail?.let { it in completed } == true) detail = null
@@ -300,7 +305,7 @@ internal fun StorageManagerPanel(
                 )
             }
         }
-    if (!current) {
+    if (!current && measured) {
         Text("Updating storage…")
         LinearProgressIndicator(Modifier.fillMaxWidth())
     }
@@ -308,7 +313,15 @@ internal fun StorageManagerPanel(
         LinearProgressIndicator(Modifier.fillMaxWidth())
         OutlinedButton(onClick = { job?.cancel() }) { Text("Cancel operation") }
     }
-    if (notice.isNotBlank()) Text(notice)
+    if (notice.isNotBlank()) {
+        Text(notice)
+        if (job == null) {
+            TextButton(onClick = {
+                notice = ""
+                prefs.edit().remove("lastStorageOutcome").apply()
+            }) { Text("Dismiss result") }
+        }
+    }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         StorageChoice(section, listOf("Overview", "Installed library", "Cleanup", "Policies", "Files and recovery")) {
             section = it
@@ -639,11 +652,12 @@ internal fun StorageManagerPanel(
                     Text("${batch.size} selected · ${size(batch.sumOf{it.bytes})} including filtered items")
                     OutlinedButton(onClick = { selected = emptySet() }) { Text("Clear selection") }
                     listOf(StorageAction.OFFLOAD, StorageAction.REMOVE).forEach { action ->
+                        val eligible =
+                            batch.all {
+                                it.removable && (action == StorageAction.REMOVE || it.source != null)
+                            }
                         Button(
-                            enabled =
-                                ready && job == null && batch.all {
-                                    it.removable && (action == StorageAction.REMOVE || it.source != null)
-                                },
+                            enabled = ready && job == null && eligible,
                             onClick = { pending = action to batch },
                         ) { Text(action.label + " selected") }
                     }

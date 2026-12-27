@@ -13,6 +13,7 @@ import android.os.Bundle
 import android.provider.DocumentsContract
 import android.provider.DocumentsContract.Document
 import androidx.test.core.app.ApplicationProvider
+import com.swordfish.lemuroid.app.mobile.feature.cartvault.restoreFolderAccess
 import com.swordfish.lemuroid.lib.storage.AndroidGameSourceDeleteProbe
 import com.swordfish.lemuroid.lib.storage.AndroidGameSourceDeleter
 import com.swordfish.lemuroid.lib.storage.SourceRemoval
@@ -83,6 +84,13 @@ class LinkedSourceProviderTest {
         provider.retain = false
         provider.disconnect = true
         assertEquals(SourceRemoval.UNKNOWN, source.remove(uri))
+    }
+
+    @Test fun regrantCannotRedirectAnExistingSourceToAnotherTree() {
+        val other = DocumentsContract.buildTreeDocumentUri("fixture.documents", "other")
+        val error = runCatching { restoreFolderAccess(context, uri, other) }.exceptionOrNull()
+        assertTrue(error is IllegalStateException)
+        assertTrue(error?.message.orEmpty().contains("same library folder"))
     }
 
     @Test fun deniedPermissionAndIdentityMismatchNeverCallDelete() {
