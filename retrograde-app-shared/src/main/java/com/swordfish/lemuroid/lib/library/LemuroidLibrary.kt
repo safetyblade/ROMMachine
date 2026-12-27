@@ -173,10 +173,16 @@ class LemuroidLibrary(
                 // Re-read player metadata at commit time, so edits made during
                 // slow provider enumeration cannot be replaced by stale copies.
                 val current = retrogradedb.gameDao().selectShelfGames().first()
+                val ledger = retrogradedb.retiredCartridgeDao().selectAll()
+                val activeIds = current.mapTo(mutableSetOf()) { it.cartridgeId }
+                val disputed = ledger.filter { it.cartridgeId in activeIds }
+                val heldIds = disputed.mapTo(mutableSetOf()) { it.cartridgeId }
+                val frozen = current.filter { it.cartridgeId in heldIds }
                 val removed =
-                    retrogradedb.retiredCartridgeDao().selectAll().filter {
-                        it.removedFiles != null
-                    }.map { it.fileUri }.toSet()
+                    frozen.map { it.fileUri }.toSet() +
+                        ledger.filter {
+                            it.removedFiles != null || it.cartridgeId in heldIds
+                        }.map { it.fileUri }.toSet()
                 val games =
                     entries.filterIsInstance<ScanEntry.GameFile>().filterNot { candidate ->
                         val uri = candidate.game.fileUri
@@ -212,7 +218,7 @@ class LemuroidLibrary(
                 handleNewGames(added, startedAtMs)
                 // Enumeration succeeded. Only the failed containers are opaque. Exclude their
                 // prior owners from both relocation and retirement without marking them as scanned.
-                val protectedIds = deferredOwners(deferredSources, current)
+                val protectedIds = deferredOwners(deferredSources, current) + frozen.map { it.id }
                 val moves = reconcileVerifiedSourceChanges(current, startedAtMs, protectedIds)
                 onPhase("retired_identity_recovery")
                 val recovered = reconcileVerifiedRetiredCartridges(current, startedAtMs)

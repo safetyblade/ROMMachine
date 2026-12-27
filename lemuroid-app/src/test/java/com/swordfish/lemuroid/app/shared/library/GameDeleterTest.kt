@@ -672,6 +672,174 @@ class GameDeleterTest {
             }
         }
 
+    @Test
+    fun upgradedMixedOwnershipReplaysWithDeferredPairsAndStorage() =
+        runBlocking {
+            val databaseName = UUID.randomUUID().toString()
+
+            fun open() =
+                Room.databaseBuilder(context, RetrogradeDatabase::class.java, databaseName)
+                    .addMigrations(Migrations.VERSION_14_15).allowMainThreadQueries().build()
+
+            fun row(uri: String) =
+                Game(
+                    fileUri = uri,
+                    fileName = "private.gba",
+                    title = "Secret",
+                    systemId = "gba",
+                    developer = null,
+                    coverFrontUrl = null,
+                    lastIndexedAt = 1,
+                )
+            val source = row("content://test/exact")
+            val grant = row("content://example.documents/tree/new/document/item")
+            val mismatch = row("content://test/new-name")
+            val detached = row("content://test/detached")
+            val system = row("content://test/other-console")
+            val member = row("content://example.documents/document/archive#one")
+            val owners = listOf(source, grant, mismatch, detached, system, member)
+            val missing = row("content://test/gone")
+            val old =
+                listOf(
+                    source,
+                    grant.copy(fileUri = "content://example.documents/tree/old/document/item"),
+                    mismatch.copy(fileUri = "content://test/old-name"),
+                    system.copy(systemId = "psp"),
+                    member.copy(fileUri = "content://example.documents/document/archive#two"),
+                )
+            var db = open()
+            try {
+                val sql = db.openHelper.writableDatabase
+                sql.execSQL("DROP TABLE retired_cartridges")
+                Migrations.VERSION_12_13.migrate(sql)
+                db.gameDao().insert(owners + missing)
+                old.forEachIndexed { index, game ->
+                    sql.execSQL(
+                        "INSERT INTO retired_cartridges(cartridgeId,formerGameId,fileName,fileUri,title,systemId," +
+                            "isFavorite,customName,retiredAt,legacyFileName) VALUES (?,?,?,?,?,?,1,'Recovered',2,?)",
+                        arrayOf(
+                            game.cartridgeId,
+                            50 + index,
+                            game.fileName,
+                            game.fileUri,
+                            game.title,
+                            game.systemId,
+                            "prior.gba",
+                        ),
+                    )
+                }
+                sql.version = 14
+            } finally {
+                db.close()
+            }
+            db = open()
+            try {
+                val removed = RetiredCartridge.fromGame(detached, 3).copy(removedFiles = "[]")
+                db.retiredCartridgeDao().insert(listOf(removed))
+                val shelf = ShelfStore(context)
+                val provider = FakeProvider()
+                provider.files = listOf(
+                    file("exact.gba", "exact"), file("new.gba", "new"), file("other.gba", "old-name"),
+                    file("detached.gba", "detached"),
+                ) + BaseStorageFile("renamed.gba", 100, Uri.parse(grant.fileUri))
+                val before = db.gameDao().selectShelfGames().first()
+                val failure =
+                    runCatching {
+                        LibraryRefreshJournal(context).prepare(before, db.retiredCartridgeDao().selectAll())
+                    }.exceptionOrNull()
+                assertEquals(JournalProblem.RETIRED_CONFLICT, (failure as JournalFailure).problem)
+                val phases = mutableListOf<String>()
+                val journal = LibraryRefreshJournal(context)
+                var held = emptyList<OwnershipPair>()
+                db.prepareRefreshJournal(context, journal, { phases += it }) { held = it }
+                assertEquals("journal_prepare", phases.last())
+                assertTrue(journal.pending())
+                assertEquals(
+                    setOf(OwnershipKind.DETACHED, OwnershipKind.CHANGED, OwnershipKind.SYSTEM, OwnershipKind.MEMBER),
+                    held.map { it.kind }.toSet(),
+                )
+                val report = LibraryRefreshFailure.protectedReport("run", held)
+                assertTrue("detached=1" in report && "member=1" in report)
+                assertFalse(
+                    "Secret" in report || "private" in report || "content:" in report || mismatch.cartridgeId in report,
+                )
+                // Simulate an interrupted scan before Room commit, then replay from the reopened database.
+                db.close()
+                db = open()
+
+                suspend fun replay() {
+                    db.replayRefreshJournal(LibraryRefreshJournal(context), shelf)
+                    assertFalse(journal.pending())
+                }
+                replay()
+                repeat(2) {
+                    db.prepareRefreshJournal(context, journal) { assertEquals(4, it.size) }
+                    createLibrary(db, provider).indexLibrary()
+                    db.close()
+                    db = open()
+                    replay()
+                    val live = db.gameDao().selectShelfGames().first()
+                    assertEquals(owners.size + 1, live.size)
+                    assertTrue(live.any { it.fileUri == "content://test/new" })
+                    assertNull(db.gameDao().selectByCartridgeId(missing.cartridgeId))
+                    for (owner in owners) {
+                        val current = live.single { it.cartridgeId == owner.cartridgeId }
+                        assertEquals(before.single { it.cartridgeId == owner.cartridgeId }.id, current.id)
+                        if (owner in listOf(source, grant)) {
+                            assertEquals("Recovered", current.customName)
+                            assertEquals("prior.gba", current.legacyFileName)
+                        }
+                    }
+                    assertEquals(held.toSet(), db.ownershipPairs(context).toSet())
+                    assertTrue(removed in db.retiredCartridgeDao().selectAll())
+                    assertEquals(live.size, storageLibrary(context, db, live).size)
+                }
+                val chosen = held.single { it.live.cartridgeId == mismatch.cartridgeId }
+                assertTrue(runCatching { db.confirmOwnership(context, held.single { it.old == removed }) }.isFailure)
+                assertTrue(runCatching { db.confirmOwnership(context, chosen.copy(live = mismatch)) }.isFailure)
+                db.confirmOwnership(context, chosen)
+                assertEquals("Recovered", db.gameDao().selectByCartridgeId(mismatch.cartridgeId)?.customName)
+                assertEquals(3, db.ownershipPairs(context).size)
+                db.prepareRefreshJournal(context, journal) { assertEquals(3, it.size) }
+                replay()
+            } finally {
+                db.close()
+            }
+        }
+
+    @Test
+    fun protectedReplayRefusesChangedOwnershipAndRetainsTheJournal() =
+        runBlocking {
+            withLibrary { _, db, _ ->
+                val owner =
+                    Game(
+                        fileUri = "content://test/now",
+                        fileName = "now.gba",
+                        title = "Private",
+                        systemId = "gba",
+                        developer = null,
+                        coverFrontUrl = null,
+                        lastIndexedAt = 1,
+                    )
+                val old = RetiredCartridge.fromGame(owner.copy(fileUri = "content://test/old"), 3)
+                db.gameDao().insert(listOf(owner))
+                db.retiredCartridgeDao().insert(listOf(old))
+                val journal = LibraryRefreshJournal(context)
+                db.prepareRefreshJournal(context, journal) { assertEquals(1, it.size) }
+                val games = db.gameDao().selectShelfGames().first()
+                val shelf = ShelfStore(context)
+                val failure =
+                    runCatching {
+                        journal.reconcile(games, shelf, listOf(old.copy(removedFiles = "[]")))
+                    }.exceptionOrNull()
+                assertEquals(JournalProblem.OWNERSHIP_CHANGED, (failure as JournalFailure).problem)
+                assertTrue(journal.pending())
+                assertTrue(runCatching { db.confirmOwnership(context, db.ownershipPairs(context).single()) }.isFailure)
+                journal.reconcile(games, shelf, listOf(old))
+                assertFalse(journal.pending())
+            }
+        }
+
     private suspend fun withLibrary(block: suspend (LemuroidLibrary, RetrogradeDatabase, FakeProvider) -> Unit) {
         val db =
             Room

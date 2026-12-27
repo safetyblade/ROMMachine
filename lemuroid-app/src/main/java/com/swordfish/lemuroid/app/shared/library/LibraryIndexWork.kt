@@ -20,7 +20,6 @@ import dagger.multibindings.IntoMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -51,6 +50,7 @@ class LibraryIndexWork(context: Context, workerParams: WorkerParameters) :
         var phase = "recovery"
         val runId = id.toString()
         val started = android.os.SystemClock.elapsedRealtime()
+        var protected = emptyList<OwnershipPair>()
         var processed = 0
         var lastPublish = 0L
 
@@ -75,15 +75,11 @@ class LibraryIndexWork(context: Context, workerParams: WorkerParameters) :
                     refreshLock.withLock {
                         val journal = LibraryRefreshJournal(applicationContext)
                         val shelf = ShelfStore(applicationContext)
-                        journal.reconcile(
-                            retrogradeDb.gameDao().selectShelfGames().first(),
-                            shelf,
-                            retrogradeDb.retiredCartridgeDao().selectAll(),
-                        )
+                        retrogradeDb.replayRefreshJournal(journal, shelf)
                         if (inputData.getBoolean("recoverOnly", false)) {
                             return@withLock LemuroidLibrary.IndexSummary(0, 0, 0)
                         }
-                        retrogradeDb.prepareRefreshJournal(applicationContext, journal, ::publish)
+                        retrogradeDb.prepareRefreshJournal(applicationContext, journal, ::publish) { protected = it }
                         publish("console_admission")
                         val admission = SystemExclusionStore.open(applicationContext).load()
                         val report =
@@ -106,11 +102,7 @@ class LibraryIndexWork(context: Context, workerParams: WorkerParameters) :
                             SystemManagement.admitsAutomaticImport(admission, "vita", authorised = true),
                         )
                         publish("shelf_reconciliation")
-                        journal.reconcile(
-                            retrogradeDb.gameDao().selectShelfGames().first(),
-                            shelf,
-                            retrogradeDb.retiredCartridgeDao().selectAll(),
-                        )
+                        retrogradeDb.replayRefreshJournal(journal, shelf)
                         report
                     }
                 }
@@ -119,6 +111,8 @@ class LibraryIndexWork(context: Context, workerParams: WorkerParameters) :
             LibraryIndexScheduler.scheduleCoreUpdate(applicationContext)
             Result.success(
                 workDataOf(
+                    "ownershipReview" to protected.size,
+                    "ownershipReport" to LibraryRefreshFailure.protectedReport(runId, protected),
                     "added" to summary.added,
                     "removed" to summary.removed,
                     "skipped" to summary.skipped,
@@ -134,10 +128,9 @@ class LibraryIndexWork(context: Context, workerParams: WorkerParameters) :
             withContext(NonCancellable + Dispatchers.IO) {
                 refreshLock.withLock {
                     runCatching {
-                        LibraryRefreshJournal(applicationContext).reconcile(
-                            retrogradeDb.gameDao().selectShelfGames().first(),
+                        retrogradeDb.replayRefreshJournal(
+                            LibraryRefreshJournal(applicationContext),
                             ShelfStore(applicationContext),
-                            retrogradeDb.retiredCartridgeDao().selectAll(),
                         )
                     }.onFailure { Timber.e(it, "Cancelled refresh requires journal recovery") }
                 }

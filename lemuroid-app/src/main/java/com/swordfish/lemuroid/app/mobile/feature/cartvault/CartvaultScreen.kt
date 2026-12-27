@@ -355,6 +355,7 @@ internal fun CartvaultScreen(
                                     "Install from archive",
                                 )
                             }
+                            if (titleDatabase != null) OwnershipReview(titleDatabase, enabled, authoriseVita)
                             if (titleDatabase != null) RemovedGames(titleDatabase, enabled, authoriseVita)
                             Text(
                                 "Choose your local ROM directory or refresh Shelf without altering manual sections.",
@@ -658,7 +659,9 @@ private fun RemovedGames(
     val removed by produceState(emptyList<com.swordfish.lemuroid.lib.library.db.entity.RetiredCartridge>(), revision) {
         value =
             withContext(Dispatchers.IO) {
-                database.retiredCartridgeDao().selectAll().filter { it.removedFiles != null }
+                database.retiredCartridgeDao().selectAll().filter {
+                    it.removedFiles != null && database.gameDao().selectByCartridgeId(it.cartridgeId) == null
+                }
             }
     }
     if (status.isNotBlank()) Text(status)

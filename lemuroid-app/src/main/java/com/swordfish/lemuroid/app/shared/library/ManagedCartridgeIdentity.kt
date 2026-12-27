@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.room.withTransaction
 import com.swordfish.lemuroid.app.mobile.feature.cartvault.Editions
 import com.swordfish.lemuroid.app.mobile.feature.cartvault.archiveDirectory
+import com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfStore
+import com.swordfish.lemuroid.lib.library.CartridgeSourceMatch
 import com.swordfish.lemuroid.lib.library.db.RetrogradeDatabase
 import com.swordfish.lemuroid.lib.library.db.entity.Game
 import com.swordfish.lemuroid.lib.library.db.entity.RetiredCartridge
@@ -27,49 +29,147 @@ private fun ownedReinstall(
     return old.legacyFileName == alias(old.fileName) && live.legacyFileName == alias(live.fileName)
 }
 
-/** Older installs could republish a managed ID without consuming its ordinary retirement. */
-internal suspend fun RetrogradeDatabase.repairManagedIdentities(context: Context) {
-    val retired = retiredCartridgeDao()
-    val old = retired.selectAll().filter { it.removedFiles == null }.associateBy { it.cartridgeId }
-    if (old.isEmpty()) return
-    val games = gameDao().selectShelfGames().first().filter { it.cartridgeId in old }
-    if (games.isEmpty()) return
-    val editions = Editions(context, this)
+internal enum class OwnershipKind(val reason: String, val proven: Boolean = false) {
+    SOURCE("Same source", true),
+    GRANT("Same document through another folder", true),
+    MANAGED("Verified managed installation", true),
+    DETACHED("Previously removed from the library"),
+    SYSTEM("Different consoles"),
+    MEMBER("Different archive entries"),
+    ARCHIVE("Unverified installation or disconnected storage"),
+    EDITION("Unverified modified edition"),
+    CHANGED("Changed source or older registration"),
+    METADATA("Different names, artwork or save aliases"),
+}
+
+internal data class OwnershipPair(val live: Game, val old: RetiredCartridge, val kind: OwnershipKind)
+
+private fun classify(
+    context: Context,
+    editions: Editions,
+    live: Game,
+    old: RetiredCartridge,
+): OwnershipKind {
+    if (old.removedFiles != null) return OwnershipKind.DETACHED
+    if (live.systemId != old.systemId) return OwnershipKind.SYSTEM
+    if ((
+            live.legacyFileName != null && live.legacyFileName != live.fileName &&
+                old.legacyFileName != null && live.legacyFileName != old.legacyFileName
+        ) ||
+        (
+            live.legacySourceUri != null && live.legacySourceUri != live.fileUri &&
+                old.legacySourceUri != null && live.legacySourceUri != old.legacySourceUri
+        ) ||
+        (live.customName != null && old.customName != null && live.customName != old.customName) ||
+        (live.customCoverUri != null && old.customCoverUri != null && live.customCoverUri != old.customCoverUri)
+    ) {
+        return OwnershipKind.METADATA
+    }
+    if (live.fileUri.substringAfter('#', "") != old.fileUri.substringAfter('#', "")) return OwnershipKind.MEMBER
+    if (runCatching { ownedReinstall(context, editions, live, old) }.getOrDefault(false)) return OwnershipKind.MANAGED
+    val sources = listOf(live.fileUri, old.fileUri)
+    if (sources.any { "/cartvault-installed/" in it }) return OwnershipKind.ARCHIVE
+    if (sources.any { "/cartpatch/" in it }) return OwnershipKind.EDITION
+    if (sources.any { it.isBlank() }) return OwnershipKind.CHANGED
+    if (live.fileUri == old.fileUri) return OwnershipKind.SOURCE
+    if (live.fileUri.substringAfter('?', "") == old.fileUri.substringAfter('?', "") &&
+        CartridgeSourceMatch.sameDocument(live.fileUri, old.fileUri)
+    ) {
+        return OwnershipKind.GRANT
+    }
+    return OwnershipKind.CHANGED
+}
+
+internal suspend fun RetrogradeDatabase.ownershipPairs(context: Context): List<OwnershipPair> =
     withTransaction {
-        for (row in games) {
-            val prior = old.getValue(row.cartridgeId)
-            if (!ownedReinstall(context, editions, row, prior)) continue
-            if (gameDao().selectByCartridgeId(row.cartridgeId) != row) continue
-            if (prior != retired.selectAll().singleOrNull { it.cartridgeId == row.cartridgeId }) continue
-            gameDao().update(
-                row.copy(
-                    customName = row.customName ?: prior.customName,
-                    customCoverUri = row.customCoverUri ?: prior.customCoverUri,
-                    isFavorite = row.isFavorite || prior.isFavorite,
-                    lastPlayedAt = listOfNotNull(row.lastPlayedAt, prior.lastPlayedAt).maxOrNull(),
-                    legacyFileName = prior.legacyFileName ?: row.legacyFileName,
-                    legacySourceUri = prior.legacySourceUri ?: row.legacySourceUri,
-                ),
-            )
-            retired.delete(listOf(prior))
+        val ledger = retiredCartridgeDao().selectAll().associateBy { it.cartridgeId }
+        if (ledger.isEmpty()) return@withTransaction emptyList()
+        val editions = Editions(context, this)
+        gameDao().selectShelfGames().first().mapNotNull { row ->
+            val old = ledger[row.cartridgeId] ?: return@mapNotNull null
+            OwnershipPair(row, old, classify(context, editions, row, old))
         }
+    }
+
+private suspend fun RetrogradeDatabase.consume(pair: OwnershipPair) {
+    val (row, prior) = pair
+    check(row.cartridgeId == prior.cartridgeId && row.systemId == prior.systemId && prior.removedFiles == null)
+    gameDao().update(
+        row.copy(
+            customName = row.customName ?: prior.customName,
+            customCoverUri = row.customCoverUri ?: prior.customCoverUri,
+            isFavorite = row.isFavorite || prior.isFavorite,
+            lastPlayedAt = listOfNotNull(row.lastPlayedAt, prior.lastPlayedAt).maxOrNull(),
+            legacyFileName = prior.legacyFileName ?: row.legacyFileName,
+            legacySourceUri = prior.legacySourceUri ?: row.legacySourceUri,
+        ),
+    )
+    retiredCartridgeDao().delete(listOf(prior))
+}
+
+internal suspend fun RetrogradeDatabase.confirmOwnership(
+    context: Context,
+    expected: OwnershipPair,
+) {
+    check(!LibraryRefreshJournal(context).pending()) { "Finish the pending refresh first." }
+    withTransaction {
+        check(expected.kind != OwnershipKind.METADATA && expected in ownershipPairs(context))
+        consume(expected)
     }
 }
 
-// Registration can commit between two standalone reads. Snapshot both tables at
-// one Room revision, including suspended games and deliberate removals.
+/** Read, classify and consume only proved pairs at the same Room revision. */
+internal suspend fun RetrogradeDatabase.repairManagedIdentities(context: Context) {
+    withTransaction {
+        ownershipPairs(context).filter { it.kind.proven }.forEach { consume(it) }
+    }
+}
+
+internal fun List<OwnershipPair>.classification() =
+    groupingBy { it.kind.name.lowercase(java.util.Locale.ROOT) }
+        .eachCount().toSortedMap().entries.joinToString { (kind, count) -> "$kind=$count" }
+
 internal suspend fun RetrogradeDatabase.prepareRefreshJournal(
     context: Context,
     journal: LibraryRefreshJournal,
     stage: (String) -> Unit = {},
+    onProtected: ((List<OwnershipPair>) -> Unit)? = null,
 ) {
+    if (journal.pending()) throw JournalFailure(JournalProblem.PENDING_REPLAY)
     stage("managed_identity_repair")
-    repairManagedIdentities(context)
-    stage("journal_snapshot")
+    val (games, retired, pairs) =
+        withTransaction {
+            val conflicts = ownershipPairs(context)
+            conflicts.filter { it.kind.proven }.forEach { consume(it) }
+            stage("journal_snapshot")
+            Triple(
+                gameDao().selectShelfGames().first(),
+                retiredCartridgeDao().selectAll(),
+                conflicts.filterNot { it.kind.proven },
+            )
+        }
+    stage("journal_prepare")
+    if (pairs.isEmpty() || onProtected == null) {
+        try {
+            journal.prepare(games, retired)
+        } catch (failure: JournalFailure) {
+            failure.conflicts = pairs.classification()
+            throw failure
+        }
+    } else {
+        journal.prepareProtected(games, retired)
+        onProtected(pairs)
+    }
+}
+
+internal suspend fun RetrogradeDatabase.replayRefreshJournal(
+    journal: LibraryRefreshJournal,
+    shelf: ShelfStore,
+) {
+    if (!journal.pending()) return
     val (games, retired) =
         withTransaction {
             gameDao().selectShelfGames().first() to retiredCartridgeDao().selectAll()
         }
-    stage("journal_prepare")
-    journal.prepare(games, retired)
+    journal.reconcile(games, shelf, retired)
 }

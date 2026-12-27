@@ -71,7 +71,9 @@ class GameDeleter(
                     row,
                     System.currentTimeMillis(),
                 ).copy(removedFiles = files.toString())
-            database.retiredCartridgeDao().deleteByCartridgeId(row.cartridgeId)
+            check(database.retiredCartridgeDao().selectAll().none { it.cartridgeId == row.cartridgeId }) {
+                "Refresh and review cartridge ownership in Game Library first."
+            }
             database.retiredCartridgeDao().insert(listOf(record))
             database.gameDao().delete(listOf(row))
         }
@@ -135,6 +137,10 @@ class GameDeleter(
             check(current.id == game.id && current.fileUri == game.fileUri && current.fileName == game.fileName) {
                 "Cartridge changed. Reopen it before deleting."
             }
+            val matching = database.retiredCartridgeDao().selectAll().find { it.cartridgeId == current.cartridgeId }
+            check(matching == null || matching == RetiredCartridge.fromGame(current, matching.retiredAt)) {
+                "Refresh and review cartridge ownership in Game Library first."
+            }
             val policy = StoragePolicy(appContext)
             check(!policy.protected(current)) { "Protected in Storage Manager. Remove protection before uninstalling." }
             val managed = managedDirectory(current)
@@ -194,7 +200,9 @@ class GameDeleter(
                 }
             }
             database.withTransaction {
-                database.retiredCartridgeDao().deleteByCartridgeId(current.cartridgeId)
+                val records = database.retiredCartridgeDao().selectAll()
+                check(records.find { it.cartridgeId == current.cartridgeId } == matching)
+                if (matching != null) database.retiredCartridgeDao().delete(listOf(matching))
                 if (!deleteProgress) {
                     database.retiredCartridgeDao().insert(
                         listOf(RetiredCartridge.fromGame(current, System.currentTimeMillis())),

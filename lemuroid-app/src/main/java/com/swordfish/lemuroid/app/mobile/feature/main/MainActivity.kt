@@ -665,33 +665,47 @@ class MainActivity :
                                 .first { it.state.isFinished }
                         if (outcome.state == WorkInfo.State.SUCCEEDED) {
                             shelfViewModel.reload(clearUndo = true)
-                            refreshMessages.showSnackbar(
-                                getString(
-                                    R.string.cartdeck_refresh_result,
-                                    outcome.outputData.getInt("added", 0),
-                                    outcome.outputData.getInt("removed", 0),
-                                    outcome.outputData.getInt("skipped", 0),
-                                ) +
-                                    buildString {
-                                        outcome.outputData.getString("deferredArchives")?.let {
-                                            if (it.isNotBlank()) {
-                                                append(" Deferred · $it. Games from unreadable archives kept.")
+                            val held = outcome.outputData.getInt("ownershipReview", 0)
+                            if (held > 0) {
+                                val result =
+                                    refreshMessages.showSnackbar(
+                                        "Library refreshed. $held protected. Review in CARTVAULT → Game Library.",
+                                        actionLabel = getString(R.string.cartdeck_copy_refresh_report),
+                                    )
+                                if (result == SnackbarResult.ActionPerformed) {
+                                    val report = outcome.outputData.getString("ownershipReport").orEmpty()
+                                    getSystemService(ClipboardManager::class.java)
+                                        .setPrimaryClip(ClipData.newPlainText("CARTDECK refresh", report))
+                                }
+                            } else {
+                                refreshMessages.showSnackbar(
+                                    getString(
+                                        R.string.cartdeck_refresh_result,
+                                        outcome.outputData.getInt("added", 0),
+                                        outcome.outputData.getInt("removed", 0),
+                                        outcome.outputData.getInt("skipped", 0),
+                                    ) +
+                                        buildString {
+                                            outcome.outputData.getString("deferredArchives")?.let {
+                                                if (it.isNotBlank()) {
+                                                    append(" Deferred · $it. Games from unreadable archives kept.")
+                                                }
                                             }
-                                        }
-                                        if (outcome.outputData.getInt("unrecognizedSevenZip", 0) > 0) {
-                                            append(" 7z skipped. Extract into the console folder and refresh.")
-                                        }
-                                        if (outcome.outputData.getInt("excludedByPolicy", 0) > 0) {
-                                            append(" Some games were excluded by automatic import settings.")
-                                        }
-                                    } +
-                                    if (outcome.outputData.getInt("discProblems", 0) > 0) {
-                                        " Some discs were skipped. Restore the descriptor and tracks " +
-                                            "in one folder; ambiguous discs need a console folder."
-                                    } else {
-                                        ""
-                                    },
-                            )
+                                            if (outcome.outputData.getInt("unrecognizedSevenZip", 0) > 0) {
+                                                append(" 7z skipped. Extract into the console folder and refresh.")
+                                            }
+                                            if (outcome.outputData.getInt("excludedByPolicy", 0) > 0) {
+                                                append(" Some games were excluded by automatic import settings.")
+                                            }
+                                        } +
+                                        if (outcome.outputData.getInt("discProblems", 0) > 0) {
+                                            " Some discs were skipped. Restore the descriptor and tracks " +
+                                                "in one folder; ambiguous discs need a console folder."
+                                        } else {
+                                            ""
+                                        },
+                                )
+                            }
                         } else {
                             val result =
                                 refreshMessages.showSnackbar(

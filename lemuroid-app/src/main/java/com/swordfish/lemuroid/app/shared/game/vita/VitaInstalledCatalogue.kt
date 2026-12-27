@@ -109,7 +109,10 @@ object VitaInstalledCatalogue {
                     check(
                         row == null || !policy.protected(row),
                     ) { "Remove protection in Storage Manager before uninstalling." }
-                    journal.prepare(dao.selectShelfGames().first(), retired.selectAll())
+                    check(row == null || retired.selectAll().none { it.cartridgeId == row.cartridgeId }) {
+                        "Review ownership in CARTVAULT → Game Library before uninstalling."
+                    }
+                    journal.prepareProtected(dao.selectShelfGames().first(), retired.selectAll())
                     try {
                         if (removeImportedMedia) {
                             VitaTitleFiles.recover(context.filesDir.canonicalFile)
@@ -155,11 +158,11 @@ object VitaInstalledCatalogue {
         LibraryIndexWork.refreshLock.withLock {
             val journal = LibraryRefreshJournal(context)
             val shelf = ShelfStore(context)
-            database.repairManagedIdentities(context)
+            if (!journal.pending()) database.repairManagedIdentities(context)
             val games = database.gameDao().selectShelfGames().first()
             val retired = database.retiredCartridgeDao().selectAll()
             journal.reconcile(games, shelf, retired)
-            journal.prepare(games, retired)
+            journal.prepareProtected(games, retired)
             val admission =
                 explicit || VitaLaunchContract.SYSTEM_ID !in
                     SystemExclusionStore.open(context).load().automaticImportExcluded

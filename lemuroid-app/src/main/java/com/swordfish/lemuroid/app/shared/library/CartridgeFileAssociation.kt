@@ -122,7 +122,8 @@ internal class CartridgeFileAssociation(
                     require(originalKey == destinationKey || cells.none { it.gameKey == destinationKey }) {
                         "Destination already has a shelf placement"
                     }
-                    journal.prepare(games, retired)
+                    check(retired.none { it.cartridgeId == cartridgeId }) { "Review ownership in Game Library." }
+                    journal.prepareProtected(games, retired)
                     db.withTransaction {
                         val current = checkNotNull(dao.selectByCartridgeId(cartridgeId))
                         require(current.fileUri == old.fileUri && current.id == old.id)

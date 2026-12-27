@@ -38,6 +38,14 @@ internal object LibraryRefreshFailure {
         return SCAN_FAILURE
     }
 
+    fun protectedReport(
+        runId: String,
+        pairs: List<OwnershipPair>,
+    ): String =
+        "CARTDECK refresh report v2\nRun: $runId\nPhase: ownership_review\n" +
+            "Protected: ${pairs.size}\nSources: ${pairs.classification()}\n" +
+            "Recovery: Review matching cartridges in CARTVAULT → Game Library. Other games refreshed."
+
     fun report(
         runId: String,
         phase: String,
@@ -45,13 +53,15 @@ internal object LibraryRefreshFailure {
     ): String =
         "CARTDECK refresh report v1\nRun: $runId\nPhase: $phase\nCategory: ${code(error, phase)}\n" +
             "Failure type: ${failureType(error)}\n" +
+            ((error as? JournalFailure)?.conflicts?.takeIf { it.isNotBlank() }?.let { "Conflicts: $it\n" } ?: "") +
             "Recovery: ${recovery(error)}\n" +
             "No ROM names, paths, titles or provider messages included."
 
     private fun recovery(error: Throwable): String =
         when ((error as? JournalFailure)?.problem) {
             JournalProblem.LIVE_DUPLICATE, JournalProblem.RETIRED_CONFLICT, JournalProblem.DETACHED_CONFLICT ->
-                "Indexing stopped before a new journal was written. Review cartridge ownership with Support."
+                "Indexing stopped before a new journal was written. Review ownership in CARTVAULT → Game Library."
+            JournalProblem.OWNERSHIP_CHANGED -> "Protected registration changed. Keep the journal and contact Support."
             JournalProblem.DIRECTORY, JournalProblem.WRITE, JournalProblem.COMMIT ->
                 "Check available internal storage before retrying refresh."
             else -> "Pending operations replay from committed database on next startup/refresh."
@@ -84,7 +94,8 @@ internal object LibraryRefreshFailure {
                 JournalProblem.PENDING_REPLAY -> "An earlier refresh is pending. Restart CARTDECK and retry."
                 JournalProblem.DIRECTORY, JournalProblem.WRITE, JournalProblem.COMMIT ->
                     "Could not save the refresh journal. Check free internal storage and retry."
-                else -> "Cartridge ownership conflict. Keep your files and send the refresh report to Support."
+                JournalProblem.OWNERSHIP_CHANGED -> "Ownership changed. Keep your files and send this report."
+                else -> "Review cartridge ownership in CARTVAULT → Game Library. Keep both sources."
             }
         } else {
             when (code(error, phase)) {

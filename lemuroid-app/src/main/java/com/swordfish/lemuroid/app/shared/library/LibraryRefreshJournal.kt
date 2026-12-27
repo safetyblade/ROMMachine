@@ -15,13 +15,16 @@ internal enum class JournalProblem {
     LIVE_DUPLICATE,
     RETIRED_CONFLICT,
     DETACHED_CONFLICT,
+    OWNERSHIP_CHANGED,
     DIRECTORY,
     WRITE,
     COMMIT,
 }
 
 internal class JournalFailure(val problem: JournalProblem, cause: Exception? = null) :
-    IllegalStateException(problem.name, cause)
+    IllegalStateException(problem.name, cause) {
+    internal var conflicts = ""
+}
 
 /** Write-ahead identity map. Room is atomic; shelf replay derives truth from committed Room. */
 internal class LibraryRefreshJournal(context: Context) {
@@ -30,9 +33,44 @@ internal class LibraryRefreshJournal(context: Context) {
 
     fun pending(): Boolean = file.exists() || File(file.path + ".bak").exists()
 
+    // A protected pair has two different shelf slots. Never give a retirement the live
+    // slot, invent another cartridge ID or let an unverified owner participate in a move.
+    private fun protectedSlots(
+        games: List<Game>,
+        retired: List<RetiredCartridge>,
+    ): Map<String, String> {
+        val live = games.associateBy { it.cartridgeId }
+        if (live.size != games.size) throw JournalFailure(JournalProblem.LIVE_DUPLICATE)
+        check(retired.distinctBy { it.cartridgeId }.size == retired.size)
+        return retired.mapNotNull { old ->
+            val row = live[old.cartridgeId] ?: return@mapNotNull null
+            val stamp =
+                org.json.JSONArray().put(row.id).put(row.systemId).put(row.fileUri)
+                    .put(old.formerGameId).put(old.retiredAt).put(old.systemId).put(old.fileUri)
+                    .put(old.removedFiles).toString()
+            old.cartridgeId to
+                java.security.MessageDigest.getInstance("SHA-256")
+                    .digest(stamp.toByteArray()).joinToString("") { "%02x".format(it) }
+        }.toMap()
+    }
+
+    fun prepareProtected(
+        games: List<Game>,
+        retired: List<RetiredCartridge>,
+    ) {
+        val held = protectedSlots(games, retired)
+        writeSnapshot(games, retired.filterNot { it.cartridgeId in held }, held)
+    }
+
     fun prepare(
         games: List<Game>,
         retired: List<RetiredCartridge> = emptyList(),
+    ) = writeSnapshot(games, retired, emptyMap())
+
+    private fun writeSnapshot(
+        games: List<Game>,
+        retired: List<RetiredCartridge>,
+        held: Map<String, String>,
     ) {
         if (pending()) throw JournalFailure(JournalProblem.PENDING_REPLAY)
         val folder = requireNotNull(file.parentFile)
@@ -65,7 +103,9 @@ internal class LibraryRefreshJournal(context: Context) {
             }
         try {
             stream.write(
-                JSONObject().put("version", 1).put("identities", identities).toString().toByteArray(Charsets.UTF_8),
+                JSONObject().put("version", if (held.isEmpty()) 1 else 2).put("identities", identities).apply {
+                    if (held.isNotEmpty()) put("protected", JSONObject(held))
+                }.toString().toByteArray(Charsets.UTF_8),
             )
             atomic.finishWrite(stream)
         } catch (error: Throwable) {
@@ -89,7 +129,14 @@ internal class LibraryRefreshJournal(context: Context) {
     ) {
         require(retired.any { it.cartridgeId == cartridgeId })
         require(games.any { shelfGameKey(it.systemId, it.fileUri) == candidateKey })
-        prepare(games, retired)
+        val held = protectedSlots(games, retired)
+        check(
+            cartridgeId !in held &&
+                games.none {
+                    it.cartridgeId in held && shelfGameKey(it.systemId, it.fileUri) == candidateKey
+                },
+        )
+        prepareProtected(games, retired)
         val root = JSONObject(atomic.openRead().bufferedReader().use { it.readText() })
         root.put(
             "manualRecovery",
@@ -112,8 +159,22 @@ internal class LibraryRefreshJournal(context: Context) {
     ) {
         if (!pending()) return
         val root = atomic.openRead().bufferedReader().use { JSONObject(it.readText()) }
-        require(root.getInt("version") == 1) { "Unknown refresh journal version" }
+        val version = root.getInt("version")
+        require(version == 1 || version == 2) { "Unknown refresh journal version" }
         val identities = root.getJSONObject("identities")
+        if (version == 2) {
+            val frozen = root.getJSONObject("protected")
+            val actual = protectedSlots(games, retired)
+            if (actual.isEmpty() || frozen.length() != actual.size ||
+                actual.any { (id, stamp) -> frozen.optString(id) != stamp } ||
+                games.any {
+                    it.cartridgeId in actual &&
+                        identities.optString(it.cartridgeId) != shelfGameKey(it.systemId, it.fileUri)
+                }
+            ) {
+                throw JournalFailure(JournalProblem.OWNERSHIP_CHANGED)
+            }
+        }
         // An unavailable slot has a distinct UUID key. A different cartridge
         // arriving at the same historical URI must never hijack that slot.
         val currentKeys =

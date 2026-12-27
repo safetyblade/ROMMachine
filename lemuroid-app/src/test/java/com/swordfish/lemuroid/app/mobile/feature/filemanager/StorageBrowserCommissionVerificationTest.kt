@@ -4,19 +4,30 @@ import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.unit.dp
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.room.Room
+import com.swordfish.lemuroid.app.mobile.feature.cartvault.OwnershipReview
+import com.swordfish.lemuroid.app.mobile.feature.cartvault.StorageManagerPanel
 import com.swordfish.lemuroid.app.mobile.feature.main.MainRoute
+import com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfStore
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.CartridgeLibraryTheme
 import com.swordfish.lemuroid.app.shared.filemanager.FileManagerEntry
 import com.swordfish.lemuroid.app.shared.filemanager.SafFileStore
@@ -24,6 +35,9 @@ import com.swordfish.lemuroid.app.shared.filemanager.StorageCategoryId
 import com.swordfish.lemuroid.app.shared.filemanager.StorageKind
 import com.swordfish.lemuroid.app.shared.filemanager.StorageLocation
 import com.swordfish.lemuroid.app.shared.filemanager.StorageManagementInventory
+import com.swordfish.lemuroid.app.shared.library.LibraryRefreshJournal
+import com.swordfish.lemuroid.app.shared.library.prepareRefreshJournal
+import com.swordfish.lemuroid.app.shared.library.replayRefreshJournal
 import com.swordfish.lemuroid.app.shared.profile.ManagedProfile
 import com.swordfish.lemuroid.app.shared.profile.ProfileKind
 import com.swordfish.lemuroid.app.shared.profile.ProfileRegistryState
@@ -31,9 +45,11 @@ import com.swordfish.lemuroid.app.shared.profile.ProfileRegistryStore
 import com.swordfish.lemuroid.lib.bios.BiosManager
 import com.swordfish.lemuroid.lib.library.SystemID
 import com.swordfish.lemuroid.lib.library.db.RetrogradeDatabase
+import com.swordfish.lemuroid.lib.library.db.dao.Migrations
 import com.swordfish.lemuroid.lib.library.db.entity.Game
 import com.swordfish.lemuroid.lib.saves.CartridgeSaveBinding
 import com.swordfish.lemuroid.lib.storage.DirectoriesManager
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -80,6 +96,90 @@ class StorageBrowserCommissionVerificationTest {
                 cartridgeId = "cart-psx-ape-escape",
             ),
         )
+
+    @Test
+    @Config(qualifiers = "w390dp-h820dp-port")
+    fun protectedLibraryPortrait() = verifyProtectedLibrary("portrait")
+
+    @Test
+    @Config(qualifiers = "w820dp-h390dp-land")
+    fun protectedLibraryLandscape() = verifyProtectedLibrary("landscape")
+
+    private fun verifyProtectedLibrary(orientation: String) {
+        val context = compose.activity
+
+        fun open() =
+            Room.databaseBuilder(context, RetrogradeDatabase::class.java, "upgrade-$orientation")
+                .addMigrations(Migrations.VERSION_14_15).allowMainThreadQueries().build()
+        val games = sampleGames()
+        val game = games.first()
+
+        fun withOpenDatabase(block: (RetrogradeDatabase) -> Unit) {
+            val database = open()
+            try {
+                block(database)
+            } finally {
+                database.close()
+            }
+        }
+        withOpenDatabase { db ->
+            val sql = db.openHelper.writableDatabase
+            sql.execSQL("DROP TABLE retired_cartridges")
+            Migrations.VERSION_12_13.migrate(sql)
+            runBlocking { db.gameDao().insert(games) }
+            sql.execSQL(
+                "INSERT INTO retired_cartridges(cartridgeId,formerGameId,fileName,fileUri,title,systemId," +
+                    "isFavorite,retiredAt) VALUES (?,42,'early.gba','file:///prior/early.gba','Early',?,1,2)",
+                arrayOf(game.cartridgeId, game.systemId),
+            )
+            sql.version = 14
+        }
+        withOpenDatabase { db ->
+            val live =
+                runBlocking {
+                    val journal = LibraryRefreshJournal(context)
+                    db.prepareRefreshJournal(context, journal) { assertEquals(1, it.size) }
+                    db.replayRefreshJournal(journal, ShelfStore(context))
+                    db.gameDao().selectShelfGames().first()
+                }
+            val snapshot = StorageManagementInventory.inspect(context, emptyList(), 0)
+            val manager = mutableStateOf(false)
+            compose.setContent {
+                CartridgeLibraryTheme {
+                    Surface(Modifier.fillMaxSize()) {
+                        Column(Modifier.verticalScroll(rememberScrollState()).padding(12.dp)) {
+                            if (manager.value) {
+                                StorageManagerPanel(snapshot, live, db, null, null, { false }, 0, {}, null) {}
+                            } else {
+                                OwnershipReview(db, true) { false }
+                            }
+                        }
+                    }
+                }
+            }
+
+            fun waitFor(label: String) {
+                compose.waitUntil(10000) { compose.onAllNodesWithText(label).fetchSemanticsNodes().isNotEmpty() }
+                compose.onNodeWithText(label).performScrollTo().assertIsDisplayed()
+            }
+            val review = "Review protected cartridges · 1"
+            waitFor(review)
+            compose.onNodeWithText(review).performClick()
+            waitFor("These are the same cartridge")
+            captureScreen("ownership-$orientation.png")
+            compose.onNodeWithText("These are the same cartridge").performClick()
+            waitFor("Confirm matching cartridge")
+            compose.onNodeWithText("Confirm matching cartridge").performClick()
+            waitFor("Manager approval required.")
+            assertEquals(1, runBlocking { db.retiredCartridgeDao().selectAll().size })
+            compose.runOnIdle { manager.value = true }
+            val installed = "Installed library · 2 cartridges"
+            waitFor(installed)
+            compose.onNodeWithText(installed).performClick()
+            waitFor("Search games or consoles")
+            captureScreen("storage-upgrade-$orientation.png")
+        }
+    }
 
     private fun captureScreen(name: String) {
         compose.waitForIdle()

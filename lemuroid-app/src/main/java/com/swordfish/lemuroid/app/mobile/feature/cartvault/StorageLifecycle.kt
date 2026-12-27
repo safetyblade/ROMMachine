@@ -117,6 +117,9 @@ internal class StorageLifecycle(
         report: (String) -> Unit = {},
     ) = LibraryIndexWork.refreshLock.withLock {
         val id = game.cartridgeId
+        check(db.retiredCartridgeDao().selectAll().none { it.cartridgeId == id }) {
+            "Review cartridge ownership in Game Library before changing storage."
+        }
         val dir = checkNotNull(archiveDirectory(context, game)) { "Use the console installer for this cartridge." }
         check(dir.canonicalFile == dir.absoluteFile)
         val row = checkNotNull(db.gameDao().selectByCartridgeId(id))
