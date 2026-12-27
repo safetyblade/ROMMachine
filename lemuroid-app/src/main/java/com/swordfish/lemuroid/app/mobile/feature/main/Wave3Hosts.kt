@@ -861,7 +861,7 @@ internal fun ProfileManagerDestination(
 
     val clearTarget = confirmClearApprovals
     if (clearTarget != null) {
-        androidx.compose.material3.AlertDialog(
+        com.swordfish.lemuroid.app.shared.input.AlertDialog(
             onDismissRequest = { confirmClearApprovals = null },
             title = { Text("Clear all approved cartridges?") },
             text = {

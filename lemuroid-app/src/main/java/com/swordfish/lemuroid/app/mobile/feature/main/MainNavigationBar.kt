@@ -38,6 +38,7 @@ import androidx.navigation.NavHostController
 import com.swordfish.lemuroid.R
 import com.swordfish.lemuroid.app.mobile.feature.shelf.LocalShelfMaterials
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.ProductType
+import com.swordfish.lemuroid.app.shared.input.AdaptiveControllers
 
 /** Editing replaces the library's navigation dock; non-Home routes never inherit it. */
 internal fun showShelfEditDock(
@@ -82,7 +83,16 @@ fun MainNavigationBar(
                             Modifier
                                 .fillMaxWidth()
                                 .navigationBarsPadding()
-                                .heightIn(min = if (LocalConfiguration.current.screenHeightDp < 480) 48.dp else 64.dp),
+                                .heightIn(
+                                    min =
+                                        if (LocalConfiguration.current.screenHeightDp < 480 ||
+                                            AdaptiveControllers.clipped
+                                        ) {
+                                            48.dp
+                                        } else {
+                                            64.dp
+                                        },
+                                ),
                         horizontalArrangement = Arrangement.SpaceEvenly,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -108,7 +118,16 @@ fun MainNavigationBar(
                             Modifier
                                 .fillMaxWidth()
                                 .navigationBarsPadding()
-                                .heightIn(min = if (LocalConfiguration.current.screenHeightDp < 480) 48.dp else 72.dp),
+                                .heightIn(
+                                    min =
+                                        if (LocalConfiguration.current.screenHeightDp < 480 ||
+                                            AdaptiveControllers.clipped
+                                        ) {
+                                            48.dp
+                                        } else {
+                                            72.dp
+                                        },
+                                ),
                         horizontalArrangement = Arrangement.SpaceEvenly,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -149,13 +168,16 @@ private fun ProductDock(
     val destinations = ProductDestination.mountedDock()
 
     val compact = compactProductHeight()
+    val clipped = AdaptiveControllers.clipped
     if (LocalConfiguration.current.screenHeightDp < 480 || compact) {
         val labelOnly =
             compact && LocalConfiguration.current.screenWidthDp /
                 androidx.compose.ui.platform.LocalDensity.current.fontScale < 720
         Row(
             Modifier.fillMaxWidth().then(
-                if (compactProductHeight()) {
+                if (clipped) {
+                    Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                } else if (compactProductHeight()) {
                     Modifier.windowInsetsPadding(
                         WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom),
                     )
@@ -172,20 +194,22 @@ private fun ProductDock(
                     modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                 ) {
                     val color = if (currentRoute == route) materials.interactionAccent else materials.sectionText
-                    if (!labelOnly) {
+                    if (clipped || !labelOnly) {
                         Icon(
                             painterResource(mark),
-                            contentDescription = null,
+                            contentDescription = if (clipped) title else null,
                             tint = color,
                             modifier = Modifier.size(20.dp).testTag("product-dock-mark-${route.route}"),
                         )
                     }
-                    Text(
-                        title,
-                        Modifier.padding(start = if (labelOnly) 0.dp else 8.dp),
-                        style = androidx.compose.material3.MaterialTheme.typography.labelLarge,
-                        color = color,
-                    )
+                    if (!clipped) {
+                        Text(
+                            title,
+                            Modifier.padding(start = if (labelOnly) 0.dp else 8.dp),
+                            style = androidx.compose.material3.MaterialTheme.typography.labelLarge,
+                            color = color,
+                        )
+                    }
                 }
             }
         }

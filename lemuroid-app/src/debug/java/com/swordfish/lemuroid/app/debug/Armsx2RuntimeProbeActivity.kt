@@ -1,5 +1,4 @@
 package com.swordfish.lemuroid.app.debug
-
 import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -75,8 +74,10 @@ import com.swordfish.lemuroid.app.shared.game.viewmodel.PivotArcHeldInputGate
 import com.swordfish.lemuroid.app.shared.game.xbox.XboxEngineStore
 import com.swordfish.lemuroid.app.shared.game.xbox.XboxPadState
 import com.swordfish.lemuroid.app.shared.game.xbox360.Xbox360Pad
+import com.swordfish.lemuroid.app.shared.input.AdaptiveGuest
 import com.swordfish.lemuroid.app.shared.input.ControllerMenuEdge
 import com.swordfish.lemuroid.app.shared.input.GameplayControllerPresence
+import com.swordfish.lemuroid.app.shared.input.NativeDialogs
 import com.swordfish.lemuroid.app.shared.input.handle
 import com.swordfish.lemuroid.app.shared.input.observeControllerMenuEdges
 import com.swordfish.lemuroid.app.shared.support.SupportDesign
@@ -98,7 +99,8 @@ import java.io.File
 import java.io.FileOutputStream
 
 /** CARTDECK's opt-in in-process ARMSX2 host; Play! remains independently selectable. */
-class Armsx2RuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callback {
+class Armsx2RuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callback, AdaptiveGuest {
+    override val guestOwnsDirections: Boolean get() = !menu
     private val companionState = com.swordfish.lemuroid.app.mobile.feature.main.CompanionState()
     private val gameplayCapture by lazy {
         GameplayCapture(
@@ -646,7 +648,7 @@ class Armsx2RuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callback {
                             .setPositiveButton("Validate and import") { _, _ -> importBiosFrom(folderCandidate) }
                             .setNegativeButton("Choose a different file") { _, _ -> importBios.launch(arrayOf("*/*")) }
                             .setOnCancelListener { leave() }
-                            .show().also(SupportDesign::style)
+                            .show().also(SupportDesign::style).also(NativeDialogs::watch)
                     }
                     return@launch
                 }

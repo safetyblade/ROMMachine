@@ -882,7 +882,7 @@ internal fun CartlinkNativeReferenceCard(
             MiniLayout.inlinePager(width.value, maxHeight.value, LocalDensity.current.fontScale)
 
     if (focused) {
-        androidx.compose.ui.window.Dialog(onDismissRequest = { focused = false }) {
+        com.swordfish.lemuroid.app.shared.input.Dialog(onDismissRequest = { focused = false }) {
             val first = remember { FocusRequester() }
             LaunchedEffect(first) { first.requestFocus() }
             Surface(

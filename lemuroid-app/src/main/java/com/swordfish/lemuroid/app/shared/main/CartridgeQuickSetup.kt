@@ -172,6 +172,7 @@ internal class CartridgeQuickSetup {
             ComposeView(prompt.context).apply {
                 setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
                 setContent {
+                    com.swordfish.lemuroid.app.shared.input.MountedDialogWindow(prompt.window)
                     CartridgeLibraryTheme(appearance = appearance) {
                         QuickSetupPanel(
                             game = game,

@@ -261,7 +261,7 @@ internal fun HomeScreen(
         }
     var showBanners by remember { mutableStateOf(false) }
     if (showBanners) {
-        androidx.compose.material3.AlertDialog(onDismissRequest = {
+        com.swordfish.lemuroid.app.shared.input.AlertDialog(onDismissRequest = {
             showBanners = false
         }, title = { Text("Section Appearance") }, text = {
             androidx.compose.foundation.lazy.LazyColumn {

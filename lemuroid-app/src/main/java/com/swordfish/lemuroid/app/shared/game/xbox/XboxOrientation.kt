@@ -27,6 +27,6 @@ internal object XboxOrientation {
                 PivotArcSettingsStore(activity).read().orientation,
                 game?.let { GripArcProfileStore(activity).orientationOverride(it) },
             )
-        if (mode != activity.requestedOrientation) activity.requestedOrientation = mode
+        com.swordfish.lemuroid.app.shared.input.AdaptiveControllers.orientation(activity, mode)
     }
 }

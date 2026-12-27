@@ -206,6 +206,10 @@ class InputDeviceManager(
             if (keys?.size == 2) return GameShortcut(type, keys)
         }
         return if (preference.isNullOrEmpty()) {
+            if (type == GameShortcutType.MENU) {
+                val recommended = AdaptiveControllers.pad(device.id)?.definition?.shortcut
+                if (recommended?.size == 2) return GameShortcut(type, recommended)
+            }
             GameShortcut.getDefault(device, type)
         } else {
             val decoded = runCatching { Json.decodeFromString(bindingsComboSerializer, preference) }

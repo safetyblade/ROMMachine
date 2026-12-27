@@ -46,6 +46,7 @@ import com.swordfish.lemuroid.app.shared.game.MotionArcCapabilityRegistry
 import com.swordfish.lemuroid.app.shared.game.MotionArcSettings
 import com.swordfish.lemuroid.app.shared.game.viewmodel.MotionArcNativeSession
 import com.swordfish.lemuroid.app.shared.game.viewmodel.PivotArcHeldInputGate
+import com.swordfish.lemuroid.app.shared.input.AdaptiveControllers
 import com.swordfish.lemuroid.lib.library.SystemID
 import com.swordfish.lemuroid.lib.preferences.SharedPreferencesHelper
 import com.swordfish.touchinput.radial.LemuroidPadTheme
@@ -129,7 +130,7 @@ internal fun XboxGameControls(
             TouchControllerSettingsManager(SharedPreferencesHelper.getSharedPreferences(context))
         }
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val landscape = constraints.maxWidth > constraints.maxHeight
+        val landscape = !AdaptiveControllers.clipped && constraints.maxWidth > constraints.maxHeight
         // SDL owns the guest surface beneath this transparent Compose overlay.
         // The maximised path must not instantiate PadKit's virtual controller.
         val isTv =
@@ -137,7 +138,7 @@ internal fun XboxGameControls(
                 context.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK)
             }
         val border = display.effective.touchBorder(landscape, !physicalControllerConnected && !isTv)
-        if (landscape && (physicalControllerConnected || isTv)) {
+        if (AdaptiveControllers.maximised || landscape && (physicalControllerConnected || isTv)) {
             ReportCartlinkFrame(null, emptyList())
             val rearSpace = if (pivotSystem == SystemID.PLAYSTATION_VITA) 56.dp else 0.dp
             Box(Modifier.fillMaxSize().padding(bottom = rearSpace)) {
@@ -565,7 +566,7 @@ internal fun XboxGameControls(
             }
         }
         if (settledFailure && !useStandardForSession) {
-            androidx.compose.material3.AlertDialog(
+            com.swordfish.lemuroid.app.shared.input.AlertDialog(
                 onDismissRequest = {
                     if (vitaHost) {
                         settledFailure = false

@@ -1,5 +1,4 @@
 package com.swordfish.lemuroid.app.debug
-
 import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -71,6 +70,7 @@ import com.swordfish.lemuroid.app.shared.game.wiiu.WiiuViewport
 import com.swordfish.lemuroid.app.shared.game.xbox.XboxEngineStore
 import com.swordfish.lemuroid.app.shared.game.xbox.XboxPadState
 import com.swordfish.lemuroid.app.shared.game.xbox360.Xbox360Pad
+import com.swordfish.lemuroid.app.shared.input.AdaptiveGuest
 import com.swordfish.lemuroid.app.shared.input.ControllerMenuEdge
 import com.swordfish.lemuroid.app.shared.input.GameplayControllerPresence
 import com.swordfish.lemuroid.app.shared.input.handle
@@ -90,7 +90,8 @@ import java.io.File
 import java.io.FileOutputStream
 
 /** Opt-in in-app Cemu host. The ordinary APK cannot select or launch this debug process. */
-class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callback {
+class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callback, AdaptiveGuest {
+    override val guestOwnsDirections: Boolean get() = !menuOpen
     private val companionState = com.swordfish.lemuroid.app.mobile.feature.main.CompanionState()
     private val gameplayCapture by lazy {
         GameplayCapture(

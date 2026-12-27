@@ -1,5 +1,4 @@
 package com.swordfish.lemuroid.app.shared.game.xbox360
-
 import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -64,8 +63,10 @@ import com.swordfish.lemuroid.app.shared.game.viewmodel.PivotArcHeldInputGate
 import com.swordfish.lemuroid.app.shared.game.xbox.XboxEngineStore
 import com.swordfish.lemuroid.app.shared.game.xbox.XboxOrientation
 import com.swordfish.lemuroid.app.shared.game.xbox.XboxPadState
+import com.swordfish.lemuroid.app.shared.input.AdaptiveGuest
 import com.swordfish.lemuroid.app.shared.input.ControllerMenuEdge
 import com.swordfish.lemuroid.app.shared.input.GameplayControllerPresence
+import com.swordfish.lemuroid.app.shared.input.NativeDialogs
 import com.swordfish.lemuroid.app.shared.input.handle
 import com.swordfish.lemuroid.app.shared.input.observeControllerMenuEdges
 import com.swordfish.lemuroid.app.shared.support.SupportReport
@@ -87,7 +88,8 @@ import kotlin.coroutines.resume
 import xendroid.compose.Emulator as XeniaEmulator
 
 /** One guest per isolated process. Compose owns only CARTDECK controls and the shared pause menu. */
-class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
+class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback, AdaptiveGuest {
+    override val guestOwnsDirections: Boolean get() = !menuOpen
     private val gameplayCapture by lazy {
         GameplayCapture(
             this,
@@ -208,6 +210,7 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
                     }.create()
             continuation.invokeOnCancellation { main.post { dialog.dismiss() } }
             dialog.show()
+            NativeDialogs.watch(dialog)
         }
 
     private fun recordArcadeEdition() {
@@ -216,7 +219,7 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
             .setTitle("What does the game report?")
             .setItems(choices.toTypedArray()) { _, index ->
                 observedArcadeEdition = listOf("FULL_GAME", "TRIAL", "UNVERIFIED")[index]
-            }.setNegativeButton("Cancel", null).show()
+            }.setNegativeButton("Cancel", null).show().also(NativeDialogs::watch)
     }
 
     private fun resetArcadeMode() {
@@ -251,8 +254,8 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback {
                             arcadeProfileStatus = "Profile selected. Return to Shelf and reopen to apply."
                             arcadeProfileOverride = true
                         }
-                    }.show()
-            }.setNegativeButton("Cancel", null).show()
+                    }.show().also(NativeDialogs::watch)
+            }.setNegativeButton("Cancel", null).show().also(NativeDialogs::watch)
     }
 
     private fun clearArcadeProfile() {

@@ -28,7 +28,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
@@ -65,11 +64,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.CartdeckAppearancePreview
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.CartridgeLibraryTheme
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.ProductType
+import com.swordfish.lemuroid.app.shared.input.AlertDialog
+import com.swordfish.lemuroid.app.shared.input.Dialog
 import com.swordfish.lemuroid.app.shared.profile.CartBuilderCategory
 import com.swordfish.lemuroid.app.shared.profile.CartIconPicker
 import com.swordfish.lemuroid.app.shared.profile.CartOptionPicker

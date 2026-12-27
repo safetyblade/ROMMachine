@@ -311,7 +311,7 @@ internal fun VitaDataAction(
         }
     }
     if (removeData) {
-        androidx.compose.material3.AlertDialog(
+        com.swordfish.lemuroid.app.shared.input.AlertDialog(
             onDismissRequest = { removeData = false },
             title = { Text("Remove added media?") },
             text = {
@@ -643,7 +643,7 @@ internal fun VitaTitleActions(
     }
     if (detail.isNotEmpty()) Text(detail)
     if (removing) {
-        androidx.compose.material3.AlertDialog(
+        com.swordfish.lemuroid.app.shared.input.AlertDialog(
             onDismissRequest = { removing = false },
             title = { Text("Uninstall ${nativeName.ifBlank { id }}?") },
             text = {
@@ -875,7 +875,7 @@ internal fun VitaDependencyManager(
         }
     }
     if (remove) {
-        androidx.compose.material3.AlertDialog(
+        com.swordfish.lemuroid.app.shared.input.AlertDialog(
             onDismissRequest = { remove = false },
             title = { Text("Remove ${selected?.name}?") },
             text = { Text("Other Vita ports may require this file. Game data and saves will stay.") },

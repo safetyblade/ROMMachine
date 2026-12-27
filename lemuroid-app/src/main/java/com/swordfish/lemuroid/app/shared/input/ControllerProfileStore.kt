@@ -36,6 +36,7 @@ class ControllerProfileStore(private val root: File) {
         val calibrated: Boolean = false,
         val playerPort: Int? = null,
         val menuKeys: Set<Int>? = null,
+        val mount: PhysicalAssignment = PhysicalAssignment(),
     )
 
     private val json =
@@ -101,21 +102,42 @@ class ControllerProfileStore(private val root: File) {
             MappingDestination.direct(cartridge) { readFile(descriptor, it) }?.buttons != null
         }
 
+    internal fun updateMount(
+        descriptor: String,
+        mount: PhysicalAssignment,
+    ) = locked {
+        require(mount.nickname.length <= 40 && mount.nickname.none { it.isISOControl() })
+        require(mount.profile == null || PhysicalProfiles.catalogue.any { it.id == mount.profile })
+        require(mount.rotation == null || RotationPolicy.entries.any { it.name == mount.rotation })
+        require(mount.visiblePercent == null || mount.visiblePercent in 35..100)
+        val old = readFile(descriptor, null) ?: Profile()
+        writeProfile(descriptor, null, old.copy(mount = mount), false)
+    }
+
     fun save(
         descriptor: String,
         cartridge: String?,
         profile: Profile,
     ) = locked {
+        val previous = readFile(descriptor, cartridge)
+        writeProfile(descriptor, cartridge, profile.copy(mount = previous?.mount ?: profile.mount), true)
+    }
+
+    private fun writeProfile(
+        descriptor: String,
+        cartridge: String?,
+        profile: Profile,
+        backupMappings: Boolean,
+    ) {
         require(profile.schema == 1 && profile.deadzone.isFinite() && profile.deadzone in 0f..0.5f)
         require(profile.centres.values.all { it.isFinite() })
-        readFile(descriptor, cartridge) // Preserve unreadable/newer documents.
         val target = file(descriptor, cartridge)
         val atomic = AtomicFile(target)
         val old = if (target.exists()) atomic.openRead().use { it.readBytes() } else null
         val fields = old?.let { json.parseToJsonElement(it.decodeToString()).jsonObject }.orEmpty()
         val next = json.parseToJsonElement(json.encodeToString(profile)).jsonObject
         val encoded = json.encodeToString(JsonObject(fields + next)).toByteArray()
-        if (old != null) {
+        if (backupMappings && old != null) {
             val backup = AtomicFile(File(target.path + ".previous"))
             val previous = backup.startWrite()
             try {

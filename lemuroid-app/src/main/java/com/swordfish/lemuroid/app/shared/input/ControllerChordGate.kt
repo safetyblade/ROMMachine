@@ -14,6 +14,7 @@ class ControllerChordGate(private val invokeOnRelease: Boolean = false) {
         val keys: Set<Int>,
         val held: MutableSet<Int> = mutableSetOf(),
         var fired: Boolean = false,
+        var independent: Boolean = false,
     )
 
     private val devices = mutableMapOf<Int, Pending>()
@@ -40,6 +41,7 @@ class ControllerChordGate(private val invokeOnRelease: Boolean = false) {
         if (key !in state.keys || state.keys.size != 2) return Decision(false)
         if (down) {
             if (!state.held.add(key)) return Decision(true)
+            if (state.independent) return Decision(true, replay = listOf(Edge(key, true)))
             if (!state.fired && state.held.containsAll(state.keys)) {
                 state.fired = true
                 return Decision(true, invoke = !invokeOnRelease)
@@ -47,9 +49,29 @@ class ControllerChordGate(private val invokeOnRelease: Boolean = false) {
             return Decision(true)
         }
         if (!state.held.remove(key)) return Decision(true)
-        val replay = if (state.fired) emptyList() else listOf(Edge(key, true), Edge(key, false))
+        val replay =
+            when {
+                state.fired -> emptyList()
+                state.independent -> listOf(Edge(key, false))
+                else -> listOf(Edge(key, true), Edge(key, false))
+            }
         if (state.held.isEmpty()) devices.remove(device)
         return Decision(true, invoke = invokeOnRelease && state.fired && state.held.isEmpty(), replay = replay)
+    }
+
+    // A single Start/Select held beyond the chord window becomes a real gameplay hold.
+    // Compare by identity so a delayed task cannot replay after release, unplug or a new press.
+    internal fun pendingHold(
+        device: Int,
+        key: Int,
+    ): (() -> Boolean)? {
+        val state = devices[device] ?: return null
+        if (state.fired || state.independent || state.held.singleOrNull() != key) return null
+        return {
+            val valid = devices[device] === state && !state.fired && !state.independent && key in state.held
+            if (valid) state.independent = true
+            valid
+        }
     }
 
     fun retainDevices(ids: Set<Int>) {

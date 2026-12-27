@@ -35,6 +35,8 @@ import com.swordfish.lemuroid.app.mobile.feature.main.CompanionState
 import com.swordfish.lemuroid.app.mobile.feature.main.ReferenceOverlay
 import com.swordfish.lemuroid.app.mobile.feature.main.settings
 import com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfAppearance
+import com.swordfish.lemuroid.app.shared.input.AdaptiveControllers
+import com.swordfish.lemuroid.app.shared.input.ControllerProfileStore
 import com.swordfish.touchinput.radial.settings.TouchControllerID
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -65,6 +67,46 @@ import java.io.File
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class CompactMenuScreensTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+
+    @Test fun adaptiveSetupFitsTheVisibleClipRegion() {
+        val device =
+            InputDeviceBuilder.newBuilder().setId(42)
+                .setName("Gamesir -Pocket 1").setDescriptor("clip-ui").setControllerNumber(1)
+                .setExternal(true).setSources(InputDevice.SOURCE_GAMEPAD or InputDevice.SOURCE_JOYSTICK).build()
+        MenuFixtureInputManager.device = device
+        val application = compose.activity.application
+        val store = ControllerProfileStore(application)
+        compose.runOnIdle { AdaptiveControllers.update(application, listOf(device)) }
+        try {
+            compose.setContent {
+                GameMenuTheme {
+                    Box(Modifier.requiredSize(400.dp, 432.dp).testTag("fixture")) {
+                        GameMenuPanel(
+                            title = "Controllers",
+                            console = "Physical setup",
+                            page = "Connected",
+                            canGoBack = true,
+                            fullScreen = true,
+                            onBack = {},
+                            onResume = {},
+                        ) {
+                            Column(Modifier.verticalScroll(rememberScrollState())) {
+                                PhysicalProfilePanel(device, store)
+                            }
+                        }
+                    }
+                }
+            }
+            compose.onNodeWithText("Gamesir -Pocket 1", substring = true).performClick()
+            compose.onNodeWithText("More visible screen").performScrollTo()
+            capture("clip-adjust")
+            compose.onNodeWithText("Four-direction lock", substring = true).performScrollTo()
+            capture("clip-input")
+            compose.onNodeWithText("Reset physical setup", substring = true).performScrollTo()
+        } finally {
+            compose.runOnIdle { AdaptiveControllers.update(application, emptyList()) }
+        }
+    }
 
     @Test fun consoleEditorShowsInheritedMappingsAndController() {
         MenuFixtureInputManager.device =

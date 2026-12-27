@@ -593,7 +593,7 @@ private fun StorageTools(
         OutlinedButton(onClick = { confirm = true }) { Text("Clear Xbox 360 shader and runtime cache") }
     }
     if (confirm) {
-        androidx.compose.material3.AlertDialog(
+        com.swordfish.lemuroid.app.shared.input.AlertDialog(
             onDismissRequest = { confirm = false },
             title = { Text("Clear Xbox 360 cache?") },
             text = { Text("Shaders may rebuild during play. Games and saves stay installed.") },

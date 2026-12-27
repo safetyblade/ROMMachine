@@ -87,4 +87,22 @@ class ControllerProfileStoreTest {
         assertFalse(reopened.hasOverride("pad1", MappingDestination.key("two", "gc", null)))
         assertFalse(reopened.hasOverride("pad1", MappingDestination.key("one", "xbox", null)))
     }
+
+    @Test fun mountSurvivesReopeningAndMappingChangesWithoutChangingSavedButtons() {
+        val root = temporary.newFolder()
+        val store = ControllerProfileStore(root)
+        val old = ControllerProfileStore.Profile(buttons = mapOf(96 to 97), playerPort = 2, menuKeys = setOf(106, 107))
+        store.save("device", null, old)
+        val mount = PhysicalAssignment("pocket-1", "Pocket", visiblePercent = 54, cardinal = true)
+        store.updateMount("device", mount)
+        val reopened = ControllerProfileStore(root)
+        assertEquals(old.copy(mount = mount), reopened.read("device"))
+        reopened.save("device", null, old.copy(deadzone = 0.2f))
+        assertEquals(mount, store.read("device").mount)
+        assertTrue(runCatching { store.updateMount("device", mount.copy(visiblePercent = -1)) }.isFailure)
+        assertEquals(mount, store.read("device").mount)
+        store.resetMappings()
+        assertEquals(mount, store.read("device").mount)
+        assertEquals(2, store.read("device").playerPort)
+    }
 }

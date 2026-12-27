@@ -119,6 +119,24 @@ internal class NativeControllerMappingSession(
                 if (screenshot) captureKeys else keys,
                 event.isCanceled,
             )
+        if (!screenshot && event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 &&
+            com.swordfish.lemuroid.app.shared.input.AdaptiveControllers.timedShortcut(event.deviceId, keys)
+        ) {
+            gate.pendingHold(event.deviceId, event.keyCode)?.let { pending ->
+                val held = KeyEvent(event)
+                scope.launch {
+                    kotlinx.coroutines.delay(160)
+                    if (pending()) {
+                        replaying = true
+                        try {
+                            replay(held)
+                        } finally {
+                            replaying = false
+                        }
+                    }
+                }
+            }
+        }
         if (decision.invoke) {
             if (screenshot) capture() else invoke()
         }

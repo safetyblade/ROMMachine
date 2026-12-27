@@ -31,13 +31,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import com.swordfish.lemuroid.app.mobile.feature.console.ConsoleManagementHeader
 import com.swordfish.lemuroid.app.mobile.feature.console.ConsoleOperationProgressCard
 import com.swordfish.lemuroid.app.mobile.feature.console.StatusPill
 import com.swordfish.lemuroid.app.mobile.feature.console.StatusTone
 import com.swordfish.lemuroid.app.shared.cartvault.ByteFormat
 import com.swordfish.lemuroid.app.shared.game.GameProcessLock
+import com.swordfish.lemuroid.app.shared.input.Dialog
 import com.swordfish.lemuroid.lib.game.rii.Riivolution
 import com.swordfish.lemuroid.lib.game.rii.RiivolutionXml
 import com.swordfish.lemuroid.lib.game.rii.WiiDisc

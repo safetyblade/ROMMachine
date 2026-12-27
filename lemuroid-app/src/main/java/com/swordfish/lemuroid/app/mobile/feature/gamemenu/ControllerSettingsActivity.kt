@@ -1,5 +1,4 @@
 package com.swordfish.lemuroid.app.mobile.feature.gamemenu
-
 import android.os.Bundle
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -17,6 +16,7 @@ import com.swordfish.lemuroid.app.shared.game.MotionArcCapabilityRegistry
 import com.swordfish.lemuroid.app.shared.game.engine.EngineSelectionPreferences
 import com.swordfish.lemuroid.app.shared.game.engine.NativeEngineRegistry
 import com.swordfish.lemuroid.app.shared.game.viewmodel.ControllerPlan
+import com.swordfish.lemuroid.app.shared.input.ControllerCaptureWindow
 import com.swordfish.lemuroid.app.shared.settings.ControllerConfigsManager
 import com.swordfish.lemuroid.lib.library.GameSystem
 import com.swordfish.lemuroid.lib.library.db.entity.Game
@@ -25,7 +25,7 @@ import dagger.Lazy
 import kotlinx.coroutines.launch
 
 /** Settings and cartridge entry points use the same editor, tester and store as native hosts. */
-open class ControllerSettingsActivity : ComponentActivity() {
+open class ControllerSettingsActivity : ComponentActivity(), ControllerCaptureWindow {
     private var editorMotion: ((MotionEvent) -> Unit)? = null
     private var editorKey: ((KeyEvent) -> Boolean)? = null
     private lateinit var session: NativeControllerMappingSession

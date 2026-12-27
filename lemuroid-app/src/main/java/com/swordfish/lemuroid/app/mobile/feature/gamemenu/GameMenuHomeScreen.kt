@@ -118,7 +118,7 @@ fun GameMenuHomeScreen(
         return
     }
     if (confirm.value) {
-        androidx.compose.material3.AlertDialog(
+        com.swordfish.lemuroid.app.shared.input.AlertDialog(
             onDismissRequest = { confirm.value = false },
             title = { Text("Restart game?") },
             text = { Text("Unsaved progress will be lost. In-game saves and memory cards will stay in place.") },

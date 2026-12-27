@@ -455,7 +455,7 @@ internal fun RestartGameLink(onRestart: () -> Unit) {
     val confirming = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     GameMenuLink("Restart game") { confirming.value = true }
     if (confirming.value) {
-        androidx.compose.material3.AlertDialog(
+        com.swordfish.lemuroid.app.shared.input.AlertDialog(
             onDismissRequest = { confirming.value = false },
             title = { androidx.compose.material3.Text("Restart game?") },
             text = { androidx.compose.material3.Text("Unsaved progress will be lost. Your saved games will be kept.") },

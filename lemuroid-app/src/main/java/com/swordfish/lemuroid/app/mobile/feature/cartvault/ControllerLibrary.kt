@@ -124,6 +124,9 @@ internal fun ControllerLibrary(back: () -> Unit) {
     ) {
         OutlinedButton(onClick = back) { Text("‹ Back to CARTVAULT") }
         VaultSection("Controller Management")
+        attached.forEach { connected ->
+            com.swordfish.lemuroid.app.mobile.feature.gamemenu.PhysicalProfilePanel(connected, manager.profiles)
+        }
         if (saved.isEmpty()) Text("Connect a controller once to save it for offline editing.")
         saved.forEach { pad ->
             val count = attached.count { it.descriptor == pad.descriptor }

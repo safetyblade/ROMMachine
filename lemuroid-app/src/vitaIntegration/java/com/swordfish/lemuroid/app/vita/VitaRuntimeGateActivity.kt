@@ -84,6 +84,7 @@ import com.swordfish.lemuroid.app.shared.game.vita.VitaReadiness
 import com.swordfish.lemuroid.app.shared.game.vita.VitaRearPadView
 import com.swordfish.lemuroid.app.shared.game.vita.VitaStartup
 import com.swordfish.lemuroid.app.shared.game.vita.VitaTitleFiles
+import com.swordfish.lemuroid.app.shared.input.AdaptiveGuest
 import com.swordfish.lemuroid.app.shared.input.ControllerHardwareProfile
 import com.swordfish.lemuroid.app.shared.input.GameplayControllerPresence
 import com.swordfish.lemuroid.app.shared.input.InputDeviceManager
@@ -754,7 +755,8 @@ class VitaRuntimeGateActivity : ComponentActivity() {
 }
 
 /** Inherit the pinned SDL renderer and JNI callbacks, not a mock frontend. */
-class VitaGameplayActivity : Emulator() {
+class VitaGameplayActivity : Emulator(), AdaptiveGuest {
+    override val guestOwnsDirections: Boolean get() = !cartdeckMenuOpen
     private val gameplayCapture by lazy {
         GameplayCapture(
             this,
@@ -799,7 +801,7 @@ class VitaGameplayActivity : Emulator() {
                 ControlsOrientation.PORTRAIT -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
                 ControlsOrientation.LANDSCAPE -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
             }
-        if (requestedOrientation != orientation) requestedOrientation = orientation
+        com.swordfish.lemuroid.app.shared.input.AdaptiveControllers.orientation(this, orientation)
     }
 
     // SDL's guest window is landscape; it must not override the player's host orientation.

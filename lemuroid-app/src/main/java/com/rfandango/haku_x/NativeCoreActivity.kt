@@ -3,7 +3,6 @@
 @file:Suppress("ktlint:standard:package-name") // Exact upstream JNI ABI namespace.
 
 package com.rfandango.haku_x
-
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.ClipData
@@ -72,6 +71,7 @@ import com.swordfish.lemuroid.app.shared.game.xbox.XboxLaunchWatchdog
 import com.swordfish.lemuroid.app.shared.game.xbox.XboxOrientation
 import com.swordfish.lemuroid.app.shared.game.xbox.XboxPadState
 import com.swordfish.lemuroid.app.shared.game.xbox.XboxPixelProbeCapture
+import com.swordfish.lemuroid.app.shared.input.AdaptiveGuest
 import com.swordfish.lemuroid.app.shared.input.ControllerHardwareProfile
 import com.swordfish.lemuroid.app.shared.input.ControllerInputProbe
 import com.swordfish.lemuroid.app.shared.input.ControllerMappingDraft
@@ -91,7 +91,8 @@ import org.libsdl.app.SDLActivity
 import java.io.File
 
 /** SDL owns the Vulkan surface and audio. A dedicated same-package process contains native crashes. */
-class NativeCoreActivity : SDLActivity() {
+class NativeCoreActivity : SDLActivity(), AdaptiveGuest {
+    override val guestOwnsDirections: Boolean get() = !menuOpen
     private val gameplayCapture by lazy {
         GameplayCapture(
             this,

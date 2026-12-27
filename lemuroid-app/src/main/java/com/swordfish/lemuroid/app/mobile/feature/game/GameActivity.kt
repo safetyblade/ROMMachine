@@ -1,5 +1,4 @@
 package com.swordfish.lemuroid.app.mobile.feature.game
-
 import android.app.Activity
 import android.content.pm.ActivityInfo
 import androidx.compose.runtime.Composable
@@ -8,6 +7,7 @@ import com.swordfish.lemuroid.app.shared.game.BaseGameActivity
 import com.swordfish.lemuroid.app.shared.game.BaseGameScreenViewModel
 import com.swordfish.lemuroid.app.shared.game.DisplaySettingsStore
 import com.swordfish.lemuroid.app.shared.game.DualScreen
+import com.swordfish.lemuroid.app.shared.input.AdaptiveGuest
 import com.swordfish.lemuroid.lib.library.SystemID
 import com.swordfish.lemuroid.lib.library.db.entity.Game
 
@@ -30,7 +30,7 @@ internal fun Activity.applyGameplayOrientation(
             ControlsOrientation.PORTRAIT -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
             ControlsOrientation.LANDSCAPE -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         }
-    if (requestedOrientation != requested) requestedOrientation = requested
+    com.swordfish.lemuroid.app.shared.input.AdaptiveControllers.orientation(this, requested)
 }
 
 internal fun Activity.applyLibretroOrientation(game: Game) {
@@ -45,7 +45,7 @@ internal fun Activity.applyLibretroOrientation(game: Game) {
     applyGameplayOrientation(game, choice)
 }
 
-class GameActivity : BaseGameActivity() {
+class GameActivity : BaseGameActivity(), AdaptiveGuest {
     override fun onResume() {
         super.onResume()
         if (isFinishing) return

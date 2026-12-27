@@ -166,6 +166,9 @@ public class SDLSurface extends SurfaceView implements SurfaceHolder.Callback,
             }
         }
 
+        // A portrait clip can leave a wide guest surface on upright glass.
+        if (com.swordfish.lemuroid.app.shared.input.AdaptiveControllers.INSTANCE.getClipped()) skip = false;
+
         // Special Patch for Square Resolution: Black Berry Passport
         if (skip) {
            double min = Math.min(mWidth, mHeight);

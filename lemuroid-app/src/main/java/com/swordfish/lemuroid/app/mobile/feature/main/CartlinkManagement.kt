@@ -917,7 +917,7 @@ private fun RemoveCompanion(
     var confirm by remember(name) { mutableStateOf(false) }
     OutlinedButton(enabled = enabled, onClick = { confirm = true }) { Text(label) }
     if (confirm) {
-        androidx.compose.material3.AlertDialog(
+        com.swordfish.lemuroid.app.shared.input.AlertDialog(
             onDismissRequest = { confirm = false },
             title = { Text("Remove $name?") },
             text = { Text("This removes the installed companion, its permissions and any previous pack copy.") },

@@ -1198,7 +1198,7 @@ public class SDLActivity extends androidx.activity.ComponentActivity implements 
         }
 
         Log.v(TAG, "setOrientation() requestedOrientation=" + req + " width=" + w +" height="+ h +" resizable=" + resizable + " hint=" + hint);
-        mSingleton.setRequestedOrientation(req);
+        com.swordfish.lemuroid.app.shared.input.AdaptiveControllers.INSTANCE.orientation(mSingleton, req);
     }
 
     /**

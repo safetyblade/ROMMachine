@@ -419,6 +419,7 @@ private fun LemuroidSearchView(
 
 @Composable
 internal fun compactProductHeight(): Boolean {
+    if (com.swordfish.lemuroid.app.shared.input.AdaptiveControllers.clipped) return true
     val display = androidx.compose.ui.platform.LocalConfiguration.current
     return display.smallestScreenWidthDp < 600 && display.screenWidthDp > display.screenHeightDp &&
         display.screenHeightDp <= 500

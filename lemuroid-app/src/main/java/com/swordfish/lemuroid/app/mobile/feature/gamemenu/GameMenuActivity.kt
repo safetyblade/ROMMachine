@@ -1,7 +1,6 @@
 @file:Suppress("UNUSED", "INVISIBLE_MEMBER", "INVISIBLE_REFERENCE")
 
 package com.swordfish.lemuroid.app.mobile.feature.gamemenu
-
 import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
@@ -37,6 +36,7 @@ import com.swordfish.lemuroid.app.mobile.feature.gamemenu.states.GameMenuStatesV
 import com.swordfish.lemuroid.app.shared.GameMenuContract
 import com.swordfish.lemuroid.app.shared.coreoptions.LemuroidCoreOption
 import com.swordfish.lemuroid.app.shared.game.LibretroReportSession
+import com.swordfish.lemuroid.app.shared.input.ControllerCaptureWindow
 import com.swordfish.lemuroid.app.shared.input.ControllerChordGate
 import com.swordfish.lemuroid.app.shared.input.ControllerHardwareProfile
 import com.swordfish.lemuroid.app.shared.input.ControllerHatEdges
@@ -59,7 +59,7 @@ import kotlinx.coroutines.launch
 import java.security.InvalidParameterException
 import javax.inject.Inject
 
-class GameMenuActivity : RetrogradeComponentActivity() {
+class GameMenuActivity : RetrogradeComponentActivity(), ControllerCaptureWindow {
     @Inject
     lateinit var inputDeviceManager: InputDeviceManager
 
