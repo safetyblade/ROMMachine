@@ -304,7 +304,7 @@ class ProfilesJuniorCommissionVerificationTest {
         compose.onNodeWithText("Quick Pick").performScrollTo().performClick()
         compose.onNodeWithText("Rocket CARTY").performScrollTo().performClick()
         captureScreen("d01-quick-pick.png")
-        compose.onNodeWithText("Use this identity").performScrollTo().performClick()
+        compose.onNodeWithText("Use this identity").assertIsDisplayed().performClick()
         captureScreen("d01-junior-setup.png")
         compose.onNodeWithText("Create with no games").performScrollTo().performClick()
 
@@ -382,10 +382,10 @@ class ProfilesJuniorCommissionVerificationTest {
         captureScreen("d01-junior-identity-entry.png")
         val original = profileHost.activeProfile
         compose.onNodeWithText("Dino CARTY").performClick()
-        compose.onNodeWithText("Ask to save").performScrollTo().performClick()
+        compose.onNodeWithText("Ask to save").assertIsDisplayed().performClick()
         compose.onNodeWithText("Ask a grown-up to try again.").assertExists()
         assertEquals(original, profileHost.activeProfile)
-        compose.onNodeWithText("Back to Playroom").performScrollTo().performClick()
+        compose.onNodeWithText("Back to Playroom").assertIsDisplayed().performClick()
         assertEquals(ProfileKind.JUNIOR, profileHost.activeProfile?.kind)
 
         // 5. Launch approved cartridge
@@ -741,7 +741,7 @@ class ProfilesJuniorCommissionVerificationTest {
         compose.onNodeWithText("Choose an icon").performScrollTo().performClick()
         captureScreen("d01-icon-selection.png")
         compose.onNodeWithText("Whale").performScrollTo().performClick()
-        compose.onNodeWithText("Save icon").performScrollTo().performClick()
+        compose.onNodeWithText("Save icon").assertIsDisplayed().performClick()
         val icon = cart.copy(icon = com.swordfish.lemuroid.app.shared.profile.CartIllustratedIcon.WHALE)
         compose.waitUntil(timeoutMillis = 5_000) {
             host.state.active()?.identityRecipe == icon.encode()
@@ -749,7 +749,7 @@ class ProfilesJuniorCommissionVerificationTest {
         compose.onNodeWithText("Profile colour").performScrollTo().performClick()
         captureScreen("d01-profile-colour.png")
         compose.onNodeWithText("Ocean").performScrollTo().performClick()
-        compose.onNodeWithText("Save colour").performScrollTo().performClick()
+        compose.onNodeWithText("Save colour").assertIsDisplayed().performClick()
         val coloured =
             icon.copy(
                 cart = icon.cart.copy(colours = com.swordfish.lemuroid.app.shared.profile.CartColourway.OCEAN),
@@ -924,7 +924,7 @@ class ProfilesJuniorCommissionVerificationTest {
         compose.onAllNodesWithText("Expression")[0].performScrollTo().performClick()
         compose.onNodeWithText("Happy").performScrollTo().assertIsSelected()
         captureScreen("d01-builder-large-text.png")
-        compose.onNodeWithText("Cancel").performScrollTo().performClick()
+        compose.onNodeWithText("Cancel").assertIsDisplayed().performClick()
         compose.onNodeWithText("My profile").assertIsDisplayed()
         assertEquals(initial, host.state)
     }
