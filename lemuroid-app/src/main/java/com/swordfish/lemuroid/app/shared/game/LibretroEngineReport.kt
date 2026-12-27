@@ -175,7 +175,10 @@ object LibretroEngineReport {
             appendLine("android_sdk=$androidSdk")
             appendLine("device=${safeField(device)}")
             appendLine("media_format=${safeField(mediaFormat)}")
-            session?.geometryEvidence?.let { appendLine("geometry=${safeField(it)}") }
+            session?.geometryEvidence?.split('|', limit = 5)?.forEachIndexed { index, field ->
+                val name = if (index == 0) "geometry" else "dolphin_timing_$index"
+                appendLine("$name=${safeField(field)}")
+            }
             session?.displayEvidence?.let { appendLine("display=${safeField(it)}") }
             session?.patchEvidence?.let { appendLine("widescreen_patch=${safeField(it)}") }
             session?.controllerEvidence?.let { appendLine("controllers=${safeField(it)}") }

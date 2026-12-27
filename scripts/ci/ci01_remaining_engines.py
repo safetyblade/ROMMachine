@@ -72,6 +72,7 @@ PATCHES = {
         "libretrodroid-play-vm-bridge.patch", "libretrodroid-gameplay-audio.patch",
         "libretrodroid-smartvisual-authentic.patch", "libretrodroid-cartlink-gba-memory.patch",
         "libretrodroid-dolphin-presentation.patch",
+        "libretrodroid-trilogy.patch",
     ],
 }
 

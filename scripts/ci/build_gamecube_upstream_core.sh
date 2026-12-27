@@ -26,6 +26,15 @@ git -C "$source_dir" submodule update --init --recursive --depth 1 --jobs 2
 boot="$source_dir/Source/Core/DolphinLibretro/Boot.cpp"
 cp "$boot" "$workspace/cartdeck-boot-original.cpp"
 trap 'cp "$workspace/cartdeck-boot-original.cpp" "$boot"; if [[ -z "${DOLPHIN_BUILD_WORKSPACE:-}" ]]; then rm -rf "$workspace"; fi' EXIT
+trilogy_patch="$(realpath "$(dirname "$0")/patches/dolphin-trilogy.patch")"
+git -C "$source_dir" apply --check "$trilogy_patch"
+git -C "$source_dir" apply "$trilogy_patch"
+restore_sources() {
+    cp "$workspace/cartdeck-boot-original.cpp" "$boot"
+    git -C "$source_dir" apply -R "$trilogy_patch"
+    if [[ -z "${DOLPHIN_BUILD_WORKSPACE:-}" ]]; then rm -rf "$workspace"; fi
+}
+trap restore_sources EXIT
 cat >> "$boot" <<'CARTDECK_WAD'
 
 #ifdef ANDROID
@@ -101,6 +110,7 @@ cp "$source_dir/COPYING" "$out/DOLPHIN_COPYING"
     echo 'save_directory_contract=<system-specific persistent saves>/User'
     echo 'cartdeck.wad_maintenance=1'
     cat "$ANDROID_NDK_HOME/source.properties"
+    sha256sum "$trilogy_patch"
     git -C "$source_dir" submodule status --recursive
 } > "$out/provenance.txt"
 (cd "$out" && find system -type f -print0 | sort -z | xargs -0 sha256sum > assets-sha256.txt)

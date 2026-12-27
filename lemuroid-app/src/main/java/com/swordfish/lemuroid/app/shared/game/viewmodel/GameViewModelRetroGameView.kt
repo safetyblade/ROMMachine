@@ -717,6 +717,7 @@ class GameViewModelRetroGameView(
                                 lowLatencyAudio,
                                 enableRumble,
                                 enableMicrophone,
+                                trilogyAudio = trilogy == 0,
                             )
                         GameState.Loaded(
                             gameData = launchData,
@@ -1116,6 +1117,7 @@ class GameViewModelRetroGameView(
         lowLatencyAudio: Boolean,
         requestRumble: Boolean,
         requestMicrophone: Boolean,
+        trilogyAudio: Boolean,
     ): GLRetroViewData {
         return GLRetroViewData(appContext).apply {
             coreFilePath = gameData.coreLibrary
@@ -1132,7 +1134,14 @@ class GameViewModelRetroGameView(
 
             systemDirectory = gameData.systemDirectory.absolutePath
             savesDirectory = gameData.savesDirectory.absolutePath
-            variables = gameData.coreVariables.map { Variable(it.key, it.value) }.toTypedArray()
+            // Private launch signal consumed by the host, never persisted as an engine preference.
+            val coreOptions = gameData.coreVariables.map { Variable(it.key, it.value) }
+            variables =
+                if (trilogyAudio) {
+                    (coreOptions + Variable("cartdeck_host_trilogy", "R3ME01r0")).toTypedArray()
+                } else {
+                    coreOptions.toTypedArray()
+                }
             saveRAMState = gameData.saveRAMData
             shader =
                 ShaderChooser.getShaderForSystem(

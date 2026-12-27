@@ -1,0 +1,134 @@
+diff --git a/Source/Core/DiscIO/WbfsBlob.cpp b/Source/Core/DiscIO/WbfsBlob.cpp
+index 6f74497..98aaa20 100644
+--- a/Source/Core/DiscIO/WbfsBlob.cpp
++++ b/Source/Core/DiscIO/WbfsBlob.cpp
+@@ -1 +1,2 @@
++#include "DolphinLibretro/Trilogy.h"
+ // Copyright 2012 Dolphin Emulator Project
+@@ -123,2 +124,5 @@ bool WbfsFileReader::Read(u64 offset, u64 nbytes, u8* out_ptr)
+ {
++  Trilogy::Timer read_timer{Trilogy::read_max};
++  if (read_timer.enabled)
++    ++Trilogy::read_count;
+   if (offset + nbytes > GetDataSize())
+diff --git a/Source/Core/DolphinLibretro/Audio.cpp b/Source/Core/DolphinLibretro/Audio.cpp
+index 04deefa..359894a 100644
+--- a/Source/Core/DolphinLibretro/Audio.cpp
++++ b/Source/Core/DolphinLibretro/Audio.cpp
+@@ -1 +1,2 @@
++#include "DolphinLibretro/Trilogy.h"
+ #include <libretro.h>
+@@ -250,2 +251,3 @@ void Stream::PushAudioForFrame()
+
++  Trilogy::Timer mix_timer{Trilogy::mix_max};
+   MixAndPush(samples_for_frame);
+diff --git a/Source/Core/DolphinLibretro/Main.cpp b/Source/Core/DolphinLibretro/Main.cpp
+index 97ba667..7a2f335 100644
+--- a/Source/Core/DolphinLibretro/Main.cpp
++++ b/Source/Core/DolphinLibretro/Main.cpp
+@@ -1 +1,2 @@
++#include "DolphinLibretro/Trilogy.h"
+
+@@ -49,2 +50,3 @@
+ #include "VideoCommon/Present.h"
++#include "VideoCommon/PerformanceMetrics.h"
+ #include "VideoCommon/TextureConfig.h"
+@@ -151,2 +153,3 @@ void retro_init(void)
+ {
++  Trilogy::Reset(Libretro::environ_cb(0x43440101u, nullptr));
+   uint64_t serialization_quirks = RETRO_SERIALIZATION_QUIRK_MUST_INITIALIZE;
+@@ -546,2 +549,3 @@ void retro_run(void)
+     Core::DoFrameStep(system);
++    Trilogy::Timer loop{Trilogy::gpu_loop_max};
+     system.GetFifo().RunGpuLoop();
+@@ -555,2 +559,17 @@ void retro_run(void)
+
++  if (Trilogy::active && ++Trilogy::fields % 30 == 0)
++  {
++    const auto& v = g_ActiveConfig;
++    const double speed = system.GetPerfMetrics().GetSpeed();
++    unsigned stats[] = {
++        1, speed > 0 && speed < 100 ? static_cast<unsigned>(speed * 1000 + 0.5) : 0,
++        system.IsDualCoreMode(), static_cast<unsigned>(v.iShaderCompilationMode),
++        v.bWaitForShadersBeforeStarting, v.GetShaderCompilerThreads(), v.bCPUCull,
++        v.bSkipEFBCopyToRam, v.bSkipXFBCopyToRam, v.bDeferEFBCopies,
++        v.bSkipPresentingDuplicateXFBs, Trilogy::pipeline_count, Trilogy::pipeline_max,
++        Trilogy::read_count, Trilogy::read_max, Trilogy::mix_max, Trilogy::gpu_loop_max,
++        Trilogy::deferred, Config::Get(Config::MAIN_DSP_HLE), Config::Get(Config::MAIN_DSP_JIT)};
++    Libretro::environ_cb(0x43440102u, stats);
++  }
++
+   if (Libretro::Input::g_has_microphone_support)
+diff --git a/Source/Core/DolphinLibretro/Trilogy.h b/Source/Core/DolphinLibretro/Trilogy.h
+new file mode 100644
+index 0000000..19f6ef2
+--- /dev/null
++++ b/Source/Core/DolphinLibretro/Trilogy.h
+@@ -0,0 +1,36 @@
++#pragma once
++#include <atomic>
++#include <chrono>
++
++namespace Trilogy
++{
++inline std::atomic<bool> active{false};
++inline std::atomic<unsigned> pipeline_count{}, pipeline_max{}, read_count{}, read_max{},
++    mix_max{}, gpu_loop_max{}, deferred{};
++inline unsigned fields{};
++
++inline void Reset(bool enable)
++{
++  fields = 0;
++  pipeline_count = pipeline_max = read_count = read_max = mix_max = gpu_loop_max = deferred = 0;
++  active.store(enable);
++}
++
++// No allocations or logging on the render, DSP or disc thread.
++struct Timer
++{
++  using Clock = std::chrono::steady_clock;
++  std::atomic<unsigned>& peak;
++  bool enabled = active.load(std::memory_order_relaxed);
++  Clock::time_point start = enabled ? Clock::now() : Clock::time_point{};
++  ~Timer()
++  {
++    if (!enabled)
++      return;
++    const unsigned us = std::chrono::duration_cast<std::chrono::microseconds>(
++                            Clock::now() - start).count();
++    unsigned old = peak.load(std::memory_order_relaxed);
++    while (us > old && !peak.compare_exchange_weak(old, us, std::memory_order_relaxed)) {}
++  }
++};
++}
+diff --git a/Source/Core/VideoCommon/ShaderCache.cpp b/Source/Core/VideoCommon/ShaderCache.cpp
+index 30d5c8a..a875c17 100644
+--- a/Source/Core/VideoCommon/ShaderCache.cpp
++++ b/Source/Core/VideoCommon/ShaderCache.cpp
+@@ -1 +1,2 @@
++#include "DolphinLibretro/Trilogy.h"
+ // Copyright 2018 Dolphin Emulator Project
+@@ -128,2 +129,5 @@ const AbstractPipeline* ShaderCache::GetPipelineForUid(const GXPipelineUid& uid)
+
++  Trilogy::Timer pipeline_timer{Trilogy::pipeline_max};
++  if (pipeline_timer.enabled)
++    ++Trilogy::pipeline_count;
+   const bool exists_in_cache = it != m_gx_pipeline_cache.end();
+@@ -151,2 +155,11 @@ std::optional<const AbstractPipeline*> ShaderCache::GetPipelineForUidAsync(const
+   AppendGXPipelineUID(uid);
++  // QueueWorkItem compiles inline without workers. Only mode 2 can render a complete
++  // UberShader immediately. Retain the UID for CompileMissingPipelines at reload/next boot.
++  if (Trilogy::active && !m_async_shader_compiler->HasWorkerThreads() &&
++      g_ActiveConfig.iShaderCompilationMode == ShaderCompilationMode::AsynchronousUberShaders)
++  {
++    m_gx_pipeline_cache[uid].second = true;
++    ++Trilogy::deferred;
++    return {};
++  }
+   QueuePipelineCompile(uid, COMPILE_PRIORITY_ONDEMAND_PIPELINE);
+@@ -161,2 +174,5 @@ const AbstractPipeline* ShaderCache::GetUberPipelineForUid(const GXUberPipelineU
+
++  Trilogy::Timer pipeline_timer{Trilogy::pipeline_max};
++  if (pipeline_timer.enabled)
++    ++Trilogy::pipeline_count;
+   std::unique_ptr<AbstractPipeline> pipeline;
