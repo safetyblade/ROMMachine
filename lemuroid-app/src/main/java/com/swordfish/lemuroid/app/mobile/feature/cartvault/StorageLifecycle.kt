@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import com.swordfish.lemuroid.app.shared.game.GameProcessLock
+import com.swordfish.lemuroid.app.shared.game.vita.VitaInstalledCatalogue
+import com.swordfish.lemuroid.app.shared.game.vita.VitaLaunchContract
 import com.swordfish.lemuroid.app.shared.library.GameDeleter
 import com.swordfish.lemuroid.app.shared.library.LibraryIndexWork
 import com.swordfish.lemuroid.lib.library.DiscReferences
@@ -167,6 +169,9 @@ internal enum class StorageAction(val label: String) {
     OFFLOAD("Offload"),
     RESTORE("Reinstall"),
     REMOVE("Uninstall"),
+    DETACH("Remove from library"),
+    DELETE_SOURCE("Delete source file"),
+    UNINSTALL("Uninstall game"),
 }
 
 internal class StorageLifecycle(
@@ -176,12 +181,52 @@ internal class StorageLifecycle(
 ) {
     private val policy = StoragePolicy(context)
 
+    suspend fun removeOne(
+        item: StorageGame,
+        action: StorageAction,
+    ) {
+        val game = item.game
+        if (action == StorageAction.UNINSTALL && item.origin == StorageOrigin.VITA) {
+            check(!item.shared && item.ready && !policy.protected(game))
+            val title = requireNotNull(VitaLaunchContract.titleId(game.systemId, game.fileUri))
+            VitaInstalledCatalogue.uninstall(context, db, title, expectedCartridge = game.cartridgeId)
+            return
+        }
+        LibraryIndexWork.refreshLock.withLock {
+            check(
+                GameProcessLock.withIdleAccess(context) {
+                    val row = checkNotNull(db.gameDao().selectByCartridgeId(game.cartridgeId))
+                    check(row.id == game.id && row.fileUri == game.fileUri && row.systemId == game.systemId)
+                    val origin = storageOrigin(row, Editions(context, db))
+                    check(origin == item.origin && row.fileName == game.fileName) {
+                        "Cartridge changed. Refresh and reopen its details."
+                    }
+                    check(!policy.protected(row)) { "Unprotect this game before removing it." }
+                    if (action == StorageAction.DETACH) {
+                        deleter.removeRegistration(row)
+                    } else {
+                        check(!item.shared) { "Shared content must be kept." }
+                        val edition = origin == StorageOrigin.PATCH || origin == StorageOrigin.RII
+                        check(
+                            (action == StorageAction.DELETE_SOURCE && origin == StorageOrigin.LINK) ||
+                                (action == StorageAction.UNINSTALL && edition),
+                        )
+                        checkNotNull(SaveStorageLease.acquire(context)) { "Wait for SafeSave to finish." }.use {
+                            deleter.delete(row, deleteProgress = false)
+                        }
+                    }
+                },
+            ) { "Close the running game before removing this cartridge." }
+        }
+    }
+
     suspend fun run(
         game: Game,
         action: StorageAction,
         replacement: Uri? = null,
         report: (String) -> Unit = {},
     ) = LibraryIndexWork.refreshLock.withLock {
+        require(action in setOf(StorageAction.REMOVE, StorageAction.OFFLOAD, StorageAction.RESTORE, StorageAction.LINK))
         val id = game.cartridgeId
         check(db.retiredCartridgeDao().selectAll().none { it.cartridgeId == id }) {
             "Review cartridge ownership in Game Library before changing storage."

@@ -22,6 +22,11 @@ import com.swordfish.lemuroid.R
 import com.swordfish.lemuroid.app.mobile.feature.shelf.shelfGameKey
 import com.swordfish.lemuroid.lib.library.db.entity.Game
 
+internal fun Game.installedForRemoval(): Boolean =
+    fileUri.startsWith("cartdeck-rii:") || "/cartvault-installed/" in fileUri ||
+        (fileUri.startsWith("file:") && "/cartpatch/" in fileUri) ||
+        com.swordfish.lemuroid.app.shared.game.vita.VitaLaunchContract.titleId(systemId, fileUri) != null
+
 @Composable
 fun MainGameContextActions(
     selectedGame: Game,
@@ -184,7 +189,7 @@ fun MainGameContextActions(
                 if (onDeleteGame != null) {
                     androidx.compose.material3.HorizontalDivider()
                     ContextActionEntry(
-                        label = "Uninstall game",
+                        label = if (selectedGame.installedForRemoval()) "Uninstall game" else "Delete source file",
                         destructive = true,
                         icon = R.drawable.cartdeck_action_close,
                         onClick = {

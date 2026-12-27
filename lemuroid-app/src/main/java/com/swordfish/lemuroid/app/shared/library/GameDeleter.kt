@@ -26,6 +26,7 @@ import com.swordfish.lemuroid.lib.storage.AndroidGameSourceDeleteProbe
 import com.swordfish.lemuroid.lib.storage.AndroidGameSourceDeleter
 import com.swordfish.lemuroid.lib.storage.GameSourceDeleteProbe
 import com.swordfish.lemuroid.lib.storage.GameSourceDeleter
+import com.swordfish.lemuroid.lib.storage.SourceRemoval
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
@@ -249,6 +250,8 @@ class GameDeleter(
                 }
                 Riivolution.installed(game) -> Riivolution.directory(root, game)
                 editions.owns(game) -> requireNotNull(editions.file(game).parentFile)
+                game.fileUri.startsWith("file:") && "/cartpatch/" in game.fileUri ->
+                    error("Edition ownership could not be verified. Review CARTPATCH before removing files.")
                 else -> return null
             }
         check(directory == directory.canonicalFile && directory.parentFile?.parentFile == root) {
@@ -294,12 +297,20 @@ class GameDeleter(
                 "Another cartridge uses this file. Hide from Shelf to keep the shared media."
             }
             check(deleteProbe.canDelete(uri)) {
-                "In cartridge management, grant write access to the same library folder and retry."
+                "Check write access in Storage Manager. Read-only providers support Remove from library."
             }
         }
         targets.forEachIndexed { i, uri ->
-            check(sourceDeleter.delete(uri)) {
-                "Verified $i of ${targets.size} removals. Reconnect storage and retry Uninstall game."
+            val result =
+                if (sourceDeleter is AndroidGameSourceDeleter) {
+                    sourceDeleter.remove(uri)
+                } else if (sourceDeleter.delete(uri)) {
+                    SourceRemoval.VERIFIED
+                } else {
+                    SourceRemoval.REFUSED
+                }
+            check(result == SourceRemoval.VERIFIED) {
+                "Verified $i of ${targets.size} removals. ${result.guidance}"
             }
         }
     }

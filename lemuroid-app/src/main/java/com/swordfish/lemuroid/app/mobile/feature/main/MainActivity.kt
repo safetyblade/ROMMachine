@@ -1789,10 +1789,13 @@ class MainActivity :
                         game.systemId,
                         game.fileUri,
                     )
-                val managed =
-                    game.fileUri.startsWith("cartdeck-rii:") || game.fileName.startsWith("edition-") ||
-                        game.fileUri.contains("/cartvault-installed/") || vita != null
-                val action = if (detach) "Remove from library" else "Uninstall game"
+                val managed = game.installedForRemoval()
+                val action =
+                    when {
+                        detach -> "Remove from library"
+                        managed -> "Uninstall game"
+                        else -> "Delete source file"
+                    }
                 val deleteProgress = remember(game.cartridgeId) { mutableStateOf(false) }
                 AlertDialog(
                     onDismissRequest = { deleteCandidate.value = null },
@@ -1809,7 +1812,7 @@ class MainActivity :
                                     ) -> "Delete this installed copy and its tracks. The source archive stays."
                                     game.fileName.endsWith(".cue", true) && !game.fileUri.contains("#") ->
                                         "Delete this CUE and unshared tracks."
-                                    game.fileUri.startsWith("cartdeck-rii:") || game.fileName.startsWith("edition-") ->
+                                    managed ->
                                         "Remove this installation only. The original game stays."
                                     game.fileUri.contains(
                                         "#",
@@ -1847,6 +1850,7 @@ class MainActivity :
                                                     applicationContext,
                                                     retrogradeDb,
                                                     vita,
+                                                    expectedCartridge = game.cartridgeId,
                                                 )
                                             } else {
                                                 LibraryIndexWork.refreshLock.withLock {
@@ -1883,7 +1887,12 @@ class MainActivity :
                                     val cleanupFailures = deleteResult?.cleanupFailures.orEmpty()
                                     if (cleanupFailures.isEmpty()) {
                                         refreshMessages.showSnackbar(
-                                            if (detach) "Registration removed" else "Uninstalled",
+                                            when {
+                                                detach -> "Removed from library. Files and saves kept."
+                                                removeProgress -> "Source and selected progress removed."
+                                                managed -> "Uninstalled. Saves kept."
+                                                else -> "Source deleted. Saves kept."
+                                            },
                                         )
                                     } else {
                                         refreshMessages.showSnackbar(
@@ -1892,7 +1901,9 @@ class MainActivity :
                                                 ". Those records are inert and cannot restore the game.",
                                         )
                                     }
-                                } else if (result.exceptionOrNull() is InstallationUnavailable) {
+                                } else if (result.exceptionOrNull() is InstallationUnavailable ||
+                                    (!managed && !detach && game.fileUri.startsWith("content:"))
+                                ) {
                                     val response =
                                         refreshMessages.showSnackbar(
                                             result.exceptionOrNull()?.message ?: "Review installation storage.",

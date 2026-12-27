@@ -1,6 +1,9 @@
 package com.swordfish.lemuroid.app.mobile.feature.cartvault
 
+import android.content.Intent
 import android.net.Uri
+import android.provider.DocumentsContract
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -22,11 +25,13 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -44,6 +49,8 @@ import com.swordfish.lemuroid.lib.storage.cache.RomCachePruner
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.text.DateFormat
@@ -118,6 +125,8 @@ internal fun StorageManagerPanel(
     revision: Int,
     refresh: () -> Unit,
     browser: (() -> Unit)?,
+    visibility: VaultVisibility? = null,
+    measured: Boolean = true,
     tools: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
@@ -134,21 +143,25 @@ internal fun StorageManagerPanel(
     var limit by rememberSaveable { mutableStateOf(16) }
     var selected by remember { mutableStateOf(setOf<String>()) }
     var detail by rememberSaveable { mutableStateOf(initial) }
-    var pending by remember { mutableStateOf<Pair<StorageAction, List<StorageGame>>?>(null) }
-    var trim by remember { mutableStateOf(false) }
+    val generation = remember(revision, games, snapshot.titleBytes, measured) { Any() }
+    var pending by remember(generation) { mutableStateOf<Pair<StorageAction, List<StorageGame>>?>(null) }
+    var current by remember(generation) { mutableStateOf(false) }
+    val activeGeneration by rememberUpdatedState(generation)
+    BackHandler(enabled = detail != null && section == "Installed library") { detail = null }
+    var trim by remember(generation) { mutableStateOf(false) }
     val result by produceState<Result<Pair<List<StorageVolume>, List<StorageGame>>>?>(
         null,
-        revision,
-        games,
-        snapshot.titleBytes,
+        generation,
     ) {
-        value = null
+        if (!measured) return@produceState
         value =
             withContext(Dispatchers.IO) {
                 runCatching { storageVolumes(context) to storageLibrary(context, db, games, snapshot.titleBytes) }
             }
+        current = true
     }
     val data = result?.getOrNull()
+    val ready = current && data != null
     val targets by produceState(emptyList<InstallVolume>(), revision) {
         value = withContext(Dispatchers.IO) { installVolumes(context) }
     }
@@ -159,18 +172,19 @@ internal fun StorageManagerPanel(
     val scratch by produceState(emptyMap<java.io.File, Long>(), revision) {
         value = withContext(Dispatchers.IO) { ManagedArchive.abandoned(context).associateWith { it.length() } }
     }
-    var discardScratch by remember { mutableStateOf(false) }
-    var duplicate by remember { mutableStateOf<InstallerCopy?>(null) }
+    var discardScratch by remember(generation) { mutableStateOf(false) }
+    var duplicate by remember(generation) { mutableStateOf<InstallerCopy?>(null) }
     val cache = prefs.getInt("cache", 512)
     val age = prefs.getInt("days", 90)
     val warn = prefs.getBoolean("warn", true)
 
     fun execute(block: suspend() -> Unit) {
-        if (job != null) return
+        if (job != null || !ready || generation !== activeGeneration) return
         job =
             scope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
                 try {
                     check(authorise()) { "Manager approval required." }
+                    check(generation === activeGeneration) { "Storage changed. Review the refreshed list." }
                     withContext(Dispatchers.IO) { block() }
                 } catch (
                     e: CancellationException,
@@ -181,6 +195,7 @@ internal fun StorageManagerPanel(
                 ) {
                     notice = (e as? IllegalStateException)?.message ?: "Reconnect storage and retry."
                 } finally {
+                    current = false
                     job = null
                     refresh()
                 }
@@ -208,11 +223,41 @@ internal fun StorageManagerPanel(
     ) = execute {
         var count = 0
         var error = ""
+        var recovered = 0L
+        var measuredSpace = false
+        var unknown = false
+        val completed = mutableSetOf<String>()
         for ((i, item) in batch.withIndex()) {
             try {
+                currentCoroutineContext().ensureActive()
                 val prefix = "${i + 1}/${batch.size} · ${item.game.displayName()}"
                 notice = prefix
-                requireNotNull(lifecycle).run(item.game, action, uri) { notice = "$prefix · $it" }
+                val service = requireNotNull(lifecycle)
+                val path = Uri.parse(item.game.fileUri)
+                val volume =
+                    if (path.scheme == "file") {
+                        path.path?.let { java.io.File(it).parentFile?.parentFile }
+                    } else if (item.origin == StorageOrigin.VITA || item.origin == StorageOrigin.RII) {
+                        context.filesDir
+                    } else {
+                        null
+                    }
+                val before = volume?.usableSpace
+                when (action) {
+                    StorageAction.DELETE_SOURCE, StorageAction.UNINSTALL, StorageAction.DETACH ->
+                        service.removeOne(item, action)
+                    else -> service.run(item.game, action, uri) { notice = "$prefix · $it" }
+                }
+                if (action !in setOf(StorageAction.DETACH, StorageAction.RESTORE, StorageAction.LINK)) {
+                    val after = volume?.usableSpace
+                    if (before != null && after != null && before > 0 && after >= before && item.ready) {
+                        measuredSpace = true
+                        recovered += (after - before).coerceAtMost(item.bytes)
+                    } else {
+                        unknown = true
+                    }
+                }
+                completed += item.game.cartridgeId
                 count++
             } catch (
                 e: CancellationException,
@@ -225,13 +270,29 @@ internal fun StorageManagerPanel(
                     ((e as? IllegalStateException)?.message ?: "Check archive, permission and free space.")
             }
         }
-        notice = "${action.label} · $count of ${batch.size} completed$error"
-        selected = emptySet()
+        val outcome =
+            when {
+                count == 0 -> ""
+                action == StorageAction.DETACH -> " · Original files and saves kept"
+                action == StorageAction.LINK || action == StorageAction.RESTORE -> " · Saves kept"
+                else -> {
+                    val amount = if (measuredSpace) " · Measured free-space gain ${size(recovered)}" else ""
+                    val missing = if (unknown) " · Some storage changes could not be measured" else ""
+                    " · Saves kept$amount$missing"
+                }
+            }
+        notice = "${action.label} · $count of ${batch.size} completed$outcome$error"
+        selected = selected - completed
+        if (action != StorageAction.RESTORE && action != StorageAction.LINK && action != StorageAction.OFFLOAD) {
+            if (detail?.let { it in completed } == true) detail = null
+        }
     }
+    var picking by remember(generation) { mutableStateOf<StorageGame?>(null) }
     val picker =
         rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-            val item = rows.find { it.game.cartridgeId == detail }
-            if (uri != null && item != null) {
+            val item = picking
+            picking = null
+            if (uri != null && item != null && item in rows && ready) {
                 perform(
                     if (item.offline || item.missingFolder) StorageAction.RESTORE else StorageAction.LINK,
                     listOf(item),
@@ -239,6 +300,10 @@ internal fun StorageManagerPanel(
                 )
             }
         }
+    if (!current) {
+        Text("Updating storage…")
+        LinearProgressIndicator(Modifier.fillMaxWidth())
+    }
     if (job != null) {
         LinearProgressIndicator(Modifier.fillMaxWidth())
         OutlinedButton(onClick = { job?.cancel() }) { Text("Cancel operation") }
@@ -250,7 +315,7 @@ internal fun StorageManagerPanel(
             detail = null
             selected = emptySet()
         }
-        TextButton(onClick = refresh, enabled = job == null) { Text("Refresh") }
+        TextButton(onClick = refresh, enabled = job == null && current) { Text("Refresh") }
     }
     if (data == null) {
         Text(
@@ -320,11 +385,15 @@ internal fun StorageManagerPanel(
             }.toSortedMap().forEach { (system, entries) ->
                 val bytes = entries.map { it.first().second }
                 TextButton(onClick = {
+                    detail = null
+                    filter = ""
+                    days = 0
+                    limit = 16
                     console = if (system == "Shared") "" else system
                     section = "Installed library"
                 }) {
                     Text(
-                        system.uppercase() + " · " +
+                        consoleTitle(context, system) + " · " +
                             (if (bytes.all { it == null }) "—" else size(bytes.filterNotNull().sum())) +
                             if (null in bytes) " · some sizes unknown" else "",
                     )
@@ -455,8 +524,10 @@ internal fun StorageManagerPanel(
                     OutlinedButton(onClick = refresh, enabled = job == null) { Text("Recheck original storage") }
                 }
                 Text("Installation date · " + date(item.installed))
-                Text("Recovery archive · " + (item.source ?: "No linked archive"))
-                Text("Potential offload · " + size(item.recoverable))
+                if (item.managed) {
+                    Text("Recovery archive · " + (item.source ?: "No linked archive"))
+                    Text("Potential offload · " + size(item.recoverable))
+                }
                 val keys =
                     listOf(
                         "protect.$id" to "game",
@@ -468,8 +539,18 @@ internal fun StorageManagerPanel(
                         toggle(key)
                     }) { Text((if (prefs.getBoolean(key, false)) "Unprotect " else "Protect ") + label) }
                 }
+                if (lifecycle != null) {
+                    StorageRemovalControls(
+                        item,
+                        visibility,
+                        ready && job == null,
+                        { action -> pending = action to listOf(item) },
+                        { block -> execute { notice = block() } },
+                    )
+                }
                 if (item.managed && lifecycle != null && (item.recovery == null || item.missingFolder)) {
                     OutlinedButton(onClick = {
+                        picking = item
                         picker.launch(arrayOf("*/*"))
                     }) {
                         Text(
@@ -489,7 +570,8 @@ internal fun StorageManagerPanel(
                             listOf(StorageAction.OFFLOAD, StorageAction.REMOVE)
                         }) {
                             Button(
-                                enabled = action == StorageAction.REMOVE || item.source != null,
+                                enabled =
+                                    ready && job == null && (action == StorageAction.REMOVE || item.source != null),
                                 onClick = {
                                     pending = action to listOf(item)
                                 },
@@ -498,10 +580,8 @@ internal fun StorageManagerPanel(
                     } else {
                         Text("Check protection, shared files or missing media before removal.")
                     }
-                } else {
-                    Text(
-                        "Use the source folder or console installer. External originals stay in place.",
-                    )
+                } else if (item.origin == StorageOrigin.OTHER) {
+                    Text("Manage the installation through its console tools.")
                 }
                 if (browser != null && game.fileUri.startsWith("content://") && !item.protected) {
                     SystemToolRow(
@@ -528,11 +608,12 @@ internal fun StorageManagerPanel(
                     )
                 }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 StorageChoice(
-                    console.ifEmpty {
-                        "All consoles"
-                    },
-                    listOf("All consoles") + systems,
-                ) { console = if (it == "All consoles") "" else it }
+                    if (console.isEmpty()) "All consoles" else consoleTitle(context, console),
+                    listOf("All consoles") + systems.map { consoleTitle(context, it) },
+                ) { label ->
+                    console = systems.firstOrNull { consoleTitle(context, it) == label }.orEmpty()
+                    limit = 16
+                }
                 StorageChoice(
                     order.label,
                     StorageOrder.entries.map {
@@ -560,7 +641,7 @@ internal fun StorageManagerPanel(
                     listOf(StorageAction.OFFLOAD, StorageAction.REMOVE).forEach { action ->
                         Button(
                             enabled =
-                                batch.all {
+                                ready && job == null && batch.all {
                                     it.removable && (action == StorageAction.REMOVE || it.source != null)
                                 },
                             onClick = { pending = action to batch },
@@ -637,6 +718,10 @@ internal fun StorageManagerPanel(
                     it.game.displayName()
                 } + (if (batch.size > 3) " and ${batch.size - 3} more" else "") + "\n" +
                     when (action) {
+                        StorageAction.DETACH -> "Remove for all players. Keep files and saves. Restore in Game Library."
+                        StorageAction.DELETE_SOURCE ->
+                            "Permanently delete the source including its archive or verified tracks. Keep saves."
+                        StorageAction.UNINSTALL -> "Uninstall for all players. Keep original games and saves."
                         StorageAction.REMOVE -> "Remove games for all players. Keep saves and source archives."
                         StorageAction.OFFLOAD ->
                             "Remove game files for all players. Keep archives to restore. Saves and Shelf entries stay."
@@ -644,7 +729,7 @@ internal fun StorageManagerPanel(
                     },
             )
         }, confirmButton = {
-            Button(onClick = {
+            Button(enabled = ready && job == null && batch.all { it in rows }, onClick = {
                 pending = null
                 perform(action, batch)
             }) { Text(action.label) }
@@ -699,11 +784,11 @@ internal fun StorageGameCard(
                     when {
                         row.offline -> "Offloaded"
                         !row.ready -> "Size or source unavailable"
-                        row.managed -> "Installed"
-                        else -> "Linked"
+                        else -> row.origin.status
                     }
                 Text(
-                    game.systemId.uppercase() + " · " + status + if (row.ready) " · " + size(row.bytes) else "",
+                    consoleTitle(LocalContext.current, game.systemId) + " · " + status +
+                        if (row.ready) " · " + size(row.bytes) else "",
                     color = MaterialTheme.colorScheme.primary,
                 )
                 Text(
@@ -721,5 +806,82 @@ internal fun StorageGameCard(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun StorageRemovalControls(
+    item: StorageGame,
+    visibility: VaultVisibility?,
+    enabled: Boolean,
+    confirm: (StorageAction) -> Unit,
+    runOperation: (() -> String) -> Unit,
+) {
+    val game = item.game
+    val context = LocalContext.current
+    val source = Uri.parse(game.fileUri.substringBefore('#'))
+    val linked = item.origin == StorageOrigin.LINK
+    val writable = enabled && !item.protected && !item.shared
+    VaultSection("Shelf and storage")
+    if (visibility != null) {
+        val hidden = game.cartridgeId in visibility.hidden.collectAsState().value
+        OutlinedButton(enabled = enabled, onClick = {
+            runOperation {
+                check(visibility.setHidden(game.cartridgeId, !hidden)) { "Shelf visibility could not be saved." }
+                if (hidden) "Shown on Shelf" else "Hidden from Shelf. Game and saves kept."
+            }
+        }) { Text(if (hidden) "Show on Shelf" else "Hide from Shelf") }
+    }
+    OutlinedButton(enabled = enabled && !item.protected, onClick = {
+        confirm(StorageAction.DETACH)
+    }) { Text("Remove from library") }
+    if (linked) {
+        Text("Removing from the library keeps the file. Deleting the source removes it from storage for all players.")
+        if (source.scheme == "content" && DocumentsContract.isTreeUri(source)) {
+            val reconnect =
+                rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree ->
+                    if (tree != null) {
+                        runOperation {
+                            restoreFolderAccess(context, source, tree)
+                        }
+                    }
+                }
+            OutlinedButton(enabled = enabled, onClick = {
+                reconnect.launch(null)
+            }) { Text("Restore original folder access") }
+        }
+        OutlinedButton(enabled = writable, onClick = {
+            confirm(StorageAction.DELETE_SOURCE)
+        }) { Text("Delete source file") }
+    } else if (item.origin in setOf(StorageOrigin.PATCH, StorageOrigin.RII, StorageOrigin.VITA)) {
+        OutlinedButton(enabled = writable && item.recovery == null, onClick = {
+            confirm(StorageAction.UNINSTALL)
+        }) { Text("Uninstall game") }
+    }
+    if (item.shared) Text("Shared files are protected. Remove the library entry to keep them.")
+}
+
+internal fun restoreFolderAccess(
+    context: android.content.Context,
+    source: Uri,
+    tree: Uri,
+): String {
+    check(
+        source.scheme == "content" && tree.scheme == "content" && source.authority == tree.authority &&
+            DocumentsContract.isTreeUri(tree) && DocumentsContract.isTreeUri(source) &&
+            DocumentsContract.getTreeDocumentId(tree) == DocumentsContract.getTreeDocumentId(source),
+    ) { "Choose the same library folder on the original drive. No folder was changed." }
+    val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+    val resolver = context.contentResolver
+    val restored =
+        runCatching {
+            resolver.takePersistableUriPermission(tree, flags)
+            resolver.persistedUriPermissions.any { it.uri == tree && it.isReadPermission && it.isWritePermission }
+        }.getOrDefault(false)
+    check(restored) { "Folder is read-only or unavailable. Choose Remove from library to keep the file." }
+    return if (com.swordfish.lemuroid.lib.storage.AndroidGameSourceDeleteProbe(context).canDelete(source)) {
+        "Folder access restored. Review the file before deleting it."
+    } else {
+        "Access restored. The file is missing or cannot be deleted. Refresh or remove the library entry."
     }
 }

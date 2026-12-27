@@ -302,6 +302,7 @@ internal fun CartvaultScreen(
                                 onOpenSafeSave,
                                 onOpenStorageBrowser,
                                 onOpenConsoleManager,
+                                visibility,
                                 authoriseVita,
                             ) { page = it }
                         "checksum" -> DiscVerification(authoriseVita, enabled)
@@ -518,20 +519,28 @@ private fun ManagedStorage(
     saves: (() -> Unit)?,
     browser: (() -> Unit)?,
     consoles: (() -> Unit)?,
+    visibility: VaultVisibility?,
     authorise: suspend () -> Boolean,
     navigate: (String) -> Unit,
 ) {
     val context = LocalContext.current
     var revision by rememberSaveable { mutableStateOf(0) }
+    var measured by androidx.compose.runtime.remember(revision) { mutableStateOf(false) }
+    var last by androidx.compose.runtime.remember { mutableStateOf<StorageManagementSnapshot?>(null) }
     val result by produceState<Result<StorageManagementSnapshot>?>(null, revision) {
-        value = null
         value =
             withContext(Dispatchers.IO) {
                 runCatching { StorageManagementInventory.inspect(context, emptyList(), 0) }
             }
+        value?.getOrNull()?.let { last = it }
+        measured = true
     }
     Text("Storage Manager", style = MaterialTheme.typography.titleLarge)
-    val snapshot = result?.getOrNull()
+    if (last != null && measured && result?.isFailure == true) {
+        Text("Showing previous totals. Check your drives and retry before making changes.")
+        OutlinedButton(onClick = { revision++ }) { Text("Retry storage scan") }
+    }
+    val snapshot = result?.getOrNull() ?: last
     if (snapshot == null) {
         if (result == null) {
             Text("Measuring storage…")
@@ -554,6 +563,8 @@ private fun ManagedStorage(
             revision,
             { revision++ },
             browser,
+            visibility = visibility,
+            measured = measured && result?.isSuccess == true,
         ) {
             saves?.let { SystemToolRow("SafeSave", "Back up progress before removing installations", it) }
             StorageTools(browser, consoles, authorise, navigate, snapshot) { revision++ }

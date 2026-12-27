@@ -3,15 +3,66 @@ package com.swordfish.lemuroid.app.mobile.feature.cartvault
 import android.content.Context
 import android.net.Uri
 import android.os.storage.StorageManager
+import android.provider.DocumentsContract
 import androidx.documentfile.provider.DocumentFile
 import com.swordfish.lemuroid.app.gemrating.GemActivityStats
 import com.swordfish.lemuroid.app.gemrating.GemRatingLocalStore
 import com.swordfish.lemuroid.app.shared.game.vita.VitaLaunchContract
+import com.swordfish.lemuroid.lib.game.rii.Riivolution
+import com.swordfish.lemuroid.lib.library.GameSystem
 import com.swordfish.lemuroid.lib.library.db.RetrogradeDatabase
 import com.swordfish.lemuroid.lib.library.db.entity.Game
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import java.io.File
+
+internal enum class StorageOrigin(val status: String) {
+    ARCHIVE("Installed from archive"),
+    PATCH("CARTPATCH edition"),
+    RII("Riivolution installation"),
+    VITA("Installed Vita title"),
+    LINK("Linked file"),
+    OTHER("Console content"),
+}
+
+internal fun storageOrigin(
+    game: Game,
+    editions: Editions,
+): StorageOrigin {
+    val uri = Uri.parse(game.fileUri)
+    return when {
+        VitaLaunchContract.titleId(game.systemId, game.fileUri) != null -> StorageOrigin.VITA
+        Riivolution.installed(game) -> StorageOrigin.RII
+        editions.owns(game) -> StorageOrigin.PATCH
+        uri.scheme == "file" && "/cartvault-installed/" in game.fileUri -> StorageOrigin.ARCHIVE
+        uri.scheme == "file" && "/cartpatch/" in game.fileUri -> StorageOrigin.OTHER
+        uri.scheme in setOf("content", "file") -> StorageOrigin.LINK
+        else -> StorageOrigin.OTHER
+    }
+}
+
+internal fun consoleTitle(
+    context: Context,
+    id: String,
+): String = runCatching { context.getString(GameSystem.findById(id).titleResId) }.getOrDefault(id.uppercase())
+
+private fun linkedLocation(
+    context: Context,
+    uri: Uri,
+): String {
+    if (uri.scheme == "file") return "Device storage"
+    val authority = uri.authority ?: return "Console storage"
+    if (authority == "com.android.externalstorage.documents") {
+        val id = runCatching { DocumentsContract.getDocumentId(uri) }.getOrNull()
+        return if (id?.startsWith("primary:") == true) "Internal storage" else "External storage"
+    }
+    return runCatching {
+        val pm = context.packageManager
+        pm.resolveContentProvider(authority, 0)?.loadLabel(pm)?.toString()?.takeIf {
+            it.isNotBlank() && it != authority
+        }
+    }.getOrNull() ?: "Linked folder"
+}
 
 internal data class StorageGame(
     val game: Game,
@@ -27,6 +78,7 @@ internal data class StorageGame(
     val location: String,
     val recovery: String? = null,
     val missingFolder: Boolean = false,
+    val origin: StorageOrigin = StorageOrigin.LINK,
 ) {
     val bytes get() = files.values.filterNotNull().sum()
     val ready get() = recovery == null && !offline && files.isNotEmpty() && files.values.all { it != null }
@@ -90,6 +142,7 @@ internal suspend fun storageLibrary(
         }
     val parts = db.dataFileDao().selectAll().groupBy { it.gameId }
     val volumes = installVolumes(context)
+    val editions = Editions(context, db)
     val measured = mutableMapOf<String, Long?>()
 
     fun key(value: String): String {
@@ -117,7 +170,8 @@ internal suspend fun storageLibrary(
     return games.mapIndexed { index, game ->
         currentCoroutineContext().ensureActive()
         val id = game.cartridgeId
-        val access = if ("/cartvault-installed/" in game.fileUri) installationAccess(game, volumes) else null
+        val origin = storageOrigin(game, editions)
+        val access = if (origin == StorageOrigin.ARCHIVE) installationAccess(game, volumes) else null
         val dir = access?.directory
         val absent = dir != null && java.nio.file.Files.notExists(dir.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS)
         val offline = absent && policy.offline(id)
@@ -166,8 +220,10 @@ internal suspend fun storageLibrary(
                     volumes.firstOrNull { it.folder == dir.parentFile?.parentFile }?.name
                         ?: "Installation storage"
                 access != null -> "Installation needs review"
-                game.fileUri.contains("/cartpatch/") -> "Internal · CARTPATCH"
-                else -> Uri.parse(game.fileUri).authority?.takeIf { it.isNotBlank() } ?: "Console storage"
+                origin == StorageOrigin.PATCH -> "Internal storage · Modified games"
+                origin == StorageOrigin.RII -> "Internal storage · Wii modifications"
+                origin == StorageOrigin.OTHER -> "Console storage"
+                else -> linkedLocation(context, Uri.parse(game.fileUri))
             }
         StorageGame(
             game, files, dir != null, offline, policy.protected(game),
@@ -175,7 +231,7 @@ internal suspend fun storageLibrary(
             policy.prefs.getLong("installed.$id", 0).takeIf { it > 0 }
                 ?: game.lastIndexedAt.takeIf { dir != null },
             stats.maxOfOrNull { it.lastPlayed }, stats.sumOf { it.millis },
-            files.keys.any { refs.getValue(it) > 1 }, location, recovery, absent && !offline,
+            files.keys.any { refs.getValue(it) > 1 }, location, recovery, absent && !offline, origin,
         )
     }
 }

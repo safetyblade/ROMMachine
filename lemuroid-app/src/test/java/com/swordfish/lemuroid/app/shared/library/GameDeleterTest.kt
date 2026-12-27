@@ -5,6 +5,9 @@ import android.net.Uri
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.swordfish.lemuroid.app.gemrating.GemLocalCorrections
+import com.swordfish.lemuroid.app.mobile.feature.cartvault.StorageAction
+import com.swordfish.lemuroid.app.mobile.feature.cartvault.StorageLifecycle
+import com.swordfish.lemuroid.app.mobile.feature.cartvault.StorageOrigin
 import com.swordfish.lemuroid.app.mobile.feature.cartvault.VaultVisibility
 import com.swordfish.lemuroid.app.mobile.feature.cartvault.storageLibrary
 import com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfStore
@@ -51,6 +54,31 @@ import java.util.UUID
 class GameDeleterTest {
     private val context: Application
         get() = ApplicationProvider.getApplicationContext()
+
+    @Test fun storageActionsRecheckIdentityAndKeepDetachedMediaAcrossRefresh() =
+        runBlocking {
+            withLibrary { library, db, provider ->
+                provider.files = listOf(file("first.gba", "a"), file("second.gba", "b"))
+                library.indexLibrary()
+                val games = db.gameDao().selectShelfGames().first()
+                val inventory = storageLibrary(context, db, games)
+                val first = inventory.first()
+                val second = inventory.last()
+                assertEquals(StorageOrigin.LINK, first.origin)
+                assertEquals("Linked folder", first.location)
+                val storage = StorageLifecycle(context, db, deleter(db, { provider.remove(it) }))
+                val stale = first.copy(game = first.game.copy(fileUri = second.game.fileUri))
+                assertTrue(runCatching { storage.removeOne(stale, StorageAction.DELETE_SOURCE) }.isFailure)
+                assertEquals(2, provider.files.size)
+                storage.removeOne(first, StorageAction.DETACH)
+                assertEquals(2, provider.files.size)
+                storage.removeOne(second, StorageAction.DELETE_SOURCE)
+                assertEquals(first.game.fileUri, provider.files.single().uri.toString())
+                repeat(2) { createLibrary(db, provider).indexLibrary() }
+                assertTrue(db.gameDao().selectShelfGames().first().isEmpty())
+                assertTrue(db.retiredCartridgeDao().selectAll().any { it.cartridgeId == first.game.cartridgeId })
+            }
+        }
 
     @Test fun deliberateRemovalSurvivesRefreshAndCanRestoreTheExactCartridge() =
         runBlocking {
@@ -249,6 +277,8 @@ class GameDeleterTest {
                             cartridgeId = id,
                         )
                     val row = game.copy(id = db.gameDao().insert(listOf(game)).single().toInt())
+                    val item = storageLibrary(context, db, listOf(row)).single()
+                    assertEquals(if (mod) StorageOrigin.RII else StorageOrigin.PATCH, item.origin)
                     deleter(db, { error("unexpected source removal") }).delete(row, deleteProgress = false)
                     assertFalse(dir.exists())
                     assertTrue(db.gameDao().selectByCartridgeId(id) == null)

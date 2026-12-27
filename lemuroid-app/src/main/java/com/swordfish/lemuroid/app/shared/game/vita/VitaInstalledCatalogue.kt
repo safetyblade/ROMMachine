@@ -80,6 +80,7 @@ object VitaInstalledCatalogue {
         id: String,
         removeSaveFor: String? = null,
         removeImportedMedia: Boolean = false,
+        expectedCartridge: String? = null,
     ) {
         val result =
             com.swordfish.lemuroid.app.shared.game.GameProcessLock.withMaintenanceLease(
@@ -95,6 +96,9 @@ object VitaInstalledCatalogue {
                     database.repairManagedIdentities(context)
                     val titles = read(context)
                     val row = dao.selectByFileUri(uri)
+                    check(expectedCartridge == null || row?.cartridgeId == expectedCartridge) {
+                        "Vita title changed. Refresh storage before removing it."
+                    }
                     val selected = titles?.singleOrNull { it.id == id }
                     // The native catalogue expires on APK upgrades. Never admit stale titles or scan by name.
                     if (selected == null) {
