@@ -41,6 +41,7 @@ import com.swordfish.lemuroid.app.shared.game.GameProcessLock
 import com.swordfish.lemuroid.lib.game.rii.Riivolution
 import com.swordfish.lemuroid.lib.game.rii.RiivolutionXml
 import com.swordfish.lemuroid.lib.game.rii.WiiDisc
+import com.swordfish.lemuroid.lib.game.rii.WiiResumeRecovery
 import com.swordfish.lemuroid.lib.library.db.RetrogradeDatabase
 import com.swordfish.lemuroid.lib.library.db.entity.Game
 import kotlinx.coroutines.Dispatchers
@@ -266,7 +267,38 @@ internal fun WiiManagement(
                         OutlinedButton(enabled = !removing, onClick = { restartModified(mod) }) {
                             Text("Restart without resume")
                         }
-                        Text("If it stays black, keep the installation and report the launch from Advanced.")
+                        var coldOnly by remember(mod.cartridgeId) { mutableStateOf<Boolean?>(null) }
+                        LaunchedEffect(mod.cartridgeId) {
+                            coldOnly =
+                                withContext(Dispatchers.IO) {
+                                    WiiResumeRecovery.coldOnly(context.noBackupFilesDir, mod.cartridgeId)
+                                }
+                        }
+                        Text("If the Channel or settings turn black, avoid opening them again in Dolphin.")
+                        Text("Cold starts keep in-game saves and manual states. The automatic state stays untouched.")
+                        OutlinedButton(enabled = coldOnly != null && !removing, onClick = {
+                            scope.launch {
+                                if (!authorise()) return@launch
+                                val next = coldOnly != true
+                                runCatching {
+                                    withContext(Dispatchers.IO) {
+                                        check(
+                                            GameProcessLock.withIdleAccess(context) {
+                                                WiiResumeRecovery.setColdOnly(
+                                                    context.noBackupFilesDir,
+                                                    mod.cartridgeId,
+                                                    next,
+                                                )
+                                            },
+                                        )
+                                    }
+                                }.onSuccess { coldOnly = next }.onFailure {
+                                    status = "Close gameplay and check storage before changing automatic resume."
+                                }
+                            }
+                        }) {
+                            Text(if (coldOnly == true) "Restore automatic resume" else "Always start without resume")
+                        }
                     }
                     Text("Configuration", style = MaterialTheme.typography.titleMedium)
                     RiivolutionImport(original, database, staged, authorise, mod)

@@ -1,5 +1,7 @@
 package com.swordfish.lemuroid.app.shared.game
 
+import com.swordfish.lemuroid.lib.core.CoreVariable
+import com.swordfish.lemuroid.lib.library.SystemID
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -19,10 +21,27 @@ import java.io.File
 class DisplaySettingsStoreTest {
     @get:Rule val temporary = TemporaryFolder()
 
+    @Test fun ps2BlendingFollowsConsoleAndCartridgeAfterReopen() {
+        val context = org.robolectric.RuntimeEnvironment.getApplication()
+        val store = DisplaySettingsStore(context)
+        val option = NativeSmartVisual.armsx2Blending
+
+        fun level(id: String) = NativeSmartVisual.blendLevel(context, id)
+        assertEquals("1", level("jak"))
+        store.setEngineOption(null, option.namespace, option.key, "2", option.values.keys)
+        store.setEngineOption("jak", option.namespace, option.key, "3", option.values.keys)
+        assertEquals("High", option.values[level("jak")])
+        assertEquals("Medium", option.values[level("other")])
+        store.updateEngineOptions("jak", option.namespace, mapOf(option.key to null))
+        assertEquals("2", level("jak"))
+        store.updateEngineOptions(null, option.namespace, mapOf(option.key to null))
+        assertEquals("1", level("jak"))
+    }
+
     @Test fun standardTouchChassisRespectsInheritedAndLocalOverrides() {
         val store = DisplaySettingsStore(temporary.newFolder())
         assertEquals(DisplaySettingsStore.Border.STANDARD, store.read("one").effective.touchBorder(true, true))
-        assertEquals(DisplaySettingsStore.Border.OFF, store.read("one").effective.touchBorder(true, false))
+        assertEquals(DisplaySettingsStore.Border.STANDARD, store.read("one").effective.touchBorder(true, false))
         store.set(null, "landscapeBorder", "MINIMAL")
         store.set("one", "landscapeBorder", "OFF")
         assertEquals(DisplaySettingsStore.Border.MINIMAL, store.read("two").effective.touchBorder(true, true))
@@ -116,7 +135,7 @@ class DisplaySettingsStoreTest {
     @Test fun defaultsOverridesAndResetSurviveReopenWithoutTouchingOtherCartridges() {
         val root = temporary.newFolder()
         val store = DisplaySettingsStore(root) { DisplaySettingsStore.Choices(filter = "auto", hd = true) }
-        assertEquals(DisplaySettingsStore.Border.OFF, store.read("one").effective.border(true))
+        assertEquals(DisplaySettingsStore.Border.STANDARD, store.read("one").effective.border(true))
         assertEquals(DisplaySettingsStore.Border.STANDARD, store.read("one").effective.border(false))
         store.set(null, "landscapeBorder", "STANDARD")
         store.set("one", "landscapeBorder", "OFF")
@@ -131,12 +150,12 @@ class DisplaySettingsStoreTest {
         assertTrue(store.read("one").effective.hd == true)
     }
 
-    @Test fun landscapeDefaultsOffAndExistingSelectionsRemainExplicit() {
+    @Test fun landscapeDefaultsStandardAndExistingSelectionsRemainExplicit() {
         val root = temporary.newFolder()
         val store = DisplaySettingsStore(root)
-        assertEquals(DisplaySettingsStore.Border.OFF, store.read(null).effective.border(true))
+        assertEquals(DisplaySettingsStore.Border.STANDARD, store.read(null).effective.border(true))
         assertEquals(DisplaySettingsStore.Border.STANDARD, store.read(null).effective.border(false))
-        assertEquals(DisplaySettingsStore.Border.OFF, store.read("one").effective.border(true))
+        assertEquals(DisplaySettingsStore.Border.STANDARD, store.read("one").effective.border(true))
         assertEquals(DisplaySettingsStore.Border.STANDARD, store.read("one").effective.border(false))
         // A previously selected global or cartridge-specific OFF must not be rewritten.
         store.set(null, "landscapeBorder", "OFF")
@@ -212,5 +231,28 @@ class DisplaySettingsStoreTest {
         assertTrue(runCatching { first.set(null, "alignment", "stretch") }.isFailure)
         assertTrue(runCatching { first.set(null, "quality", "99") }.isFailure)
         assertTrue(runCatching { first.set("", "hd", "true") }.isFailure)
+    }
+
+    @Test fun dolphinReopenAndLiveRefreshKeepSeparateGeometryAndResolution() {
+        val root = temporary.newFolder()
+        val store = DisplaySettingsStore(root)
+        val policy = DolphinPresentation
+        store.setEngineOption(null, "gc", policy.ASPECT, "1", setOf("1", "2"))
+        store.setEngineOption("xd", "gc", policy.ASPECT, "2", setOf("1", "2"))
+        store.setEngineOption("xd", "gc", policy.SCALE, "3", setOf("1", "2", "3"))
+        val reopened = DisplaySettingsStore(root)
+
+        fun options(id: String) = policy.options(SystemID.GAMECUBE, reopened.read(id).effective.engineOptions, "gc")
+        val boot = policy.reconcile(listOf(CoreVariable(policy.ASPECT, "1")), options("xd"))
+        assertEquals("3", boot.single { it.key == policy.SCALE }.value)
+        assertEquals("1", options("other").single { it.key == policy.ASPECT }.value)
+        for (system in listOf(SystemID.GAMECUBE, SystemID.WII)) {
+            val live = policy.refresh(system, boot)
+            assertTrue(live.none { it.key == policy.SCALE })
+            assertEquals("2", live.single { it.key == policy.ASPECT }.value)
+            assertEquals("disabled", live.single { it.key == policy.HACK }.value)
+        }
+        assertTrue(policy.options(SystemID.WII, emptyMap(), "wii").isEmpty())
+        assertEquals(boot, policy.refresh(SystemID.N64, boot))
     }
 }

@@ -158,7 +158,10 @@ internal object CartlinkCardContract {
                 "playlist" -> {
                     keys(obj, "id", "kind", "edition", "entries")
                     val edition = text(obj, "edition", 32)
-                    require(edition in setOf("sf3-3s", "ssbm", "t5dr", "doa5lr", "sc2"))
+                    require(
+                        edition in setOf("sf3-3s", "ssbm", "t5dr", "doa5lr", "sc2") ||
+                            Regex("manual-[a-z0-9][a-z0-9-]{0,24}").matches(edition),
+                    )
                     val entries =
                         rows("entries", 6).map {
                             keys(it, "combo", "target")

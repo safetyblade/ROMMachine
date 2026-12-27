@@ -23,6 +23,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.pressKey
@@ -175,7 +176,7 @@ class ProductSurfacesTest {
         val action = compose.onNodeWithText("Search curated sites")
         action.assertIsNotEnabled()
         compose.onNode(hasSetTextAction()).performTextInput(term)
-        action.assertIsEnabled().performClick()
+        action.assertIsEnabled().performScrollTo().performClick()
         compose.runOnIdle {
             val launch = shadowOf(compose.activity).nextStartedActivity
             assertEquals(Intent.ACTION_VIEW, launch.action)

@@ -82,6 +82,7 @@ fun HomeScreen(
     shelfViewModel: ShelfViewModel,
     arrange: Boolean = false,
     onSectionEdit: (ShelfSection) -> Unit = {},
+    onSectionAppearance: (ShelfSection) -> Unit = onSectionEdit,
     shelfActions: @Composable () -> Unit = {},
     hiddenCartridges: Set<String> = emptySet(),
     saveSyncEnabled: Boolean = false,
@@ -189,6 +190,7 @@ fun HomeScreen(
         arrange = arrange,
         onEdit = { shelfViewModel.edit(transform = it) },
         onSectionEdit = onSectionEdit,
+        onSectionAppearance = onSectionAppearance,
         shelfActions = shelfActions,
         saveSyncEnabled = saveSyncEnabled,
         operationsInProgress = operationsInProgress,
@@ -219,6 +221,7 @@ internal fun HomeScreen(
     arrange: Boolean = false,
     onEdit: ((ShelfLayout) -> ShelfLayout) -> Unit = {},
     onSectionEdit: (ShelfSection) -> Unit = {},
+    onSectionAppearance: (ShelfSection) -> Unit = onSectionEdit,
     shelfActions: @Composable () -> Unit = {},
     tools: @Composable () -> Unit = {},
     onCancelIndex: () -> Unit = {},
@@ -247,14 +250,41 @@ internal fun HomeScreen(
                 (state.recentGames + state.favoritesGames + state.discoveryGames).distinctBy { it.id }
             }.filterNot { !arrange && it.cartridgeId in hiddenCartridges }
         }
+    val currentAppearance = com.swordfish.lemuroid.app.mobile.feature.shelf.LocalShelfAppearance.current
     val layout =
-        remember(shelfLayout, games) {
-            shelfLayout ?: ShelfLayout().reconcile(
+        remember(shelfLayout, games, currentAppearance) {
+            shelfLayout ?: ShelfLayout(appearance = currentAppearance).reconcile(
                 games.associate {
                     shelfGameKey(it.systemId, it.fileUri) to it.displayName()
                 },
             )
         }
+    var showBanners by remember { mutableStateOf(false) }
+    if (showBanners) {
+        androidx.compose.material3.AlertDialog(onDismissRequest = {
+            showBanners = false
+        }, title = { Text("Section Appearance") }, text = {
+            androidx.compose.foundation.lazy.LazyColumn {
+                items(layout.sections.size) { i ->
+                    val section = layout.sections[i]
+                    TextButton(onClick = {
+                        showBanners = false
+                        onSectionAppearance(section)
+                    }, modifier = Modifier.fillMaxWidth()) {
+                        if (section.banner?.enabled == true) {
+                            com.swordfish.lemuroid.app.mobile.feature.shelf.SectionBanner(
+                                section.title,
+                                section.banner,
+                                layout.appearance.highContrast,
+                            )
+                        } else {
+                            Text(section.title)
+                        }
+                    }
+                }
+            }
+        }, confirmButton = { TextButton(onClick = { showBanners = false }) { Text("Back") } })
+    }
     val shelfStates = rememberSaveableStateHolder()
     val recentGame = state.recentGames.firstOrNull()
     UnifiedShelfChrome(modifier, games, arrange) { query, shelfModifier, openFilters ->
@@ -290,7 +320,8 @@ internal fun HomeScreen(
             PagedShelfSections(
                 projection.layout,
                 Modifier.fillMaxSize(),
-                enabled = !arrange && !query.active,
+                enabled = !query.active,
+                editing = arrange,
                 subHeader = {
                     if (!useFloatingActions) {
                         CompactShelfActionBar(
@@ -301,6 +332,7 @@ internal fun HomeScreen(
                             saveSyncEnabled = saveSyncEnabled,
                             operationsInProgress = operationsInProgress || state.indexInProgress,
                             arrangingShelf = arrange,
+                            onBanners = { showBanners = true },
                             shelfAvailable = shelfAvailable,
                             onAdd = onSetDirectoryClicked,
                             onContinue = { recentGame?.let(onGameClicked) },
@@ -436,6 +468,7 @@ internal fun HomeScreen(
                     saveSyncEnabled = saveSyncEnabled,
                     operationsInProgress = operationsInProgress || state.indexInProgress,
                     arrangingShelf = arrange,
+                    onBanners = { showBanners = true },
                     shelfAvailable = shelfAvailable,
                     onAdd = onSetDirectoryClicked,
                     onContinue = { recentGame?.let(onGameClicked) },
@@ -477,6 +510,7 @@ internal fun FloatingShelfActionPill(
     onFilter: () -> Unit,
     onToggleArrangeShelf: () -> Unit,
     onRefreshLibrary: () -> Unit,
+    onBanners: () -> Unit = {},
     onCustomisationStudio: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -554,6 +588,10 @@ internal fun FloatingShelfActionPill(
                     expanded = manageExpanded,
                     onDismissRequest = { manageExpanded = false },
                 ) {
+                    DropdownMenuItem(text = { Text("Section Appearance") }, enabled = shelfAvailable, onClick = {
+                        manageExpanded = false
+                        onBanners()
+                    })
                     if (continueGame != null) {
                         DropdownMenuItem(
                             text = {
@@ -640,6 +678,7 @@ internal fun CompactShelfActionBar(
     onFilter: () -> Unit,
     onToggleArrangeShelf: () -> Unit,
     onRefreshLibrary: () -> Unit,
+    onBanners: () -> Unit = {},
     onCustomisationStudio: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -702,6 +741,10 @@ internal fun CompactShelfActionBar(
                     expanded = manageExpanded,
                     onDismissRequest = { manageExpanded = false },
                 ) {
+                    DropdownMenuItem(text = { Text("Section Appearance") }, enabled = shelfAvailable, onClick = {
+                        manageExpanded = false
+                        onBanners()
+                    })
                     DropdownMenuItem(
                         text = {
                             val titleRes =

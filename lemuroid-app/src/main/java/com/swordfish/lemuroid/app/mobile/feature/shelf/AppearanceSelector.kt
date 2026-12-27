@@ -545,7 +545,7 @@ internal fun CartdeckConsoleHardwarePreview(
                     controls = listOf(leftControls, rightControls),
                     brand = emptyList(),
                     highContrast = appearance.highContrast,
-                    thickness = 1.5.dp.toPx(),
+                    thickness = 2.75.dp.toPx(),
                     clearance = 2.dp.toPx(),
                 )
             }
@@ -582,6 +582,7 @@ internal fun ShelfAppearanceEditor(
     onDismiss: () -> Unit,
     onSave: (ShelfAppearance) -> Unit,
     initialDestination: StudioDestination = StudioDestination.HOME,
+    exchange: DesignExchange? = null,
     initialCreatorDomain: CreatorDomain = CreatorDomain.HARDWARE,
     playerName: String = "Owner",
     playerKind: ProfileKind = ProfileKind.MANAGER,
@@ -595,7 +596,7 @@ internal fun ShelfAppearanceEditor(
         onDismiss = onDismiss,
         onSave = onSave,
         initialDestination = initialDestination,
-        initialCreatorDomain = initialCreatorDomain,
+        initialCreatorDomain = initialCreatorDomain, exchange = exchange,
         playerName = playerName,
         playerKind = playerKind,
         playerIdentity = playerIdentity,

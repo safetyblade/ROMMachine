@@ -39,6 +39,7 @@ class DisplaySettingsScreenTest {
         compose.setContent {
             MaterialTheme { DisplaySettingsScreen(game, libretroHost = !nativeRoute.value) }
         }
+        compose.onNodeWithText("Graphics").performScrollTo().performClick()
         compose.onNodeWithText("Enhanced").performScrollTo().performClick()
         compose.waitUntil(5000) { store.read(game.cartridgeId).own.imageQuality == ImageQuality.ENHANCED }
         assertEquals(DisplaySettingsStore.Border.OFF, store.read(game.cartridgeId).effective.border(true))
@@ -55,10 +56,13 @@ class DisplaySettingsScreenTest {
         compose.runOnIdle { nativeRoute.value = true }
         compose.onNodeWithText("Image Quality is controlled by this game's native renderer.").assertExists()
         compose.onNodeWithText("Enhanced").assertDoesNotExist()
-        compose.onNodeWithText("Pixel Perfect").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Display").performScrollTo().performClick()
+        compose.onNodeWithText("Pixel Perfect").assertDoesNotExist()
+        compose.onNodeWithText("Aspect ratio and layout").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Widescreen", substring = true).assertDoesNotExist()
         compose.onNodeWithText("HD scaling:", substring = true).assertDoesNotExist()
         compose.onNodeWithText("Help").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Appearance").performScrollTo().performClick()
         compose.onAllNodesWithText("Hardware · selected")[0].performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Use Global Default").performScrollTo().assertIsDisplayed()
         assertEquals(DisplaySettingsStore.Border.STANDARD, store.read(game.cartridgeId).effective.border(true))
@@ -85,6 +89,7 @@ class DisplaySettingsScreenTest {
         compose.setContent {
             MaterialTheme { DisplaySettingsScreen(psxGame, libretroHost = true, coreConfig = modernConfig) }
         }
+        compose.onNodeWithText("Graphics").performScrollTo().performClick()
         compose.onNodeWithText("HD 3D").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("2× native").performScrollTo().performClick()
         compose.waitUntil(5000) {

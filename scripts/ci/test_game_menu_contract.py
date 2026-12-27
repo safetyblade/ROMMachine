@@ -13,7 +13,8 @@ class GameMenuIntegrationTest(unittest.TestCase):
         actions = source.split('private fun showMenu()')[1].split('private fun rollbackEngine()')[0]
         self.assertIn('menuOpen = true', actions)
         self.assertIn('menuOpen = false', actions)
-        self.assertIn('hardware.clear()', actions)
+        self.assertIn('routers.forEach { it.clear() }', actions)
+        self.assertIn('pads.forEach { it.clear() }', actions)
         self.assertIn('sendHardware()', actions)
         for forbidden in ('startActivity(', 'AlertDialog', 'loadLibraries(', 'nativeSetPads(', 'finish('):
             self.assertNotIn(forbidden, actions)

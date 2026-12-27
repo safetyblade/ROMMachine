@@ -194,8 +194,11 @@ internal fun CartOptionPicker(
     current: MiniatureCartIdentity,
     onSelect: (MiniatureCartIdentity) -> Unit,
     modifier: Modifier = Modifier,
+    query: String = "",
 ) {
-    val options = remember(category, current) { cartOptions(category, current) }
+    val options =
+        remember(category, current, query) { cartOptions(category, current).filter { it.label.contains(query, true) } }
+    if (options.isEmpty())Text("No matches. Try another name.")
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val columns =
             when {
@@ -299,6 +302,7 @@ internal fun CartIconPicker(
     onSelect: (CartIllustratedIcon) -> Unit,
     modifier: Modifier = Modifier,
     colourway: CartColourway = CartColourway.GILDED,
+    query: String = "",
 ) {
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val columns =
@@ -308,7 +312,9 @@ internal fun CartIconPicker(
                 else -> 3
             }
         Column(Modifier.fillMaxWidth().selectableGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            CartIllustratedIcon.values().toList().chunked(columns).forEach { icons ->
+            val matches = CartIllustratedIcon.entries.filter { it.label.contains(query, true) }
+            if (matches.isEmpty()) Text("No matches. Try another name.")
+            matches.chunked(columns).forEach { icons ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     icons.forEach { icon ->
                         CartIdentityTile(icon == selected, true, { onSelect(icon) }, Modifier.weight(1f)) {

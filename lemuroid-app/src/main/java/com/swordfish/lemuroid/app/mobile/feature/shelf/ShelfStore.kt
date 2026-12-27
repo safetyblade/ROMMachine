@@ -26,14 +26,23 @@ class ShelfStore(private val context: Context) {
     companion object {
         private val locks = ConcurrentHashMap<String, Mutex>()
 
+        // One applied palette per process. Atomic publication replaces the inode. Never
+        // carry a previous player's design or a draft across an activity boundary.
+        private data class Snapshot(val path: String, val player: String, val inode: Long, val style: ShelfAppearance)
+
+        @Volatile private var recent: Snapshot? = null
+
+        internal fun cachedAppearance(context: Context): ShelfAppearance? {
+            val entry = recent ?: return null
+            val store = ShelfStore(context.applicationContext)
+            return entry.style.takeIf {
+                entry.path == store.file.path && entry.player == store.player() && entry.inode == store.inode()
+            }
+        }
+
         internal fun readSavedAppearance(context: Context): ShelfAppearance =
             runCatching {
-                val file = File(context.applicationContext.filesDir, "cartdeck/shelf-layout-v1.json")
-                if (!file.exists() && !File(file.path + ".bak").exists()) {
-                    CartdeckCuratedDesigns.defaultAppearance()
-                } else {
-                    ShelfStore(context).readLocked().appearance
-                }
+                cachedAppearance(context) ?: ShelfStore(context.applicationContext).readLocked().appearance
             }.getOrElse { CartdeckCuratedDesigns.defaultAppearance() }
     }
 
@@ -54,6 +63,7 @@ class ShelfStore(private val context: Context) {
                 try {
                     stream.write(encoded.toByteArray(Charsets.UTF_8))
                     atomic.finishWrite(stream)
+                    rememberPublished(identity, after.appearance, inode())
                     runCatching {
                         val players = JSONObject(encoded).getJSONObject("players")
                         val retained = players.keys().asSequence().map { resolvePlayerShelf(encoded, it).appearance }
@@ -67,7 +77,23 @@ class ShelfStore(private val context: Context) {
             }
         }
 
-    private fun readLocked() = resolvePlayerShelf(readSource(), player())
+    private fun inode() = runCatching { android.system.Os.stat(file.path).st_ino }.getOrNull()
+
+    private fun rememberPublished(
+        identity: String,
+        style: ShelfAppearance,
+        version: Long?,
+    ) {
+        if (version != null && version > 0L) recent = Snapshot(file.path, identity, version, style)
+    }
+
+    private fun readLocked(): ShelfLayout {
+        val identity = player()
+        val version = inode()
+        val layout = resolvePlayerShelf(readSource(), identity)
+        if (version == inode()) rememberPublished(identity, layout.appearance, version)
+        return layout
+    }
 
     private fun readSource(): String? {
         if (!file.exists() && !File(file.path + ".bak").exists()) return null
@@ -121,8 +147,11 @@ internal fun encode(layout: ShelfLayout): String =
                 put("patternId", layout.appearance.patternId)
                 put("stampId", layout.appearance.stampId)
                 put("finishId", layout.appearance.finishId)
+                layout.appearance.handheldStyle?.let { put("handheldStyle", it) }
+                layout.appearance.cartridgeStyle?.let { put("cartridgeStyle", it) }
                 put("bannerId", layout.appearance.bannerId)
                 put("decal", layout.appearance.decal?.let(::decalToJson) ?: JSONObject.NULL)
+                put("typography", layout.appearance.lettering.json())
                 put("lighting", lightingToJson(layout.appearance.lighting))
                 put(
                     "profiles",
@@ -132,12 +161,18 @@ internal fun encode(layout: ShelfLayout): String =
                                 JSONObject().apply {
                                     put("id", profile.id)
                                     put("name", profile.name)
+                                    profile.playerBanner?.let { put("playerBanner", it) }
+                                    profile.carty?.let { put("carty", it) }
+                                    profile.sectionStyle?.let { put("sectionStyle", styleJson(it)) }
                                     put("baseEdition", profile.baseEdition)
                                     put("custom", JSONObject(profile.custom))
                                     put("patternId", profile.patternId)
                                     put("stampId", profile.stampId)
                                     put("finishId", profile.finishId)
+                                    profile.handheldStyle?.let { put("handheldStyle", it) }
+                                    profile.cartridgeStyle?.let { put("cartridgeStyle", it) }
                                     put("decal", profile.decal?.let(::decalToJson) ?: JSONObject.NULL)
+                                    put("typography", profile.lettering.json())
                                     put("lighting", lightingToJson(profile.lighting))
                                     put("createdAt", profile.createdAt)
                                     put("updatedAt", profile.updatedAt)
@@ -156,6 +191,21 @@ internal fun encode(layout: ShelfLayout): String =
                         JSONObject().apply {
                             put("id", section.id)
                             put("title", section.title)
+                            section.presentation?.let { put("presentation", it.name) }
+                            section.banner?.let { banner ->
+                                put(
+                                    "banner",
+                                    JSONObject().apply {
+                                        put("enabled", banner.enabled)
+                                        put("accent", banner.accent)
+                                        put("icon", banner.icon)
+                                        put("compact", banner.compact)
+                                        put("pattern", banner.pattern)
+                                        banner.artId?.let { put("art", it) }
+                                        banner.image?.let { put("image", it) }
+                                    },
+                                )
+                            }
                             put(
                                 "cells",
                                 JSONArray().apply {
@@ -203,12 +253,26 @@ internal fun decode(json: String): ShelfLayout {
                         NamedAppearance(
                             id = record.getString("id"),
                             name = record.getString("name"),
+                            playerBanner = record.optString("playerBanner").ifBlank { null },
+                            carty = record.optString("carty").ifBlank { null },
+                            sectionStyle = record.optJSONObject("sectionStyle")?.let(::readStyle),
                             baseEdition = record.getString("baseEdition"),
                             custom = overrides.keys().asSequence().associateWith { overrides.getLong(it) },
                             patternId = record.optString("patternId", CartdeckSurfaceDesign.PATTERN_NONE),
                             stampId = record.optString("stampId", CartdeckSurfaceDesign.STAMP_NONE),
+                            handheldStyle =
+                                record.optString("handheldStyle").takeIf {
+                                        id ->
+                                    Studio06.hardware.any { it.first == id }
+                                },
+                            cartridgeStyle =
+                                record.optString("cartridgeStyle").takeIf {
+                                        id ->
+                                    Studio06.cartridges.any { it.first == id }
+                                },
                             finishId = record.optString("finishId", CartdeckSurfaceDesign.FINISH_NONE),
                             decal = record.optJSONObject("decal")?.let(::decalFromJson),
+                            lettering = WorkshopType.read(record),
                             lighting = record.optJSONObject("lighting")?.let(::lightingFromJson) ?: CartdeckLighting(),
                             createdAt = record.optLong("createdAt"),
                             updatedAt = record.optLong("updatedAt"),
@@ -231,9 +295,20 @@ internal fun decode(json: String): ShelfLayout {
                     },
                 patternId = appearance.optString("patternId", CartdeckSurfaceDesign.PATTERN_NONE),
                 stampId = appearance.optString("stampId", CartdeckSurfaceDesign.STAMP_NONE),
+                handheldStyle =
+                    appearance.optString("handheldStyle").takeIf {
+                            id ->
+                        Studio06.hardware.any { it.first == id }
+                    },
+                cartridgeStyle =
+                    appearance.optString("cartridgeStyle").takeIf {
+                            id ->
+                        Studio06.cartridges.any { it.first == id }
+                    },
                 finishId = appearance.optString("finishId", CartdeckSurfaceDesign.FINISH_NONE),
                 bannerId = appearance.optString("bannerId", "signature").ifBlank { "signature" },
                 decal = appearance.optJSONObject("decal")?.let(::decalFromJson),
+                lettering = WorkshopType.read(appearance),
                 lighting = appearance.optJSONObject("lighting")?.let(::lightingFromJson) ?: CartdeckLighting(),
             ),
         sections =
@@ -254,6 +329,25 @@ internal fun decode(json: String): ShelfLayout {
                                 ?: CartridgeFacing.SPINE,
                         )
                     },
+                    banner =
+                        section.optJSONObject("banner")?.let {
+                            ShelfBanner(
+                                it.optBoolean("enabled", true),
+                                it.optString("icon", "★").take(4),
+                                it.optString("accent", "Theme"),
+                                it.optString("image").takeIf {
+                                        uri ->
+                                    uri.startsWith("content://")
+                                },
+                                it.optBoolean("compact", true),
+                                it.optString("pattern").takeIf(CartdeckSurfaceDesign::validPattern) ?: "none",
+                                it.optString("art").takeIf {
+                                        id ->
+                                    id in Studio06.shelfArt
+                                },
+                            )
+                        },
+                    presentation = CartridgeFacing.entries.firstOrNull { it.name == section.optString("presentation") },
                 )
             },
     ).validate()

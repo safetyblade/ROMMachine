@@ -65,14 +65,19 @@ class CartridgeMigrationTest {
 
         fun open() =
             Room.databaseBuilder(context, RetrogradeDatabase::class.java, name)
-                .addMigrations(Migrations.VERSION_11_12, Migrations.VERSION_12_13, Migrations.VERSION_13_14)
+                .addMigrations(
+                    Migrations.VERSION_11_12,
+                    Migrations.VERSION_12_13,
+                    Migrations.VERSION_13_14,
+                    Migrations.VERSION_14_15,
+                )
                 .allowMainThreadQueries().build()
 
         val first = open()
         val identities =
             try {
                 val sql = first.openHelper.writableDatabase
-                assertEquals(14, sql.version)
+                assertEquals(15, sql.version)
                 assertEquals("MANAGER", first.playerProfileDao().selectAll().single().role)
                 assertTrue(first.retiredCartridgeDao().selectAll().isEmpty())
                 sql.query(

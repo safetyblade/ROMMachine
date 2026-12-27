@@ -77,6 +77,11 @@ internal fun HelpCentreScreen(
     val activeArticle = remember(activeArticleId) { productArticle(activeArticleId) }
     val selectedCategory = remember(selectedCategoryName) { HelpCentreCatalog.findCategory(selectedCategoryName) }
 
+    val browserScroll = rememberScrollState()
+    val articleScroll =
+        rememberSaveable(activeArticleId, saver = androidx.compose.foundation.ScrollState.Saver) {
+            androidx.compose.foundation.ScrollState(0)
+        }
     BackHandler(enabled = activeArticle != null) {
         activeArticleId = null
     }
@@ -91,7 +96,7 @@ internal fun HelpCentreScreen(
                 modifier =
                     Modifier
                         .fillMaxSize()
-                        .verticalScroll(rememberScrollState())
+                        .verticalScroll(if (activeArticle == null) browserScroll else articleScroll)
                         .padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
@@ -309,6 +314,10 @@ private fun HelpCentreBrowser(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                TextButton(onClick = {
+                    onQueryChange("")
+                    onSelectCategory(null)
+                }) { Text("Show all articles") }
                 Button(
                     onClick = onOpenSupport,
                     modifier = Modifier.heightIn(min = 44.dp),
@@ -472,4 +481,21 @@ internal fun productArticle(id: String?): HelpArticle? {
         keywords = article.keywords.filterNot(suspendedHelp::containsMatchIn),
         actions = article.actions - HelpActionTarget.OPEN_PS3_MANAGEMENT,
     )
+}
+
+@Composable
+internal fun TopicHelp(
+    id: String,
+    label: String,
+    inGameplay: Boolean = false,
+) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    TextButton(
+        modifier = Modifier.heightIn(min = 48.dp),
+        onClick = {
+            context.startActivity(
+                HelpCentreActivity.intent(context, articleId = id, inGameplay = inGameplay),
+            )
+        },
+    ) { Text(label) }
 }

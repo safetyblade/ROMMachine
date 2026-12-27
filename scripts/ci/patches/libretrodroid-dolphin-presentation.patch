@@ -1,0 +1,280 @@
+diff --git a/libretrodroid/src/main/cpp/cartdeck_presentation.h b/libretrodroid/src/main/cpp/cartdeck_presentation.h
+new file mode 100644
+index 0000000..f20dc51
+--- /dev/null
++++ b/libretrodroid/src/main/cpp/cartdeck_presentation.h
+@@ -0,0 +1,59 @@
++#pragma once
++#include <atomic>
++#include <cstring>
++#include <cmath>
++#include <string>
++
++namespace cartdeck {
++// Only Dolphin uses this aspect contract. Buffer pixels never size the display quad.
++struct DolphinPresentation {
++    std::atomic<bool> active{false};
++    std::atomic<int> mode{0};
++    std::atomic<bool> changed{false};
++    std::atomic<int> frameW{0}, frameH{0}, fitW{0}, fitH{0};
++    std::atomic<float> reported{0}, applied{0};
++
++    std::atomic<int> fboW{0}, fboH{0};
++    // Only the bundled GXXE01 single-word AR write has a readback contract.
++    // No arbitrary addresses, guest bytes or user-entered codes leave the core.
++    static const char* xdWord(const unsigned char* ram, size_t size) {
++        if (!ram || size < 0x4ed864 || std::memcmp(ram, "GXXE01", 6) != 0)
++            return "unavailable";
++        return std::memcmp(ram + 0x4ed860, "\x3f\xc9\x62\xf9", 4) == 0 ? "present" : "absent";
++    }
++    void start(bool dolphin) {
++        fboW = 0;
++        fboH = 0;
++        active = dolphin;
++        mode = 0;
++        changed = false;
++        frameW = 0;
++        frameH = 0;
++        fitW = 0;
++        fitH = 0;
++        reported = 0;
++        applied = 0;
++    }
++    void option(const std::string& key, const std::string& value) {
++        if (!active || key != "dolphin_aspect_ratio") return;
++        const int next = value == "2" ? 2 : value == "1" ? 1 : 0;
++        if (mode.exchange(next) != next) changed = true;
++    }
++    float resolve(float aspect) {
++        if (!active) return aspect;
++        reported = aspect;
++        const int force = mode.load();
++        const float result = force == 2 ? 4.f / 3 : force == 1 ? 16.f / 9 : aspect;
++        applied = result;
++        return result;
++    }
++    std::string snapshot() const {
++        return "fbo=" + std::to_string(fboW.load()) + "x" + std::to_string(fboH.load()) +
++            " callback=" + std::to_string(frameW.load()) + "x" + std::to_string(frameH.load()) +
++            " host_quad=" + std::to_string(fitW.load()) + "x" + std::to_string(fitH.load()) +
++            " reported_aspect=" + std::to_string(reported.load()) +
++            " host_aspect=" + std::to_string(applied.load());
++    }
++};
++inline DolphinPresentation presentation;
++}
+diff --git a/libretrodroid/src/main/cpp/environment.cpp b/libretrodroid/src/main/cpp/environment.cpp
+index 88fad5e..e6067a3 100644
+--- a/libretrodroid/src/main/cpp/environment.cpp
++++ b/libretrodroid/src/main/cpp/environment.cpp
+@@ -16,8 +16,9 @@
+  */
+
+ #define MODULE_NAME_CORE "Libretro Core"
+
++#include "cartdeck_presentation.h"
+ #include <utility>
+ #include <vector>
+ #include <string>
+ #include <cstring>
+@@ -72,8 +73,9 @@ void Environment::deinitialize() {
+     rumbleStates.fill(libretrodroid::RumbleState {});
+ }
+
+ void Environment::updateVariable(const std::string& key, const std::string& value) {
++    cartdeck::presentation.option(key, value);
+     auto current = variables[key];
+     current.key = key;
+
+     if (value != current.value) {
+diff --git a/libretrodroid/src/main/cpp/libretrodroid.cpp b/libretrodroid/src/main/cpp/libretrodroid.cpp
+index 5020a49..e1fe726 100644
+--- a/libretrodroid/src/main/cpp/libretrodroid.cpp
++++ b/libretrodroid/src/main/cpp/libretrodroid.cpp
+@@ -14,8 +14,9 @@
+  *     You should have received a copy of the GNU General Public License
+  *     along with this program.  If not, see <https://www.gnu.org/licenses/>.
+  */
+
++#include "cartdeck_presentation.h"
+ #include <jni.h>
+
+ #include <EGL/egl.h>
+
+@@ -274,8 +275,9 @@ void LibretroDroid::create(
+ ) {
+     LOGD("Performing libretrodroid create");
+
+     resetGlobalVariables();
++    cartdeck::presentation.start(cartdeck::isDolphinCorePath(soFilePath));
+     coreFrameSignal.reset();
+     runtimeAvEnabled = soFilePath.find("flycast") != std::string::npos;
+     playAudioBackpressure = soFilePath.find("libplay_modern_libretro_android.so") != std::string::npos;
+     Audio::resetPerformanceCounters();
+@@ -496,8 +498,12 @@ void LibretroDroid::step() {
+     if (rumble && rumbleEnabled) {
+         rumble->fetchFromEnvironment();
+     }
+
++    // A forced mode may change without the core sending new geometry.
++    if (video && cartdeck::presentation.active && cartdeck::presentation.changed.exchange(false))
++        dirtyVideo = true;
++
+     // Some games override the core geometry at runtime. These fields get updated in retro_run().
+     if (video && Environment::getInstance().isGameGeometryUpdated()) {
+         Environment::getInstance().clearGameGeometryUpdated();
+
+@@ -517,9 +523,9 @@ void LibretroDroid::step() {
+ }
+
+ float LibretroDroid::getAspectRatio() {
+     float gameAspectRatio = Environment::getInstance().retrieveGameSpecificAspectRatio();
+-    return gameAspectRatio > 0 ? gameAspectRatio : defaultAspectRatio;
++    return cartdeck::presentation.resolve(gameAspectRatio > 0 ? gameAspectRatio : defaultAspectRatio);
+ }
+
+ void LibretroDroid::refreshAspectRatio() {
+     video->updateAspectRatio(getAspectRatio());
+@@ -560,8 +566,12 @@ void LibretroDroid::handleVideoRefresh(
+
+         if (video->rendersInVideoCallback()) {
+             video->renderFrame();
+         }
++        if (data && cartdeck::presentation.active && cartdeck::validDimensions(width, height)) {
++            if (cartdeck::presentation.frameW != static_cast<int>(width)) cartdeck::presentation.frameW = width;
++            if (cartdeck::presentation.frameH != static_cast<int>(height)) cartdeck::presentation.frameH = height;
++        }
+         coreFrameSignal.record(data, width, height);
+     }
+ }
+
+@@ -618,8 +628,18 @@ std::pair<int8_t*, size_t> LibretroDroid::serializeState() {
+
+     return std::pair(data, size);
+ }
+
++std::string LibretroDroid::dolphinPresentation() {
++    auto& policy = cartdeck::presentation;
++    auto result = policy.snapshot();
++    std::unique_lock<std::mutex> guard(coreLock, std::try_to_lock);
++    if (!guard.owns_lock() || !policy.active || !core) return result + " xd_word=unavailable";
++    const auto size = core->retro_get_memory_size(RETRO_MEMORY_SYSTEM_RAM);
++    const auto ram = static_cast<const unsigned char*>(core->retro_get_memory_data(RETRO_MEMORY_SYSTEM_RAM));
++    return result + " xd_word=" + policy.xdWord(ram, size);
++}
++
+ void LibretroDroid::resetCheat() {
+     std::lock_guard<std::mutex> lock(coreLock);
+
+     core->retro_cheat_reset();
+diff --git a/libretrodroid/src/main/cpp/libretrodroid.h b/libretrodroid/src/main/cpp/libretrodroid.h
+index f16d8b5..c81d007 100644
+--- a/libretrodroid/src/main/cpp/libretrodroid.h
++++ b/libretrodroid/src/main/cpp/libretrodroid.h
+@@ -66,8 +66,9 @@ private:
+
+ public:
+     void setCheat(unsigned index, bool enabled, const std::string& code);
+     void resetCheat();
++    std::string dolphinPresentation();
+
+     std::array<int, 11> cartlinkEmeraldBattle();
+     std::pair<int8_t*, size_t> serializeState();
+     bool unserializeState(int8_t *data, size_t size);
+diff --git a/libretrodroid/src/main/cpp/libretrodroidjni.cpp b/libretrodroid/src/main/cpp/libretrodroidjni.cpp
+index f4470f7..d8e3274 100644
+--- a/libretrodroid/src/main/cpp/libretrodroidjni.cpp
++++ b/libretrodroid/src/main/cpp/libretrodroidjni.cpp
+@@ -14,8 +14,9 @@
+  *     You should have received a copy of the GNU General Public License
+  *     along with this program.  If not, see <https://www.gnu.org/licenses/>.
+  */
+
++#include "cartdeck_presentation.h"
+ #include <jni.h>
+
+ #include <EGL/egl.h>
+
+@@ -667,4 +668,9 @@ extern "C" JNIEXPORT jboolean JNICALL
+ Java_com_swordfish_lemuroid_app_shared_game_LibretroGameplayAudio_nativeGain(
+     JNIEnv*, jobject, jlong session, jint percent, jboolean begin) {
+     return libretrodroid::setCartdeckGameplayGain(session, percent, begin) ? JNI_TRUE : JNI_FALSE;
+ }
++
++extern "C" JNIEXPORT jstring JNICALL Java_com_swordfish_libretrodroid_LibretroDroid_dolphinPresentation(
++    JNIEnv* env, jclass) {
++    return env->NewStringUTF(libretrodroid::LibretroDroid::getInstance().dolphinPresentation().c_str());
++}
+diff --git a/libretrodroid/src/main/cpp/renderers/es3/framebufferrenderer.cpp b/libretrodroid/src/main/cpp/renderers/es3/framebufferrenderer.cpp
+index 67d009c..cce1816 100644
+--- a/libretrodroid/src/main/cpp/renderers/es3/framebufferrenderer.cpp
++++ b/libretrodroid/src/main/cpp/renderers/es3/framebufferrenderer.cpp
+@@ -15,8 +15,9 @@
+  *     along with this program.  If not, see <https://www.gnu.org/licenses/>.
+  */
+
+ #include "framebufferrenderer.h"
++#include "../../cartdeck_presentation.h"
+ #include "es3utils.h"
+ #include "../../log.h"
+
+ namespace libretrodroid {
+@@ -57,8 +58,12 @@ void FramebufferRenderer::initializeBuffers() {
+         false,
+         depth,
+         stencil
+     );
++    if (framebuffer && cartdeck::presentation.active) {
++        cartdeck::presentation.fboW = width;
++        cartdeck::presentation.fboH = height;
++    }
+ }
+
+ uintptr_t FramebufferRenderer::getTexture() {
+     return framebuffer->texture;
+diff --git a/libretrodroid/src/main/cpp/videolayout.cpp b/libretrodroid/src/main/cpp/videolayout.cpp
+index 08dfb9c..0bd9a88 100644
+--- a/libretrodroid/src/main/cpp/videolayout.cpp
++++ b/libretrodroid/src/main/cpp/videolayout.cpp
+@@ -14,8 +14,9 @@
+  *     You should have received a copy of the GNU General Public License
+  *     along with this program.  If not, see <https://www.gnu.org/licenses/>.
+  */
+
++#include "cartdeck_presentation.h"
+ #include "videolayout.h"
+ #include "log.h"
+ #include <algorithm>
+ #include <cmath>
+@@ -35,8 +36,17 @@ VideoLayout::VideoLayout(bool bottomLeftOrigin, float rotation, Rect viewportRec
+ void VideoLayout::updateBuffers() {
+     updateForegroundVertices();
+     updateBackgroundVertices();
+     updateRelativeForegroundBounds();
++    if (cartdeck::presentation.active && screenWidth > 0 && screenHeight > 0) {
++        const auto& bounds = relativeForegroundBounds;
++        const float w = (bounds[2] - bounds[0]) * screenWidth;
++        const float h = (bounds[3] - bounds[1]) * screenHeight;
++        if (std::isfinite(w) && std::isfinite(h)) {
++            cartdeck::presentation.fitW = std::lround(w);
++            cartdeck::presentation.fitH = std::lround(h);
++        }
++    }
+ }
+
+ void VideoLayout::updateForegroundVertices() {
+     float cosTheta = cos(-rotation);
+diff --git a/libretrodroid/src/main/java/com/swordfish/libretrodroid/LibretroDroid.java b/libretrodroid/src/main/java/com/swordfish/libretrodroid/LibretroDroid.java
+index 405a7eb..284729e 100644
+--- a/libretrodroid/src/main/java/com/swordfish/libretrodroid/LibretroDroid.java
++++ b/libretrodroid/src/main/java/com/swordfish/libretrodroid/LibretroDroid.java
+@@ -108,8 +108,9 @@ public class LibretroDroid {
+
+     public static native void step(GLRetroView retroView);
+
+     public static native long coreFrameCount();
++    public static native String dolphinPresentation();
+
+     public static native long[] audioPerformanceCounters();
+
+     public static native int[] cartlinkEmeraldBattle();

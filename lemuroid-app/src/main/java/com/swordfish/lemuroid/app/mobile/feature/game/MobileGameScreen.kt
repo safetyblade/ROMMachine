@@ -490,7 +490,18 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
                 }
             val standardWiiPlacement =
                 if (motionFit == null && standardWiiProfile != null && safeBounds != null && viewportBounds != null) {
-                    PivotArcSoloProfiles.standardWiiNunchuk(standardWiiProfile, safeBounds, viewportBounds)
+                    remember(standardWiiProfile, safeBounds, viewportBounds, directionSize) {
+                        PivotArcSoloProfiles.standardWiiNunchuk(standardWiiProfile, safeBounds, viewportBounds)?.let {
+                            DirectionalReflow.pivot(
+                                it,
+                                standardWiiProfile,
+                                safeBounds,
+                                viewportBounds,
+                                null,
+                                directionSize,
+                            )
+                        }
+                    }
                 } else {
                     null
                 }
@@ -609,8 +620,18 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
                 } else {
                     null
                 }
-            val jointPlacement = (compositeResolution as? CompositeDeckResolution.Fits)?.placement
-            val pivotPlacement = (pivotResolution as? PivotArcResolution.Fits)?.placement
+            val joint = (compositeResolution as? CompositeDeckResolution.Fits)?.placement
+            val pivotPlacement =
+                (pivotResolution as? PivotArcResolution.Fits)?.placement?.let { source ->
+                    remember(source, soloProfile, soloSafe, viewportBounds, joint, directionSize) {
+                        if (soloSafe == null || viewportBounds == null) {
+                            source
+                        } else {
+                            DirectionalReflow.pivot(source, soloProfile, soloSafe, viewportBounds, joint, directionSize)
+                        }
+                    }
+                }
+            val jointPlacement = if (pivotPlacement != null) joint?.copy(pivot = pivotPlacement) else joint
             val measuredWiiStandard = standardWiiPlacement.takeIf { pivotPlacement == null }
             var combinedPlacement: GripArcCombinedPlacement? =
                 dualPad.takeIf { effectiveArcMode == ArcControlMode.STANDARD }
@@ -785,22 +806,28 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
                                         remember(
                                             gripManifest, nativeInventory, observedIds, measured,
                                             safeBounds, viewportBounds, effectiveArcSide, arcProfile.dx, arcProfile.dy,
-                                            requireMeasuredStandard,
+                                            requireMeasuredStandard, directionSize,
                                         ) {
-                                            if (measurementsReady && nativeInventory.matchesNativeInputs(observedIds)) {
-                                                GripArcCombinedLayout.resolve(
-                                                    gripManifest, nativeInventory, observedIds,
-                                                    measured, safeBounds, viewportBounds,
-                                                    effectiveArcSide, arcProfile.dx, arcProfile.dy,
-                                                    fallbackToNativeBaseline = !requireMeasuredStandard,
-                                                )
-                                            } else if (requireMeasuredStandard) {
-                                                null
-                                            } else {
-                                                GripArcCombinedLayout.resolveDockFirst(
-                                                    gripManifest, nativeInventory, safeBounds, viewportBounds,
-                                                    effectiveArcSide, arcProfile.dx, arcProfile.dy,
-                                                )
+                                            val fitted =
+                                                if (measurementsReady &&
+                                                    nativeInventory.matchesNativeInputs(observedIds)
+                                                ) {
+                                                    GripArcCombinedLayout.resolve(
+                                                        gripManifest, nativeInventory, observedIds,
+                                                        measured, safeBounds, viewportBounds,
+                                                        effectiveArcSide, arcProfile.dx, arcProfile.dy,
+                                                        fallbackToNativeBaseline = !requireMeasuredStandard,
+                                                    )
+                                                } else if (requireMeasuredStandard) {
+                                                    null
+                                                } else {
+                                                    GripArcCombinedLayout.resolveDockFirst(
+                                                        gripManifest, nativeInventory, safeBounds, viewportBounds,
+                                                        effectiveArcSide, arcProfile.dx, arcProfile.dy,
+                                                    )
+                                                }
+                                            fitted?.let {
+                                                DirectionalReflow.grip(it, safeBounds, viewportBounds, directionSize)
                                             }
                                         }
                                     } else {

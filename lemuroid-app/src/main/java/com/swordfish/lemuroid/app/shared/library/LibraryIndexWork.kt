@@ -84,6 +84,7 @@ class LibraryIndexWork(context: Context, workerParams: WorkerParameters) :
                             return@withLock LemuroidLibrary.IndexSummary(0, 0, 0)
                         }
                         publish("journal_prepare")
+                        retrogradeDb.repairManagedIdentities(applicationContext)
                         journal.prepare(
                             retrogradeDb.gameDao().selectShelfGames().first(),
                             retrogradeDb.retiredCartridgeDao().selectAll(),
@@ -127,6 +128,7 @@ class LibraryIndexWork(context: Context, workerParams: WorkerParameters) :
                     "skipped" to summary.skipped,
                     "discProblems" to summary.discProblems,
                     "unrecognizedSevenZip" to summary.unrecognizedSevenZip,
+                    "deferredArchives" to summary.deferredArchives,
                     "excludedByPolicy" to summary.excludedByPolicy,
                 ),
             )

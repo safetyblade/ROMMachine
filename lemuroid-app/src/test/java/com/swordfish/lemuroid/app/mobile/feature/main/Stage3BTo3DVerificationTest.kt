@@ -14,9 +14,11 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.room.Room
 import com.swordfish.lemuroid.app.mobile.feature.filemanager.FileManagerDestination
 import com.swordfish.lemuroid.app.mobile.feature.product.SafeSaveRecordedLibrary
@@ -424,6 +426,136 @@ class Stage3BTo3DVerificationTest {
     }
 
     @Test
+    @Config(qualifiers = "w852dp-h393dp-land")
+    fun cartvaultCompactEditor() = cartvaultEditor("landscape")
+
+    @Test
+    @Config(qualifiers = "w393dp-h852dp-port")
+    fun cartvaultPortraitEditor() = cartvaultEditor("portrait")
+
+    private fun cartvaultEditor(layout: String) {
+        val ctx = compose.activity
+        val pad =
+            com.swordfish.lemuroid.app.shared.input.SavedPad(
+                "demo-gamepad",
+                "Wireless Controller",
+                com.swordfish.lemuroid.app.shared.input.ControllerHardwareProfile.Family.XBOX,
+                mapOf(96 to 96, 97 to 97, 99 to 99, 100 to 100),
+            )
+        com.swordfish.lemuroid.app.shared.input.SavedPads(ctx).remember(pad)
+        val system = com.swordfish.lemuroid.lib.library.GameSystem.findById("wii")
+        compose.setContent {
+            CartridgeLibraryTheme {
+                com.swordfish.lemuroid.app.mobile.feature.cartvault.ConsoleEditor(
+                    system,
+                    system.systemCoreConfigs.firstOrNull()?.controllerConfigs?.get(0)?.firstOrNull()?.touchControllerID
+                        ?: com.swordfish.lemuroid.app.mobile.feature.gamemenu.nativePreviewController(
+                            system.id,
+                        ),
+                    {
+                    },
+                    {},
+                )
+            }
+        }
+        compose.onNodeWithText("Inherited · Offline").assertExists()
+        capture("cartvault-editor-$layout")
+        compose.onNodeWithText("Guided mapping").performClick()
+        compose.onNodeWithText("Stop mapping").assertExists()
+        capture("cartvault-edit-$layout")
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun cartvaultNavigation() {
+        val db =
+            androidx.room.Room.inMemoryDatabaseBuilder(
+                compose.activity,
+                com.swordfish.lemuroid.lib.library.db.RetrogradeDatabase::class.java,
+            ).allowMainThreadQueries().build()
+        try {
+            compose.setContent {
+                CartridgeLibraryTheme {
+                    com.swordfish.lemuroid.app.mobile.feature.cartvault.CartvaultScreen(
+                        enabled = true, games = sampleGames(), onOpenGuest = {
+                        }, onOpenShelf = {
+                        }, titleDatabase = db, onOpenVitaFirmware = {
+                        }, onOpenDeviceFit = {
+                        }, onOpenDeviceSetup = {
+                        },
+                        visibility =
+                            com.swordfish.lemuroid.app.mobile.feature.cartvault.VaultVisibility(
+                                compose.activity,
+                            ),
+                    )
+                }
+            }
+            capture("cartvault-tablet")
+            compose.onNodeWithText("CARTPATCH").performClick()
+            compose.onNodeWithText("Create patched cartridge").assertExists()
+            capture("cartvault-patch")
+            compose.onNodeWithText("Create patched cartridge").performClick()
+            compose.onNodeWithText("Choose base file").assertExists()
+            capture("cartvault-create")
+            compose.onNodeWithText("‹ Back to CARTVAULT").performClick()
+            compose.onNodeWithText("Controller Management").performClick()
+            compose.onNodeWithText("Console List").assertExists()
+            capture("cartvault-controllers")
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w390dp-h844dp-port")
+    fun cartvaultPatchPhone() = patchGallery("portrait")
+
+    @Test
+    @Config(qualifiers = "w780dp-h390dp-land")
+    fun cartvaultPatchHandheld() = patchGallery("landscape")
+
+    private fun patchGallery(layout: String) {
+        val db =
+            androidx.room.Room.inMemoryDatabaseBuilder(
+                compose.activity,
+                com.swordfish.lemuroid.lib.library.db.RetrogradeDatabase::class.java,
+            ).allowMainThreadQueries().build()
+        try {
+            val games =
+                listOf("Super Smash Bros. (USA).z64", "Golden Sun.gba", "Super Mario World.sfc").mapIndexed { i, file ->
+                    sampleGames().first().copy(
+                        id = i + 1,
+                        fileName = file,
+                        fileUri = "file:///roms/$file",
+                        title = file.substringBeforeLast('.'),
+                        systemId = listOf("n64", "gba", "snes")[i],
+                        cartridgeId = "sample-$i",
+                    )
+                }
+            compose.setContent {
+                CartridgeLibraryTheme {
+                    com.swordfish.lemuroid.app.mobile.feature.cartvault.CartvaultScreen(
+                        enabled = true, games = games, onOpenGuest = {}, onOpenShelf = {}, titleDatabase = db,
+                        onOpenVitaFirmware = {}, onOpenDeviceFit = {}, onOpenDeviceSetup = {}, initialPage = "patch",
+                        visibility =
+                            com.swordfish.lemuroid.app.mobile.feature.cartvault.VaultVisibility(
+                                compose.activity,
+                            ),
+                    )
+                }
+            }
+            compose.onNodeWithText("Create patched cartridge").performClick()
+            compose.onNodeWithText("Super Smash Bros. (USA)").assertExists()
+            compose.onNodeWithText("Choose base file").assertExists()
+            capture("cartpatch-$layout")
+            compose.onNodeWithText("Back").performClick()
+            compose.onNodeWithText("Create patched cartridge").assertExists()
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
     @Config(qualifiers = "w393dp-h852dp-port")
     fun cartvaultHomeRetainsConsoleAndLibraryActions() {
         compose.setContent {
@@ -433,10 +565,17 @@ class Stage3BTo3DVerificationTest {
                     games = sampleGames(),
                     onOpenGuest = {},
                     onOpenShelf = {},
+                    onOpenVitaFirmware = {},
+                    onOpenDeviceFit = {},
+                    onOpenDeviceSetup = {},
+                    visibility = com.swordfish.lemuroid.app.mobile.feature.cartvault.VaultVisibility(compose.activity),
                 )
             }
         }
-        compose.onNodeWithText("ROM Library").assertExists()
+        compose.onNodeWithText("Game Library").assertExists()
+        compose.onNodeWithText("Controller Management").assertExists()
+        compose.onNodeWithText("CARTPATCH").assertExists()
+        compose.onNodeWithText("Device & Storage").assertExists()
         compose.onNodeWithText("PlayStation Vita").assertExists()
         compose.onNodeWithText("Supported").assertExists()
         compose.onNodeWithText("Experimental", substring = true).assertDoesNotExist()
@@ -459,7 +598,7 @@ class Stage3BTo3DVerificationTest {
                 )
             }
         }
-        compose.onNodeWithText("Open PokeDeck").performClick()
+        compose.onNodeWithText("Open PokeDesk").performClick()
         compose.waitForIdle()
         assertEquals(1, requests)
         compose.onNodeWithText("Approval required").assertExists()
@@ -577,6 +716,173 @@ class Stage3BTo3DVerificationTest {
         }
         compose.onNodeWithText("Select the fonts PUP.").assertIsDisplayed()
         capture("guided-console-receipts")
+    }
+
+    @Test
+    @Config(qualifiers = "w780dp-h390dp-land")
+    fun bothArchiveRoutesUseSameInstaller() {
+        val db = Room.inMemoryDatabaseBuilder(compose.activity, RetrogradeDatabase::class.java).build()
+        try {
+            // Observe both asynchronous Room reads before navigating away or closing the fixture.
+            runBlocking(kotlinx.coroutines.Dispatchers.IO) {
+                val row =
+                    com.swordfish.lemuroid.lib.library.db.entity.RetiredCartridge
+                        .fromGame(sampleGames().first(), 1L).copy(removedFiles = "[]")
+                db.retiredCartridgeDao().insert(listOf(row))
+            }
+
+            fun awaitLibrary() {
+                compose.waitUntil(15000) {
+                    compose.onAllNodesWithText("Removed games · 1").fetchSemanticsNodes().size == 1
+                }
+            }
+            compose.setContent {
+                CartridgeLibraryTheme {
+                    com.swordfish.lemuroid.app.mobile.feature.cartvault.CartvaultScreen(
+                        enabled = true,
+                        games = emptyList(),
+                        onOpenGuest = {},
+                        onOpenShelf = {},
+                        titleDatabase = db,
+                    )
+                }
+            }
+            compose.onNodeWithText("Install from archive").assertDoesNotExist()
+            compose.onNodeWithText("Game Library").performScrollTo().performClick()
+            awaitLibrary()
+            compose.onNodeWithText("Install from archive").performScrollTo().performClick()
+            compose.onNodeWithText("Choose ZIP or 7z").assertIsDisplayed()
+            capture("graphics-archive")
+            compose.onNodeWithText("‹ Library").performClick()
+            awaitLibrary()
+            compose.onNodeWithText("Install from archive").performScrollTo().assertIsDisplayed()
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w393dp-h852dp-port")
+    fun graphicsDetail() {
+        val game = sampleGames().first().copy(systemId = "gc", title = "Pokémon XD")
+        val config =
+            com.swordfish.lemuroid.lib.library.GameSystem.findById("gc").systemCoreConfigs.first()
+                .copy(coreID = com.swordfish.lemuroid.lib.library.CoreID.DOLPHIN_MODERN)
+        compose.setContent {
+            CartridgeLibraryTheme {
+                com.swordfish.lemuroid.app.mobile.feature.gamemenu.DisplaySettingsScreen(
+                    game,
+                    libretroHost = true,
+                    coreConfig = config,
+                    initialSection = "Graphics",
+                )
+            }
+        }
+        compose.onNodeWithText("Graphics quality").performScrollTo().assertIsDisplayed()
+        capture("graphics-quality")
+        compose.onNodeWithText("Edit console defaults").performScrollTo().performClick()
+        compose.onNodeWithText("Enhanced detail").performScrollTo().performClick()
+        val store = com.swordfish.lemuroid.app.shared.game.DisplaySettingsStore(compose.activity)
+        val key = "gc:DOLPHIN_MODERN:dolphin_efb_scale"
+        compose.waitUntil(5000) { store.read(null).own.engineOptions[key] == "2" }
+        compose.onNodeWithText("Edit this game").performScrollTo().performClick()
+        compose.onNodeWithText("Original detail").performScrollTo().performClick()
+        compose.waitUntil(5000) { store.read(game.cartridgeId).own.engineOptions[key] == "1" }
+        assertTrue(store.read(null).own.engineOptions[key] == "2")
+        compose.waitUntil(5000) {
+            compose.onAllNodesWithText("Use console graphics defaults").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithText("Use console graphics defaults").performScrollTo().performClick()
+        compose.waitUntil(5000) { store.read(game.cartridgeId).effective.engineOptions[key] == "2" }
+    }
+
+    @Test
+    fun distinctRemovalActions() {
+        var action = ""
+        compose.setContent {
+            CartridgeLibraryTheme {
+                androidx.compose.material3.Surface {
+                    androidx.compose.foundation.layout.Column {
+                        MainGameContextActions(
+                            sampleGames().first(), "More actions", {}, {}, emptyList(), { _, _ -> },
+                            false, {}, { _, _ -> }, {}, { _, _ -> }, {}, onHideFromShelf = { action = "hide" },
+                            onRemoveRegistration = { action = "remove" }, onDeleteGame = { action = "uninstall" },
+                        )
+                    }
+                }
+            }
+        }
+        capture("graphics-removal")
+        compose.onNodeWithText("Hide from Shelf").performClick()
+        assertTrue(action == "hide")
+        compose.onNodeWithText("Remove from library").performClick()
+        assertTrue(action == "remove")
+        compose.onNodeWithText("Uninstall game").performClick()
+        assertTrue(action == "uninstall")
+    }
+
+    @Test
+    @Config(qualifiers = "w393dp-h852dp-port")
+    fun storageManagerPortrait() = storageManager("portrait")
+
+    @Test
+    @Config(qualifiers = "w852dp-h393dp-land")
+    fun storageManagerLandscape() = storageManager("landscape")
+
+    private fun storageManager(layout: String) {
+        val db =
+            androidx.room.Room.inMemoryDatabaseBuilder(
+                compose.activity,
+                com.swordfish.lemuroid.lib.library.db.RetrogradeDatabase::class.java,
+            ).allowMainThreadQueries().build()
+        try {
+            val demo =
+                sampleGames().filterNot { it.systemId == "ps3" }.mapIndexed { index, game ->
+                    val id = java.util.UUID.randomUUID().toString()
+                    val file = File(compose.activity.filesDir, "cartvault-installed/$id/" + game.fileName)
+                    file.parentFile!!.mkdirs()
+                    java.io.RandomAccessFile(file, "rw").use { it.setLength((3 - index) * 1024L * 1024) }
+                    game.copy(
+                        cartridgeId = id,
+                        fileUri = android.net.Uri.fromFile(file).toString(),
+                        lastIndexedAt = 1700000000000,
+                    )
+                }
+            db.gameDao().insert(demo)
+            val app = compose.activity
+            val deleter =
+                com.swordfish.lemuroid.app.shared.library.GameDeleter(
+                    app,
+                    db,
+                    CartridgeSaveBinding(DirectoriesManager(app), installedGames = { demo }),
+                    com.swordfish.lemuroid.lib.library.covers.CustomCoverManager(app),
+                )
+            compose.setContent {
+                CartridgeLibraryTheme {
+                    com.swordfish.lemuroid.app.mobile.feature.cartvault.CartvaultScreen(
+                        enabled = true,
+                        games = demo,
+                        storageDeleter = deleter,
+                        onOpenGuest = {},
+                        onOpenShelf = {},
+                        titleDatabase = db,
+                        initialPage = "managed",
+                    )
+                }
+            }
+            compose.waitUntil(15000) {
+                compose.onAllNodesWithText("Installed library ·", substring = true).fetchSemanticsNodes().isNotEmpty()
+            }
+            capture("storage-overview-$layout")
+            compose.onNodeWithText("Installed library ·", substring = true).performScrollTo().performClick()
+            compose.onNodeWithText("Ape Escape").performScrollTo()
+            capture("storage-library-$layout")
+            compose.onNodeWithText("Ape Escape").performClick()
+            compose.onNodeWithText("Files").performScrollTo()
+            capture("storage-detail-$layout")
+        } finally {
+            db.close()
+        }
     }
 
     private fun capture(

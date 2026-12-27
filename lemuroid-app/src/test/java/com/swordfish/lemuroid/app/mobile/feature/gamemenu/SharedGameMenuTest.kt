@@ -209,6 +209,31 @@ class SharedGameMenuTest {
         }
     }
 
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun menuFirstFrameUsesPublishedDesignAndAcceptsImmediateDirectionalInput() {
+        val store = com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfStore(compose.activity)
+        val selected =
+            com.swordfish.lemuroid.app.mobile.feature.shelf.CartdeckCuratedDesigns
+                .apply(ShelfAppearance(), "c06-ascension")
+        kotlinx.coroutines.runBlocking { store.update { it.copy(appearance = selected) } }
+        val observed = mutableListOf<String?>()
+        var action: GameMenuAction? = null
+        compose.setContent {
+            GameMenuTheme {
+                val style = com.swordfish.lemuroid.app.mobile.feature.shelf.LocalShelfAppearance.current
+                SideEffect { observed.add(style.curatedDesignId) }
+                SharedGameMenuHome(GameMenuCapabilities(controls = true)) { action = it }
+            }
+        }
+        compose.onNodeWithText("Resume").assertIsFocused().performKeyInput { pressKey(Key.DirectionDown) }
+        compose.onNodeWithText("Controls").assertIsFocused().performKeyInput { pressKey(Key.DirectionCenter) }
+        compose.runOnIdle {
+            assertEquals(GameMenuAction.CONTROLS, action)
+            assertEquals(listOf("c06-ascension"), observed.distinct())
+        }
+    }
+
     @Test fun unavailableResumeWithoutAdvancedFocusesShelf() {
         var action: GameMenuAction? = null
         compose.setContent {

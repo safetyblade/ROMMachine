@@ -1,7 +1,7 @@
 package com.swordfish.lemuroid.app.shared.input
 
 /** Buffer menu chord members so shortcuts cannot enter the guest; replay independent clicks on release. */
-class ControllerChordGate {
+class ControllerChordGate(private val invokeOnRelease: Boolean = false) {
     data class Edge(val key: Int, val down: Boolean)
 
     data class Decision(
@@ -42,14 +42,14 @@ class ControllerChordGate {
             if (!state.held.add(key)) return Decision(true)
             if (!state.fired && state.held.containsAll(state.keys)) {
                 state.fired = true
-                return Decision(true, invoke = true)
+                return Decision(true, invoke = !invokeOnRelease)
             }
             return Decision(true)
         }
         if (!state.held.remove(key)) return Decision(true)
         val replay = if (state.fired) emptyList() else listOf(Edge(key, true), Edge(key, false))
         if (state.held.isEmpty()) devices.remove(device)
-        return Decision(true, replay = replay)
+        return Decision(true, invoke = invokeOnRelease && state.fired && state.held.isEmpty(), replay = replay)
     }
 
     fun retainDevices(ids: Set<Int>) {

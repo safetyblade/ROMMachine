@@ -1,0 +1,17 @@
+{
+  "checkedCollections": 20,
+  "uniqueNativePatterns": 20,
+  "uniqueScenes": 20,
+  "minimumStaticContrast": {
+    "textOnBackground": 11.37,
+    "textOnSurface": 8.33,
+    "primaryText": 9.7,
+    "hardwareText": 5.11,
+    "buttonText": 10.45,
+    "cartLabelText": 11.37
+  },
+  "svgCount": 182,
+  "allSourceReferencesResolved": true,
+  "allNativePrimitiveRolesValid": true,
+  "deviceTests": "Pending native activation; previews illustrative"
+}

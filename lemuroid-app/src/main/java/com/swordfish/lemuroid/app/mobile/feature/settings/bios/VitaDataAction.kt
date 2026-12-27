@@ -165,6 +165,7 @@ internal fun VitaDataAction(
             com.swordfish.lemuroid.app.shared.game.vita.VitaInstalledCatalogue.read(context)
                 ?.singleOrNull { it.id == id }?.name.orEmpty()
         }
+    val sonic = VitaGameData.mania(nativeName)
     val doom = VitaGameData.isDoom(nativeName)
     var shared by remember(id) { mutableStateOf(false) }
     val parent = if (shared) "ux0:data" else "ux0:app/$id"
@@ -240,10 +241,10 @@ internal fun VitaDataAction(
                                 if (seven) source.delete()
                             }
                         }
-                        Review(document.copy(name = name), zip, VitaGameData.inspect(zip, name, id))
+                        Review(document.copy(name = name), zip, VitaGameData.inspect(zip, name, id, nativeName))
                     }
                 destination = ready.plan.folder
-                shared = id == VitaGameData.GTA || (doom && destination == "dhewm3")
+                shared = sonic || id == VitaGameData.GTA || (doom && destination == "dhewm3")
                 review = ready
                 status = ""
             } catch (error: Exception) {
@@ -266,7 +267,7 @@ internal fun VitaDataAction(
             },
         )
     }
-    var removeShared by remember(id) { mutableStateOf(doom || id == VitaGameData.GTA) }
+    var removeShared by remember(id) { mutableStateOf(sonic || doom || id == VitaGameData.GTA) }
     val picker =
         rememberLauncherForActivityResult(remember { ActivityResultContracts.OpenDocument() }) { uri ->
             if (uri != null) select(VitaDocument("", uri))
@@ -285,9 +286,19 @@ internal fun VitaDataAction(
                 Text("Import extracted data folder")
             }
             Text("Choose ZIP or 7z in Files, or select an extracted folder.")
+            if (sonic) {
+                Text(
+                    "Select SonicMania or Mania with Data.rsdk. Exclude optional plugins.",
+                )
+            }
+            if (id == VitaGameData.DOUBLE_DRAGON) {
+                Text(
+                    "Extract the outer package and select Media.zip after installing the VPK.",
+                )
+            }
             if (doom) Text(VitaGameData.dependency(root))
             if (id == VitaGameData.GTA) {
-                Text("Use your own Android v2.00 APK, main OBB, patch OBB and the port’s gamefiles.zip in order.")
+                Text("Use your own Android v2.00 APK, main.8 OBB, patch.8 OBB and the port’s gamefiles.zip in order.")
                 Text("Only assets and the ARMv7 game library are read from the APK. No Android app is installed.")
             }
             suggestions.filterNot { it.uri in done }.forEach { file ->
@@ -380,7 +391,7 @@ internal fun VitaDataAction(
                 Text("Review additional game data")
                 Text("${selected.document.name} · ${selected.plan.fileCount} · ${selected.plan.bytes} bytes")
                 selected.plan.wrapper?.let { Text("Contents inside $it will be installed once.") }
-                if (id != VitaGameData.GTA && id != VitaGameData.DOUBLE_DRAGON) {
+                if (!sonic && id != VitaGameData.GTA && id != VitaGameData.DOUBLE_DRAGON) {
                     OutlinedTextField(
                         value = destination,
                         onValueChange = { destination = it },

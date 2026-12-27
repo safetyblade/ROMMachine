@@ -24,7 +24,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -43,6 +42,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfAppearance
 import com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfStore
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.resolveCartdeckEdition
 import com.swordfish.lemuroid.app.shared.input.ControllerMenuEdge
@@ -65,24 +65,18 @@ internal fun CartdeckLoadingScreen(
     stageLabel: String? = null,
     progress: Float? = null,
 ) {
+    if (onCancel != null) BackHandler { if (!cancelling) onCancel() }
+    val context = LocalContext.current.applicationContext
+    val initial = remember(context) { ShelfStore.cachedAppearance(context) }
+    val appearance =
+        produceState<ShelfAppearance?>(initial, context) {
+            if (initial == null) value = withContext(Dispatchers.IO) { ShelfStore.readSavedAppearance(context) }
+        }.value ?: return
     val cancelFocus = remember { FocusRequester() }
     val cancelEdge = remember { ControllerMenuEdge() }
     val localView = LocalView.current
     LaunchedEffect(onCancel != null, cancelling) {
         if (onCancel != null && !cancelling) cancelFocus.requestFocus()
-    }
-    if (onCancel != null) BackHandler { if (!cancelling) onCancel() }
-    val context = LocalContext.current.applicationContext
-    val appearance by produceState(
-        initialValue = com.swordfish.lemuroid.app.mobile.feature.shelf.CartdeckCuratedDesigns.defaultAppearance(),
-        key1 = context,
-    ) {
-        value =
-            withContext(Dispatchers.IO) {
-                runCatching { ShelfStore(context).read().appearance }.getOrDefault(
-                    com.swordfish.lemuroid.app.mobile.feature.shelf.CartdeckCuratedDesigns.defaultAppearance(),
-                )
-            }
     }
     val edition = com.swordfish.lemuroid.app.mobile.shared.compose.ui.cartdeckEditionPreset(appearance.edition)
     val base = remember(context, edition) { context.resolveCartdeckEdition(edition) }

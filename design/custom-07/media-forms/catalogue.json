@@ -1,0 +1,150 @@
+{
+  "schemaVersion": 2,
+  "status": "design-only",
+  "scope": "My CARTY / player profile identity ONLY",
+  "supersedes": "Previous media-form catalogue; never alter or expose any game cartridge form selection.",
+  "rules": {
+    "rendering": "Native CARTY body selection via CartBody, MiniatureCartIdentity, CartyVectorPrim and existing appearance permissions.",
+    "default": "All existing CARTY identities and bodies stay unchanged; no new default.",
+    "mixing": "Each body may combine with existing/new colours, expression, accessory, decal, background.",
+    "never": "Do not modify CART shelf/game card shape, CART renderer, per-game settings, console defaults, cover art, launch, flip, uninstall, or media routing. No auto selection based on game/platform or install state.",
+    "download": "Decorative arrow only; no installation status or action.",
+    "preview": "Common face region x28..72/y28..61; decal anchor 65,69; visible expression, hands and feet, test at 24/48/168dp; use current CARTY renderer."
+  },
+  "bodies": [
+    {
+      "id": "C07_MEDIA_OPTICAL_DISC",
+      "label": "Disc DJ",
+      "source": "forms/optical-disc.svg",
+      "purpose": "Reflective full-size disc with concentric tracks; collector of optical-era games.",
+      "suggestedHeritage": [
+        "PS1",
+        "PS2",
+        "PS3",
+        "Xbox",
+        "Xbox 360",
+        "Wii",
+        "Dreamcast"
+      ]
+    },
+    {
+      "id": "C07_MEDIA_MINI_DISC",
+      "label": "Mini Spin",
+      "source": "forms/mini-disc.svg",
+      "purpose": "Small disc with a cobalt jewel ring and a nimble compact personality.",
+      "suggestedHeritage": [
+        "GameCube"
+      ]
+    },
+    {
+      "id": "C07_MEDIA_OPTICAL_CASE",
+      "label": "Case Keeper",
+      "source": "forms/optical-case.svg",
+      "purpose": "Tall collector-box silhouette with a side spine and clasp; cares for the library.",
+      "suggestedHeritage": [
+        "PlayStation",
+        "Xbox",
+        "Wii"
+      ]
+    },
+    {
+      "id": "C07_MEDIA_SHIELDED_DISC",
+      "label": "Disc Ranger",
+      "source": "forms/shielded-disc.svg",
+      "purpose": "Protective optical carrier, with asymmetrical rim and shield latch.",
+      "suggestedHeritage": [
+        "PSP"
+      ]
+    },
+    {
+      "id": "C07_MEDIA_DIGITAL_DOWNLOAD",
+      "label": "Download Buddy",
+      "source": "forms/digital-download.svg",
+      "purpose": "A digital package mascot with a persistent arrow glyph; never a status or action indicator.",
+      "suggestedHeritage": [
+        "Digital releases",
+        "PC",
+        "Vita",
+        "PS3",
+        "Xbox 360"
+      ]
+    },
+    {
+      "id": "C07_MEDIA_SOLID_STATE",
+      "label": "Flash Scout",
+      "source": "forms/solid-state.svg",
+      "purpose": "Angular flash-card cap and contact bank; tiny storage explorer.",
+      "suggestedHeritage": [
+        "Vita",
+        "DS",
+        "3DS"
+      ]
+    },
+    {
+      "id": "C07_MEDIA_TALL_CART",
+      "label": "Eight Bit Buddy",
+      "source": "forms/tall-cart.svg",
+      "purpose": "Upright classic shell, top grip and contact teeth; raised on pixel adventures.",
+      "suggestedHeritage": [
+        "NES",
+        "Famicom"
+      ]
+    },
+    {
+      "id": "C07_MEDIA_WIDE_CART",
+      "label": "Sixteen Bit Champ",
+      "source": "forms/wide-cart.svg",
+      "purpose": "Broad curved shell with sculpted side grips and stripe; competition veteran.",
+      "suggestedHeritage": [
+        "SNES",
+        "N64",
+        "Mega Drive"
+      ]
+    },
+    {
+      "id": "C07_MEDIA_POCKET_CART",
+      "label": "Pocket Pal",
+      "source": "forms/pocket-cart.svg",
+      "purpose": "Compact handheld cartridge with chunky shoulder and grip recess.",
+      "suggestedHeritage": [
+        "Game Boy",
+        "Game Boy Color",
+        "GBA"
+      ]
+    },
+    {
+      "id": "C07_MEDIA_FLOPPY",
+      "label": "Diskette Archivist",
+      "source": "forms/floppy.svg",
+      "purpose": "Metal shutter, square enclosure and notch; caretaker of early PC history.",
+      "suggestedHeritage": [
+        "DOS",
+        "PC"
+      ]
+    },
+    {
+      "id": "C07_MEDIA_PC_PACKAGE",
+      "label": "Box Art Curator",
+      "source": "forms/pc-package.svg",
+      "purpose": "Folded upright software box with angled spine; specialist in PC game collections.",
+      "suggestedHeritage": [
+        "PC"
+      ]
+    },
+    {
+      "id": "C07_MEDIA_ARCADE_BOARD",
+      "label": "Circuit Tech",
+      "source": "forms/arcade-board.svg",
+      "purpose": "Exposed original printed-circuit design with contact teeth and solder traces; repairs the arcade.",
+      "suggestedHeritage": [
+        "Arcade"
+      ]
+    }
+  ],
+  "counts": {
+    "newBodies": 12,
+    "newStandardPresets": 12,
+    "newJuniorPresets": 0,
+    "newGameCartridgeForms": 0
+  }
+}

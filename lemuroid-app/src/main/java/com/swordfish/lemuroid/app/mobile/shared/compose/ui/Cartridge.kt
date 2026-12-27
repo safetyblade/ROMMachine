@@ -48,10 +48,10 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
@@ -68,7 +68,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.toSize
-import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.swordfish.lemuroid.R
 import com.swordfish.lemuroid.app.mobile.feature.shelf.CartdeckCuratedDesigns
@@ -77,9 +76,12 @@ import com.swordfish.lemuroid.app.mobile.feature.shelf.CartdeckLighting
 import com.swordfish.lemuroid.app.mobile.feature.shelf.CartdeckSurfaceDesign
 import com.swordfish.lemuroid.app.mobile.feature.shelf.LocalShelfAppearance
 import com.swordfish.lemuroid.app.mobile.feature.shelf.LocalShelfMaterials
+import com.swordfish.lemuroid.app.mobile.feature.shelf.OverlayRecipe
 import com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfAppearance
+import com.swordfish.lemuroid.app.mobile.feature.shelf.TypeArea
 import com.swordfish.lemuroid.app.mobile.feature.shelf.colorContrast
 import com.swordfish.lemuroid.app.mobile.feature.shelf.drawCartdeckSurfaceDesign
+import com.swordfish.lemuroid.app.mobile.feature.shelf.drawLightingFinish
 import com.swordfish.lemuroid.app.mobile.feature.shelf.readableColor
 import com.swordfish.lemuroid.app.mobile.feature.shelf.shelfMaterials
 import com.swordfish.lemuroid.lib.library.db.entity.Game
@@ -204,7 +206,15 @@ fun CartridgeLibraryTheme(
                     outline = appOutline,
                     outlineVariant = appOutline.copy(alpha = 0.65f),
                 ),
-            typography = CartdeckTypography,
+            typography =
+                effective.lettering[TypeArea.Headings].let { type ->
+                    CartdeckTypography.copy(
+                        titleLarge = type.style(CartdeckTypography.titleLarge),
+                        titleMedium = type.style(CartdeckTypography.titleMedium),
+                        titleSmall = type.style(CartdeckTypography.titleSmall),
+                        headlineMedium = type.style(CartdeckTypography.headlineMedium),
+                    )
+                },
             content = content,
         )
     }
@@ -302,19 +312,19 @@ internal fun resolveCartridgeVisualPalette(
     appearance: ShelfAppearance,
     editionTokens: CartdeckEditionTokens,
 ): CartridgeVisualPalette {
-    val resolved = resolveCartdeckAppearance(appearance, editionTokens)
+    val resolved = resolveCartdeckAppearance(appearance, editionTokens, handheld = false)
     val tokens = resolved.tokens
     val hc = appearance.highContrast
-    val shellFill = if (hc) Color.Black else tokens.chassis
-    val bezelFill = if (hc) Color.Black else tokens.bezel
+    val shellFill = if (hc) Color.Black else appearance.appearanceColour("cartShell", tokens.chassis)
+    val bezelFill = if (hc) Color.Black else appearance.appearanceColour("cartLabelField", tokens.bezel)
     val apertureGlass = if (hc) Color.Black else tokens.glass
     val buttonColor = if (hc) Color.Black else tokens.button
-    val accentRaw = if (hc) Color.White else tokens.accent
+    val accentRaw = if (hc) Color.White else appearance.appearanceColour("cartAccent", tokens.accent)
     val rawDetail =
         if (hc) {
             Color.White
         } else {
-            appearance.appearanceColour("edgeHighlight", tokens.secondary)
+            appearance.appearanceColour("cartSpine", appearance.appearanceColour("edgeHighlight", tokens.secondary))
         }
     val shellBorder =
         if (hc) {
@@ -355,7 +365,12 @@ internal fun resolveCartridgeVisualPalette(
         if (sheenAlpha > 0f) lerp(shellFill, Color.Black, sheenAlpha * 0.35f) else shellFill
     val shellSamples = listOf(shellFill, shellWithSheen, shellWithShade)
 
-    val wordmarkInk = readableColor(if (hc) Color.White else tokens.onChassis, shellSamples, 4.5f)
+    val wordmarkInk =
+        readableColor(
+            if (hc) Color.White else appearance.appearanceColour("cartTitleText", tokens.onChassis),
+            shellSamples,
+            4.5f,
+        )
     val brandAccent = readableColor(accentRaw, shellSamples, 3.0f)
 
     // Hardware accent pill surfaces distinct hardware colours (e.g. Velocity/Cobalt red) cleanly on the shell.
@@ -387,7 +402,12 @@ internal fun resolveCartridgeVisualPalette(
         } else {
             lerp(infoPlateBg, detailTrim, 0.38f)
         }
-    val infoPlateTitleInk = readableColor(if (hc) Color.White else tokens.onChassis, listOf(infoPlateBg), 7.0f)
+    val infoPlateTitleInk =
+        readableColor(
+            if (hc) Color.White else appearance.appearanceColour("cartTitleText", tokens.onChassis),
+            listOf(infoPlateBg),
+            7.0f,
+        )
 
     // Console badge uses the hardware accent (e.g. red on Velocity/Cobalt) when clearly distinct from the plate.
     val badgeUsesHardwareButton = !hc && colorContrast(buttonColor, infoPlateBg) >= 2.2f
@@ -421,10 +441,15 @@ internal fun resolveCartridgeVisualPalette(
         if (hc) {
             Color.Black
         } else {
-            lerp(shellFill, bezelFill, 0.26f)
+            appearance.appearanceColour("cartSpine", lerp(shellFill, bezelFill, 0.26f))
         }
     val spineMarkTint = readableColor(accentRaw, listOf(spineInnerPanel), 3.2f)
-    val spineTitleInk = readableColor(if (hc) Color.White else tokens.onChassis, listOf(apertureGlass), 7.0f)
+    val spineTitleInk =
+        readableColor(
+            if (hc) Color.White else appearance.appearanceColour("cartTitleText", tokens.onChassis),
+            listOf(apertureGlass),
+            7.0f,
+        )
     val spineTrimPip =
         if (hc) {
             Color.White
@@ -493,6 +518,16 @@ fun CartdeckAppearancePreview(
                     .clip(RoundedCornerShape(10.dp))
                     .background(materials.shelfBackboard),
         ) {
+            if (appearance.lighting.active("ambient", appearance.highContrast)) {
+                Canvas(Modifier.fillMaxSize()) {
+                    drawRect(
+                        Brush.radialGradient(
+                            listOf(appearance.lighting.tint(materials.interactionAccent), Color.Transparent),
+                            radius = size.maxDimension.coerceAtLeast(1f),
+                        ),
+                    )
+                }
+            }
             // The miniature shelf is the same original design, not a colour-
             // only placeholder. Patterns stay behind the real cartridge art.
             if (!appearance.highContrast &&
@@ -522,7 +557,9 @@ fun CartdeckAppearancePreview(
                     modifier = Modifier.fillMaxSize(),
                 )
             }
-            val showFrontShowcase = height >= 180.dp
+            val showFrontShowcase =
+                height >= 180.dp ||
+                    appearance.lighting.active("cartridge-edge", appearance.highContrast)
             val spineSystems =
                 when {
                     showFrontShowcase && landscape -> listOf("GB", "GBA", "SNES")
@@ -571,16 +608,19 @@ fun CartdeckAppearancePreview(
                 Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(13.dp * scale)
                     .background(materials.shelfDeck),
             )
-            Box(
-                Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(5.dp * scale)
-                    .background(
-                        if (appearance.lighting.active(CartdeckLighting.SHELF_RAIL, appearance.highContrast)) {
-                            appearance.lighting.tint(materials.interactionAccent)
-                        } else {
-                            materials.shelfLip
-                        },
-                    ),
-            )
+            Canvas(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(9.dp * scale)) {
+                val rail = Rect(0f, size.height * 4 / 9, size.width, size.height)
+                drawRect(materials.shelfLip, rail.topLeft, rail.size)
+                val light = appearance.lighting
+                if (light.active(CartdeckLighting.SHELF_RAIL, appearance.highContrast)) {
+                    drawLightingFinish(
+                        rail,
+                        light.tint(materials.interactionAccent),
+                        light.finish,
+                        Rect(Offset.Zero, size),
+                    )
+                }
+            }
         }
     }
 }
@@ -763,7 +803,9 @@ private fun CartridgeSpineVisual(
                         color = palette.spineTitleInk,
                         textAlign = TextAlign.Center,
                         style =
-                            MaterialTheme.typography.labelLarge.copy(
+                            LocalShelfAppearance.current.lettering[TypeArea.Labels].style(
+                                MaterialTheme.typography.labelLarge,
+                            ).copy(
                                 fontSize = (13.5f * scale / textScale).coerceIn(7f, 16f).sp,
                                 lineHeight = (16f * scale / textScale).coerceIn(8.5f, 19f).sp,
                                 fontWeight = FontWeight.SemiBold,
@@ -868,6 +910,7 @@ fun cartridgeArtworkRequest(
 ): ImageRequest =
     ImageRequest.Builder(context)
         .data(game.displayCoverUrl())
+        .apply { if (handheldCover(game.systemId)) allowHardware(false) }
         .networkCachePolicy(if (offline) coil.request.CachePolicy.DISABLED else coil.request.CachePolicy.ENABLED)
         .memoryCacheKey("${game.id}:${game.displayCoverUrl()}:$revision")
         .memoryCachePolicy(
@@ -896,6 +939,7 @@ fun CartridgeFront(
         title = game.displayName(),
         systemId = game.systemId,
         artwork = request,
+        placement = coverPlacement(game.cartridgeId),
         modifier = modifier,
         pink = pink,
         showWordmark = showWordmark,
@@ -913,6 +957,7 @@ internal fun CatalogueCartridgeFront(
         title,
         systemId,
         null,
+        CoverPlacement(),
         modifier,
         LocalShelfAppearance.current.edition == "pink",
         cataloguePreview = true,
@@ -925,6 +970,7 @@ private fun CartridgeFrontArtwork(
     title: String,
     systemId: String,
     artwork: ImageRequest?,
+    placement: CoverPlacement = CoverPlacement(),
     modifier: Modifier,
     pink: Boolean,
     cataloguePreview: Boolean = false,
@@ -982,6 +1028,43 @@ private fun CartridgeFrontArtwork(
                 style = Stroke(width = 3.5f * u, join = StrokeJoin.Round),
             )
 
+            if (!effectiveAppearance.highContrast) {
+                effectiveAppearance.cartridgeStyle?.removeSuffix("-cartridge")?.let { prefix ->
+                    val coordinated =
+                        OverlayRecipe.patterns[effectiveAppearance.patternId]?.takeIf {
+                            it.collection == prefix
+                        }
+                    clipPath(shellPath) {
+                        drawCartdeckSurfaceDesign(
+                            coordinated?.pattern ?: "$prefix-pattern", coordinated?.seal ?: "$prefix-stamp",
+                            Rect(
+                                0f,
+                                0f,
+                                size.width,
+                                size.height,
+                            ),
+                            emptyList(), palette.detailTrim, palette.detailTrim, 40f * u, 0f,
+                            Rect(
+                                280f * u,
+                                35f * u,
+                                302f * u,
+                                57f * u,
+                            ),
+                            "$prefix-finish",
+                        )
+                    }
+                }
+                if (effectiveAppearance.lighting.active(
+                        "cartridge-edge",
+                    )
+                ) {
+                    drawPath(
+                        shellPath,
+                        effectiveAppearance.lighting.tint(palette.detailTrim),
+                        style = Stroke(9f * u),
+                    )
+                }
+            }
             // Top machined grip chamfer strip (strictly above header zone)
             val bevelPath =
                 Path().apply {
@@ -1159,21 +1242,14 @@ private fun CartridgeFrontArtwork(
                     CartridgeFallbackApertureArt(palette = palette, modifier = Modifier.fillMaxSize())
                 }
                 // Installed cartridges retain custom > indexed > fallback artwork without distortion.
-                AsyncImage(
-                    model = artwork,
-                    contentDescription = null,
-                    contentScale = ContentScale.Fit,
-                    onSuccess = { coverLoaded = true },
-                    onError = { coverLoaded = false },
-                    modifier = Modifier.fillMaxSize(),
-                )
+                CoverPicture(artwork, placement, systemId) { coverLoaded = it }
             }
         }
 
         // Dedicated, cleanly aligned Title + Console Information Plate
         val pl = CartridgeFrontSpec.infoPlate
         val plateTitleStyle =
-            MaterialTheme.typography.labelSmall.copy(
+            effectiveAppearance.lettering[TypeArea.Labels].style(MaterialTheme.typography.labelSmall).copy(
                 fontSize = (unit.value * 13.5f / textScale).coerceAtLeast(6.5f).sp,
                 lineHeight = (unit.value * 16.5f / textScale).coerceAtLeast(7.5f).sp,
                 fontWeight = FontWeight.SemiBold,

@@ -1,13 +1,14 @@
 package com.swordfish.lemuroid.app.mobile.feature.shelf
 
 import android.provider.Settings
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -17,12 +18,15 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material3.AlertDialog
@@ -51,13 +55,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
@@ -75,6 +80,7 @@ import com.swordfish.lemuroid.app.gemrating.GemShelfPresentation
 import com.swordfish.lemuroid.app.mobile.feature.game.rememberShelfGripArcBadges
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.CartridgeViewport
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.LocalCartridgeGeometry
+import com.swordfish.lemuroid.app.shared.input.PhysicalControllerInput.Control
 import com.swordfish.lemuroid.lib.library.db.entity.Game
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -86,14 +92,25 @@ import kotlin.math.roundToInt
 
 private data class ShelfItem(val key: String, val section: ShelfSection, val row: ShelfRow? = null)
 
-private data class DropPosition(val section: String, val before: String?)
-
 /** One viewport-relative room layer, independent of pager and lazy shelf rows. */
 @Composable
 internal fun ShelfRoomBackdrop(appearance: ShelfAppearance) {
     val colors = LocalShelfMaterials.current
     Box(Modifier.fillMaxSize().background(colors.roomBackdrop).testTag("cartdeck_stationary_room")) {
         if (!appearance.highContrast) {
+            if (appearance.lighting.active("ambient")) {
+                Canvas(Modifier.fillMaxSize()) {
+                    drawRect(
+                        androidx.compose.ui.graphics.Brush.radialGradient(
+                            listOf(
+                                appearance.lighting.tint(colors.interactionAccent),
+                                androidx.compose.ui.graphics.Color.Transparent,
+                            ),
+                            radius = size.maxDimension.coerceAtLeast(1f),
+                        ),
+                    )
+                }
+            }
             if (
                 appearance.patternId != CartdeckSurfaceDesign.PATTERN_NONE ||
                 appearance.stampId != CartdeckSurfaceDesign.STAMP_NONE
@@ -200,14 +217,136 @@ fun ShelfBoard(
         }
     }
 
+    val session = LocalOrganisation.current ?: remember(arrange) { ShelfOrganisation() }
+    val sections = LocalShelfSections.current.ifEmpty { layout.sections }
+    val go = LocalGoToSection.current
+    val currentEdit by rememberUpdatedState(onEdit)
+    val currentSections by rememberUpdatedState(sections)
+    val currentGo by rememberUpdatedState(go)
+    val page = layout.sections.firstOrNull()
+    val shown = remember(layout, byKey) { layout.visibleSections(byKey.keys) }
+    var selected by remember(arrange, page?.id) { mutableStateOf<String?>(null) }
+    var focused by remember { mutableStateOf<String?>(null) }
+    var hitKey by remember { mutableStateOf<String?>(null) }
+    var hint by remember { mutableStateOf("") }
+    val active = shown.firstOrNull()?.cells?.firstOrNull { it.id == selected }
+    val placeButton = remember { FocusRequester() }
+
+    fun place(
+        id: String,
+        destination: DropPosition,
+    ) {
+        session.held = null
+        session.restore = id
+        session.awaiting = currentSections
+        currentEdit { it.place(id, destination) }
+        currentGo(destination.section)
+    }
+
+    fun cancel() {
+        val id = session.held ?: return
+        session.held = null
+        session.restore = id
+        session.awaiting = null
+        sections.firstOrNull { section -> section.cells.any { it.id == id } }?.let { go(it.id) }
+    }
+    BackHandler(enabled = arrange && session.held != null) { cancel() }
+
+    fun propose(
+        section: ShelfSection,
+        cell: ShelfCell?,
+        target: DropPosition,
+    ): DropPosition {
+        val held = session.held ?: return target
+        if (cell?.gameKey == null) return target
+        val from = section.cells.indexOfFirst { it.id == held }
+        val to = section.cells.indexOfFirst { it.id == cell.id }
+        return if (from in 0 until to) DropPosition(section.id, section.cells.getOrNull(to + 1)?.id) else target
+    }
+
+    fun controls(
+        section: ShelfSection,
+        cell: ShelfCell?,
+        key: String,
+        target: DropPosition,
+    ): Modifier =
+        Modifier.onFocusChanged {
+            if (it.isFocused) {
+                focused = key
+                if (arrange) {
+                    selected = cell?.id
+                    val from = section.cells.indexOfFirst { it.id == session.held }
+                    val to = section.cells.indexOfFirst { it.id == cell?.id }
+                    hint =
+                        when {
+                            target.reserve -> "Swap"
+                            cell == null -> "Place"
+                            from in 0 until to -> "After"
+                            cell.id == session.held -> "Pick up"
+                            else -> "Before"
+                        }
+                }
+            } else if (focused == key) {
+                focused = null
+            }
+        }.onPreviewKeyEvent {
+            val event = it.nativeKeyEvent
+            val control = event.shelfControl()
+            if (control == Control.FACE_WEST && cell?.gameKey != null) {
+                if (event.action == 0 && event.repeatCount == 0 && session.held == null) {
+                    session.identify(event)
+                    flip(cell)
+                }
+                return@onPreviewKeyEvent true
+            }
+            if (!arrange) return@onPreviewKeyEvent false
+            session.identify(event)
+            val pending = session.held
+            if (pending != null && event.deviceId != session.owner && event.action == 0) {
+                cancel()
+                return@onPreviewKeyEvent true
+            }
+            if (control == Control.FACE_EAST && pending != null) {
+                if (event.action == 0) cancel()
+                return@onPreviewKeyEvent true
+            }
+            if (control == Control.FACE_NORTH && cell != null && pending == null) {
+                if (event.action == 0 && event.repeatCount == 0) menu = section to cell
+                return@onPreviewKeyEvent true
+            }
+            if (control != Control.FACE_SOUTH) return@onPreviewKeyEvent false
+            if (event.action == 0 && event.repeatCount == 0) {
+                when {
+                    pending != null -> place(pending, propose(section, cell, target))
+                    cell == null -> onEdit { it.insertSpace(section.id, target.before) }
+                    cell.gameKey == null -> onEdit { it.removeSpace(cell.id) }
+                    else -> {
+                        session.owner = event.deviceId
+                        session.held = cell.id
+                        hint = "Place"
+                    }
+                }
+            }
+            true
+        }
+
+    val currentShown by rememberUpdatedState(shown)
+    val editMode by rememberUpdatedState(arrange)
+
     fun hitTest(): DropPosition? {
-        val hit = positions.values.lastOrNull { it.first.contains(pointer) } ?: return null
+        session.tabHover = session.tabs.entries.firstOrNull { it.value.contains(pointer) }?.key
+        session.tabHover?.let { return DropPosition(it, null) }
+        if (!editMode || !viewport.contains(pointer)) return null
+        val entry = positions.entries.lastOrNull { it.value.first.contains(pointer) }
+        hitKey = entry?.key
+        val hit = entry?.value ?: return null
         val target = hit.second
-        val cells = currentLayout.sections.firstOrNull { it.id == target.section }?.cells.orEmpty()
+        val cells = currentShown.firstOrNull { it.id == target.section }?.cells.orEmpty()
         val index = cells.indexOfFirst { it.id == target.before }
         // Both halves of the complete footprint are insertion targets. Explicit
         // vacancies keep the existing swap semantics instead of being consumed.
-        return if (index >= 0 && cells[index].gameKey != null && pointer.x > hit.first.center.x) {
+        val occupied = index >= 0 && cells[index].id == entry.key && cells[index].gameKey != null
+        return if (occupied && pointer.x > hit.first.center.x) {
             target.copy(before = cells.getOrNull(index + 1)?.id)
         } else {
             target
@@ -218,384 +357,513 @@ fun ShelfBoard(
     val scroll = rememberLazyListState()
     var anchor by rememberSaveable { mutableStateOf<String?>(null) }
     var anchorOffset by rememberSaveable { mutableStateOf(0) }
-    BoxWithConstraints(modifier.onGloballyPositioned { viewport = it.boundsInRoot() }) {
-        if (drawRoomBackdrop) ShelfRoomBackdrop(layout.appearance)
-        val sizing =
-            viewportSizing ?: CartridgeViewport.shelf(
-                maxWidth.value,
-                maxHeight.value,
-                androidx.compose.ui.platform.LocalDensity.current.fontScale,
-                false,
-            )
-        val columns = sizing.columns
-        val width = sizing.spineWidth.dp
-        val items =
-            remember(layout, columns, byKey, showSectionHeadings, arrange) {
-                layout.visibleSections(byKey.keys).flatMap { section ->
-                    val rows = section.rows(columns).map { ShelfItem(it.key, section, it) }
-                    if (showSectionHeadings || arrange) {
-                        listOf(ShelfItem("header:${section.id}", section)) + rows
-                    } else {
-                        rows
+    Column(modifier) {
+        if (arrange && page != null) {
+            val carrying = session.held
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 48.dp).horizontalScroll(
+                    key(carrying, dragging, active?.id) {
+                        rememberScrollState()
+                    },
+                ).padding(horizontal = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                when {
+                    dragging != null -> {
+                        val destination = sections.firstOrNull { it.id == session.tabHover }
+                        Text(
+                            when {
+                                destination != null -> "Move to ${destination.title}"
+                                hover == null -> "Release to cancel"
+                                hover?.reserve == true -> "Swap with space"
+                                hover?.before == null -> "Place at end"
+                                hover?.before == hitKey -> "Insert before"
+                                else -> "Insert after"
+                            },
+                            color = if (hover == null) MaterialTheme.colorScheme.error else colors.sectionText,
+                        )
                     }
-                }
-            }
-        val headerOffset = if (header == null) 0 else 1
-        LaunchedEffect(columns, layout.revision) {
-            (turning ?: anchor)?.let { id ->
-                val index = items.indexOfFirst { it.row?.cells?.any { cell -> cell.id == id } == true }
-                if (index >= 0) scroll.scrollToItem(index + headerOffset, anchorOffset)
-            }
-        }
-        LaunchedEffect(scroll, items) {
-            snapshotFlow { scroll.firstVisibleItemIndex to scroll.firstVisibleItemScrollOffset }.collect {
-                    (index, offset) ->
-                items.getOrNull(index - headerOffset)?.row?.cells?.firstOrNull()?.let {
-                    anchor = it.id
-                    anchorOffset = offset
-                }
-            }
-        }
-        LaunchedEffect(dragging) {
-            if (dragging != null) {
-                while (isActive) {
-                    withFrameNanos { }
-                    val edge = with(density) { 72.dp.toPx() }
-                    val delta =
-                        when {
-                            pointer.y < viewport.top + edge -> (pointer.y - viewport.top - edge) * 0.18f
-                            pointer.y > viewport.bottom - edge -> (pointer.y - viewport.bottom + edge) * 0.18f
-                            else -> 0f
-                        }.coerceIn(-32f, 32f)
-                    if (delta != 0f) scroll.scrollBy(delta)
-                    hover =
-                        hitTest()
-                }
-            }
-        }
-        LazyColumn(
-            state = scroll,
-            modifier = Modifier.fillMaxSize().testTag("cartdeck_shelf_vertical_list"),
-            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = bottomContentPadding),
-        ) {
-            if (header != null) item(key = "library-header") { header() }
-            items(items.size, key = { items[it].key }) { index ->
-                val item = items[index]
-                if (item.row == null) {
-                    DropSurface(
-                        "header:${item.section.id}",
-                        DropPosition(item.section.id, null),
-                        positions,
-                        enabled = arrange,
-                    ) {
-                        Row(
-                            Modifier.fillMaxWidth()
-                                .padding(vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                item.section.title,
-                                Modifier.weight(1f),
-                                color = readableColor(colors.sectionText, listOf(colors.roomBackdrop), 4.5f),
-                                style = MaterialTheme.typography.titleMedium,
-                            )
-                            if (arrange) TextButton(onClick = { onSectionEdit(item.section) }) { Text("Edit section") }
-                        }
-                        HorizontalDivider(color = colors.sectionDivider)
+                    carrying != null -> {
+                        TextButton(modifier = Modifier.focusRequester(placeButton), onClick = {
+                            place(carrying, DropPosition(page.id, null))
+                        }) { Text("Place at end") }
+                        TextButton(onClick = { cancel() }) { Text("Cancel") }
+                        Text("Accept · $hint   Back · Cancel   L/R · Section", color = colors.sectionText)
                     }
-                } else {
-                    val row = item.row
-                    Column(Modifier.fillMaxWidth()) {
-                        Row(
-                            Modifier.fillMaxWidth().padding(top = 8.dp),
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            verticalAlignment = Alignment.Bottom,
-                        ) {
-                            val cells =
-                                if (row.intentionalEmpty) {
-                                    List(columns) {
-                                        row.cells.first()
-                                    }
-                                } else {
-                                    row.cells + List(columns - row.cells.sumOf { it.span(columns) }) { null }
-                                }
-                            val nextAfterRow =
-                                if (arrange && cells.any { it == null }) {
-                                    row.cells.lastOrNull()?.let { last ->
-                                        item.section.cells.dropWhile { it.id != last.id }.drop(1).firstOrNull()?.id
-                                    }
-                                } else {
-                                    null
-                                }
-                            cells.forEachIndexed { column, cell ->
-                                val next = nextAfterRow
-                                val cellKey =
-                                    if (row.intentionalEmpty) {
-                                        "${row.key}:$column"
-                                    } else {
-                                        cell?.id ?: "${row.key}:padding:$column"
-                                    }
-                                val target =
-                                    DropPosition(
-                                        item.section.id,
-                                        if (cell == null) next else cell.id,
+                    else -> {
+                        if (active != null) {
+                            if (active.gameKey != null) {
+                                TextButton(onClick = {
+                                    flip(active)
+                                }) {
+                                    Text(
+                                        if (session.controller) {
+                                            "${session.flipLabel} · Flip"
+                                        } else {
+                                            active.facing.actionLabel()
+                                        },
                                     )
-                                val game = cell?.gameKey?.let(byKey::get)
-                                val span = if (row.intentionalEmpty) 1 else cell?.span(columns) ?: 1
-                                val footprint = width * span + 4.dp * (span - 1)
-                                val canDrag = arrange && !row.intentionalEmpty && turning == null
-                                val editingActions =
-                                    Modifier.semantics {
-                                        if (arrange && cell != null) {
-                                            customActions =
-                                                listOfNotNull(
-                                                    if (cell.gameKey != null) {
-                                                        CustomAccessibilityAction(
-                                                            cell.facing.actionLabel(),
-                                                        ) {
-                                                            flip(cell)
-                                                            true
-                                                        }
-                                                    } else {
-                                                        null
-                                                    },
-                                                    CustomAccessibilityAction("Move earlier") {
-                                                        onEdit { it.moveBy(cell.id, -1) }
-                                                        true
-                                                    },
-                                                    CustomAccessibilityAction("Move later") {
-                                                        onEdit { it.moveBy(cell.id, 1) }
-                                                        true
-                                                    },
-                                                    CustomAccessibilityAction("Move to section") {
-                                                        menu = item.section to cell
-                                                        true
-                                                    },
-                                                    CustomAccessibilityAction("Move up") {
-                                                        onEdit { it.moveBy(cell.id, -columns) }
-                                                        true
-                                                    },
-                                                    CustomAccessibilityAction("Move down") {
-                                                        onEdit { it.moveBy(cell.id, columns) }
-                                                        true
-                                                    },
-                                                    CustomAccessibilityAction("Insert space before") {
-                                                        onEdit { it.insertSpace(item.section.id, cell.id) }
-                                                        true
-                                                    },
-                                                )
-                                        }
+                                }
+                            } else {
+                                TextButton(
+                                    onClick = { onEdit { it.removeSpace(active.id) } },
+                                ) { Text("Remove space") }
+                            }
+                            TextButton(onClick = { menu = page to active }) { Text("Move to section") }
+                        }
+                        TextButton(onClick = { onSectionEdit(page) }) { Text("Edit section") }
+                        if (active == null) {
+                            TextButton(
+                                onClick = { onEdit { it.insertSpace(page.id) } },
+                            ) { Text("Add space") }
+                        }
+                        Text(
+                            if (session.controller) session.hints else "Select or drag a cartridge",
+                            color = colors.sectionText,
+                        )
+                    }
+                }
+            }
+        }
+        BoxWithConstraints(
+            Modifier.weight(1f).fillMaxWidth().onGloballyPositioned { viewport = it.boundsInRoot() }
+                .shelfDrag(arrange, start = { offset ->
+                    val point = offset + viewport.topLeft
+                    val hit = positions.entries.firstOrNull { it.value.first.contains(point) }
+                    if (session.held != null || turning != null) {
+                        null
+                    } else {
+                        hit?.key?.takeIf { key ->
+                            currentLayout.sections.any { section -> section.cells.any { it.id == key && !it.emptyRow } }
+                        }
+                    }
+                }, move = { id, offset ->
+                    if (dragging == null) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    dragging = id
+                    pointer = offset + viewport.topLeft
+                    hover = hitTest()
+                }, finish = { released ->
+                    val destination = hitTest()
+                    val source = dragging
+                    if (released && destination != null && source != null) place(source, destination)
+                    dragging = null
+                    hover = null
+                    session.tabHover = null
+                }),
+        ) {
+            if (drawRoomBackdrop) ShelfRoomBackdrop(layout.appearance)
+            val sizing =
+                viewportSizing ?: CartridgeViewport.shelf(
+                    maxWidth.value,
+                    maxHeight.value,
+                    androidx.compose.ui.platform.LocalDensity.current.fontScale,
+                    false,
+                )
+            val columns = sizing.columns
+            val width = sizing.spineWidth.dp
+            val items =
+                remember(layout, columns, byKey, showSectionHeadings, arrange) {
+                    shown.flatMap { section ->
+                        val rows = section.rows(columns).map { ShelfItem(it.key, section, it) }
+                        if (showSectionHeadings) {
+                            listOf(ShelfItem("header:${section.id}", section)) + rows
+                        } else {
+                            rows
+                        }
+                    }
+                }
+            val headerOffset = if (header == null) 0 else 1
+            LaunchedEffect(session.restore, layout, session.held, page?.id) {
+                if (!arrange) return@LaunchedEffect
+                val restore = session.restore
+                val held = session.held
+                if (held != null && shown.none { section -> section.cells.any { it.id == held } }) {
+                    withFrameNanos {}
+                    placeButton.requestFocus()
+                }
+                if (restore != null && sections !== session.awaiting) {
+                    val index = items.indexOfFirst { it.row?.cells?.any { cell -> cell.id == restore } == true }
+                    if (index >= 0) {
+                        val row = index + headerOffset
+                        if (scroll.layoutInfo.visibleItemsInfo.none { it.index == row }) scroll.scrollToItem(row)
+                        withFrameNanos {}
+                        withTimeoutOrNull(
+                            1500,
+                        ) { snapshotFlow { focusRequests[restore] }.first { it != null } }?.requestFocus()
+                        selected = restore
+                        session.restore = null
+                        session.awaiting = null
+                    }
+                }
+            }
+            LaunchedEffect(columns, layout.revision) {
+                if (session.restore != null) return@LaunchedEffect
+                (turning ?: anchor)?.let { id ->
+                    val index = items.indexOfFirst { it.row?.cells?.any { cell -> cell.id == id } == true }
+                    if (index >= 0) scroll.scrollToItem(index + headerOffset, anchorOffset)
+                }
+            }
+            LaunchedEffect(scroll, items) {
+                snapshotFlow { scroll.firstVisibleItemIndex to scroll.firstVisibleItemScrollOffset }.collect {
+                        (index, offset) ->
+                    items.getOrNull(index - headerOffset)?.row?.cells?.firstOrNull()?.let {
+                        anchor = it.id
+                        anchorOffset = offset
+                    }
+                }
+            }
+            LaunchedEffect(dragging) {
+                if (dragging != null) {
+                    while (isActive) {
+                        withFrameNanos { }
+                        val edge = with(density) { 72.dp.toPx() }
+                        val delta =
+                            when {
+                                pointer.y < viewport.top + edge -> (pointer.y - viewport.top - edge) * 0.18f
+                                pointer.y > viewport.bottom - edge -> (pointer.y - viewport.bottom + edge) * 0.18f
+                                else -> 0f
+                            }.coerceIn(-32f, 32f)
+                        if (delta != 0f && viewport.contains(pointer)) scroll.scrollBy(delta)
+                        hover =
+                            hitTest()
+                    }
+                }
+            }
+            LazyColumn(
+                state = scroll,
+                modifier = Modifier.fillMaxSize().testTag("cartdeck_shelf_vertical_list"),
+                contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = bottomContentPadding),
+            ) {
+                if (header != null) item(key = "library-header") { header() }
+                items(items.size, key = { items[it].key }) { index ->
+                    val item = items[index]
+                    if (item.row == null) {
+                        DropSurface(
+                            "header:${item.section.id}",
+                            DropPosition(item.section.id, null),
+                            positions,
+                            enabled = arrange,
+                        ) {
+                            Row(
+                                Modifier.fillMaxWidth()
+                                    .padding(vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                if (layout.sections.size > 1 && item.section.banner?.enabled == true) {
+                                    androidx.compose.foundation.layout.Box(Modifier.weight(1f)) {
+                                        SectionBanner(
+                                            item.section.title,
+                                            item.section.banner,
+                                            layout.appearance.highContrast,
+                                        )
                                     }
-                                key(cellKey) {
-                                    val focusRequester = remember(cell?.facing) { FocusRequester() }
-                                    DisposableEffect(cellKey, focusRequester) {
-                                        onDispose {
-                                            if (focusRequests[cellKey] === focusRequester) focusRequests.remove(cellKey)
+                                } else {
+                                    Text(
+                                        item.section.title,
+                                        Modifier.weight(1f),
+                                        color = readableColor(colors.sectionText, listOf(colors.roomBackdrop), 4.5f),
+                                        style =
+                                            layout.appearance.lettering[TypeArea.Sections].style(
+                                                MaterialTheme.typography.titleMedium,
+                                            ),
+                                    )
+                                }
+                                if (arrange && layout.sections.size > 1) {
+                                    TextButton(
+                                        onClick = { onSectionEdit(item.section) },
+                                    ) { Text("Edit section") }
+                                }
+                            }
+                            HorizontalDivider(color = colors.sectionDivider)
+                        }
+                    } else {
+                        val row = item.row
+                        Column(Modifier.fillMaxWidth()) {
+                            Row(
+                                Modifier.fillMaxWidth().padding(top = 8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                verticalAlignment = Alignment.Bottom,
+                            ) {
+                                val cells =
+                                    if (row.intentionalEmpty) {
+                                        List(columns) {
+                                            row.cells.first()
                                         }
+                                    } else {
+                                        row.cells + List(columns - row.cells.sumOf { it.span(columns) }) { null }
                                     }
-                                    DropSurface(cellKey, target, positions, enabled = arrange) {
-                                        Box(
-                                            Modifier.width(footprint).height(width * (340f / 94f))
-                                                .border(
-                                                    if (hover == target && dragging != null) 3.dp else 0.dp,
-                                                    if (hover == target) {
-                                                        colors.focusOutline
-                                                    } else {
-                                                        androidx.compose.ui.graphics.Color.Transparent
-                                                    },
-                                                )
-                                                .then(
-                                                    if (canDrag && cell != null) {
-                                                        Modifier.pointerInput(cell.id) {
-                                                            detectDragGestures(
-                                                                onDragStart = { start ->
-                                                                    dragging = cell.id
-                                                                    val origin = positions[cellKey]?.first?.topLeft
-                                                                    pointer = (origin ?: Offset.Zero) + start
-
-                                                                    haptics.performHapticFeedback(
-                                                                        HapticFeedbackType.LongPress,
-                                                                    )
-                                                                },
-                                                                onDrag = {
-                                                                        change,
-                                                                        amount,
-                                                                    ->
-                                                                    change.consume()
-                                                                    pointer += amount
-                                                                    hover =
-                                                                        hitTest()
-                                                                },
-                                                                onDragCancel = {
-                                                                    dragging = null
-                                                                    hover = null
-                                                                },
-                                                                onDragEnd = {
-                                                                    val id = dragging
-                                                                    val destination = hover
-                                                                    if (id != null && destination != null) {
-                                                                        // Padded columns are visual only.
-                                                                        // Only explicit Insert space reserves gaps.
-                                                                        onEdit {
-                                                                            it.moveCell(
-                                                                                id,
-                                                                                destination.section,
-                                                                                destination.before,
-                                                                            )
-                                                                        }
-                                                                    }
-                                                                    haptics.performHapticFeedback(
-                                                                        HapticFeedbackType.LongPress,
-                                                                    )
-                                                                    dragging = null
-                                                                    hover = null
-                                                                },
-                                                            )
-                                                        }
-                                                    } else {
-                                                        Modifier
-                                                    },
-                                                )
-                                                .then(if (game == null) editingActions else Modifier),
-                                        ) {
-                                            if (game != null) {
-                                                DisposableEffect(game.id, focusRequester) {
-                                                    onDispose {
-                                                        if (geometry.shelfFocus[game.id] === focusRequester) {
-                                                            geometry.shelfFocus.remove(game.id)
-                                                        }
-                                                    }
-                                                }
-                                                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
-                                                    ShelfCartridge(
-                                                        game,
-                                                        cell.facing,
-                                                        width,
-                                                        footprint,
-                                                        {
-                                                            if (arrange) menu = item.section to cell else onSelect(game)
+                                val nextAfterRow =
+                                    if (arrange && cells.any { it == null }) {
+                                        row.cells.lastOrNull()?.let { last ->
+                                            item.section.cells.dropWhile { it.id != last.id }.drop(1).firstOrNull()?.id
+                                        }
+                                    } else {
+                                        null
+                                    }
+                                cells.forEachIndexed { column, cell ->
+                                    val next = nextAfterRow
+                                    val cellKey =
+                                        if (row.intentionalEmpty) {
+                                            "${row.key}:$column"
+                                        } else {
+                                            cell?.id ?: "${row.key}:padding:$column"
+                                        }
+                                    val target =
+                                        DropPosition(
+                                            item.section.id,
+                                            if (cell == null) next else cell.id,
+                                            reserve = cell != null && cell.gameKey == null,
+                                        )
+                                    val game = cell?.gameKey?.let(byKey::get)
+                                    val span = if (row.intentionalEmpty) 1 else cell?.span(columns) ?: 1
+                                    val footprint = width * span + 4.dp * (span - 1)
+                                    val lifted = cell != null && (dragging == cell.id || session.held == cell.id)
+                                    val angle = if (turning == cellKey) turn.value else 0f
+                                    val marked =
+                                        when {
+                                            dragging != null ->
+                                                session.tabHover == null && hover != null && hitKey == cellKey
+                                            session.held != null -> focused == cellKey
+                                            else -> arrange && selected == cellKey
+                                        }
+                                    val editingActions =
+                                        Modifier.semantics {
+                                            if (arrange && cell != null) {
+                                                customActions =
+                                                    listOfNotNull(
+                                                        if (cell.gameKey != null) {
+                                                            CustomAccessibilityAction(
+                                                                cell.facing.actionLabel(),
+                                                            ) {
+                                                                flip(cell)
+                                                                true
+                                                            }
+                                                        } else {
+                                                            null
                                                         },
-                                                        Modifier
-                                                            .focusRequester(focusRequester)
-                                                            .onGloballyPositioned {
-                                                                focusRequests[cell.id] = focusRequester
-                                                                geometry.shelfFocus[game.id] = focusRequester
-                                                            }
-                                                            .then(editingActions)
-                                                            .alpha(if (dragging == cell.id) 0.25f else 1f)
-                                                            .graphicsLayer {
-                                                                rotationY = if (turning == cell.id) turn.value else 0f
-                                                                cameraDistance = 12f * density.density
-                                                            },
-                                                        artworkRevision = artworkRevision,
-                                                        onLongClick = {
-                                                            if (arrange) {
-                                                                menu = item.section to cell
-                                                            } else {
-                                                                onLongClick(
-                                                                    game,
-                                                                )
-                                                            }
+                                                        CustomAccessibilityAction("Move earlier") {
+                                                            onEdit { it.moveBy(cell.id, -1) }
+                                                            true
+                                                        },
+                                                        CustomAccessibilityAction("Move later") {
+                                                            onEdit { it.moveBy(cell.id, 1) }
+                                                            true
+                                                        },
+                                                        CustomAccessibilityAction("Move to section") {
+                                                            menu = item.section to cell
+                                                            true
+                                                        },
+                                                        CustomAccessibilityAction("Move up") {
+                                                            onEdit { it.moveBy(cell.id, -columns) }
+                                                            true
+                                                        },
+                                                        CustomAccessibilityAction("Move down") {
+                                                            onEdit { it.moveBy(cell.id, columns) }
+                                                            true
+                                                        },
+                                                        CustomAccessibilityAction("Insert space before") {
+                                                            onEdit { it.insertSpace(item.section.id, cell.id) }
+                                                            true
                                                         },
                                                     )
-                                                    if (!arrange) {
-                                                        gemRatings[game.cartridgeId]?.let { score ->
-                                                            Text(
-                                                                "$score/10",
+                                            }
+                                        }
+                                    key(cellKey) {
+                                        val focusRequester = remember(cell?.facing) { FocusRequester() }
+                                        DisposableEffect(cellKey, focusRequester) {
+                                            onDispose {
+                                                if (focusRequests[cellKey] === focusRequester) {
+                                                    focusRequests.remove(
+                                                        cellKey,
+                                                    )
+                                                }
+                                            }
+                                        }
+                                        DropSurface(cellKey, target, positions, enabled = arrange) {
+                                            Box(
+                                                Modifier.width(footprint).height(width * (340f / 94f))
+                                                    .border(
+                                                        if (marked) 3.dp else 0.dp,
+                                                        if (marked) {
+                                                            colors.focusOutline
+                                                        } else {
+                                                            androidx.compose.ui.graphics.Color.Transparent
+                                                        },
+                                                    )
+                                                    .then(if (game == null) editingActions else Modifier),
+                                            ) {
+                                                if (game != null) {
+                                                    DisposableEffect(game.id, focusRequester) {
+                                                        onDispose {
+                                                            if (geometry.shelfFocus[game.id] === focusRequester) {
+                                                                geometry.shelfFocus.remove(game.id)
+                                                            }
+                                                        }
+                                                    }
+                                                    Box(
+                                                        Modifier.fillMaxSize(),
+                                                        contentAlignment = Alignment.BottomCenter,
+                                                    ) {
+                                                        ShelfCartridge(
+                                                            game,
+                                                            cell.facing,
+                                                            width,
+                                                            footprint,
+                                                            {
+                                                                if (arrange) {
+                                                                    val held = session.held
+                                                                    if (held != null) {
+                                                                        place(held, propose(item.section, cell, target))
+                                                                    } else if (layout.sections.size == 1) {
+                                                                        selected = cell.id
+                                                                    } else {
+                                                                        menu = item.section to cell
+                                                                    }
+                                                                } else {
+                                                                    onSelect(game)
+                                                                }
+                                                            },
+                                                            Modifier
+                                                                .focusRequester(focusRequester)
+                                                                .then(controls(item.section, cell, cellKey, target))
+                                                                .onGloballyPositioned {
+                                                                    focusRequests[cell.id] = focusRequester
+                                                                    geometry.shelfFocus[game.id] = focusRequester
+                                                                }
+                                                                .then(editingActions)
+                                                                .alpha(
+                                                                    if (lifted) 0.45f else 1f,
+                                                                )
+                                                                .graphicsLayer {
+                                                                    rotationY = angle
+                                                                    cameraDistance = 12f * density.density
+                                                                },
+                                                            artworkRevision = artworkRevision,
+                                                            onLongClick = {
+                                                                if (arrange) {
+                                                                    if (session.held == null) {
+                                                                        menu = item.section to cell
+                                                                    }
+                                                                } else {
+                                                                    onLongClick(
+                                                                        game,
+                                                                    )
+                                                                }
+                                                            },
+                                                        )
+                                                        if (!arrange) {
+                                                            gemRatings[game.cartridgeId]?.let { score ->
+                                                                Text(
+                                                                    "$score/10",
+                                                                    modifier =
+                                                                        Modifier.align(Alignment.BottomCenter)
+                                                                            .background(colors.shelfBackboard)
+                                                                            .padding(horizontal = 3.dp, vertical = 1.dp)
+                                                                            .semantics {
+                                                                                contentDescription =
+                                                                                    "My GEMRating $score out of 10"
+                                                                            },
+                                                                    color = colors.sectionText,
+                                                                    style = MaterialTheme.typography.labelSmall,
+                                                                )
+                                                            }
+                                                        }
+                                                        if (game.isFavorite) {
+                                                            Icon(
+                                                                imageVector = Icons.Filled.Favorite,
+                                                                contentDescription = "Favourite",
                                                                 modifier =
-                                                                    Modifier.align(Alignment.BottomCenter)
+                                                                    Modifier.align(Alignment.TopStart)
+                                                                        .padding(top = 8.dp, start = 4.dp)
+                                                                        .size(12.dp),
+                                                                tint = colors.interactionAccent,
+                                                            )
+                                                        }
+                                                        if (game.cartridgeId in gripArcBadges) {
+                                                            Text(
+                                                                "ARC",
+                                                                modifier =
+                                                                    Modifier
+                                                                        .align(Alignment.TopEnd)
+                                                                        .padding(top = 4.dp, end = 4.dp)
                                                                         .background(colors.shelfBackboard)
-                                                                        .padding(horizontal = 3.dp, vertical = 1.dp)
-                                                                        .semantics {
-                                                                            contentDescription =
-                                                                                "My GEMRating $score out of 10"
-                                                                        },
+                                                                        .padding(horizontal = 3.dp, vertical = 1.dp),
                                                                 color = colors.sectionText,
-                                                                style = MaterialTheme.typography.labelSmall,
+                                                                fontSize = 8.sp,
                                                             )
                                                         }
                                                     }
-                                                    if (game.isFavorite) {
-                                                        Icon(
-                                                            imageVector = Icons.Filled.Favorite,
-                                                            contentDescription = "Favourite",
-                                                            modifier =
-                                                                Modifier.align(Alignment.TopStart)
-                                                                    .padding(top = 8.dp, start = 4.dp)
-                                                                    .size(12.dp),
-                                                            tint = colors.interactionAccent,
-                                                        )
-                                                    }
-                                                    if (game.cartridgeId in gripArcBadges) {
-                                                        Text(
-                                                            "ARC",
-                                                            modifier =
-                                                                Modifier
-                                                                    .align(Alignment.TopEnd)
-                                                                    .padding(top = 4.dp, end = 4.dp)
-                                                                    .background(colors.shelfBackboard)
-                                                                    .padding(horizontal = 3.dp, vertical = 1.dp),
-                                                            color = colors.sectionText,
-                                                            fontSize = 8.sp,
-                                                        )
-                                                    }
-                                                }
-                                            } else {
-                                                val reserved = cell != null
-                                                Box(
-                                                    Modifier.fillMaxSize().padding(
-                                                        horizontal = 4.dp,
-                                                    ).background(
-                                                        if (reserved && arrange) {
-                                                            colors.vacantCell
-                                                        } else {
-                                                            Color.Transparent
-                                                        },
-                                                    ).border(
-                                                        if (reserved && arrange) 1.dp else 0.dp,
-                                                        colors.sectionDivider,
-                                                    ).semantics {
-                                                        contentDescription =
-                                                            if (reserved) {
-                                                                "Reserved empty shelf space"
+                                                } else {
+                                                    val reserved = cell != null
+                                                    Box(
+                                                        Modifier.fillMaxSize().padding(
+                                                            horizontal = 4.dp,
+                                                        ).background(
+                                                            if (reserved && arrange) {
+                                                                colors.vacantCell
                                                             } else {
-                                                                "Available shelf space"
-                                                            }
-                                                    },
-                                                    contentAlignment = Alignment.Center,
-                                                ) {
-                                                    if (arrange) {
-                                                        TextButton(onClick = {
-                                                            if (cell != null) {
-                                                                menu = item.section to cell
-                                                            } else {
-                                                                onEdit {
-                                                                    it.insertSpace(
-                                                                        item.section.id,
-                                                                        next,
-                                                                    )
-                                                                }
-                                                            }
-                                                        }) {
-                                                            Text(
+                                                                Color.Transparent
+                                                            },
+                                                        ).border(
+                                                            if (reserved && arrange) 1.dp else 0.dp,
+                                                            colors.sectionDivider,
+                                                        ).semantics {
+                                                            contentDescription =
                                                                 if (reserved) {
-                                                                    "Empty"
+                                                                    "Reserved empty shelf space"
                                                                 } else {
-                                                                    "+ Space"
-                                                                },
-                                                                color =
-                                                                    readableColor(
-                                                                        colors.sectionText,
-                                                                        listOf(
-                                                                            if (reserved) {
-                                                                                colors.vacantCell
-                                                                            } else {
-                                                                                colors.roomBackdrop
-                                                                            },
-                                                                        ),
-                                                                        4.5f,
+                                                                    "Available shelf space"
+                                                                }
+                                                        },
+                                                        contentAlignment = Alignment.Center,
+                                                    ) {
+                                                        if (arrange) {
+                                                            TextButton(
+                                                                modifier =
+                                                                    controls(
+                                                                        item.section,
+                                                                        cell,
+                                                                        cellKey,
+                                                                        target,
                                                                     ),
-                                                            )
+                                                                onClick = {
+                                                                    val held = session.held
+                                                                    if (held != null) {
+                                                                        place(held, target)
+                                                                    } else {
+                                                                        if (cell != null) {
+                                                                            onEdit { it.removeSpace(cell.id) }
+                                                                        } else {
+                                                                            onEdit {
+                                                                                it.insertSpace(
+                                                                                    item.section.id,
+                                                                                    next,
+                                                                                )
+                                                                            }
+                                                                        }
+                                                                    }
+                                                                },
+                                                            ) {
+                                                                Text(
+                                                                    if (reserved) {
+                                                                        "−"
+                                                                    } else {
+                                                                        "+"
+                                                                    },
+                                                                    color =
+                                                                        readableColor(
+                                                                            colors.sectionText,
+                                                                            listOf(
+                                                                                if (reserved) {
+                                                                                    colors.vacantCell
+                                                                                } else {
+                                                                                    colors.roomBackdrop
+                                                                                },
+                                                                            ),
+                                                                            4.5f,
+                                                                        ),
+                                                                )
+                                                            }
                                                         }
                                                     }
                                                 }
@@ -604,57 +872,60 @@ fun ShelfBoard(
                                     }
                                 }
                             }
+                            ShelfRail(
+                                lighting = layout.appearance.lighting,
+                                highContrast = layout.appearance.highContrast,
+                            )
                         }
-                        ShelfRail(lighting = layout.appearance.lighting, highContrast = layout.appearance.highContrast)
                     }
                 }
             }
-        }
-        val dragged = layout.sections.flatMap { it.cells }.firstOrNull { it.id == dragging }
-        dragged?.gameKey?.let(byKey::get)?.let { game ->
-            val footprint = width * dragged.span(columns) + 4.dp * (dragged.span(columns) - 1)
-            ShelfCartridge(
-                game,
-                dragged.facing,
-                width,
-                footprint,
-                {},
-                Modifier.offset {
-                    IntOffset(
-                        (
-                            pointer.x - viewport.left -
-                                with(density) {
-                                    footprint.toPx() / 2
-                                }
-                        ).roundToInt(),
-                        (pointer.y - viewport.top - with(density) { width.toPx() }).roundToInt(),
-                    )
-                }.graphicsLayer {
-                    alpha = 0.9f
-                    shadowElevation = 16f
-                    scaleX = 1.04f
-                    scaleY = 1.04f
-                },
-                artworkRevision = artworkRevision,
-                registerGeometry = false,
-            )
+            val dragged = if (dragging == null) null else shown.flatMap { it.cells }.firstOrNull { it.id == dragging }
+            dragged?.gameKey?.let(byKey::get)?.let { game ->
+                val footprint = width * dragged.span(columns) + 4.dp * (dragged.span(columns) - 1)
+                ShelfCartridge(
+                    game,
+                    dragged.facing,
+                    width,
+                    footprint,
+                    {},
+                    Modifier.offset {
+                        IntOffset(
+                            (
+                                pointer.x - viewport.left -
+                                    with(density) {
+                                        footprint.toPx() / 2
+                                    }
+                            ).roundToInt(),
+                            (pointer.y - viewport.top - with(density) { width.toPx() }).roundToInt(),
+                        )
+                    }.graphicsLayer {
+                        alpha = 0.9f
+                        shadowElevation = 16f
+                        scaleX = 1.04f
+                        scaleY = 1.04f
+                    },
+                    artworkRevision = artworkRevision,
+                    registerGeometry = false,
+                )
+            }
         }
     }
     menu?.let { (section, cell) ->
         AlertDialog(onDismissRequest = {
             menu = null
         }, title = { Text(if (cell.gameKey == null) "Shelf space" else cell.titleHint) }, text = {
-            Column {
-                if (cell.gameKey != null) {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                if (cell.gameKey != null && session.held == null) {
                     TextButton(onClick = {
                         menu = null
                         flip(cell)
                     }, enabled = turning == null) { Text(cell.facing.actionLabel()) }
                 }
-                layout.sections.forEach {
+                sections.forEach {
                         target ->
                     TextButton(onClick = {
-                        onEdit { it.moveCell(cell.id, target.id) }
+                        place(cell.id, DropPosition(target.id, null))
                         menu = null
                     }) { Text("Move to ${target.title}") }
                 }

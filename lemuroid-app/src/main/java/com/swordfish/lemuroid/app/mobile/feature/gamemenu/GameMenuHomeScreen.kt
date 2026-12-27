@@ -136,7 +136,8 @@ fun GameMenuHomeScreen(
     }
     SharedGameMenuHome(capabilities, extras = {
         GameMenuLink("Restart game") { confirm.value = true }
-        GameMenuAppearanceLink()
+        GameMenuLink("Graphics") { navController.navigateToRoute(GameMenuRoute.GRAPHICS) }
+        GameMenuLink("Appearance") { navController.navigateToRoute(GameMenuRoute.APPEARANCE) }
         if (available) {
             val activeCompanion =
                 androidx.compose.runtime.remember(game.cartridgeId) {
@@ -239,6 +240,24 @@ fun GameMenuAdvancedScreen(
 ) {
     Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
         GameMenuLink("Diagnostics", onClick = onDiagnostics)
+        val renderer =
+            androidx.compose.runtime.saveable.rememberSaveable {
+                androidx.compose.runtime.mutableStateOf(
+                    false,
+                )
+            }
+        GameMenuLink(
+            if (renderer.value) "Hide renderer settings" else "Renderer settings",
+        ) { renderer.value = !renderer.value }
+        if (renderer.value) {
+            DisplaySettingsScreen(
+                gameMenuRequest.game,
+                true,
+                scrollable = false,
+                coreConfig = gameMenuRequest.coreConfig,
+                initialSection = "Advanced",
+            )
+        }
         if (!gameMenuRequest.gameplayAudio) {
             LemuroidSettingsSwitch(
                 title = { Text(text = stringResource(id = R.string.game_menu_mute_audio)) },
@@ -297,6 +316,9 @@ private fun TiltControls(
     onResult: KFunction1<Intent.() -> Unit, Unit>,
 ) {
     Column {
+        if (gameMenuRequest.coreConfig.coreID == com.swordfish.lemuroid.lib.library.CoreID.CITRA) {
+            Text("3DS motion sensors unavailable in this engine. Tilt here controls ordinary buttons or sticks only.")
+        }
         if (gameMenuRequest.allTiltConfigurations.isNotEmpty()) {
             val tiltConfigurationEntries =
                 gameMenuRequest.allTiltConfigurations
@@ -397,5 +419,5 @@ internal fun GameMenuAppearanceLink() {
             playerKind = activeIdentity.kind,
         )
     }
-    GameMenuLink("Appearance") { showAppearance.value = true }
+    GameMenuLink("Shell and cartridge appearance") { showAppearance.value = true }
 }

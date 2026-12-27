@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -30,7 +31,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -52,6 +52,7 @@ import com.swordfish.lemuroid.lib.library.SystemID
 import com.swordfish.lemuroid.lib.library.db.entity.Game
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /**
@@ -75,9 +76,11 @@ internal fun CartvaultScreen(
     onOpenDeviceSetup: (() -> Unit)? = null,
     onOpenSystemManagement: (() -> Unit)? = null,
     initialPage: String = "home",
+    patchBaseId: String? = null,
     onInitialPageConsumed: (() -> Unit)? = null,
     librarySyncInProgress: Boolean = !enabled,
     authoriseVita: suspend () -> Boolean = { false },
+    storageDeleter: com.swordfish.lemuroid.app.shared.library.GameDeleter? = null,
     titleDatabase: com.swordfish.lemuroid.lib.library.db.RetrogradeDatabase? = null,
     onVitaCatalogueChanged: suspend (Boolean) -> Unit = {},
     onOpenVitaFirmware: (() -> Unit)? = null,
@@ -87,101 +90,100 @@ internal fun CartvaultScreen(
     restartModified: ((Game) -> Unit)? = null,
 ) {
     var page by rememberSaveable { mutableStateOf(initialPage) }
+    var archiveReturn by rememberSaveable { mutableStateOf("home") }
+    var requestedGame by rememberSaveable { mutableStateOf(patchBaseId) }
     LaunchedEffect(initialPage) {
         if (initialPage != "home") {
             page = initialPage
+            requestedGame = patchBaseId
             onInitialPageConsumed?.invoke()
         }
     }
-    BackHandler(enabled = page != "home") { page = "home" }
+    BackHandler(enabled = page != "home") {
+        page = if (page == "archive") archiveReturn else "home"
+        requestedGame = null
+    }
 
     val context = LocalContext.current
     com.swordfish.lemuroid.app.mobile.feature.product.CartdeckSafeSaveTheme {
         Surface(
-            modifier = modifier.fillMaxWidth(),
+            modifier = modifier.fillMaxSize(),
             color = MaterialTheme.colorScheme.background,
             contentColor = MaterialTheme.colorScheme.onBackground,
         ) {
-            if (page == "screenshots") {
-                ScreenshotGallery { page = "home" }
+            if (page == "controllers") {
+                ControllerLibrary { page = "home" }
                 return@Surface
             }
+            if (page == "screenshots") {
+                ScreenshotGallery(games) { page = "home" }
+                return@Surface
+            }
+            if (page == "archive" && (titleDatabase == null || !enabled)) {
+                Column(Modifier.padding(16.dp)) {
+                    Text("Wait for library setup or refresh to finish, then try again.")
+                    OutlinedButton(onClick = { page = archiveReturn }) { Text("Back") }
+                }
+                return@Surface
+            }
+            if (page == "archive" && titleDatabase != null) {
+                ArchiveInstallation(
+                    titleDatabase,
+                    authoriseVita,
+                    onOpenGuest,
+                    onOpenCartridge,
+                    onOpenShelf,
+                ) { page = archiveReturn }
+                return@Surface
+            }
+            if (page == "patch") {
+                Cartpatch(
+                    games, titleDatabase, enabled, authoriseVita, onOpenGuest, onOpenCartridge, onOpenShelf,
+                    requestedGame, {
+                        page = "home"
+                        requestedGame = null
+                    },
+                )
+                return@Surface
+            }
+            val scroll = rememberScrollState()
+            LaunchedEffect(page) { scroll.scrollTo(0) }
+            val gap = if (com.swordfish.lemuroid.app.mobile.feature.main.compactProductHeight()) 6.dp else 12.dp
             Column(
-                Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                Modifier.fillMaxWidth().verticalScroll(scroll).padding(horizontal = 12.dp, vertical = gap),
+                verticalArrangement = Arrangement.spacedBy(gap),
             ) {
                 if (page == "home") {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                "CARTVAULT",
-                                style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.Bold,
-                            )
-                            Text(
-                                "Games, console setup, storage and recovery",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                        if (onOpenHelp != null) {
-                            OutlinedButton(
-                                onClick = { onOpenHelp("supported_consoles") },
-                                modifier = Modifier.heightIn(min = 44.dp),
-                            ) {
-                                Text("Help")
-                            }
-                        }
-                    }
-
-                    Text(
-                        "Library & sources",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.SemiBold,
-                    )
+                    VaultSection("Library")
                     VaultDestinationRow(
                         VaultDestination(
-                            "ROM Library",
-                            "Folder selection and library refresh",
+                            "Game Library",
+                            "Folders, sources and refresh",
                             R.drawable.cartdeck_brand_shelf,
                             "library",
                         ),
                         VaultDestination(
-                            "Sources",
-                            "Browse source folders",
-                            R.drawable.cartdeck_action_search,
-                            "sources",
-                        ),
-                    ) { page = it }
-
-                    VaultDestinationRow(
-                        VaultDestination(
                             "Screenshots",
-                            "Game pictures for this player",
+                            "Pictures for this player",
                             R.drawable.ic_menu_image,
                             "screenshots",
                         ),
-                        visibility?.let {
-                            VaultDestination(
-                                "Recovery",
-                                "Hidden and deleted cartridges",
-                                R.drawable.cartdeck_action_refresh,
-                                "recovery",
-                            )
-                        },
                     ) { page = it }
-
-                    Text(
-                        "Console management",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.SemiBold,
-                    )
+                    VaultSection("Console Management")
+                    VaultDestinationRow(
+                        VaultDestination(
+                            "Consoles",
+                            "Readiness, visibility and storage",
+                            R.drawable.cartdeck_brand_cartvault,
+                            "consoles",
+                        ),
+                        VaultDestination(
+                            "Controller Management",
+                            "Saved controllers and mappings",
+                            R.drawable.cartdeck_action_controller,
+                            "controllers",
+                        ),
+                    ) { page = it }
                     val vitaEnabled = NativeGameSystems.active(VitaLaunchContract.SYSTEM_ID)
                     val ps3Enabled = ExperimentalConsoles.allowed(context, SystemID.PLAYSTATION_3.dbname)
                     VaultDestinationRow(
@@ -215,60 +217,56 @@ internal fun CartvaultScreen(
                             null,
                         ) { page = it }
                     }
-                    Text(
-                        "System & storage tools",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        onOpenDeviceFit?.let { open ->
-                            SystemToolRow(
-                                title = "DeviceFit",
-                                subtitle = "Hardware capability and compatibility recommendations",
-                                onClick = open,
+                    VaultDestinationRow(
+                        VaultDestination(
+                            "CARTPATCH",
+                            "Create offline editions",
+                            R.drawable.cartdeck_action_edit,
+                            "patch",
+                        ),
+                        onOpenVitaFirmware?.let {
+                            VaultDestination(
+                                "BIOS & Firmware",
+                                "System files and setup",
+                                R.drawable.cartdeck_brand_settings,
+                                "bios",
                             )
-                        }
-                        onOpenDeviceSetup?.let { open ->
-                            SystemToolRow(
-                                title = "Device Setup",
-                                subtitle = "Required and recommended CARTDECK configuration",
-                                onClick = open,
+                        },
+                    ) { if (it == "bios") onOpenVitaFirmware?.invoke() else page = it }
+                    VaultSection("Device & Storage")
+                    VaultDestinationRow(
+                        VaultDestination(
+                            "Storage Management",
+                            "Storage Manager · games and cleanup",
+                            R.drawable.cartdeck_action_folder,
+                            "managed",
+                        ),
+                        visibility?.let {
+                            VaultDestination(
+                                "Recovery",
+                                "Hidden and deleted cartridges",
+                                R.drawable.cartdeck_action_undo,
+                                "recovery",
                             )
-                        }
-                        onOpenSystemManagement?.let { open ->
-                            SystemToolRow(
-                                title = "System Management",
-                                subtitle = "Control console visibility and Shelf access",
-                                onClick = open,
-                            )
-                        }
-                        onOpenConsoleManager?.let { open ->
-                            SystemToolRow(
-                                title = "Console Manager",
-                                subtitle = "Authoritative console volumes, inventory and readiness",
-                                onClick = open,
-                            )
-                        }
-                        onOpenVitaFirmware?.let { open ->
-                            SystemToolRow(
-                                title = "BIOS Management",
-                                subtitle = "Classic system-file requirements and setup entry points",
-                                onClick = open,
-                            )
-                        }
-                        SystemToolRow(
-                            title = "Storage Management",
-                            subtitle = "Installed games, patch files, saves and disposable cache",
-                            onClick = { page = "managed" },
-                        )
-                        onOpenStorageBrowser?.let { open ->
-                            SystemToolRow(
-                                title = "Storage Browser",
-                                subtitle = "Inspect file locations, storage usage and safe cache",
-                                onClick = open,
-                            )
-                        }
+                        },
+                    ) { page = it }
+                    if (onOpenDeviceFit != null) {
+                        VaultDestinationRow(
+                            VaultDestination(
+                                "DeviceFit",
+                                "Hardware and compatibility",
+                                R.drawable.cartdeck_action_search,
+                                "fit",
+                            ),
+                            onOpenDeviceSetup?.let {
+                                VaultDestination(
+                                    "Device Setup",
+                                    "Configuration",
+                                    R.drawable.cartdeck_brand_settings,
+                                    "setup",
+                                )
+                            },
+                        ) { if (it == "fit") onOpenDeviceFit() else onOpenDeviceSetup?.invoke() }
                     }
                 } else {
                     TextButton(
@@ -278,8 +276,30 @@ internal fun CartvaultScreen(
                         Text("‹ Back to CARTVAULT")
                     }
                     when (page) {
+                        "consoles" -> {
+                            VaultSection("Consoles")
+                            onOpenConsoleManager?.let {
+                                SystemToolRow(
+                                    "Inventory and readiness",
+                                    "Console storage, installed content and requirements",
+                                    it,
+                                )
+                            }
+                            onOpenSystemManagement?.let {
+                                SystemToolRow(
+                                    "Enablement and visibility",
+                                    "Choose which consoles appear on Shelf",
+                                    it,
+                                )
+                            }
+                        }
                         "managed" ->
                             ManagedStorage(
+                                games,
+                                titleDatabase,
+                                storageDeleter,
+                                requestedGame,
+                                onOpenSafeSave,
                                 onOpenStorageBrowser,
                                 onOpenConsoleManager,
                                 authoriseVita,
@@ -324,8 +344,18 @@ internal fun CartvaultScreen(
                                     onOpenHelp = onOpenHelp,
                                 )
                             }
-                        "library" -> {
-                            Text("ROM Library", style = MaterialTheme.typography.titleLarge)
+                        "library", "sources" -> {
+                            com.swordfish.lemuroid.app.mobile.feature.help.TopicHelp("archive_help", "Archive help")
+                            Text("Game Library", style = MaterialTheme.typography.titleLarge)
+                            androidx.compose.material3.Button(onClick = {
+                                archiveReturn = "library"
+                                page = "archive"
+                            }, enabled = enabled && titleDatabase != null, modifier = Modifier.fillMaxWidth()) {
+                                Text(
+                                    "Install from archive",
+                                )
+                            }
+                            if (titleDatabase != null) RemovedGames(titleDatabase, enabled, authoriseVita)
                             Text(
                                 "Choose your local ROM directory or refresh Shelf without altering manual sections.",
                                 style = MaterialTheme.typography.bodySmall,
@@ -345,8 +375,7 @@ internal fun CartvaultScreen(
                             ) {
                                 Text("Refresh library")
                             }
-                        }
-                        "sources" -> {
+
                             VaultSourceBrowser(enabled = enabled)
                         }
                         "recovery" -> {
@@ -359,7 +388,7 @@ internal fun CartvaultScreen(
     }
 }
 
-private data class VaultDestination(
+internal data class VaultDestination(
     val title: String,
     val description: String,
     val icon: Int,
@@ -374,7 +403,7 @@ private fun VaultDestinationRow(
     second: VaultDestination?,
     onOpen: (String) -> Unit,
 ) {
-    Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    Row(Modifier.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         VaultDestinationTile(first, Modifier.weight(1f).fillMaxHeight(), onOpen)
         if (second != null) {
             VaultDestinationTile(second, Modifier.weight(1f).fillMaxHeight(), onOpen)
@@ -385,19 +414,19 @@ private fun VaultDestinationRow(
 }
 
 @Composable
-private fun VaultDestinationTile(
+internal fun VaultDestinationTile(
     destination: VaultDestination,
     modifier: Modifier,
     onOpen: (String) -> Unit,
 ) {
     Surface(
-        modifier = modifier.heightIn(min = 118.dp),
+        modifier = modifier.heightIn(min = 104.dp),
         onClick = { onOpen(destination.page) },
         shape = RoundedCornerShape(14.dp),
         color = MaterialTheme.colorScheme.surfaceVariant,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
     ) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Icon(
                 painterResource(destination.icon),
                 contentDescription = null,
@@ -407,7 +436,7 @@ private fun VaultDestinationTile(
                     } else {
                         MaterialTheme.colorScheme.primary
                     },
-                modifier = Modifier.size(28.dp),
+                modifier = Modifier.size(22.dp),
             )
             Text(
                 destination.title,
@@ -428,7 +457,7 @@ private fun VaultDestinationTile(
 }
 
 @Composable
-private fun SystemToolRow(
+internal fun SystemToolRow(
     title: String,
     subtitle: String,
     onClick: () -> Unit,
@@ -481,28 +510,71 @@ internal fun WorkshopPanel(
 
 @Composable
 private fun ManagedStorage(
+    games: List<Game>,
+    db: com.swordfish.lemuroid.lib.library.db.RetrogradeDatabase?,
+    deleter: com.swordfish.lemuroid.app.shared.library.GameDeleter?,
+    initial: String?,
+    saves: (() -> Unit)?,
     browser: (() -> Unit)?,
     consoles: (() -> Unit)?,
     authorise: suspend () -> Boolean,
     navigate: (String) -> Unit,
 ) {
     val context = LocalContext.current
-    val scope = androidx.compose.runtime.rememberCoroutineScope()
     var revision by rememberSaveable { mutableStateOf(0) }
-    var confirm by rememberSaveable { mutableStateOf(false) }
-    var notice by rememberSaveable { mutableStateOf("") }
     val result by produceState<Result<StorageManagementSnapshot>?>(null, revision) {
         value =
             withContext(Dispatchers.IO) {
                 runCatching { StorageManagementInventory.inspect(context, emptyList(), 0) }
             }
     }
-    Text("Storage Management", style = MaterialTheme.typography.titleLarge)
+    Text("Storage Manager", style = MaterialTheme.typography.titleLarge)
+    val snapshot = result?.getOrNull()
+    if (snapshot == null) {
+        Text(if (result == null) "Measuring storage…" else "Storage details unavailable.")
+        return
+    }
+    if (db != null) {
+        StorageManagerPanel(
+            snapshot,
+            games,
+            db,
+            deleter?.let {
+                StorageLifecycle(context, db, it)
+            },
+            initial,
+            authorise,
+            revision,
+            { revision++ },
+            browser,
+        ) {
+            saves?.let { SystemToolRow("SafeSave", "Back up progress before removing installations", it) }
+            StorageTools(browser, consoles, authorise, navigate, snapshot) { revision++ }
+        }
+    } else {
+        StorageTools(browser, consoles, authorise, navigate, snapshot) { revision++ }
+    }
+}
+
+@Composable
+private fun StorageTools(
+    browser: (() -> Unit)?,
+    consoles: (() -> Unit)?,
+    authorise: suspend() -> Boolean,
+    navigate: (String) -> Unit,
+    snapshot: StorageManagementSnapshot,
+    refresh: () -> Unit,
+) {
+    val context = LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var confirm by rememberSaveable { mutableStateOf(false) }
+    var notice by rememberSaveable { mutableStateOf("") }
     Text(
         "Installed content stays in managed storage. Use the console actions below to remove a title. " +
             "Keep the original Wii game for every modification. Back up saves and installation sources.",
     )
     Text("Wait for installations to finish before clearing cache. Never use Android Clear Storage or Clear Data.")
+    SystemToolRow("CARTPATCH", "Verify or remove editions") { navigate("patch") }
     SystemToolRow("Check disc image", "Calculate or compare checksums for one file") { navigate("checksum") }
     SystemToolRow("Wii — Riivolution", "Review or remove a modification and retain saves") { navigate("rii") }
     if (NativeGameSystems.active(VitaLaunchContract.SYSTEM_ID)) {
@@ -514,11 +586,6 @@ private fun ManagedStorage(
     }
     browser?.let {
         SystemToolRow("Storage Browser", "Review disposable ROM copies and confirm safe cleanup", it)
-    }
-    val snapshot = result?.getOrNull()
-    if (snapshot == null) {
-        Text(if (result == null) "Measuring storage…" else "Storage details unavailable.")
-        return
     }
     Text("Free space · ${ByteFormat.format(snapshot.freeDeviceBytes)}", style = MaterialTheme.typography.titleMedium)
     if (notice.isNotBlank()) Text(notice)
@@ -540,7 +607,7 @@ private fun ManagedStorage(
                                 withContext(Dispatchers.IO) {
                                     StorageManagementInventory.clearShaderCache(context)
                                 }
-                            revision++
+                            refresh()
                         }
                     }
                 }) { Text("Clear cache") }
@@ -563,6 +630,71 @@ private fun ManagedStorage(
                     style = MaterialTheme.typography.bodySmall,
                 )
             }
+        }
+    }
+}
+
+@Composable
+internal fun VaultSection(label: String) {
+    Text(
+        label,
+        style = MaterialTheme.typography.titleMedium,
+        color = MaterialTheme.colorScheme.primary,
+        fontWeight = FontWeight.SemiBold,
+    )
+}
+
+@Composable
+private fun RemovedGames(
+    database: com.swordfish.lemuroid.lib.library.db.RetrogradeDatabase,
+    enabled: Boolean,
+    approve: suspend () -> Boolean,
+) {
+    val context = LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var revision by rememberSaveable { mutableStateOf(0) }
+    var busy by androidx.compose.runtime.remember { mutableStateOf(false) }
+    var status by rememberSaveable { mutableStateOf("") }
+    val removed by produceState(emptyList<com.swordfish.lemuroid.lib.library.db.entity.RetiredCartridge>(), revision) {
+        value =
+            withContext(Dispatchers.IO) {
+                database.retiredCartridgeDao().selectAll().filter { it.removedFiles != null }
+            }
+    }
+    if (status.isNotBlank()) Text(status)
+    if (removed.isEmpty()) return
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    OutlinedButton(onClick = { expanded = !expanded }) { Text("Removed games · ${removed.size}") }
+    if (expanded) {
+        for (entry in removed) {
+            OutlinedButton(enabled = enabled && !busy, onClick = {
+                busy = true
+                scope.launch {
+                    try {
+                        if (!approve()) {
+                            status = "Manager approval required."
+                            return@launch
+                        }
+                        val restored =
+                            withContext(Dispatchers.IO) {
+                                com.swordfish.lemuroid.app.shared.library.LibraryIndexWork.refreshLock.withLock {
+                                    com.swordfish.lemuroid.app.shared.game.GameProcessLock.withIdleAccess(context) {
+                                        com.swordfish.lemuroid.app.shared.library.GameDeleter.restoreRegistration(
+                                            database,
+                                            entry,
+                                        )
+                                    }
+                                }
+                            }
+                        status = if (restored) "Restored. Keep storage connected." else "Close the running game first."
+                        revision++
+                    } catch (e: Exception) {
+                        status = "Could not restore. Check whether this game is already registered."
+                    } finally {
+                        busy = false
+                    }
+                }
+            }) { Text("Restore · ${entry.displayName()} · ${entry.systemId.uppercase()}") }
         }
     }
 }

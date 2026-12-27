@@ -61,7 +61,7 @@ class ScreenshotGalleryTest {
         compose.onNodeWithText("Cancel").performClick()
         compose.onNodeWithText("Close").performClick()
         compose.onNodeWithText("‹ Back to CARTVAULT").performClick()
-        compose.onNodeWithText("CARTVAULT").assertIsDisplayed()
+        compose.onNodeWithText("Game Library").assertIsDisplayed()
         assertTrue(shot.file.isFile)
     }
 }

@@ -10,6 +10,7 @@ import androidx.compose.ui.graphics.lerp
 import com.swordfish.lemuroid.app.mobile.feature.shelf.CartdeckLighting
 import com.swordfish.lemuroid.app.mobile.feature.shelf.CartdeckPersonalDecal
 import com.swordfish.lemuroid.app.mobile.feature.shelf.drawLightingFinish
+import com.swordfish.lemuroid.app.mobile.feature.shelf.emissionBounds
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.CartdeckEditionTokens
 
 internal data class CartdeckHardwareChannel(
@@ -54,10 +55,11 @@ internal object CartdeckManufacturedGeometry {
         val safe = Rect(frame.left + edge, frame.top + edge, frame.right - edge, frame.bottom - edge)
         val tracks = mutableListOf<CartdeckHardwareChannel>()
 
-        fun glowBounds(rect: Rect): Rect? =
-            CartdeckHardwareGeometry.expanded(rect, 2f * density).takeIf {
-                fits(it, safe, blocked, 0.5f * density)
-            }
+        fun glowBounds(rect: Rect): Rect? {
+            val padding = .5f * density
+            val halo = emissionBounds(rect, safe.deflate(padding), blocked.map { it.inflate(padding) }, 4f * density)
+            return halo.takeIf { fits(it, safe, blocked, padding) }
+        }
 
         fun group(
             zone: String,

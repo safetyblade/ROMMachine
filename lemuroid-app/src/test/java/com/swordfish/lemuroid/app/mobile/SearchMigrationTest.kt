@@ -79,11 +79,12 @@ class SearchMigrationTest {
                     Migrations.VERSION_11_12,
                     Migrations.VERSION_12_13,
                     Migrations.VERSION_13_14,
+                    Migrations.VERSION_14_15,
                 )
                 .allowMainThreadQueries().build()
         try {
             val sql = db.openHelper.writableDatabase
-            assertEquals(14, sql.version)
+            assertEquals(15, sql.version)
             assertEquals("MANAGER", db.playerProfileDao().selectAll().single().role)
             val after =
                 sql.query("SELECT * FROM games").use { cursor ->

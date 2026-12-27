@@ -813,3 +813,89 @@ The integration candidate reconciles PC-FINAL source `5a96167b805d800c51d0734048
 **Corresponding source and attribution.** The connected job retains checksum-verified Wine and Box64 source, patches, build recipe and licences from artifact `16501653177`, plus the pinned DOSBox Pure source, licence and PC host source and patches. The PS3 verifier requires matching source and notices. Vita3K ships the GPLv2 text and the reviewed Android JNI source headers permit later versions. Before distributing an embedded Vita candidate, retain the corresponding source, integration changes, dependency notices and build recipe, and resolve distribution obligations. Firmware and fonts requiring separate provision remain a setup dependency.
 
 **Physical acceptance for Marcus Reid and Jonathan Prestwich.** On Samsung SM-S721B and SM-S948B, install as an in-place update. Confirm existing profiles, cartridges and saves. Exercise Shandalar via folder import, actual play, in-game save, exit, resume, restart and upgrade. Launch and resume a known DOS cartridge, then run firmware, content discovery, interface, gameplay, save and exit checks for authorised PS3 and Vita candidates when available. Check touch and physical controllers, including Wii U two-player input and the Select-button mapping case. Verify a genuine Support Intake submission and receipt. These physical checks are pending. Keep the branch unmerged and CARTMOD outside this commission.
+
+## Continuous Android review · #329 and #504
+
+See the [surface register](PERFSUP-504-SURFACES.md) and [offline Help matrix](PERFSUP-504-FAQ.md). These supplement prior checkpoints and preserve outstanding physical verification.
+
+## CUSTOM-SHELF-02 • Owner acceptance pending
+
+The verified starting candidate is APK 94179073 on PR #502, source b265f24ab29903f4b4860a006f56e455e3be9f4a. This checkpoint changes only mobile Shelf interactions and cosmetic design handling. Existing PERFSUP obligations in #329 remain open.
+
+| Work | Implementation and evidence | Remaining acceptance |
+|---|---|---|
+| SHELF-MGMT-01R | Previously only Edit section exposed the hidden-by-default banner and multi-section headings lacked a banner. Manage Shelf now opens a section selector from both action bars. Individual sections keep optional pattern, icon, accent and local photo settings in the existing store. ShelfOrganisationTest and DesignPackageTest exercise the dialog, normal browsing, independent styles and storage reload. | Real document grants, restart, upgraded collection, touch and controller |
+| SHELF-MENU-01 | The large preview remains. Full Setup and long press use a single sheet. Existing settings and actions are grouped with quick movement, favourite, controls and flip. CartridgeExperienceTest, CartridgeV1RepairTest and ShelfOrganisationTest cover the routes and confirm action. | Physical focus return, remote input, per-game Resume eligibility and Junior restrictions |
+| DESIGN-PACK-01 | [Portable v1 contract](../../design/custom-shelf-02/DESIGN-PACK.md). Bounded canonical offline archive with native previews and explicit add-as-new. Tests cover content URI import, portable decal, round trip, invalid inputs and preserving the active design. | Cross-device Android save, share and import, cancel and reapply |
+| DESIGN-CATALOGUE-01 | [Production intake](../../design/custom-shelf-02/README.md). All 21 inventory targets are enforced against Android identifiers. Three live section recipes reuse existing art. Quick remains fixed at 12. | Roxy artwork, authored presets and review of future native adapters |
+
+No issue closure or merge is implied by the automated results. The device checklist is limited to these changes and upgrade continuity.
+
+### CUSTOM-06 · PR #502 · owner acceptance pending
+
+- Studio and My CARTY — 532 additions to 242 existing entries. Check the [activation inventory](../../design/custom-06/activation-inventory.json) and [native integration](../../design/custom-06/NATIVE.md). Check a mixed design, lighting opt-in, export and import to a new design, restart and profile isolation on upgrade.
+- Shelf — saved section styles render on horizontal tabs and vertical nameplates. Check two independent appearances, a local image and Plain after restart.
+- Full Setup — compare preview → Full Setup with direct long press. Check quick actions, detail navigation, controller focus and Back in both orientations.
+- GEM — check All sources, My Sources, Homebrew, console filter, individual template and browser handoff. Historic website entries stay with the owner. Other profiles have independent lists.
+- Physical upgrade and independent QA remain open. No emulator, save or gameplay issues closed.
+
+## CUSTOM-07 · CUSTOM-LIGHT-01 · CARTLINK-PRODUCT-01 — PR #502
+
+Upgrade reference 94202689. Implementation on the continuous branch. Physical acceptance and independent QA remain open.
+
+- Studio — visual component grids, search and category previews. Compare the 774 catalogue IDs including 12 Quick editions. Check mixed drafts, Apply, Cancel, restart and controller navigation in both orientations.
+- Lighting — compare Off, low and high intensity on Ascension, Thunder and Phantom Spirit. Verify separate zones, finishes, motion preferences and protected gameplay and control areas.
+- CARTLINK — one library resolves built-ins and approved local packs and web companions through existing stores. Review the bundled directory, offline Creator, Android import, access and removal controls. Confirm the owner's Crazy Taxi 2 and BT4 assignments, grants, instruments and values after upgrade. Create another companion and import a separate JSON file.
+- Local evidence uses Compose native graphics, synthetic profiles and fixture packs. The BT4 fixture exercises registration and presentation only. No gameplay items closed.
+
+### PERFSUP-R3 and CUSTOM-07 consolidated candidate after 94202689
+
+- Local verification supersedes the earlier fixture-only note. Both original Drive exports installed in a test profile (Crazy Taxi 2, four records and Budokai Tenkaichi 4, 360). Checked unified listing, BT4 search, Driver Dashboard assignment and opening, controller picker and Driver export. Physical migration of installed dashboards remains open.
+- 237 focused tests passed, two ARM-dependent skips on x86. Kotlin formatting checks and connected test compilation passed. Check compact phone landscape navigation and CARTPATCH actions, Nintendo versus PSP/Vita cover defaults, explicit overrides and manual placement on device.
+- #147 owner run 6f63d99f-15e6-48ee-acb5-4ac78a2b4900 only establishes archive_expansion I/O failure. Independent reproduction with ARM64 Android libarchive-jni 1.1.6 under QEMU returned -20 converting UTF-16LE member names in a solid 7z. Explicit UTF-8 and raw pathname decoding recovered both names and 460800 / 13 bytes. Added staged failure attribution, per-archive deferral and partial-refresh preservation. Verify the original provider, mixed good/bad refresh, managed ZIP/7z selection, disc siblings, cancellation and restart on Android.
+- CARTLINK pin header reads native placement, visibility and presentation. Check creation, replacement, show/hide, removal and reopening with touch and controller. FIGHTDEX deployed 29ddd31 lacks direct detail pinning from search and rejects manual SFxT playlist IDs. Local companion correction emitted reference, practice and playlist messages for sfxt, sc1hd, t3 and sc2, replayed through Android tests. Publication and deployment pending. Rumble Roses has no deployed catalogue entry. Check live delivery and restoration before acceptance.
+- Vita3K d9c2be18a3df779e0cd06301737251bd80edc99d startup now compares submitted swapchain size with SurfaceHolder buffer dimensions. No guest workaround. SFxT direct start and absent menu labels remain unresolved. Guest font module selection, glyph draws, shader and texture bindings need a title trace. Check controller and touch together with visible guest labels.
+- No issue closure or physical acceptance inferred. Preserve #329 obligations and closed #366.
+
+### GRAPHICS-FINAL-01 · candidate after 94212484
+
+[Engine controls, storage matrix and verification](GRAPHICS-FINAL-01.md). #504 CISO recognition and verified patch selection corrected in source. Confirm actual lateral projection on fresh launch and return to the original picture after disabling. Owner accepted stable aspect and 720p/1080p sizing. #147 owner accepted managed install in Game Library. Verify its direct tile separately from automatic archive recovery. Shelf uninstall and explicit removal/restore require upgrade and device storage checks. Keep #329 and outstanding technical obligations open.
+
+**LANDSCAPE-POLISH-02 / CUSTOM-POLISH-02 / CUSTOM-SETTINGS-01** — The compact app bar formerly capped the entire inset-bearing Material bar at 48 dp. The shared phone landscape header now measures its contents below safe insets and the compact dock reserves the lower safe area. CARTPATCH and Vault tighten vertical spacing. Studio uses aligned graphic wells, edition swatches, wrapping controls and a selected category palette. Restore applied reverses local edits in the selected group. The workspace reset remains separate. No catalogue, profile format or design archive changes.
+
+Check the six shared headers, player and Help actions, end-of-scroll clearance, aligned workshop tiles and Creator lighting with controller and touch on an upgraded phone. Local Compose fixtures exercise the actual bars with scrolling test content, Studio editing and preview controls. Device cutouts, large font scales and upgrade retention still need physical observation.
+
+**#147 · externally deleted titles** — Owner reported Dead or Alive Paradise still visible with one deferred archive. The old global cleanup guard reproduced zero removals instead of two in the Room fixture. After successful enumeration, protect only games and data files belonging to the deferred source, including explicit member URIs and opaque SAF identities. Retire unrelated vanished entries and keep their identity and saves. Incomplete enumeration still aborts publication. All ten refresh tests pass, including the mixed failure case and a second refresh. Confirm the actual folder and title on device. A managed copy remains installed independently of its source archive. Unreadable archives still require their own investigation.
+
+### CUSTOM-08 · PR #502 · #329
+
+Jonathan confirmed the 22 checks on 94231030. Retain that signed rollback. Includes the PokeDesk identity and alias changes through 2ee022e1. No merge or physical acceptance implied for this candidate.
+
+- Studio targets 70 Designer incl. 20 Console Heritage and Three Kingdoms, 12 Quick, 70 Standard, 24 Junior. 34 overlay refinements retain prior IDs. Validate using the combined inventory, 84 resource pairs in design/custom-07/artwork.lock.json and ProductionCatalogueTest. Original lettering is the default on old profiles. Four text roles are editable. The handheld wordmark is protected artwork.
+- Scope includes shared headers, workshop and lighting, Game Library archive stages using the existing transactional installer, game menu icons and renderer option disclosure.
+- Host CISO benchmark with CARTDECK_PREP_BENCH=1, DiscPreparationTest.preparationStages, synthetic sparse 1,459,978,240 bytes. Baseline expansion 2,896 ms and hashing 13,980 ms. Sparse staging 21 ms and concurrent independent checks 9,009 ms. Same SHA-256 with pre-install and final verification retained. One run each, no provider or phone timing inferred.
+- DC-GFX-01 at Flycast 1b7c7d63. Correct base geometry for GLES framebuffer allocation. Separate compiled VideoLayout fixture verifies unchanged viewport, 4:3 and 16:9 in both orientations and input round-trip. Confirm Soulcalibur at native and high resolution on hardware.
+- WII-GFX-01 · Report 774ae34d, Trilogy USA WBFS, Xclipse 940 ANGLE, native scale, no patch. 107 frontend events over 3463 ms, max gap 41 ms. Not a guest-speed or shader trace. The blanket DEF-WII-R04 override suppressed chosen shader modes and the pinned engine did not wait for known pipelines. For verified R3ME01 raw or mapped WBFS, respect explicit 0/1/2 on boot and enable wait-for-shaders. Unknown titles, Riivolution and GC keep their launch policies. Compare the same route on first and warm runs, including visor, transitions, startup delay and audio. Do not force async given the historic black-screen case. Physical cause and improvement unconfirmed.
+- DC owner report 02319fd2 adds auto-restored GDI, 1280×960, threaded and both widescreen options on, 2340×1080 landscape. The prior report has no FBO dimensions. Check this combination plus native and enhanced portrait.
+- PS2 · ARMSX2 1a505bd7 maps EmuCore/GS/accurate_blending_unit to six native levels. Jak 3 USA SCUS-97330 recommends 3 (High). Basic remains the fallback. Per-game and console overrides use the existing settings store. Read back the effective post-fix value on the VM thread alongside disc timing. Check High, reopen, verify Advanced, then check an untouched cartridge and inheritance.
+- Appearance · Use published Shelf data for first composition, keyed by profile and atomic file identity. Keep loading reads on IO. Test from cold boot, launch and return with distinct profiles. Android splash artwork remains unchanged.
+- Menu · Use configured Menu chords in the separate menu activity, ignore orphaned releases and close on the next complete release. Native overlay and activity navigation accept hats and left stick. Test Guide, mapped chord, Resume focus, Back, reconnect and no guest leakage on physical controllers.
+- Pending device checks cover upgrade, mixed design import, lighting clearance, headers, focus, archive install, graphics persistence, actual patch timing and DC framing. No unrelated gameplay checks reopened.
+
+## STORAGE-01A–D · PR 502 · device acceptance pending
+
+Baseline CUSTOM-08 94270253. CARTVAULT → Storage Management and Full Setup → Cartridge management → Storage Manager share the installed library. Figures are logical bytes for visible media and reachable app directories. Device capacity is reported separately. Indexed media and app files overlap. Never add the two totals. Missing provider sizes and private engine breakdowns can be unknown. Inactivity uses recorded GEM activity for the active player and known archive installation dates. It never grants permission to remove anything.
+
+| Source | Measured and managed | Recovery and boundaries |
+| --- | --- | --- |
+| Managed ZIP and 7z games including disc families | Verify the original against every installed byte and the content-derived cartridge ID before offload. Offload or uninstall confirmed selections one game at a time. | Reinstall the exact revision to the original location. Keep the cartridge row during offload. Reconnect the archive for older installs. Inaccessible, extra or shared files block removal. |
+| Android document sources | File and track sizes where supplied. Shared URI fragments count once in aggregate. | Existing Storage Browser relocation for compatible, identical single-file copies. External originals are outside bulk removal. |
+| Vita | Per-title application, update and add-on bytes where installed. Console storage retains dependencies and saves. | After an upgrade the current native title catalogue may be unavailable. Ordinary uninstall can use an exact Room title ID, URI and owned app directory. Additional media or save removal still requires the native catalogue. |
+| CARTPATCH and Riivolution | Edition and modification storage in managed categories | Existing installers and dedicated removal paths. No automatic deletion of original media. |
+| Other console data, SafeSave and system files | Existing category inventory, console tools, staged ROM cache and protected remainder | No generic engine data deletion. Unidentified or third-party downloads require manual review. No remote download service. |
+
+New archive installations can use mounted app-specific removable storage where supported. Destination, reserve, optional private installer retention, low-space warning, cache and inactivity preferences apply within Storage Manager and archive installation. Switching destination does not move an installed title. Cleanup checks original and private package SHA-256 before discarding a redundant copy. Temporary cleanup is limited to known inactive archive staging and approved cache roots. Cache targets are applied on confirmation.
+
+The large modification regression covered both package and member limits. Each is bounded at 4 GiB with an aggregate 8 GiB patch budget, 64 choices and existing integrity checks. The owner's Double Dash Plus v3.3 package, prepared disc compatibility and execution remain physical checks. The Vita and refresh report is consistent with two reproduced paths. Managed deterministic reinstallation can leave a stale ordinary retirement, and the Vita catalogue expires at APK update. Repair accepts exact managed matches and retains ambiguous cases for review. Journal replay precedes Vita removal.
+
+Evidence lives in ManagedArchiveTest, CartpatchTest, LibraryRefreshJournalTest, GameDeleterTest, StorageBrowserCommissionVerificationTest and Stage3BTo3DVerificationTest. Test artwork and files are fixtures. Physical storage volumes, controller navigation, interrupted device operations, upgrade, owner library recovery and gameplay remain open.

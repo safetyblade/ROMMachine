@@ -84,8 +84,8 @@ class ControllerProfileStore(private val root: File) {
     ): Profile =
         locked {
             val device = readFile(descriptor, null) ?: Profile()
-            val override = cartridge?.let { readFile(descriptor, it) }
-            if (override == null) device else device.copy(buttons = override.buttons ?: device.buttons)
+            val buttons = MappingDestination.resolve(cartridge) { readFile(descriptor, it) }
+            device.copy(buttons = buttons ?: device.buttons)
         }
 
     fun preferredPorts(descriptors: List<String>): Map<String, Int> =
@@ -98,7 +98,7 @@ class ControllerProfileStore(private val root: File) {
         cartridge: String,
     ): Boolean =
         locked {
-            readFile(descriptor, cartridge)?.buttons != null
+            MappingDestination.direct(cartridge) { readFile(descriptor, it) }?.buttons != null
         }
 
     fun save(
@@ -141,9 +141,15 @@ class ControllerProfileStore(private val root: File) {
     fun useDevice(
         descriptor: String,
         cartridge: String,
-    ) = locked {
-        readFile(descriptor, cartridge)
-        AtomicFile(file(descriptor, cartridge)).delete()
+    ) {
+        if (MappingDestination.scoped(cartridge)) {
+            save(descriptor, cartridge, Profile())
+            return
+        }
+        locked {
+            readFile(descriptor, cartridge)
+            AtomicFile(file(descriptor, cartridge)).delete()
+        }
     }
 
     fun rememberPrevious(

@@ -92,11 +92,11 @@ internal object HelpCentreCatalog {
                 summary = "Your own legally obtained game media, optional BIOS/firmware files and licences.",
                 body =
                     listOf(
-                        "You supply your own game files in a folder you select via Android's folder picker.",
-                        "Systems that require proprietary BIOS or official system firmware (such as PS1, PS2, " +
-                            "DS, PlayStation 3 and PlayStation Vita) require files obtained legitimately by you.",
-                        "Installable PlayStation titles that use licence files (RAP for PS3, RIF/BIN for Vita) " +
-                            "require matching licences you already own.",
+                        "Choose your own legally obtained games with the Android file or folder picker. " +
+                            "Keep access to the files. For discs with tracks keep the complete set.",
+                        "Open CARTVAULT → Consoles and check readiness for the selected engine. Provide " +
+                            "required BIOS, firmware, fonts and licences from your own hardware or authorised " +
+                            "sources. Requirements differ between engines.",
                     ),
                 keywords = listOf("roms", "bios", "firmware", "licences", "legal"),
                 relatedIds = listOf("adding_cartridges", "firmware_and_fonts", "legitimate_licences"),
@@ -109,7 +109,7 @@ internal object HelpCentreCatalog {
                 summary = "Point CARTDECK at your ROM folder or install console packages in CARTVAULT.",
                 body =
                     listOf(
-                        "Tap Add on the compact Shelf action bar (or open CARTVAULT -> ROM Library) to select " +
+                        "Tap Add on the compact Shelf action bar (or open CARTVAULT → Game Library) to select " +
                             "your local game folder through Android's storage picker.",
                         "CARTDECK scans recognised console formats and creates cartridges with persistent IDs " +
                             "so your saves stay attached across library refreshes.",
@@ -128,13 +128,13 @@ internal object HelpCentreCatalog {
                 body =
                     listOf(
                         "Cartridge systems support standard dumps (such as .nes, .sfc/.smc, .gb/.gbc/.gba, " +
-                            ".nds, .n64/.z64, .md/.gen, .sms, .gg, .pce) and single-file ZIP archives where supported.",
+                            ".nds, .n64/.z64, .md/.gen, .sms, .gg, .pce) and ZIP and 7z archives where supported.",
                         "Disc systems support CHD, ISO, CUE/BIN, CSO, RVZ/WBFS (GameCube/Wii), GDI/CDI (Dreamcast), " +
                             "and WUA/WUX/RPX (Wii U).",
                         "PlayStation Vita supports VPK, ZIP and PKG installation packages in CARTVAULT. " +
                             "PC, Wine and DOSBox Pure are retired and not supported.",
                     ),
-                keywords = listOf("formats", "extensions", "chd", "iso", "rvz", "vpk", "pkg", "zip"),
+                keywords = listOf("7z", "formats", "extensions", "chd", "iso", "rvz", "vpk", "pkg", "zip"),
                 relatedIds = listOf("adding_cartridges", "invalid_files", "supported_consoles"),
                 actions = listOf(HelpActionTarget.OPEN_CARTVAULT),
             ),
@@ -145,12 +145,34 @@ internal object HelpCentreCatalog {
                 summary = "Arrange cartridges, create named sections, compact gaps and auto-sort.",
                 body =
                     listOf(
-                        "Tap Manage Shelf on the Shelf action bar and choose Arrange Shelf to drag cartridges, " +
-                            "create or rename sections, remove empty spaces, or auto-arrange A-Z / by console.",
-                        "All Shelf arrangement edits keep your saves, cartridge IDs and ROM files untouched.",
-                        "Tap Undo during arrangement if you want to revert recent layout moves.",
+                        "Choose Manage Shelf → Arrange Shelf. Stay on the same shelf and use the tabs to switch " +
+                            "sections. Drag to the left or right half of a cartridge to insert before or after it. " +
+                            "Hold near the top or bottom edge to scroll. Drop on a tab to move to that section.",
+                        "Tap a cartridge for Show front, Show spine or Move to section. While browsing, " +
+                            "long-press a cartridge and choose Flip cartridge. A plus reserves space. " +
+                            "A minus removes it. Dropping on a reserved space swaps the two positions.",
+                        "With a controller, use the D-pad and Accept to pick up, move and place. Back cancels. " +
+                            "The west button flips and the north button opens options. Shoulder buttons change " +
+                            "sections. Select Place at end to move into an empty section.",
+                        "Use Tools to add a section, sort or close gaps. Edit section changes the name, order " +
+                            "and presentation. Choose Section Appearance to style the tab or nameplate. " +
+                            "Choose artwork, a pattern, colour or icon. Keep local images available. Save to apply.",
+                        "Face or Spine displays the whole section that way. Mixed restores your individual choices. " +
+                            "Flipping one cartridge returns the section to Mixed.",
+                        "Undo reverses recent changes. Done returns to browsing. Organising leaves game files, " +
+                            "cartridge IDs and saves untouched.",
                     ),
-                keywords = listOf("arrange", "sections", "sort", "gaps", "manage shelf"),
+                keywords =
+                    listOf(
+                        "arrange",
+                        "sections",
+                        "sort",
+                        "gaps",
+                        "manage shelf",
+                        "banner",
+                        "flip",
+                        "controller",
+                    ),
                 relatedIds = listOf("cartridge_management", "shelf_filters", "customisation_levels"),
                 actions = listOf(HelpActionTarget.OPEN_SHELF),
             ),
@@ -174,14 +196,19 @@ internal object HelpCentreCatalog {
                 id = "cover_artwork",
                 category = HelpCategory.GETTING_STARTED_SHELF,
                 title = "Cover artwork",
-                summary = "How cartridge box art is displayed and customised without altering game files.",
+                summary = "Import an image and choose Smart Fit, Cover Fill, Original or Custom Position.",
                 body =
                     listOf(
-                        "CARTDECK displays matched box art inside each cartridge's recessed artwork aperture " +
-                            "while preserving original aspect ratios without recolouring your cover art.",
-                        "You can pick custom cover artwork from a cartridge's management sheet at any time.",
+                        "Open a cartridge, choose Setup → Cartridge artwork, then Get artwork where " +
+                            "available or Upload / replace image. Keep access to imported images.",
+                        "Smart Fit shows the whole cover. Handheld covers use a smooth colour " +
+                            "background to avoid repeating logos. Original keeps " +
+                            "the whole image on plain glass. Cover Fill crops the edges.",
+                        "Choose Custom Position to zoom and move the image. Select Save framing to keep the" +
+                            " preview. Reset framing then save to restore Smart Fit. Framing leaves the image " +
+                            "and game untouched.",
                     ),
-                keywords = listOf("cover", "artwork", "box art", "images"),
+                keywords = listOf("cover", "artwork", "box art", "images", "zoom", "crop"),
                 relatedIds = listOf("cartridge_management", "customisation_levels"),
                 actions = listOf(HelpActionTarget.OPEN_SHELF),
             ),
@@ -439,19 +466,17 @@ internal object HelpCentreCatalog {
                 id = "storage_requirements",
                 category = HelpCategory.CONSOLE_MANAGEMENT,
                 title = "Storage requirements and safe cache cleanup",
-                summary = "Staging space needed for Vita/PS3 packages and what Clean safe cache removes.",
+                summary = "Working space, installed content and what Clean safe cache removes.",
                 body =
                     listOf(
-                        "PlayStation Vita game installation stages up to 2× the package size plus a 256 MiB " +
-                            "safety reserve while validating and unpacking.",
-                        "Can I remove the installer? After verifying play from permanent managed storage, " +
-                            "you can move or delete a package only if the game no longer reads it. " +
-                            "Riivolution still needs the original Wii game. Keep a backup for recovery.",
-                        "Use CARTVAULT → Storage Management for removal. Back up saves first. " +
-                            "Never use Android Clear Storage or Clear Data. Do not clear cache during installation.",
-                        "What does 'Clean safe cache' delete? Safe cache cleanup only removes disposable " +
-                            "thumbnails and temporary staged copies. ROM folders, in-game saves, save states, " +
-                            "SafeSave backups, installed console content and BIOS files are strictly protected.",
+                        "Allow space for the download, working copies and installed files. Check the " +
+                            "displayed space requirement before installing. Back up saves separately before " +
+                            "removing games.",
+                        "Clean safe cache removes eligible temporary copies. Do this with games and " +
+                            "installation tasks closed. Staged games may need to read the original again.",
+                        "Android Clear cache may discard working files. Clear storage or Clear data can " +
+                            "remove installed games, profiles and saves. Use CARTVAULT → Storage Management to " +
+                            "review specific items.",
                     ),
                 keywords =
                     listOf(
@@ -524,10 +549,11 @@ internal object HelpCentreCatalog {
                 summary = "Remap buttons per controller or cartridge, including Select/Back capture.",
                 body =
                     listOf(
-                        "Open Settings -> Controllers -> Controls (or in-game Menu -> Controls) to remap buttons " +
-                            "for connected gamepads.",
-                        "During active mapping capture, pressing Select/Back on your gamepad binds that button " +
-                            "instead of exiting the mapping screen.",
+                        "Use CARTVAULT → Controller Management to search by console and edit a default. " +
+                            "Select a saved pad to review it when disconnected. Use Game Menu → Controls for " +
+                            "the current cartridge only.",
+                        "During active button capture, pressing Select/Back binds that button. Finish or " +
+                            "cancel capture before using Back for navigation.",
                     ),
                 keywords = listOf("mapping", "remap", "select", "back", "buttons"),
                 relatedIds = listOf("external_controllers", "controller_audio_problems"),
@@ -540,9 +566,11 @@ internal object HelpCentreCatalog {
                 summary = "Assigning multiple physical controllers, including simultaneous Wii U 2-player support.",
                 body =
                     listOf(
-                        "Connect multiple Bluetooth or USB gamepads to play local multiplayer on supported " +
-                            "consoles, including simultaneous 2-player controller assignment on Wii U.",
-                        "Verify port assignments under Settings -> Controllers -> Advanced controller settings.",
+                        "Connect each pad and check the player assignments. Start a local multiplayer mode " +
+                            "in the game. Wii U supports two players on compatible games. A second pad cannot " +
+                            "create a link cable or a separate console.",
+                        "If a pad disconnects, leave the other player connected. Reconnect the original " +
+                            "pad, check its player number, then test each player separately.",
                     ),
                 keywords = listOf("multiplayer", "2 player", "wii u", "ports"),
                 relatedIds = listOf("external_controllers", "controller_mapping"),
@@ -597,10 +625,14 @@ internal object HelpCentreCatalog {
                 summary = "How to enable HD 3D, Widescreen, shaders or return to Authentic without touching saves.",
                 body =
                     listOf(
-                        "How do I enable HD 3D, Widescreen, or return to Authentic? Open the in-game menu -> " +
-                            "SmartVisual (or Settings -> Display & gameplay -> SmartVisual).",
-                        "Modern Graphics options (HD 3D, HD Textures, Edge Smoothing, Widescreen) appear per " +
-                            "console capability, and switching back to Authentic never alters your game saves.",
+                        "Open Game Menu → Graphics for supported resolution, filters and widescreen effects. " +
+                            "Use Display for screen size and aspect ratio, and Appearance for borders.",
+                        "Use Original detail or Enhanced detail where available. Edit console defaults applies " +
+                            "to this console and engine. Choose Use console graphics defaults to inherit.",
+                        "Screen effects include CRT, LCD, sharp pixels and smoothing on supported engines. " +
+                            "Colour correction replaces the active look until switched off.",
+                        "Choose Authentic where available to return to the original look. Check individual " +
+                            "game overrides too. Graphics changes leave native saves intact.",
                     ),
                 keywords = listOf("smartvisual", "hd 3d", "widescreen", "authentic", "shaders", "crt"),
                 relatedIds = listOf("display_settings_guide", "poor_performance"),
@@ -613,11 +645,15 @@ internal object HelpCentreCatalog {
                 summary = "Configure aspect ratio, fullscreen presentation and handheld shell framing.",
                 body =
                     listOf(
-                        "Open Settings -> Display & gameplay -> Display to configure fullscreen mode, " +
-                            "native aspect ratio, and handheld surround options.",
+                        "In Game Menu → Display choose how much room the game uses and how its screens are " +
+                            "arranged. Fullscreen fits within the available space. Bars can be normal when the " +
+                            "picture and screen have different shapes.",
+                        "Use Appearance for borders and Graphics for rendering detail. Choose Auto to " +
+                            "follow a supported game’s picture shape. Forced ratios change the frame and can " +
+                            "stretch content.",
                     ),
                 keywords = listOf("display", "aspect", "fullscreen", "widescreen", "shell"),
-                relatedIds = listOf("smartvisual_guide", "customisation_levels"),
+                relatedIds = listOf("gamecube_picture", "smartvisual_guide", "customisation_levels"),
                 actions = listOf(HelpActionTarget.OPEN_DISPLAY),
             ),
             HelpArticle(
@@ -627,9 +663,12 @@ internal object HelpCentreCatalog {
                 summary = "Adjust startup intro volume and in-game audio continuity.",
                 body =
                     listOf(
-                        "Adjust CARTDECK's startup intro volume or mute it from Settings -> Startup Sound.",
-                        "Opening CARTLINK overlays pauses interactive gameplay safely and restores audio focus " +
-                            "when you return to the game.",
+                        "Adjust the startup sound in Settings. For gameplay, open Audio where available. " +
+                            "Check Android media volume, output device and the game’s volume before changing " +
+                            "performance settings.",
+                        "If sound breaks up, compare the same scene on speakers and headphones at normal " +
+                            "game speed. Try native resolution and include the route and scene when reporting " +
+                            "recurring distortion.",
                     ),
                 keywords = listOf("audio", "sound", "volume", "mute", "startup"),
                 relatedIds = listOf("controller_audio_problems", "cartlink_return_gameplay"),
@@ -913,9 +952,9 @@ internal object HelpCentreCatalog {
                     listOf(
                         "Open Customisation Studio from Manage Shelf -> Customisation Studio or Settings -> " +
                             "Customisation.",
-                        "Quick offers 12 factory colour editions (including Original and Thunder); Designer " +
-                            "offers 15 curated collections (such as Velocity / Cobalt and Orbital / Vanguard); " +
-                            "Creator unlocks individual colour, material, pattern, engraving and lighting controls.",
+                        "Quick offers 12 factory editions. Search the 49 Designer collections by name. " +
+                            "In Creator, mix handheld, cartridge, Shelf and application presets with individual " +
+                            "materials, patterns and engravings. Choose lighting separately to turn it on.",
                     ),
                 keywords = listOf("studio", "quick", "designer", "creator", "thunder", "cobalt"),
                 relatedIds = listOf("studio_designs", "studio_full_preview", "studio_apply_cancel"),
@@ -930,6 +969,8 @@ internal object HelpCentreCatalog {
                     listOf(
                         "Each player can save multiple named personal designs in My Designs, duplicate a " +
                             "factory or Designer starting point, rename it, or reset back to defaults.",
+                        "Use Export Design to save a .cartdeckdesign file. Import Design previews the " +
+                            "package and saves a new design. Apply it when ready.",
                     ),
                 keywords = listOf("my designs", "personal", "duplicate", "rename", "delete"),
                 relatedIds = listOf("customisation_levels", "studio_apply_cancel"),
@@ -946,7 +987,9 @@ internal object HelpCentreCatalog {
                     listOf(
                         "Full Preview separates surface selection (Shelf, Handheld, Application) from " +
                             "orientation (Portrait, Landscape) and renders actual CARTDECK gameplay housing " +
-                            "and cartridge components while preserving all unapplied draft edits.",
+                            "and cartridge components while preserving all unapplied draft edits. Choose a " +
+                            "tab above Full preview. Back or Cancel returns to your draft. Use Apply in the " +
+                            "editor to save.",
                     ),
                 keywords = listOf("full preview", "portrait", "landscape", "handheld preview"),
                 relatedIds = listOf("studio_apply_cancel", "customisation_levels"),
@@ -1081,7 +1124,7 @@ internal object HelpCentreCatalog {
                 body =
                     listOf(
                         "Open CARTLINK from the Game Menu or cartridge details to assign an approved companion " +
-                            "(such as PokeDeck) to any cartridge, or remove an assignment to hide the shortcut.",
+                            "(such as PokeDesk) to any cartridge, or remove an assignment to hide the shortcut.",
                         "Preferences are saved per player, cartridge and companion ID.",
                     ),
                 keywords = listOf("assign", "manual", "cartridge", "remove", "opt in"),
@@ -1096,8 +1139,8 @@ internal object HelpCentreCatalog {
                 body =
                     listOf(
                         "When a cartridge matches a registered companion (for example a Pokémon title for " +
-                            "PokeDeck), CARTLINK marks it as Recommended without activating it automatically.",
-                        "Unrelated cartridges never show PokeDeck or the gameplay shortcut unless you assign it.",
+                            "PokeDesk), CARTLINK marks it as Recommended without activating it automatically.",
+                        "Unrelated cartridges never show PokeDesk or the gameplay shortcut unless you assign it.",
                     ),
                 keywords = listOf("recommended", "matching", "opt in", "suggestions"),
                 relatedIds = listOf("cartlink_discovery", "cartlink_manual_assignment"),
@@ -1123,15 +1166,15 @@ internal object HelpCentreCatalog {
             HelpArticle(
                 id = "cartlink_pokedeck",
                 category = HelpCategory.CARTLINK,
-                title = "PokeDeck companion",
+                title = "PokeDesk companion",
                 summary =
                     "First registered CARTLINK companion for type charts, base stats, movesets and evolutions.",
                 body =
                     listOf(
-                        "PokeDeck is CARTDECK's first companion. Search Pokémon, inspect type advantages, " +
+                        "PokeDesk is CARTDECK's first companion. Search Pokémon, inspect type advantages, " +
                             "base stats, abilities, evolutions and moves, then pin a structured native reference " +
                             "card to stay visible while you play.",
-                        "PokeDeck remains an independent free web application outside CARTDECK.",
+                        "PokeDesk remains an independent free web application outside CARTDECK.",
                     ),
                 keywords = listOf("pokedeck", "pokemon", "pokedex", "companion", "stats", "moves"),
                 relatedIds = listOf("cartlink_configuration", "cartlink_pinned"),
@@ -1235,7 +1278,7 @@ internal object HelpCentreCatalog {
                 summary = "What works offline and how to retry when a companion cannot connect.",
                 body =
                     listOf(
-                        "Interactive web companions (such as PokeDeck) require network access to load fresh " +
+                        "Interactive web companions (such as PokeDesk) require network access to load fresh " +
                             "pages. Previously pinned native reference cards remain readable during your session " +
                             "even if connectivity drops, and the panel provides an explicit Retry action.",
                     ),
@@ -1257,7 +1300,7 @@ internal object HelpCentreCatalog {
                         "1. Confirm your game file uses a supported format and is unzipped where required.",
                         "2. Check Settings -> System & advanced -> System Management to ensure the console is " +
                             "not hidden.",
-                        "3. Run Manage Shelf -> Refresh Library or re-select your folder in CARTVAULT -> ROM Library.",
+                        "3. Run Manage Shelf -> Refresh Library or re-select your folder in CARTVAULT → Game Library.",
                     ),
                 keywords = listOf("missing games", "not detected", "scan", "empty shelf"),
                 relatedIds = listOf("supported_formats", "system_management_overview", "shelf_refresh_recovery"),
@@ -1454,9 +1497,18 @@ internal object HelpCentreCatalog {
                         "If a gamepad button behaves unexpectedly, open Settings -> Controllers -> Controls to " +
                             "re-map inputs or reset bindings.",
                         "If audio stops after switching apps or overlays, open and close the Game Menu once " +
-                            "to re-acquire audio focus cleanly.",
+                            "to re-acquire audio focus cleanly. For metallic Wii U sound compare the same " +
+                            "scene on the device speaker and headphones. Report the output, game speed and " +
+                            "whether the picture also stutters through Support.",
                     ),
-                keywords = listOf("controller problem", "no sound", "audio crackle", "input stuck"),
+                keywords =
+                    listOf(
+                        "controller problem",
+                        "no sound",
+                        "audio crackle",
+                        "Wii U metallic robotic",
+                        "input stuck",
+                    ),
                 relatedIds = listOf("controller_mapping", "audio_guide"),
                 actions = listOf(HelpActionTarget.OPEN_CONTROLLERS),
             ),
@@ -1497,13 +1549,428 @@ internal object HelpCentreCatalog {
                 summary = "Retrying companion pages, checking network connectivity and using pinned offline cards.",
                 body =
                     listOf(
-                        "If PokeDeck or another trusted companion fails to load, confirm internet connectivity " +
+                        "If PokeDesk or another trusted companion fails to load, confirm internet connectivity " +
                             "and tap Retry inside the CARTLINK panel. Your paused game session stays intact.",
                         "Pinned native reference cards stay visible without needing an active web connection.",
                     ),
                 keywords = listOf("cartlink failed", "pokedeck offline", "webview", "retry"),
                 relatedIds = listOf("cartlink_connection_offline", "cartlink_pinned"),
                 actions = listOf(HelpActionTarget.OPEN_CARTLINK),
+            ),
+            HelpArticle(
+                id = "gamecube_picture",
+                category = HelpCategory.GAMEPLAY_CONTROLLERS,
+                title = "How do I keep GameCube games in 4:3?",
+                summary = "Separate picture shape, graphics detail and widescreen effects.",
+                body =
+                    listOf(
+                        "In Display choose Force standard (4:3) for a fixed shape. Auto follows the game and " +
+                            "may switch during videos. Screen size controls the space used within the layout.",
+                        "On matching ISO, GCM and Nintendo CISO discs, requesting a verified 16:9 patch " +
+                            "uses a wide frame and suppresses the geometry hack for that session. Compare scenery " +
+                            "at the same camera position. A wider frame alone does not prove a patch worked.",
+                        "Save in the game before switching patches. Changing the patch may skip automatic resume.",
+                        "In Graphics turn off the geometry hack and bundled patch, then exit and reopen. A " +
+                            "forced wide frame alone cannot reveal more of the scene. A hack can distort menus. A" +
+                            " patch changes a specific game and needs a matching disc.",
+                        "Internal resolution adds detail within the same frame. Reopen after changing it. For" +
+                            " slow play, try Native and compare the same scene. Check Advanced for the submitted " +
+                            "settings. Confirm a wider field of view in gameplay.",
+                    ),
+                keywords = listOf("Dolphin Pokémon XD 720p 1080p Gecko Action Replay aspect ratio performance"),
+                relatedIds = listOf("display_settings_guide"),
+            ),
+            HelpArticle(
+                id = "cartpatch_files",
+                category = HelpCategory.CONSOLE_MANAGEMENT,
+                title = "Which files should I keep after CARTPATCH?",
+                summary = "The generated edition plays independently. Keep the original for its own cartridge.",
+                body =
+                    listOf(
+                        "In CARTVAULT → CARTPATCH select a library game or device file. Choose a raw patch or" +
+                            " a patch inside a ZIP or 7z. Check the selected variant, region, revision and available " +
+                            "space before installing.",
+                        "CARTPATCH prepares supported GameCube CISO, GCZ and RVZ discs automatically. " +
+                            "CISO supports aligned padding and recognised NKit recovery data. For an " +
+                            "incomplete block or footer, copy the complete image again. For RVZ use " +
+                            "Zstandard, Bzip2 or no compression and blocks up to 4 MiB. " +
+                            "Allow space for the temporary ISO, patch package and installed copy. " +
+                            "RVZ also needs a temporary copy of the selected image.",
+                        "For Akaneia Builder 1.0.1 choose Melee USA Rev 2 and the original 7z or patch.xdelta. " +
+                            "CARTPATCH checks the full disc checksum. A scrubbed image can play normally but " +
+                            "lack required bytes. Converting it again cannot recover those bytes. " +
+                            "Use a complete dump of your own disc. Never run bundled scripts.",
+                        "If verification fails, check the original against the author’s required checksum. " +
+                            "Retry with the correct inputs. Leave the original and its saves in place.",
+                        "The installed edition uses its own generated file. Keep that file for play and keep " +
+                            "backups of the base and patch for repairs or updates. Removing the original can " +
+                            "still break the original cartridge.",
+                    ),
+                keywords = listOf("Xdelta IPS BPS UPS Smash Remix modification CISO RVZ GCZ ISO Akaneia Melee"),
+                relatedIds = listOf("cartridge_management"),
+            ),
+            HelpArticle(
+                id = "riivolution_files",
+                category = HelpCategory.CONSOLE_MANAGEMENT,
+                title = "Does Riivolution still need the original Wii game?",
+                summary = "Keep the matching disc image accessible for every launch.",
+                body =
+                    listOf(
+                        "Use Wii management to install the package as a separate cartridge. Keep the original" +
+                            " disc file, its folder permission and the installed modification. Archive the source" +
+                            " package separately for repairs.",
+                        "If a resumed game shows a black screen, try Restart without resume. This skips the " +
+                            "suspended session and can lose unsaved play. Keep your saves and installed files. " +
+                            "Report a repeated freeze with the menu step that triggered it.",
+                    ),
+                keywords = listOf("Deluxe XML patches NAND disc"),
+                relatedIds = listOf("black_screens"),
+            ),
+            HelpArticle(
+                id = "managed_files",
+                category = HelpCategory.CONSOLE_MANAGEMENT,
+                title = "Can I delete source files after a refresh?",
+                summary = "A Shelf entry or temporary copy does not guarantee a permanent install.",
+                body =
+                    listOf(
+                        "Keep linked ROMs, archives and all tracks alongside their CUE or GDI file. Restore " +
+                            "folder access and refresh if games disappear. Deleting a shared archive can affect " +
+                            "several games.",
+                        "Exit games before using Storage Management to clear staged copies. The next launch " +
+                            "can need the original, free space and time to copy it again. Never use Android Clear" +
+                            " storage as cache cleanup. It can erase private installs, settings and progress.",
+                        "Check the destination and back up saves before removal. A retained source can appear" +
+                            " again on refresh. Check the separate rules for CARTPATCH editions and Wii " +
+                            "modifications.",
+                    ),
+                keywords = listOf("cache deletion storage cleanup 7z files"),
+                relatedIds = listOf("cartpatch_files", "riivolution_files"),
+            ),
+            HelpArticle(
+                id = "vita_port_data",
+                category = HelpCategory.CONSOLE_MANAGEMENT,
+                title = "Why does an installed Vita port still fail?",
+                summary = "Check game data and dependencies in PlayStation Vita management.",
+                body =
+                    listOf(
+                        "Check firmware, fonts and the port’s documented data revision, folder layout and " +
+                            "required modules. A successful package import alone cannot establish gameplay " +
+                            "compatibility.",
+                        "Keep installed data and backups of source packages. Repair only the affected title. " +
+                            "If launch still fails, include the port version and last working step in Support.",
+                    ),
+                keywords = listOf("homebrew supplementary shader kubridge"),
+                relatedIds = listOf("vita_setup", "failed_readiness_checks"),
+            ),
+            HelpArticle(
+                id = "controller_scope",
+                category = HelpCategory.GAMEPLAY_CONTROLLERS,
+                title = "Which controller mapping takes priority?",
+                summary = "Choose a console default or change just the active game.",
+                body =
+                    listOf(
+                        "Open Controller Management in CARTVAULT and search for the console. Use Controls in " +
+                            "the game menu for a cartridge override. A saved game override takes priority over " +
+                            "the console mapping, then the controller default and factory layout.",
+                        "For local multiplayer, connect each pad and check separate player assignments. Test " +
+                            "both players in a local game mode. Player limits depend on the game and engine. " +
+                            "Linking handhelds is a separate feature.",
+                    ),
+                keywords = listOf("mapping reconnect two players multiplayer"),
+                relatedIds = listOf("controller_mapping", "multiplayer_controllers"),
+            ),
+            HelpArticle(
+                id = "cartlink_mini",
+                category = HelpCategory.CARTLINK,
+                title = "How do I use a timer or counter while playing?",
+                summary = "Pin a supported instrument and choose Mini.",
+                body =
+                    listOf(
+                        "Use Micro to glance at a value. In Mini use the available timer or counter controls " +
+                            "and page between instruments. Expand for full details or editing.",
+                        "Check the current profile, cartridge and companion assignment if a pin is missing. " +
+                            "Installed local data can work offline. Online search may need a connection.",
+                    ),
+                keywords = listOf("CARTLINK data pack dashboard pins"),
+                relatedIds = listOf("cartlink_pinned", "cartlink_connection_offline"),
+            ),
+            HelpArticle(
+                id = "safesave_vmu",
+                category = HelpCategory.SAFESAVE,
+                title = "How do I back up a Dreamcast VMU?",
+                summary = "Check the player, file and slot before replacing a memory card.",
+                body =
+                    listOf(
+                        "Exit the game. In SafeSave open Native console storage and export the target before " +
+                            "changing it. HCSAVE bundles can contain multiple VMUs.",
+                        "Check the entire destination name. Different games can each have an A1 slot. " +
+                            "Replacing a shared VMU affects every game on it. If uncertain, keep each export and " +
+                            "avoid importing or formatting until you identify the correct card.",
+                    ),
+                keywords = listOf("Hollycast HCSAVE recovery shared backup"),
+                relatedIds = listOf("safesave_export_restore"),
+            ),
+            HelpArticle(
+                id = "first_play",
+                category = HelpCategory.CONSOLE_MANAGEMENT,
+                title = "Why is a console unavailable on first launch?",
+                summary = "Check readiness before adding more files.",
+                body =
+                    listOf(
+                        "Open CARTVAULT → Consoles. Check that the console is enabled and review Setup for " +
+                            "the selected engine. DeviceFit is an estimate. A ready engine still needs a " +
+                            "compatible game.",
+                        "Use BIOS & Firmware for required system files. For PS2 check the selected BIOS. " +
+                            "For Vita install both official firmware and fonts. Return to Game Library, refresh" +
+                            " and try one game.",
+                    ),
+                relatedIds = listOf("bios_management_overview", "vita_setup", "games_not_detected"),
+                actions = listOf(HelpActionTarget.OPEN_CARTVAULT),
+            ),
+            HelpArticle(
+                id = "shelf_uninstall",
+                category = HelpCategory.GETTING_STARTED_SHELF,
+                title = "How do I uninstall a game or restore a removed cartridge?",
+                summary = "Open Full Setup → More actions from the Shelf.",
+                body =
+                    listOf(
+                        "Hide keeps registration. Remove from library skips refresh and keeps files. " +
+                            "Use CARTVAULT → Game Library → Removed games to restore the registration.",
+                        "Uninstall game deletes owned media for all players. Keep the default to retain progress. " +
+                            "A managed archive copy or modification can be removed without deleting the original.",
+                        "Uninstall targets linked archives. Shared files and uncertain groups " +
+                            "are protected. Reconnect storage and grant write access to the same folder to retry.",
+                    ),
+                keywords = listOf("uninstall", "delete", "remove", "restore", "saves"),
+                relatedIds = listOf("archive_help"),
+                actions = listOf(HelpActionTarget.OPEN_CARTVAULT),
+            ),
+            HelpArticle(
+                id = "archive_help",
+                category = HelpCategory.GETTING_STARTED_SHELF,
+                title = "Why is a ZIP or 7z missing after refresh?",
+                summary = "Check the contents and the selected folder.",
+                body =
+                    listOf(
+                        "Choose CARTVAULT → Game Library → Install from archive. Select ZIP or 7z, " +
+                            "review the games and storage, then install. This creates independent copies. " +
+                            "Automatic refresh is a separate operation.",
+                        "Only supported games inside readable archives can appear. A patch package belongs " +
+                            "in CARTPATCH or Riivolution. Use PlayStation Vita management for installable Vita " +
+                            "packages.",
+                        "Try a complete uncompressed game in a permitted folder. Keep the original archive " +
+                            "for entries launched from it. Preserve relative paths and every track named by a " +
+                            "disc descriptor.",
+                    ),
+                relatedIds = listOf("supported_formats", "managed_files"),
+                actions = listOf(HelpActionTarget.OPEN_CARTVAULT),
+            ),
+            HelpArticle(
+                id = "graphics_speed",
+                category = HelpCategory.GAMEPLAY_CONTROLLERS,
+                title = "Should I enable threaded rendering?",
+                summary = "Compare the same scene with one setting changed.",
+                body =
+                    listOf(
+                        "For a compatible Flycast game open Graphics → Performance. Threaded rendering " +
+                            "starts off. Reopen after changing it. Keep VBlank pacing enabled for the first " +
+                            "comparison.",
+                        "Check input response, sound and frame pacing. If the game slows down or shows " +
+                            "visual errors restore your previous setting. Availability depends on the engine.",
+                    ),
+                relatedIds = listOf("gamecube_picture", "poor_performance", "audio_guide"),
+            ),
+            HelpArticle(
+                id = "screenshots_gallery",
+                category = HelpCategory.GETTING_STARTED_SHELF,
+                title = "Where are my screenshots?",
+                summary = "Find, view, share or export a game picture.",
+                body =
+                    listOf(
+                        "Use Capture during play when available. Open CARTVAULT → Screenshots for the " +
+                            "current player. Search by game or filter by console. Older captures may lack a " +
+                            "console label.",
+                        "Open the picture to view it full screen. Some older portrait captures are " +
+                            "automatically framed. Use Show original to see the borders. Sharing and export " +
+                            "keep the original image. Share sends a copy to an app you choose. " +
+                            "Export saves a PNG to your chosen location. Delete requires confirmation and has " +
+                            "no undo.",
+                        "If a picture is unavailable, keep the original and try another capture during " +
+                            "moving gameplay. Blank frames cannot recreate the original scene. Export important" +
+                            " pictures before clearing app data.",
+                    ),
+                relatedIds = listOf("cover_artwork", "managed_files"),
+                actions = listOf(HelpActionTarget.OPEN_CARTVAULT),
+            ),
+            HelpArticle(
+                id = "cartpatch_install",
+                category = HelpCategory.CONSOLE_MANAGEMENT,
+                title = "How do I install or repair a patched cartridge?",
+                summary = "Use an Xdelta, BPS, IPS or UPS patch offline.",
+                body =
+                    listOf(
+                        "Choose the base and patch in CARTPATCH. For ZIP or 7z choose the right patch." +
+                            " Check the exact base revision, console, format and storage, name the edition and " +
+                            "install. A recognised patch alone cannot prove a revision match.",
+                        "Keep the app open through verification and registration. A successful edition " +
+                            "appears separately with independent saves. If an input fails, check file access " +
+                            "and free space, then retry with the matching original.",
+                        "To update or repair, select the installed edition and check the replacement " +
+                            "inputs. Remove edition deletes its generated game and keeps its saves. Back up " +
+                            "progress first.",
+                    ),
+                relatedIds = listOf("cartpatch_files", "managed_files"),
+                actions = listOf(HelpActionTarget.OPEN_CARTVAULT),
+            ),
+            HelpArticle(
+                id = "riivolution_setup",
+                category = HelpCategory.CONSOLE_MANAGEMENT,
+                title = "How do I install a Wii Riivolution ZIP?",
+                summary = "Select a matching original, then choose the modification options.",
+                body =
+                    listOf(
+                        "In CARTVAULT → Wii — Riivolution select the original Wii cartridge and ZIP. Match " +
+                            "its region and revision. Choose the pack options, name the new cartridge and " +
+                            "install. Leave My Stuff disabled unless you intend to load that optional content.",
+                        "Read the installation report if files are missing. An empty optional overlay can " +
+                            "add nothing. A required missing file needs the correct package.",
+                        "After a successful launch you can remove the source ZIP if it is only the " +
+                            "installer. Keep a backup for reinstalling. Manage installed modifications in the " +
+                            "Wii screen. Keep the base game and installed package accessible.",
+                    ),
+                relatedIds = listOf("riivolution_files", "managed_files"),
+                actions = listOf(HelpActionTarget.OPEN_CARTVAULT),
+            ),
+            HelpArticle(
+                id = "vita_storage_touch",
+                category = HelpCategory.CONSOLE_MANAGEMENT,
+                title = "Can I remove a Vita installer?",
+                summary = "Check permanent installation and keep a recovery copy.",
+                body =
+                    listOf(
+                        "Open PlayStation Vita → Games and confirm the installed title launches after " +
+                            "reopening. Keep a backup of VPK, ZIP or PKG inputs. Only remove a redundant " +
+                            "installer when the installed title no longer needs that source.",
+                        "Keep firmware, fonts, licences, installed apps and supplementary data. A homebrew " +
+                            "port may depend on separate game assets. Removing them can prevent startup.",
+                        "Use the game screen for front touch and the separate rear touch area when " +
+                            "available. Test a supported interaction in the game. If a menu stays blank, report" +
+                            " the title and last visible screen.",
+                    ),
+                relatedIds = listOf("vita_port_data", "installation_and_readiness"),
+                actions = listOf(HelpActionTarget.OPEN_VITA_MANAGEMENT),
+            ),
+            HelpArticle(
+                id = "touch_recovery",
+                category = HelpCategory.GAMEPLAY_CONTROLLERS,
+                title = "How do I get touch controls back?",
+                summary = "Check connected pads, active layout and game focus.",
+                body =
+                    listOf(
+                        "Return focus to gameplay. Disconnect unused controllers and check the touch layout" +
+                            " in Controls. Reconnect one pad at a time and check the selected player. Save in " +
+                            "the game before restarting.",
+                        "For DS, 3DS or Wii U check Display and the screen shortcut where offered. Touch " +
+                            "the interactive screen. On Wii U choose TV, GamePad or both as supported.",
+                        "MotionArc describes a control layout. It does not guarantee native gyro or " +
+                            "accelerometer input. Native 3DS motion remains unverified.",
+                    ),
+                relatedIds = listOf("controller_scope", "motionarc_guide", "external_controllers"),
+                actions = listOf(HelpActionTarget.OPEN_CONTROLLERS),
+            ),
+            HelpArticle(
+                id = "safe_upgrade",
+                category = HelpCategory.SAFESAVE,
+                title = "How do I protect progress before upgrading?",
+                summary = "Keep native saves and verify your backup outside app storage.",
+                body =
+                    listOf(
+                        "Save inside the game, exit to Shelf and export a SafeSave backup. Keep a copy " +
+                            "outside the app. Check the player, cartridge and save type. A quick state may " +
+                            "depend on a specific engine version.",
+                        "Install a signed upgrade in place. If Android asks you to uninstall, stop and " +
+                            "check the package and signature. Restore only after checking the destination and " +
+                            "keeping a copy of current progress.",
+                        "For Dreamcast use Repair save links only when SafeSave offers it after " +
+                            "verification. It backs up the card and restores missing links. It cannot recover " +
+                            "overwritten game data.",
+                    ),
+                relatedIds = listOf("safesave_vmu", "safesave_recovery", "saves_vs_states"),
+            ),
+            HelpArticle(
+                id = "companion_tools",
+                category = HelpCategory.CARTLINK,
+                title = "How do I find a game and pin a training card?",
+                summary = "Choose an available companion and check its game or edition.",
+                body =
+                    listOf(
+                        "Look for FIGHTDEX, PokeDesk, SplitRecord, Arcade Scores, TrackRecords or " +
+                            "DeckBench in CARTLINK. Availability depends on the installed provider and player " +
+                            "permissions.",
+                        "Assign the cartridge, search or select the game manually, open the reference and " +
+                            "pin it. For supported combos select the training card and step through the inputs." +
+                            " Use floating or docked mode where there is room.",
+                        "Online services may ask you to sign in within the provider. An assignment does not" +
+                            " sign you in. For offline play keep compatible local packs and saved references.",
+                    ),
+                relatedIds = listOf("cartlink_mini", "cartlink_manual_assignment", "cartlink_security"),
+                actions = listOf(HelpActionTarget.OPEN_CARTLINK),
+            ),
+            HelpArticle(
+                id = "custom_dashboard",
+                category = HelpCategory.CARTLINK,
+                title = "How do I use a custom dashboard?",
+                summary = "Install a trusted compatible pack and review its permissions.",
+                body =
+                    listOf(
+                        "Open CARTLINK management, select the package and review what it can access before " +
+                            "installing. Assign the companion to the game. Pin the supported instruments and " +
+                            "use Mini for routine actions.",
+                        "Check the player and cartridge before replacing a pack. Keep the original package." +
+                            " A local dashboard can work offline while network-backed content may be " +
+                            "unavailable.",
+                    ),
+                relatedIds = listOf("companion_tools", "cartlink_mini"),
+                actions = listOf(HelpActionTarget.OPEN_CARTLINK),
+            ),
+            HelpArticle(
+                id = "gem_discover",
+                category = HelpCategory.GETTING_STARTED_SHELF,
+                title = "How do I choose a game in GEM?",
+                summary = "Use GemFinder, Catalogue and Game Intelligence.",
+                body =
+                    listOf(
+                        "Open GEM → Discover. Try GemFinder for suggestions or Catalogue to browse and " +
+                            "filter releases. Use Game Intelligence to match a cartridge to the right edition.",
+                        "Review the title, console and serial when available before confirming a match. If " +
+                            "the catalogue fails to load, retry or check Manage GEM. Your games and saves " +
+                            "remain separate.",
+                    ),
+                relatedIds = listOf("gem_player", "cartridge_management"),
+            ),
+            HelpArticle(
+                id = "gem_player",
+                category = HelpCategory.GETTING_STARTED_SHELF,
+                title = "Where are my ratings and play history?",
+                summary = "Use My Collection and Player in GEM.",
+                body =
+                    listOf(
+                        "My Gems orders your installed, rated games by score. My Ratings lets you review " +
+                            "saved scores and DeckFit. Confirm the active player before editing.",
+                        "Achievements shows recorded milestones. Player Activity shows tracked sessions, " +
+                            "recent and most played games and play time. Search All games by title or " +
+                            "console. Removed cartridges still count towards historical totals. Missing " +
+                            "history cannot be inferred from a save file. " +
+                            "Use Manage GEM for preferences and catalogue management.",
+                        "In Catalogue open Web search & homebrew. Enter a topic, choose All sources, My Sources " +
+                            "or Homebrew, then select Search. Add a console to narrow the query. Under My Sources, " +
+                            "choose Add website and enter a name and " +
+                            "HTTPS address. Optional search addresses need {query}. Otherwise Search " +
+                            "uses Google with a site filter. Use My Sources to " +
+                            "open or search a site in your browser. The menu beside each source lets you " +
+                            "edit or remove it. Curated Homebrew links stay separate.",
+                    ),
+                relatedIds = listOf("gem_discover", "profiles_switching"),
             ),
             HelpArticle(
                 id = "reporting_a_problem",
@@ -1555,16 +2022,20 @@ internal object HelpCentreCatalog {
         category: HelpCategory? = null,
     ): List<HelpArticle> {
         val q = query.trim().lowercase(Locale.ROOT)
-        return articles.filter { article ->
-            (category == null || article.category == category) &&
-                (
-                    q.isEmpty() ||
-                        article.title.lowercase(Locale.ROOT).contains(q) ||
-                        article.summary.lowercase(Locale.ROOT).contains(q) ||
-                        article.category.title.lowercase(Locale.ROOT).contains(q) ||
-                        article.keywords.any { it.lowercase(Locale.ROOT).contains(q) } ||
-                        article.body.any { it.lowercase(Locale.ROOT).contains(q) }
-                )
-        }
+        val terms = q.split(Regex("\\s+"))
+        val candidates = articles.filter { category == null || it.category == category }
+        if (q.isEmpty()) return candidates
+        val partial = mutableListOf<HelpArticle>()
+        val exact =
+            candidates.filter { article ->
+                val fields =
+                    listOf(article.title, article.summary, article.category.title) + article.keywords + article.body
+
+                fun contains(term: String) = fields.any { it.contains(term, ignoreCase = true) }
+                val match = contains(q)
+                if (!match && terms.size > 1 && terms.all(::contains)) partial.add(article)
+                match
+            }
+        return exact + partial
     }
 }

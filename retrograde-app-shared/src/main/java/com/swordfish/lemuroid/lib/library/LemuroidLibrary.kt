@@ -19,6 +19,7 @@
 
 package com.swordfish.lemuroid.lib.library
 
+import android.net.Uri
 import androidx.room.withTransaction
 import com.swordfish.lemuroid.lib.bios.BiosManager
 import com.swordfish.lemuroid.lib.library.covers.CustomCoverManager
@@ -33,6 +34,8 @@ import com.swordfish.lemuroid.lib.storage.RomFiles
 import com.swordfish.lemuroid.lib.storage.StorageFile
 import com.swordfish.lemuroid.lib.storage.StorageProvider
 import com.swordfish.lemuroid.lib.storage.StorageProviderRegistry
+import com.swordfish.lemuroid.lib.storage.local.ArchiveEntryUri
+import com.swordfish.lemuroid.lib.storage.local.ArchiveReader
 import com.swordfish.lemuroid.lib.storage.scanner.NextGenDiscIdentity
 import com.swordfish.lemuroid.lib.storage.scanner.SerialScanner
 import dagger.Lazy
@@ -60,6 +63,7 @@ class LemuroidLibrary(
         val relocations: List<CartridgeSourceMatch.Relocation> = emptyList(),
         val unrecognizedSevenZip: Int = 0,
         val excludedByPolicy: Int = 0,
+        val deferredArchives: String = "",
     )
 
     /**
@@ -85,12 +89,39 @@ class LemuroidLibrary(
         val startedAtMs = maxOf(System.currentTimeMillis(), (previousGames.maxOfOrNull { it.lastIndexedAt } ?: 0L) + 1)
         val before = previousGames.map { it.systemId to it.fileUri }.toSet()
         val staged = mutableListOf<Pair<StorageProvider, ScanEntry>>()
+        val deferred = mutableMapOf<String, Int>()
+        val deferredSources = mutableSetOf<String>()
         val metadata = gameMetadataProvider.get()
         onPhase("permission_enumeration")
         for (provider in storageProviderRegistry.get().enabledProviders) {
             provider.listBaseStorageFiles().collect { files ->
                 onPhase("archive_expansion")
-                val expanded = files.flatMap(provider::expandArchiveEntries)
+                val expanded =
+                    files.flatMap { source ->
+                        currentCoroutineContext().ensureActive()
+                        try {
+                            provider.expandArchiveEntries(source)
+                        } catch (e: Exception) {
+                            currentCoroutineContext().ensureActive()
+                            if (!ArchiveReader.isArchiveName(
+                                    source.name,
+                                )
+                            ) {
+                                throw e
+                            }
+                            val reason =
+                                when (e) {
+                                    is ArchiveReader.Failure -> e.stage
+                                    is SecurityException -> "document access"
+                                    is java.io.IOException -> "archive integrity or structure"
+                                    is IllegalArgumentException -> "member validation"
+                                    else -> throw e
+                                }
+                            deferredSources += ArchiveEntryUri.source(source.uri).toString()
+                            deferred[reason] = (deferred[reason] ?: 0) + 1
+                            emptyList()
+                        }
+                    }
                 onPhase("disc_identification")
                 val grouped = StorageFilesMerger.mergeDataFiles(provider, expanded)
                 for (file in grouped) {
@@ -142,7 +173,22 @@ class LemuroidLibrary(
                 // Re-read player metadata at commit time, so edits made during
                 // slow provider enumeration cannot be replaced by stale copies.
                 val current = retrogradedb.gameDao().selectShelfGames().first()
-                val games = entries.filterIsInstance<ScanEntry.GameFile>()
+                val removed =
+                    retrogradedb.retiredCartridgeDao().selectAll().filter {
+                        it.removedFiles != null
+                    }.map { it.fileUri }.toSet()
+                val games =
+                    entries.filterIsInstance<ScanEntry.GameFile>().filterNot { candidate ->
+                        val uri = candidate.game.fileUri
+                        uri in removed ||
+                            removed.any { old ->
+                                old.substringAfter('#', "") == uri.substringAfter('#', "") &&
+                                    CartridgeSourceMatch.sameDocument(
+                                        old.substringBefore('#'),
+                                        uri.substringBefore('#'),
+                                    )
+                            }
+                    }
                 val refreshed =
                     games.map {
                         buildScanEntry(
@@ -164,7 +210,10 @@ class LemuroidLibrary(
                     }.map { it.game.cartridgeId }.toSet()
                 handleExistingEntries(existing, startedAtMs)
                 handleNewGames(added, startedAtMs)
-                val moves = reconcileVerifiedSourceChanges(current, startedAtMs)
+                // Enumeration succeeded. Only the failed containers are opaque. Exclude their
+                // prior owners from both relocation and retirement without marking them as scanned.
+                val protectedIds = deferredOwners(deferredSources, current)
+                val moves = reconcileVerifiedSourceChanges(current, startedAtMs, protectedIds)
                 onPhase("retired_identity_recovery")
                 val recovered = reconcileVerifiedRetiredCartridges(current, startedAtMs)
                 // Reconciliation needs all arrivals to establish uniqueness. Discard only
@@ -180,12 +229,12 @@ class LemuroidLibrary(
                     excludedDiscoveries = declined.size
                 }
                 onPhase("database_cleanup")
-                retireAndRemoveDeletedGames(startedAtMs)
-                removeDeletedDataFiles(startedAtMs)
+                retireAndRemoveDeletedGames(startedAtMs, protectedIds)
+                removeDeletedDataFiles(startedAtMs, protectedIds)
                 moves + recovered
             }
         onPhase("bios_cleanup")
-        removeDeletedBios(startedAtMs)
+        if (deferred.isEmpty()) removeDeletedBios(startedAtMs)
         val after =
             retrogradedb.gameDao().selectShelfGames().first()
                 .map { it.systemId to it.fileUri }.toSet()
@@ -193,7 +242,8 @@ class LemuroidLibrary(
         return IndexSummary(
             added = (after - before).size,
             removed = (before - after).size,
-            skipped = skipped + excludedDiscoveries,
+            skipped = skipped + excludedDiscoveries + deferred.values.sum(),
+            deferredArchives = deferred.entries.joinToString { "${it.value} × ${it.key}" },
             discProblems = discProblems,
             unrecognizedSevenZip = unrecognizedSevenZip,
             excludedByPolicy = excludedDiscoveries,
@@ -204,9 +254,15 @@ class LemuroidLibrary(
     private suspend fun reconcileVerifiedSourceChanges(
         before: List<Game>,
         scannedAt: Long,
+        protectedIds: Set<Int>,
     ): List<CartridgeSourceMatch.Relocation> {
         val now = retrogradedb.gameDao().selectShelfGames().first()
-        val relocations = CartridgeSourceMatch.uniqueRelocations(before, now, scannedAt)
+        val relocations =
+            CartridgeSourceMatch.uniqueRelocations(
+                before,
+                now,
+                scannedAt,
+            ).filterNot { it.gameId in protectedIds }
         if (relocations.isEmpty()) return emptyList()
         val byOldId = before.associateBy { it.id }
         val byUri = now.associateBy { it.fileUri }
@@ -237,7 +293,7 @@ class LemuroidLibrary(
         before: List<Game>,
         scannedAt: Long,
     ): List<CartridgeSourceMatch.Relocation> {
-        val retired = retrogradedb.retiredCartridgeDao().selectAll()
+        val retired = retrogradedb.retiredCartridgeDao().selectAll().filter { it.removedFiles == null }
         if (retired.isEmpty()) return emptyList()
         val scanned = retrogradedb.gameDao().selectShelfGames().first()
         val matches = CartridgeSourceMatch.uniqueRetiredMatches(retired, before, scanned, scannedAt)
@@ -543,17 +599,50 @@ class LemuroidLibrary(
         )
     }
 
-    private fun removeDeletedDataFiles(startedAtMs: Long) {
+    private fun deferredOwners(
+        sources: Set<String>,
+        current: List<Game>,
+    ): Set<Int> {
+        if (sources.isEmpty()) return emptySet()
+        val documents = sources.mapNotNull(CartridgeSourceMatch::documentIdentity).toSet()
+
+        fun unavailable(uri: String): Boolean {
+            val container = ArchiveEntryUri.source(Uri.parse(uri)).toString()
+            return container in sources ||
+                (documents.isNotEmpty() && CartridgeSourceMatch.documentIdentity(container) in documents)
+        }
+
+        val owners = mutableSetOf<Int>()
+        current.forEach { if (unavailable(it.fileUri)) owners += it.id }
+        retrogradedb.dataFileDao().selectAll().forEach { if (unavailable(it.fileUri)) owners += it.gameId }
+        return owners
+    }
+
+    private fun removeDeletedDataFiles(
+        startedAtMs: Long,
+        protectedIds: Set<Int>,
+    ) {
         Timber.d("Deleting data files from db before: $startedAtMs")
-        val dataFiles = retrogradedb.dataFileDao().selectByLastIndexedAtLessThan(startedAtMs)
+        val dataFiles =
+            retrogradedb.dataFileDao().selectByLastIndexedAtLessThan(startedAtMs).filterNot {
+                it.gameId in protectedIds || it.path == "cartvault-installed"
+            }
         retrogradedb.dataFileDao().delete(dataFiles)
     }
 
-    private fun retireAndRemoveDeletedGames(startedAtMs: Long) {
+    private fun retireAndRemoveDeletedGames(
+        startedAtMs: Long,
+        protectedIds: Set<Int>,
+    ) {
         val games =
             retrogradedb.gameDao().selectByLastIndexedAtLessThan(startedAtMs)
                 .filterNot {
-                    com.swordfish.lemuroid.lib.game.rii.Riivolution.installed(it) ||
+                    it.id in protectedIds || it.fileUri.contains("/cartvault-installed/${it.cartridgeId}/") ||
+                        com.swordfish.lemuroid.lib.game.rii.Riivolution.installed(it) ||
+                        (
+                            it.fileName.startsWith("edition-${it.cartridgeId}.") &&
+                                it.fileUri.contains("/cartpatch/${it.cartridgeId}/")
+                        ) ||
                         it.systemId == SystemID.PLAYSTATION_VITA.dbname &&
                         it.fileUri.startsWith("cartdeck-vita://title/")
                 }

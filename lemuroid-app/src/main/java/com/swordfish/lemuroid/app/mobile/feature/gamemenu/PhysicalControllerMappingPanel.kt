@@ -57,7 +57,8 @@ internal fun PhysicalControllerMappingPanel(
     portCapacity: Int = 16,
     outputLabel: (Int) -> String? = { null },
     perCartridge: Boolean = false,
-    onScope: (Boolean) -> Unit = {},
+    consoleDefault: Boolean = false,
+    customised: Boolean = false,
     onUseDevice: () -> Unit = {},
     captureHatBindings: Boolean = true,
     pressAssignment: ControllerPressAssignment,
@@ -167,7 +168,11 @@ internal fun PhysicalControllerMappingPanel(
         Text(selected.name, style = MaterialTheme.typography.titleMedium)
         Text("$portLabel · ${devices.size} connected", style = MaterialTheme.typography.bodySmall)
         Text(
-            if (perCartridge) "Mapping: This cartridge" else "Mapping: Device default",
+            when {
+                consoleDefault -> "Console default"
+                perCartridge -> "This cartridge"
+                else -> "Device default"
+            } + if (perCartridge) (if (customised) " · Customised" else " · Inherited") else "",
             style = MaterialTheme.typography.bodySmall,
         )
         if (pressAssignment.waiting) {
@@ -339,6 +344,24 @@ internal fun PhysicalControllerMappingPanel(
             enabled = draft != null && !capturing && draft.conflict == null,
             onSelect = { sourceToEdit = it },
         )
+        GameMenuLink(if (showMappings) "Hide current mappings" else "View current mappings", enabled = !capturing) {
+            showMappings = !showMappings
+        }
+        if (showMappings) {
+            Text("Current mappings", style = MaterialTheme.typography.titleMedium)
+        }
+        if (showMappings) {
+            mappingKeys.forEach { original ->
+                val source = bindings.entries.firstOrNull { it.value == original.keyCode }?.key
+                GameMenuLink(
+                    "${targetName(original.keyCode)} ← ${source?.let(::physicalName) ?: "Unassigned"}" +
+                        if (source in held) " ● pressed" else "",
+                    enabled = !capturing && draft?.conflict == null,
+                ) {
+                    onCapture(selected.id, original.keyCode)
+                }
+            }
+        }
         GameMenuLink(if (testing) "Close input tester" else "Test buttons, sticks and triggers") { testing = !testing }
         if (testing) {
             GameMenuLink(if (showDiagnostics) "Hide raw input details" else "Advanced input details") {
@@ -408,19 +431,21 @@ internal fun PhysicalControllerMappingPanel(
                 confirmButton = { TextButton(onClick = { sourceToEdit = null }) { Text("Cancel") } },
             )
         }
-        GameMenuLink("Configure universal menu shortcut", enabled = draft?.dirty != true) {
-            context.startActivity(
-                Intent(context, GamePadShortcutBindingActivity::class.java)
-                    .putExtra(ShortcutBindingUpdater.REQUEST_DEVICE, selected)
-                    .putExtra(ShortcutBindingUpdater.REQUEST_SHORTCUT_TYPE, GameShortcutType.MENU.name),
-            )
-        }
-        GameMenuLink("Configure screenshot shortcut", enabled = draft?.dirty != true) {
-            context.startActivity(
-                Intent(context, GamePadShortcutBindingActivity::class.java)
-                    .putExtra(ShortcutBindingUpdater.REQUEST_DEVICE, selected)
-                    .putExtra(ShortcutBindingUpdater.REQUEST_SHORTCUT_TYPE, GameShortcutType.SCREENSHOT.name),
-            )
+        if (testing && showDiagnostics) {
+            GameMenuLink("Configure universal menu shortcut", enabled = draft?.dirty != true) {
+                context.startActivity(
+                    Intent(context, GamePadShortcutBindingActivity::class.java)
+                        .putExtra(ShortcutBindingUpdater.REQUEST_DEVICE, selected)
+                        .putExtra(ShortcutBindingUpdater.REQUEST_SHORTCUT_TYPE, GameShortcutType.MENU.name),
+                )
+            }
+            GameMenuLink("Configure screenshot shortcut", enabled = draft?.dirty != true) {
+                context.startActivity(
+                    Intent(context, GamePadShortcutBindingActivity::class.java)
+                        .putExtra(ShortcutBindingUpdater.REQUEST_DEVICE, selected)
+                        .putExtra(ShortcutBindingUpdater.REQUEST_SHORTCUT_TYPE, GameShortcutType.SCREENSHOT.name),
+                )
+            }
         }
         GameMenuLink(if (helpOpen) "Hide mapping help" else "Mapping help") { helpOpen = !helpOpen }
         if (helpOpen) {
@@ -472,15 +497,27 @@ internal fun PhysicalControllerMappingPanel(
         val modeName = if (bindings == defaults) "Console Authentic" else "Custom"
         val modeStatus = if (draft?.dirty == true) " (unsaved)" else ""
         Text("Mode: $modeName$modeStatus")
-        Text(if (perCartridge) "Mapping source: this cartridge" else "Mapping source: device default")
         if (cartridge != null) {
             GameMenuLink(
-                if (perCartridge) "Edit device default" else "Edit this cartridge override",
-                enabled = !editing,
-            ) {
-                onScope(!perCartridge)
+                if (consoleDefault)"Reset to device defaults" else "Reset cartridge to console defaults",
+                enabled = !editing && customised,
+                onClick = onUseDevice,
+            )
+        }
+        if (showMappings && draft != null && !capturing && draft.conflict == null) {
+            for ((first, second) in listOf(
+                KeyEvent.KEYCODE_BUTTON_A to KeyEvent.KEYCODE_BUTTON_B,
+                KeyEvent.KEYCODE_BUTTON_X to KeyEvent.KEYCODE_BUTTON_Y,
+            )) {
+                if (first in bindings && second in bindings && bindings[first] != bindings[second]) {
+                    GameMenuLink(if (first == KeyEvent.KEYCODE_BUTTON_A)"Swap A / B" else "Swap X / Y") {
+                        onReset(
+                            bindings +
+                                mapOf(first to bindings.getValue(second), second to bindings.getValue(first)),
+                        )
+                    }
+                }
             }
-            GameMenuLink("Use device default for this cartridge", enabled = !editing, onClick = onUseDevice)
         }
         if (testing) {
             Text("Input test: ${probe.lastEvent}")
@@ -522,12 +559,6 @@ internal fun PhysicalControllerMappingPanel(
             GameMenuLink("Swap two buttons", onClick = onStartSwap)
         }
         message?.let { Text(it) }
-        GameMenuLink(if (showMappings) "Hide current mappings" else "View current mappings", enabled = !capturing) {
-            showMappings = !showMappings
-        }
-        if (showMappings) {
-            Text("Current mappings", style = MaterialTheme.typography.titleMedium)
-        }
         val step = guidedIndex
         if (step == null && showMappings) {
             GameMenuLink("Start guided mapping", enabled = !editing && mappingKeys.isNotEmpty()) {
@@ -568,22 +599,17 @@ internal fun PhysicalControllerMappingPanel(
                 guidedIndex = null
             }
         }
-        if (showMappings) {
-            mappingKeys.forEach { original ->
-                val source = bindings.entries.firstOrNull { it.value == original.keyCode }?.key
-                GameMenuLink(
-                    "${targetName(original.keyCode)} ← ${source?.let(::physicalName) ?: "Unassigned"}" +
-                        if (source in held) " ● pressed" else "",
-                    enabled = !capturing && draft?.conflict == null,
-                ) {
-                    onCapture(selected.id, original.keyCode)
-                }
-            }
-        }
         Text("Profile tools", style = MaterialTheme.typography.titleMedium)
         if (draft != null) {
             ControllerMappingTemplatesPanel(
-                scope = if (perCartridge) MappingScope.CARTRIDGE_OVERRIDE else MappingScope.PHYSICAL_DEVICE_DEFAULT,
+                scope =
+                    if (consoleDefault) {
+                        MappingScope.CONSOLE_DEFAULT
+                    } else if (perCartridge) {
+                        MappingScope.CARTRIDGE_OVERRIDE
+                    } else {
+                        MappingScope.PHYSICAL_DEVICE_DEFAULT
+                    },
                 saved = draft.savedBindings,
                 current = bindings,
                 available = (hardware.keys + observed).filter(ControllerHardwareProfile::bindable).toSet(),

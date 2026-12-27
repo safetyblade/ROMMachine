@@ -1,0 +1,1356 @@
+{
+  "schema": "cartdeck.carty.expansion.v1",
+  "coordinateSystem": "100x100 body/face canvas, 24x24 icon and decal; decal anchor 65,69",
+  "layerOrder": [
+    "background",
+    "rear-accessory",
+    "body",
+    "expression",
+    "decal",
+    "front-accessory"
+  ],
+  "colourRoles": {
+    "shell": "#B7A2DC",
+    "accent": "#6D568E",
+    "ink": "#252138",
+    "light": "#E7FFE9"
+  },
+  "components": {
+    "body": [
+      {
+        "id": "C06_TRAINING_CART",
+        "label": "Training Cart",
+        "symbol": "body-training-cart",
+        "viewBox": "0 0 100 100",
+        "source": "bodies/body-training-cart.svg"
+      },
+      {
+        "id": "C06_WISP_CART",
+        "label": "Wisp Cart",
+        "symbol": "body-wisp-cart",
+        "viewBox": "0 0 100 100",
+        "source": "bodies/body-wisp-cart.svg"
+      },
+      {
+        "id": "C06_JUKEBOX_CART",
+        "label": "Jukebox Cart",
+        "symbol": "body-jukebox-cart",
+        "viewBox": "0 0 100 100",
+        "source": "bodies/body-jukebox-cart.svg"
+      },
+      {
+        "id": "C06_BELT_CART",
+        "label": "Belt Cart",
+        "symbol": "body-belt-cart",
+        "viewBox": "0 0 100 100",
+        "source": "bodies/body-belt-cart.svg"
+      },
+      {
+        "id": "C06_SPEED_CAB",
+        "label": "Speed Cab",
+        "symbol": "body-speed-cab",
+        "viewBox": "0 0 100 100",
+        "source": "bodies/body-speed-cab.svg"
+      },
+      {
+        "id": "C06_FIELD_CART",
+        "label": "Field Cart",
+        "symbol": "body-field-cart",
+        "viewBox": "0 0 100 100",
+        "source": "bodies/body-field-cart.svg"
+      },
+      {
+        "id": "C06_COACH_CART",
+        "label": "Coach Cart",
+        "symbol": "body-coach-cart",
+        "viewBox": "0 0 100 100",
+        "source": "bodies/body-coach-cart.svg"
+      },
+      {
+        "id": "C06_ARCHIVE_CART",
+        "label": "Archive Cart",
+        "symbol": "body-archive-cart",
+        "viewBox": "0 0 100 100",
+        "source": "bodies/body-archive-cart.svg"
+      },
+      {
+        "id": "C06_BOSS_CART",
+        "label": "Boss Cart",
+        "symbol": "body-boss-cart",
+        "viewBox": "0 0 100 100",
+        "source": "bodies/body-boss-cart.svg"
+      }
+    ],
+    "expression": [
+      {
+        "id": "C06_RESOLVE",
+        "label": "Resolved",
+        "symbol": "expression-resolve",
+        "viewBox": "0 0 100 100",
+        "source": "expressions/expression-resolve.svg"
+      },
+      {
+        "id": "C06_SPECTRAL_GRIN",
+        "label": "Sneaky grin",
+        "symbol": "expression-spectral-grin",
+        "viewBox": "0 0 100 100",
+        "source": "expressions/expression-spectral-grin.svg"
+      },
+      {
+        "id": "C06_COOL_SMILE",
+        "label": "Cool smile",
+        "symbol": "expression-cool-smile",
+        "viewBox": "0 0 100 100",
+        "source": "expressions/expression-cool-smile.svg"
+      },
+      {
+        "id": "C06_TITLE_SHOUT",
+        "label": "Title shout",
+        "symbol": "expression-title-shout",
+        "viewBox": "0 0 100 100",
+        "source": "expressions/expression-title-shout.svg"
+      },
+      {
+        "id": "C06_HYPER",
+        "label": "Hyper",
+        "symbol": "expression-hyper",
+        "viewBox": "0 0 100 100",
+        "source": "expressions/expression-hyper.svg"
+      },
+      {
+        "id": "C06_GAME_FACE",
+        "label": "Game face",
+        "symbol": "expression-game-face",
+        "viewBox": "0 0 100 100",
+        "source": "expressions/expression-game-face.svg"
+      },
+      {
+        "id": "C06_STRATEGIST",
+        "label": "Strategist",
+        "symbol": "expression-strategist",
+        "viewBox": "0 0 100 100",
+        "source": "expressions/expression-strategist.svg"
+      },
+      {
+        "id": "C06_TEAM_CHEER",
+        "label": "Team cheer",
+        "symbol": "expression-team-cheer",
+        "viewBox": "0 0 100 100",
+        "source": "expressions/expression-team-cheer.svg"
+      },
+      {
+        "id": "C06_HIGH_STAKES",
+        "label": "High stakes",
+        "symbol": "expression-high-stakes",
+        "viewBox": "0 0 100 100",
+        "source": "expressions/expression-high-stakes.svg"
+      }
+    ],
+    "accessory": [
+      {
+        "id": "C06_ENERGY_ARC",
+        "label": "Training energy arc",
+        "symbol": "accessory-energy-arc",
+        "viewBox": "0 0 100 100",
+        "source": "accessories/accessory-energy-arc.svg",
+        "plane": "rear"
+      },
+      {
+        "id": "C06_SPOOK_LANTERN",
+        "label": "Spirit lantern",
+        "symbol": "accessory-spook-lantern",
+        "viewBox": "0 0 100 100",
+        "source": "accessories/accessory-spook-lantern.svg",
+        "plane": "front"
+      },
+      {
+        "id": "C06_LOUNGE_HEADSET",
+        "label": "Lounge headset",
+        "symbol": "accessory-lounge-headset",
+        "viewBox": "0 0 100 100",
+        "source": "accessories/accessory-lounge-headset.svg",
+        "plane": "front"
+      },
+      {
+        "id": "C06_CHAMP_BELT",
+        "label": "Championship belt",
+        "symbol": "accessory-champ-belt",
+        "viewBox": "0 0 100 100",
+        "source": "accessories/accessory-champ-belt.svg",
+        "plane": "front"
+      },
+      {
+        "id": "C06_COMBO_GAUNTLETS",
+        "label": "Combo gauntlets",
+        "symbol": "accessory-combo-gauntlets",
+        "viewBox": "0 0 100 100",
+        "source": "accessories/accessory-combo-gauntlets.svg",
+        "plane": "front"
+      },
+      {
+        "id": "C06_MOD_METER",
+        "label": "Mod meter",
+        "symbol": "accessory-mod-meter",
+        "viewBox": "0 0 100 100",
+        "source": "accessories/accessory-mod-meter.svg",
+        "plane": "rear"
+      },
+      {
+        "id": "C06_KART_FIN",
+        "label": "Kart fin",
+        "symbol": "accessory-kart-fin",
+        "viewBox": "0 0 100 100",
+        "source": "accessories/accessory-kart-fin.svg",
+        "plane": "rear"
+      },
+      {
+        "id": "C06_FARE_SIGN",
+        "label": "Fare sign",
+        "symbol": "accessory-fare-sign",
+        "viewBox": "0 0 100 100",
+        "source": "accessories/accessory-fare-sign.svg",
+        "plane": "front"
+      },
+      {
+        "id": "C06_STREET_BAND",
+        "label": "Street captain band",
+        "symbol": "accessory-street-band",
+        "viewBox": "0 0 100 100",
+        "source": "accessories/accessory-street-band.svg",
+        "plane": "front"
+      },
+      {
+        "id": "C06_SUN_SHADE",
+        "label": "Beach shade",
+        "symbol": "accessory-sun-shade",
+        "viewBox": "0 0 100 100",
+        "source": "accessories/accessory-sun-shade.svg",
+        "plane": "front"
+      },
+      {
+        "id": "C06_COURT_BALL",
+        "label": "Court ball",
+        "symbol": "accessory-court-ball",
+        "viewBox": "0 0 100 100",
+        "source": "accessories/accessory-court-ball.svg",
+        "plane": "front"
+      },
+      {
+        "id": "C06_IMPACT_GUARD",
+        "label": "Impact guard",
+        "symbol": "accessory-impact-guard",
+        "viewBox": "0 0 100 100",
+        "source": "accessories/accessory-impact-guard.svg",
+        "plane": "rear"
+      },
+      {
+        "id": "C06_COACH_CLIPBOARD",
+        "label": "Coach clipboard",
+        "symbol": "accessory-coach-clipboard",
+        "viewBox": "0 0 100 100",
+        "source": "accessories/accessory-coach-clipboard.svg",
+        "plane": "front"
+      },
+      {
+        "id": "C06_OVAL_FOOTY",
+        "label": "Oval football",
+        "symbol": "accessory-oval-footy",
+        "viewBox": "0 0 100 100",
+        "source": "accessories/accessory-oval-footy.svg",
+        "plane": "front"
+      },
+      {
+        "id": "C06_CRICKET_BAT",
+        "label": "Willow bat",
+        "symbol": "accessory-cricket-bat",
+        "viewBox": "0 0 100 100",
+        "source": "accessories/accessory-cricket-bat.svg",
+        "plane": "front"
+      },
+      {
+        "id": "C06_HANDBALL",
+        "label": "Indoor handball",
+        "symbol": "accessory-handball",
+        "viewBox": "0 0 100 100",
+        "source": "accessories/accessory-handball.svg",
+        "plane": "front"
+      },
+      {
+        "id": "C06_RIVAL_RACKET",
+        "label": "Tennis racket",
+        "symbol": "accessory-rival-racket",
+        "viewBox": "0 0 100 100",
+        "source": "accessories/accessory-rival-racket.svg",
+        "plane": "front"
+      },
+      {
+        "id": "C06_CITY_RADIO",
+        "label": "City radio",
+        "symbol": "accessory-city-radio",
+        "viewBox": "0 0 100 100",
+        "source": "accessories/accessory-city-radio.svg",
+        "plane": "front"
+      },
+      {
+        "id": "C06_PACE_NOTES",
+        "label": "Pace-note book",
+        "symbol": "accessory-pace-notes",
+        "viewBox": "0 0 100 100",
+        "source": "accessories/accessory-pace-notes.svg",
+        "plane": "front"
+      },
+      {
+        "id": "C06_DECK_FAN",
+        "label": "Card fan",
+        "symbol": "accessory-deck-fan",
+        "viewBox": "0 0 100 100",
+        "source": "accessories/accessory-deck-fan.svg",
+        "plane": "front"
+      },
+      {
+        "id": "C06_ARCADE_SHIELD",
+        "label": "Arcade shield",
+        "symbol": "accessory-arcade-shield",
+        "viewBox": "0 0 100 100",
+        "source": "accessories/accessory-arcade-shield.svg",
+        "plane": "rear"
+      },
+      {
+        "id": "C06_BOSS_CREST",
+        "label": "Boss crest",
+        "symbol": "accessory-boss-crest",
+        "viewBox": "0 0 100 100",
+        "source": "accessories/accessory-boss-crest.svg",
+        "plane": "rear"
+      }
+    ],
+    "decal": [
+      {
+        "id": "C06_ASCENSION_SEAL",
+        "label": "Ascension seal",
+        "symbol": "decal-ascension-seal",
+        "viewBox": "0 0 24 24",
+        "source": "decals/decal-ascension-seal.svg"
+      },
+      {
+        "id": "C06_PHANTOM_SPIRIT_SEAL",
+        "label": "Phantom Spirit seal",
+        "symbol": "decal-phantom-spirit-seal",
+        "viewBox": "0 0 24 24",
+        "source": "decals/decal-phantom-spirit-seal.svg"
+      },
+      {
+        "id": "C06_ROXY_RETRO_LOUNGE_SEAL",
+        "label": "Roxy Retro Lounge seal",
+        "symbol": "decal-roxy-retro-lounge-seal",
+        "viewBox": "0 0 24 24",
+        "source": "decals/decal-roxy-retro-lounge-seal.svg"
+      },
+      {
+        "id": "C06_RING_GENERAL_SEAL",
+        "label": "Ring General seal",
+        "symbol": "decal-ring-general-seal",
+        "viewBox": "0 0 24 24",
+        "source": "decals/decal-ring-general-seal.svg"
+      },
+      {
+        "id": "C06_FINAL_ROUND_SEAL",
+        "label": "Final Round seal",
+        "symbol": "decal-final-round-seal",
+        "viewBox": "0 0 24 24",
+        "source": "decals/decal-final-round-seal.svg"
+      },
+      {
+        "id": "C06_REMIX_LAB_SEAL",
+        "label": "Remix Lab seal",
+        "symbol": "decal-remix-lab-seal",
+        "viewBox": "0 0 24 24",
+        "source": "decals/decal-remix-lab-seal.svg"
+      },
+      {
+        "id": "C06_KART_WORKSHOP_SEAL",
+        "label": "Kart Workshop seal",
+        "symbol": "decal-kart-workshop-seal",
+        "viewBox": "0 0 24 24",
+        "source": "decals/decal-kart-workshop-seal.svg"
+      },
+      {
+        "id": "C06_FARE_RUSH_SEAL",
+        "label": "Fare Rush seal",
+        "symbol": "decal-fare-rush-seal",
+        "viewBox": "0 0 24 24",
+        "source": "decals/decal-fare-rush-seal.svg"
+      },
+      {
+        "id": "C06_STREET_FIVE_SEAL",
+        "label": "Street Five seal",
+        "symbol": "decal-street-five-seal",
+        "viewBox": "0 0 24 24",
+        "source": "decals/decal-street-five-seal.svg"
+      },
+      {
+        "id": "C06_BEACH_LEAGUE_SEAL",
+        "label": "Beach League seal",
+        "symbol": "decal-beach-league-seal",
+        "viewBox": "0 0 24 24",
+        "source": "decals/decal-beach-league-seal.svg"
+      },
+      {
+        "id": "C06_BUZZER_BEATER_SEAL",
+        "label": "Buzzer Beater seal",
+        "symbol": "decal-buzzer-beater-seal",
+        "viewBox": "0 0 24 24",
+        "source": "decals/decal-buzzer-beater-seal.svg"
+      },
+      {
+        "id": "C06_IMPACT_YARD_SEAL",
+        "label": "Impact Yard seal",
+        "symbol": "decal-impact-yard-seal",
+        "viewBox": "0 0 24 24",
+        "source": "decals/decal-impact-yard-seal.svg"
+      },
+      {
+        "id": "C06_SURVIVOR_ACADEMY_SEAL",
+        "label": "Survivor Academy seal",
+        "symbol": "decal-survivor-academy-seal",
+        "viewBox": "0 0 24 24",
+        "source": "decals/decal-survivor-academy-seal.svg"
+      },
+      {
+        "id": "C06_OVAL_LEGENDS_SEAL",
+        "label": "Oval Legends seal",
+        "symbol": "decal-oval-legends-seal",
+        "viewBox": "0 0 24 24",
+        "source": "decals/decal-oval-legends-seal.svg"
+      },
+      {
+        "id": "C06_LAST_OVER_SEAL",
+        "label": "Last Over seal",
+        "symbol": "decal-last-over-seal",
+        "viewBox": "0 0 24 24",
+        "source": "decals/decal-last-over-seal.svg"
+      },
+      {
+        "id": "C06_COUNTER_ATTACK_SEAL",
+        "label": "Counter Attack seal",
+        "symbol": "decal-counter-attack-seal",
+        "viewBox": "0 0 24 24",
+        "source": "decals/decal-counter-attack-seal.svg"
+      },
+      {
+        "id": "C06_BASELINE_RIVAL_SEAL",
+        "label": "Baseline Rival seal",
+        "symbol": "decal-baseline-rival-seal",
+        "viewBox": "0 0 24 24",
+        "source": "decals/decal-baseline-rival-seal.svg"
+      },
+      {
+        "id": "C06_CITY_SANDBOX_SEAL",
+        "label": "City Sandbox seal",
+        "symbol": "decal-city-sandbox-seal",
+        "viewBox": "0 0 24 24",
+        "source": "decals/decal-city-sandbox-seal.svg"
+      },
+      {
+        "id": "C06_RALLY_ROADBOOK_SEAL",
+        "label": "Rally Roadbook seal",
+        "symbol": "decal-rally-roadbook-seal",
+        "viewBox": "0 0 24 24",
+        "source": "decals/decal-rally-roadbook-seal.svg"
+      },
+      {
+        "id": "C06_DUEL_ARCHIVE_SEAL",
+        "label": "Duel Archive seal",
+        "symbol": "decal-duel-archive-seal",
+        "viewBox": "0 0 24 24",
+        "source": "decals/decal-duel-archive-seal.svg"
+      },
+      {
+        "id": "C06_ARCADE_STRAFE_SEAL",
+        "label": "Arcade Strafe seal",
+        "symbol": "decal-arcade-strafe-seal",
+        "viewBox": "0 0 24 24",
+        "source": "decals/decal-arcade-strafe-seal.svg"
+      },
+      {
+        "id": "C06_BOSS_RUSH_SEAL",
+        "label": "Boss Rush seal",
+        "symbol": "decal-boss-rush-seal",
+        "viewBox": "0 0 24 24",
+        "source": "decals/decal-boss-rush-seal.svg"
+      }
+    ],
+    "background": [
+      {
+        "id": "C06_ASCENSION_SCENE",
+        "label": "Ascension backdrop",
+        "symbol": "background-ascension-scene",
+        "viewBox": "0 0 100 100",
+        "source": "backgrounds/background-ascension-scene.svg"
+      },
+      {
+        "id": "C06_PHANTOM_SPIRIT_SCENE",
+        "label": "Phantom Spirit backdrop",
+        "symbol": "background-phantom-spirit-scene",
+        "viewBox": "0 0 100 100",
+        "source": "backgrounds/background-phantom-spirit-scene.svg"
+      },
+      {
+        "id": "C06_ROXY_RETRO_LOUNGE_SCENE",
+        "label": "Roxy Retro Lounge backdrop",
+        "symbol": "background-roxy-retro-lounge-scene",
+        "viewBox": "0 0 100 100",
+        "source": "backgrounds/background-roxy-retro-lounge-scene.svg"
+      },
+      {
+        "id": "C06_RING_GENERAL_SCENE",
+        "label": "Ring General backdrop",
+        "symbol": "background-ring-general-scene",
+        "viewBox": "0 0 100 100",
+        "source": "backgrounds/background-ring-general-scene.svg"
+      },
+      {
+        "id": "C06_FINAL_ROUND_SCENE",
+        "label": "Final Round backdrop",
+        "symbol": "background-final-round-scene",
+        "viewBox": "0 0 100 100",
+        "source": "backgrounds/background-final-round-scene.svg"
+      },
+      {
+        "id": "C06_REMIX_LAB_SCENE",
+        "label": "Remix Lab backdrop",
+        "symbol": "background-remix-lab-scene",
+        "viewBox": "0 0 100 100",
+        "source": "backgrounds/background-remix-lab-scene.svg"
+      },
+      {
+        "id": "C06_KART_WORKSHOP_SCENE",
+        "label": "Kart Workshop backdrop",
+        "symbol": "background-kart-workshop-scene",
+        "viewBox": "0 0 100 100",
+        "source": "backgrounds/background-kart-workshop-scene.svg"
+      },
+      {
+        "id": "C06_FARE_RUSH_SCENE",
+        "label": "Fare Rush backdrop",
+        "symbol": "background-fare-rush-scene",
+        "viewBox": "0 0 100 100",
+        "source": "backgrounds/background-fare-rush-scene.svg"
+      },
+      {
+        "id": "C06_STREET_FIVE_SCENE",
+        "label": "Street Five backdrop",
+        "symbol": "background-street-five-scene",
+        "viewBox": "0 0 100 100",
+        "source": "backgrounds/background-street-five-scene.svg"
+      },
+      {
+        "id": "C06_BEACH_LEAGUE_SCENE",
+        "label": "Beach League backdrop",
+        "symbol": "background-beach-league-scene",
+        "viewBox": "0 0 100 100",
+        "source": "backgrounds/background-beach-league-scene.svg"
+      },
+      {
+        "id": "C06_BUZZER_BEATER_SCENE",
+        "label": "Buzzer Beater backdrop",
+        "symbol": "background-buzzer-beater-scene",
+        "viewBox": "0 0 100 100",
+        "source": "backgrounds/background-buzzer-beater-scene.svg"
+      },
+      {
+        "id": "C06_IMPACT_YARD_SCENE",
+        "label": "Impact Yard backdrop",
+        "symbol": "background-impact-yard-scene",
+        "viewBox": "0 0 100 100",
+        "source": "backgrounds/background-impact-yard-scene.svg"
+      },
+      {
+        "id": "C06_SURVIVOR_ACADEMY_SCENE",
+        "label": "Survivor Academy backdrop",
+        "symbol": "background-survivor-academy-scene",
+        "viewBox": "0 0 100 100",
+        "source": "backgrounds/background-survivor-academy-scene.svg"
+      },
+      {
+        "id": "C06_OVAL_LEGENDS_SCENE",
+        "label": "Oval Legends backdrop",
+        "symbol": "background-oval-legends-scene",
+        "viewBox": "0 0 100 100",
+        "source": "backgrounds/background-oval-legends-scene.svg"
+      },
+      {
+        "id": "C06_LAST_OVER_SCENE",
+        "label": "Last Over backdrop",
+        "symbol": "background-last-over-scene",
+        "viewBox": "0 0 100 100",
+        "source": "backgrounds/background-last-over-scene.svg"
+      },
+      {
+        "id": "C06_COUNTER_ATTACK_SCENE",
+        "label": "Counter Attack backdrop",
+        "symbol": "background-counter-attack-scene",
+        "viewBox": "0 0 100 100",
+        "source": "backgrounds/background-counter-attack-scene.svg"
+      },
+      {
+        "id": "C06_BASELINE_RIVAL_SCENE",
+        "label": "Baseline Rival backdrop",
+        "symbol": "background-baseline-rival-scene",
+        "viewBox": "0 0 100 100",
+        "source": "backgrounds/background-baseline-rival-scene.svg"
+      },
+      {
+        "id": "C06_CITY_SANDBOX_SCENE",
+        "label": "City Sandbox backdrop",
+        "symbol": "background-city-sandbox-scene",
+        "viewBox": "0 0 100 100",
+        "source": "backgrounds/background-city-sandbox-scene.svg"
+      },
+      {
+        "id": "C06_RALLY_ROADBOOK_SCENE",
+        "label": "Rally Roadbook backdrop",
+        "symbol": "background-rally-roadbook-scene",
+        "viewBox": "0 0 100 100",
+        "source": "backgrounds/background-rally-roadbook-scene.svg"
+      },
+      {
+        "id": "C06_DUEL_ARCHIVE_SCENE",
+        "label": "Duel Archive backdrop",
+        "symbol": "background-duel-archive-scene",
+        "viewBox": "0 0 100 100",
+        "source": "backgrounds/background-duel-archive-scene.svg"
+      },
+      {
+        "id": "C06_ARCADE_STRAFE_SCENE",
+        "label": "Arcade Strafe backdrop",
+        "symbol": "background-arcade-strafe-scene",
+        "viewBox": "0 0 100 100",
+        "source": "backgrounds/background-arcade-strafe-scene.svg"
+      },
+      {
+        "id": "C06_BOSS_RUSH_SCENE",
+        "label": "Boss Rush backdrop",
+        "symbol": "background-boss-rush-scene",
+        "viewBox": "0 0 100 100",
+        "source": "backgrounds/background-boss-rush-scene.svg"
+      }
+    ],
+    "icon": [
+      {
+        "id": "C06_ASCENSION_ICON",
+        "label": "Ascension icon",
+        "symbol": "icon-ascension-icon",
+        "viewBox": "0 0 24 24",
+        "source": "illustrated-icons/icon-ascension-icon.svg"
+      },
+      {
+        "id": "C06_PHANTOM_SPIRIT_ICON",
+        "label": "Phantom Spirit icon",
+        "symbol": "icon-phantom-spirit-icon",
+        "viewBox": "0 0 24 24",
+        "source": "illustrated-icons/icon-phantom-spirit-icon.svg"
+      },
+      {
+        "id": "C06_ROXY_RETRO_LOUNGE_ICON",
+        "label": "Roxy Retro Lounge icon",
+        "symbol": "icon-roxy-retro-lounge-icon",
+        "viewBox": "0 0 24 24",
+        "source": "illustrated-icons/icon-roxy-retro-lounge-icon.svg"
+      },
+      {
+        "id": "C06_RING_GENERAL_ICON",
+        "label": "Ring General icon",
+        "symbol": "icon-ring-general-icon",
+        "viewBox": "0 0 24 24",
+        "source": "illustrated-icons/icon-ring-general-icon.svg"
+      },
+      {
+        "id": "C06_FINAL_ROUND_ICON",
+        "label": "Final Round icon",
+        "symbol": "icon-final-round-icon",
+        "viewBox": "0 0 24 24",
+        "source": "illustrated-icons/icon-final-round-icon.svg"
+      },
+      {
+        "id": "C06_REMIX_LAB_ICON",
+        "label": "Remix Lab icon",
+        "symbol": "icon-remix-lab-icon",
+        "viewBox": "0 0 24 24",
+        "source": "illustrated-icons/icon-remix-lab-icon.svg"
+      },
+      {
+        "id": "C06_KART_WORKSHOP_ICON",
+        "label": "Kart Workshop icon",
+        "symbol": "icon-kart-workshop-icon",
+        "viewBox": "0 0 24 24",
+        "source": "illustrated-icons/icon-kart-workshop-icon.svg"
+      },
+      {
+        "id": "C06_FARE_RUSH_ICON",
+        "label": "Fare Rush icon",
+        "symbol": "icon-fare-rush-icon",
+        "viewBox": "0 0 24 24",
+        "source": "illustrated-icons/icon-fare-rush-icon.svg"
+      },
+      {
+        "id": "C06_STREET_FIVE_ICON",
+        "label": "Street Five icon",
+        "symbol": "icon-street-five-icon",
+        "viewBox": "0 0 24 24",
+        "source": "illustrated-icons/icon-street-five-icon.svg"
+      },
+      {
+        "id": "C06_BEACH_LEAGUE_ICON",
+        "label": "Beach League icon",
+        "symbol": "icon-beach-league-icon",
+        "viewBox": "0 0 24 24",
+        "source": "illustrated-icons/icon-beach-league-icon.svg"
+      },
+      {
+        "id": "C06_BUZZER_BEATER_ICON",
+        "label": "Buzzer Beater icon",
+        "symbol": "icon-buzzer-beater-icon",
+        "viewBox": "0 0 24 24",
+        "source": "illustrated-icons/icon-buzzer-beater-icon.svg"
+      },
+      {
+        "id": "C06_IMPACT_YARD_ICON",
+        "label": "Impact Yard icon",
+        "symbol": "icon-impact-yard-icon",
+        "viewBox": "0 0 24 24",
+        "source": "illustrated-icons/icon-impact-yard-icon.svg"
+      },
+      {
+        "id": "C06_SURVIVOR_ACADEMY_ICON",
+        "label": "Survivor Academy icon",
+        "symbol": "icon-survivor-academy-icon",
+        "viewBox": "0 0 24 24",
+        "source": "illustrated-icons/icon-survivor-academy-icon.svg"
+      },
+      {
+        "id": "C06_OVAL_LEGENDS_ICON",
+        "label": "Oval Legends icon",
+        "symbol": "icon-oval-legends-icon",
+        "viewBox": "0 0 24 24",
+        "source": "illustrated-icons/icon-oval-legends-icon.svg"
+      },
+      {
+        "id": "C06_LAST_OVER_ICON",
+        "label": "Last Over icon",
+        "symbol": "icon-last-over-icon",
+        "viewBox": "0 0 24 24",
+        "source": "illustrated-icons/icon-last-over-icon.svg"
+      },
+      {
+        "id": "C06_COUNTER_ATTACK_ICON",
+        "label": "Counter Attack icon",
+        "symbol": "icon-counter-attack-icon",
+        "viewBox": "0 0 24 24",
+        "source": "illustrated-icons/icon-counter-attack-icon.svg"
+      },
+      {
+        "id": "C06_BASELINE_RIVAL_ICON",
+        "label": "Baseline Rival icon",
+        "symbol": "icon-baseline-rival-icon",
+        "viewBox": "0 0 24 24",
+        "source": "illustrated-icons/icon-baseline-rival-icon.svg"
+      },
+      {
+        "id": "C06_CITY_SANDBOX_ICON",
+        "label": "City Sandbox icon",
+        "symbol": "icon-city-sandbox-icon",
+        "viewBox": "0 0 24 24",
+        "source": "illustrated-icons/icon-city-sandbox-icon.svg"
+      },
+      {
+        "id": "C06_RALLY_ROADBOOK_ICON",
+        "label": "Rally Roadbook icon",
+        "symbol": "icon-rally-roadbook-icon",
+        "viewBox": "0 0 24 24",
+        "source": "illustrated-icons/icon-rally-roadbook-icon.svg"
+      },
+      {
+        "id": "C06_DUEL_ARCHIVE_ICON",
+        "label": "Duel Archive icon",
+        "symbol": "icon-duel-archive-icon",
+        "viewBox": "0 0 24 24",
+        "source": "illustrated-icons/icon-duel-archive-icon.svg"
+      },
+      {
+        "id": "C06_ARCADE_STRAFE_ICON",
+        "label": "Arcade Strafe icon",
+        "symbol": "icon-arcade-strafe-icon",
+        "viewBox": "0 0 24 24",
+        "source": "illustrated-icons/icon-arcade-strafe-icon.svg"
+      },
+      {
+        "id": "C06_BOSS_RUSH_ICON",
+        "label": "Boss Rush icon",
+        "symbol": "icon-boss-rush-icon",
+        "viewBox": "0 0 24 24",
+        "source": "illustrated-icons/icon-boss-rush-icon.svg"
+      }
+    ],
+    "colourway": [
+      {
+        "id": "C06_ASCENSION_PALETTE",
+        "label": "Ascension",
+        "shell": "#FF861C",
+        "accent": "#234D9B"
+      },
+      {
+        "id": "C06_PHANTOM_SPIRIT_PALETTE",
+        "label": "Phantom Spirit",
+        "shell": "#6D4197",
+        "accent": "#37245A"
+      },
+      {
+        "id": "C06_ROXY_RETRO_LOUNGE_PALETTE",
+        "label": "Roxy Retro Lounge",
+        "shell": "#D94A88",
+        "accent": "#158F9A"
+      },
+      {
+        "id": "C06_RING_GENERAL_PALETTE",
+        "label": "Ring General",
+        "shell": "#7D2537",
+        "accent": "#D1AF64"
+      },
+      {
+        "id": "C06_FINAL_ROUND_PALETTE",
+        "label": "Final Round",
+        "shell": "#9E2945",
+        "accent": "#2D355B"
+      },
+      {
+        "id": "C06_REMIX_LAB_PALETTE",
+        "label": "Remix Lab",
+        "shell": "#E3B04D",
+        "accent": "#4678B7"
+      },
+      {
+        "id": "C06_KART_WORKSHOP_PALETTE",
+        "label": "Kart Workshop",
+        "shell": "#EA8C38",
+        "accent": "#277B86"
+      },
+      {
+        "id": "C06_FARE_RUSH_PALETTE",
+        "label": "Fare Rush",
+        "shell": "#E2B538",
+        "accent": "#2D404A"
+      },
+      {
+        "id": "C06_STREET_FIVE_PALETTE",
+        "label": "Street Five",
+        "shell": "#39755D",
+        "accent": "#203B48"
+      },
+      {
+        "id": "C06_BEACH_LEAGUE_PALETTE",
+        "label": "Beach League",
+        "shell": "#EEAC63",
+        "accent": "#2595A6"
+      },
+      {
+        "id": "C06_BUZZER_BEATER_PALETTE",
+        "label": "Buzzer Beater",
+        "shell": "#B95230",
+        "accent": "#463E5A"
+      },
+      {
+        "id": "C06_IMPACT_YARD_PALETTE",
+        "label": "Impact Yard",
+        "shell": "#A65A37",
+        "accent": "#545B61"
+      },
+      {
+        "id": "C06_SURVIVOR_ACADEMY_PALETTE",
+        "label": "Survivor Academy",
+        "shell": "#D66B9F",
+        "accent": "#603D7A"
+      },
+      {
+        "id": "C06_OVAL_LEGENDS_PALETTE",
+        "label": "Oval Legends",
+        "shell": "#235E42",
+        "accent": "#E9C15A"
+      },
+      {
+        "id": "C06_LAST_OVER_PALETTE",
+        "label": "Last Over",
+        "shell": "#B65536",
+        "accent": "#B6C4A2"
+      },
+      {
+        "id": "C06_COUNTER_ATTACK_PALETTE",
+        "label": "Counter Attack",
+        "shell": "#2E6FBD",
+        "accent": "#F3D363"
+      },
+      {
+        "id": "C06_BASELINE_RIVAL_PALETTE",
+        "label": "Baseline Rival",
+        "shell": "#59765B",
+        "accent": "#C4C6E4"
+      },
+      {
+        "id": "C06_CITY_SANDBOX_PALETTE",
+        "label": "City Sandbox",
+        "shell": "#BC8153",
+        "accent": "#3F6F83"
+      },
+      {
+        "id": "C06_RALLY_ROADBOOK_PALETTE",
+        "label": "Rally Roadbook",
+        "shell": "#5E7679",
+        "accent": "#B24D3B"
+      },
+      {
+        "id": "C06_DUEL_ARCHIVE_PALETTE",
+        "label": "Duel Archive",
+        "shell": "#544DB0",
+        "accent": "#AA79AE"
+      },
+      {
+        "id": "C06_ARCADE_STRAFE_PALETTE",
+        "label": "Arcade Strafe",
+        "shell": "#837C9A",
+        "accent": "#B33752"
+      },
+      {
+        "id": "C06_BOSS_RUSH_PALETTE",
+        "label": "Boss Rush",
+        "shell": "#8D495C",
+        "accent": "#4A747B"
+      }
+    ]
+  },
+  "presets": {
+    "standard": [
+      {
+        "id": "C06_ASCENSION_CARTY",
+        "label": "Ascension CARTY",
+        "personality": "For the player training to unlock the next level of mastery.",
+        "body": "C06_TRAINING_CART",
+        "expression": "C06_RESOLVE",
+        "colourway": "C06_ASCENSION_PALETTE",
+        "accessory": "C06_ENERGY_ARC",
+        "decal": "C06_ASCENSION_SEAL",
+        "background": "C06_ASCENSION_SCENE",
+        "icon": "C06_ASCENSION_ICON",
+        "family": "Ascension",
+        "collectionId": "c06-ascension"
+      },
+      {
+        "id": "C06_PHANTOM_SPIRIT_CARTY",
+        "label": "Phantom Spirit CARTY",
+        "personality": "For collectors who always choose the mischievous supernatural companion.",
+        "body": "C06_WISP_CART",
+        "expression": "C06_SPECTRAL_GRIN",
+        "colourway": "C06_PHANTOM_SPIRIT_PALETTE",
+        "accessory": "C06_SPOOK_LANTERN",
+        "decal": "C06_PHANTOM_SPIRIT_SEAL",
+        "background": "C06_PHANTOM_SPIRIT_SCENE",
+        "icon": "C06_PHANTOM_SPIRIT_ICON",
+        "family": "Phantom Spirit",
+        "collectionId": "c06-phantom-spirit"
+      },
+      {
+        "id": "C06_ROXY_RETRO_LOUNGE_CARTY",
+        "label": "Roxy Retro Lounge CARTY",
+        "personality": "For a curated 1980s sunset arcade and relaxed gaming escape.",
+        "body": "C06_JUKEBOX_CART",
+        "expression": "C06_COOL_SMILE",
+        "colourway": "C06_ROXY_RETRO_LOUNGE_PALETTE",
+        "accessory": "C06_LOUNGE_HEADSET",
+        "decal": "C06_ROXY_RETRO_LOUNGE_SEAL",
+        "background": "C06_ROXY_RETRO_LOUNGE_SCENE",
+        "icon": "C06_ROXY_RETRO_LOUNGE_ICON",
+        "family": "Roxy Retro Lounge",
+        "collectionId": "c06-roxy-retro-lounge"
+      },
+      {
+        "id": "C06_RING_GENERAL_CARTY",
+        "label": "Ring General CARTY",
+        "personality": "For the booker who builds a promotion and makes every title defence count.",
+        "body": "C06_BELT_CART",
+        "expression": "C06_TITLE_SHOUT",
+        "colourway": "C06_RING_GENERAL_PALETTE",
+        "accessory": "C06_CHAMP_BELT",
+        "decal": "C06_RING_GENERAL_SEAL",
+        "background": "C06_RING_GENERAL_SCENE",
+        "icon": "C06_RING_GENERAL_ICON",
+        "family": "Ring General",
+        "collectionId": "c06-ring-general"
+      },
+      {
+        "id": "C06_FINAL_ROUND_CARTY",
+        "label": "Final Round CARTY",
+        "personality": "For laboratory fighters who practise combos and chase the perfect round.",
+        "body": "C06_SPEED_CAB",
+        "expression": "C06_RESOLVE",
+        "colourway": "C06_FINAL_ROUND_PALETTE",
+        "accessory": "C06_COMBO_GAUNTLETS",
+        "decal": "C06_FINAL_ROUND_SEAL",
+        "background": "C06_FINAL_ROUND_SCENE",
+        "icon": "C06_FINAL_ROUND_ICON",
+        "family": "Final Round",
+        "collectionId": "c06-final-round"
+      },
+      {
+        "id": "C06_REMIX_LAB_CARTY",
+        "label": "Remix Lab CARTY",
+        "personality": "For the experimenter testing new rosters, stages and wild party rules.",
+        "body": "C06_TRAINING_CART",
+        "expression": "C06_HYPER",
+        "colourway": "C06_REMIX_LAB_PALETTE",
+        "accessory": "C06_MOD_METER",
+        "decal": "C06_REMIX_LAB_SEAL",
+        "background": "C06_REMIX_LAB_SCENE",
+        "icon": "C06_REMIX_LAB_ICON",
+        "family": "Remix Lab",
+        "collectionId": "c06-remix-lab"
+      },
+      {
+        "id": "C06_KART_WORKSHOP_CARTY",
+        "label": "Kart Workshop CARTY",
+        "personality": "For route optimisers, time trials and absurd custom courses.",
+        "body": "C06_SPEED_CAB",
+        "expression": "C06_GAME_FACE",
+        "colourway": "C06_KART_WORKSHOP_PALETTE",
+        "accessory": "C06_KART_FIN",
+        "decal": "C06_KART_WORKSHOP_SEAL",
+        "background": "C06_KART_WORKSHOP_SCENE",
+        "icon": "C06_KART_WORKSHOP_ICON",
+        "family": "Kart Workshop",
+        "collectionId": "c06-kart-workshop"
+      },
+      {
+        "id": "C06_FARE_RUSH_CARTY",
+        "label": "Fare Rush CARTY",
+        "personality": "For one-more-run players hunting faster fares and high scores.",
+        "body": "C06_SPEED_CAB",
+        "expression": "C06_HYPER",
+        "colourway": "C06_FARE_RUSH_PALETTE",
+        "accessory": "C06_FARE_SIGN",
+        "decal": "C06_FARE_RUSH_SEAL",
+        "background": "C06_FARE_RUSH_SCENE",
+        "icon": "C06_FARE_RUSH_ICON",
+        "family": "Fare Rush",
+        "collectionId": "c06-fare-rush"
+      },
+      {
+        "id": "C06_STREET_FIVE_CARTY",
+        "label": "Street Five CARTY",
+        "personality": "For street-football players who prefer skill moves to stadium ceremony.",
+        "body": "C06_FIELD_CART",
+        "expression": "C06_GAME_FACE",
+        "colourway": "C06_STREET_FIVE_PALETTE",
+        "accessory": "C06_STREET_BAND",
+        "decal": "C06_STREET_FIVE_SEAL",
+        "background": "C06_STREET_FIVE_SCENE",
+        "icon": "C06_STREET_FIVE_ICON",
+        "family": "Street Five",
+        "collectionId": "c06-street-five"
+      },
+      {
+        "id": "C06_BEACH_LEAGUE_CARTY",
+        "label": "Beach League CARTY",
+        "personality": "For sunlit tournament weekends and a shelf of overlooked sporting gems.",
+        "body": "C06_FIELD_CART",
+        "expression": "C06_COOL_SMILE",
+        "colourway": "C06_BEACH_LEAGUE_PALETTE",
+        "accessory": "C06_SUN_SHADE",
+        "decal": "C06_BEACH_LEAGUE_SEAL",
+        "background": "C06_BEACH_LEAGUE_SCENE",
+        "icon": "C06_BEACH_LEAGUE_ICON",
+        "family": "Beach League",
+        "collectionId": "c06-beach-league"
+      },
+      {
+        "id": "C06_BUZZER_BEATER_CARTY",
+        "label": "Buzzer Beater CARTY",
+        "personality": "For flashy streetball combos and last-second winning shots.",
+        "body": "C06_FIELD_CART",
+        "expression": "C06_HYPER",
+        "colourway": "C06_BUZZER_BEATER_PALETTE",
+        "accessory": "C06_COURT_BALL",
+        "decal": "C06_BUZZER_BEATER_SEAL",
+        "background": "C06_BUZZER_BEATER_SCENE",
+        "icon": "C06_BUZZER_BEATER_ICON",
+        "family": "Buzzer Beater",
+        "collectionId": "c06-buzzer-beater"
+      },
+      {
+        "id": "C06_IMPACT_YARD_CARTY",
+        "label": "Impact Yard CARTY",
+        "personality": "For players who treat wreckage as an alternative racing line.",
+        "body": "C06_BELT_CART",
+        "expression": "C06_RESOLVE",
+        "colourway": "C06_IMPACT_YARD_PALETTE",
+        "accessory": "C06_IMPACT_GUARD",
+        "decal": "C06_IMPACT_YARD_SEAL",
+        "background": "C06_IMPACT_YARD_SCENE",
+        "icon": "C06_IMPACT_YARD_ICON",
+        "family": "Impact Yard",
+        "collectionId": "c06-impact-yard"
+      },
+      {
+        "id": "C06_SURVIVOR_ACADEMY_CARTY",
+        "label": "Survivor Academy CARTY",
+        "personality": "For promotion builders developing rookies, tag teams and stars over entire seasons.",
+        "body": "C06_COACH_CART",
+        "expression": "C06_STRATEGIST",
+        "colourway": "C06_SURVIVOR_ACADEMY_PALETTE",
+        "accessory": "C06_COACH_CLIPBOARD",
+        "decal": "C06_SURVIVOR_ACADEMY_SEAL",
+        "background": "C06_SURVIVOR_ACADEMY_SCENE",
+        "icon": "C06_SURVIVOR_ACADEMY_ICON",
+        "family": "Survivor Academy",
+        "collectionId": "c06-survivor-academy"
+      },
+      {
+        "id": "C06_OVAL_LEGENDS_CARTY",
+        "label": "Oval Legends CARTY",
+        "personality": "For the home-ground faithful who collect footy games and build their own season.",
+        "body": "C06_FIELD_CART",
+        "expression": "C06_TEAM_CHEER",
+        "colourway": "C06_OVAL_LEGENDS_PALETTE",
+        "accessory": "C06_OVAL_FOOTY",
+        "decal": "C06_OVAL_LEGENDS_SEAL",
+        "background": "C06_OVAL_LEGENDS_SCENE",
+        "icon": "C06_OVAL_LEGENDS_ICON",
+        "family": "Oval Legends",
+        "collectionId": "c06-oval-legends"
+      },
+      {
+        "id": "C06_LAST_OVER_CARTY",
+        "label": "Last Over CARTY",
+        "personality": "For improvisers who enjoy a tense chase, backyard rivals and inventive shots.",
+        "body": "C06_FIELD_CART",
+        "expression": "C06_STRATEGIST",
+        "colourway": "C06_LAST_OVER_PALETTE",
+        "accessory": "C06_CRICKET_BAT",
+        "decal": "C06_LAST_OVER_SEAL",
+        "background": "C06_LAST_OVER_SCENE",
+        "icon": "C06_LAST_OVER_ICON",
+        "family": "Last Over",
+        "collectionId": "c06-last-over"
+      },
+      {
+        "id": "C06_COUNTER_ATTACK_CARTY",
+        "label": "Counter Attack CARTY",
+        "personality": "For players chasing fast breaks, clever wing shots and overlooked indoor leagues.",
+        "body": "C06_FIELD_CART",
+        "expression": "C06_TEAM_CHEER",
+        "colourway": "C06_COUNTER_ATTACK_PALETTE",
+        "accessory": "C06_HANDBALL",
+        "decal": "C06_COUNTER_ATTACK_SEAL",
+        "background": "C06_COUNTER_ATTACK_SCENE",
+        "icon": "C06_COUNTER_ATTACK_ICON",
+        "family": "Counter Attack",
+        "collectionId": "c06-counter-attack"
+      },
+      {
+        "id": "C06_BASELINE_RIVAL_CARTY",
+        "label": "Baseline Rival CARTY",
+        "personality": "For rally specialists who win on timing, angles and smart placement.",
+        "body": "C06_COACH_CART",
+        "expression": "C06_GAME_FACE",
+        "colourway": "C06_BASELINE_RIVAL_PALETTE",
+        "accessory": "C06_RIVAL_RACKET",
+        "decal": "C06_BASELINE_RIVAL_SEAL",
+        "background": "C06_BASELINE_RIVAL_SCENE",
+        "icon": "C06_BASELINE_RIVAL_ICON",
+        "family": "Baseline Rival",
+        "collectionId": "c06-baseline-rival"
+      },
+      {
+        "id": "C06_CITY_SANDBOX_CARTY",
+        "label": "City Sandbox CARTY",
+        "personality": "For players who turn old open-world games into their own playgrounds.",
+        "body": "C06_ARCHIVE_CART",
+        "expression": "C06_COOL_SMILE",
+        "colourway": "C06_CITY_SANDBOX_PALETTE",
+        "accessory": "C06_CITY_RADIO",
+        "decal": "C06_CITY_SANDBOX_SEAL",
+        "background": "C06_CITY_SANDBOX_SCENE",
+        "icon": "C06_CITY_SANDBOX_ICON",
+        "family": "City Sandbox",
+        "collectionId": "c06-city-sandbox"
+      },
+      {
+        "id": "C06_RALLY_ROADBOOK_CARTY",
+        "label": "Rally Roadbook CARTY",
+        "personality": "For drivers who learn pace notes, surfaces and every bend of a stage.",
+        "body": "C06_SPEED_CAB",
+        "expression": "C06_RESOLVE",
+        "colourway": "C06_RALLY_ROADBOOK_PALETTE",
+        "accessory": "C06_PACE_NOTES",
+        "decal": "C06_RALLY_ROADBOOK_SEAL",
+        "background": "C06_RALLY_ROADBOOK_SCENE",
+        "icon": "C06_RALLY_ROADBOOK_ICON",
+        "family": "Rally Roadbook",
+        "collectionId": "c06-rally-roadbook"
+      },
+      {
+        "id": "C06_DUEL_ARCHIVE_CARTY",
+        "label": "Duel Archive CARTY",
+        "personality": "For deck builders collecting archetypes, clever synergies and rare finishes.",
+        "body": "C06_ARCHIVE_CART",
+        "expression": "C06_STRATEGIST",
+        "colourway": "C06_DUEL_ARCHIVE_PALETTE",
+        "accessory": "C06_DECK_FAN",
+        "decal": "C06_DUEL_ARCHIVE_SEAL",
+        "background": "C06_DUEL_ARCHIVE_SCENE",
+        "icon": "C06_DUEL_ARCHIVE_ICON",
+        "family": "Duel Archive",
+        "collectionId": "c06-duel-archive"
+      },
+      {
+        "id": "C06_ARCADE_STRAFE_CARTY",
+        "label": "Arcade Strafe CARTY",
+        "personality": "For retro action players hunting tight stages, weapon pickups and high scores.",
+        "body": "C06_BOSS_CART",
+        "expression": "C06_HIGH_STAKES",
+        "colourway": "C06_ARCADE_STRAFE_PALETTE",
+        "accessory": "C06_ARCADE_SHIELD",
+        "decal": "C06_ARCADE_STRAFE_SEAL",
+        "background": "C06_ARCADE_STRAFE_SCENE",
+        "icon": "C06_ARCADE_STRAFE_ICON",
+        "family": "Arcade Strafe",
+        "collectionId": "c06-arcade-strafe"
+      },
+      {
+        "id": "C06_BOSS_RUSH_CARTY",
+        "label": "Boss Rush CARTY",
+        "personality": "For players mastering attack patterns, checkpoints and no-hit challenges.",
+        "body": "C06_BOSS_CART",
+        "expression": "C06_HIGH_STAKES",
+        "colourway": "C06_BOSS_RUSH_PALETTE",
+        "accessory": "C06_BOSS_CREST",
+        "decal": "C06_BOSS_RUSH_SEAL",
+        "background": "C06_BOSS_RUSH_SCENE",
+        "icon": "C06_BOSS_RUSH_ICON",
+        "family": "Boss Rush",
+        "collectionId": "c06-boss-rush"
+      }
+    ],
+    "junior": [
+      {
+        "id": "C06_ASCENSION_CARTY_JUNIOR",
+        "label": "Training Buddy CARTY",
+        "personality": "Practise and grow",
+        "body": "C06_TRAINING_CART",
+        "expression": "C06_HYPER",
+        "colourway": "C06_ASCENSION_PALETTE",
+        "accessory": "C06_ENERGY_ARC",
+        "decal": "C06_ASCENSION_SEAL",
+        "background": "C06_ASCENSION_SCENE",
+        "icon": "C06_ASCENSION_ICON",
+        "family": "Ascension",
+        "collectionId": "c06-ascension"
+      },
+      {
+        "id": "C06_PHANTOM_SPIRIT_CARTY_JUNIOR",
+        "label": "Lantern Ghost CARTY",
+        "personality": "A friendly little ghost",
+        "body": "C06_WISP_CART",
+        "expression": "C06_COOL_SMILE",
+        "colourway": "C06_PHANTOM_SPIRIT_PALETTE",
+        "accessory": "C06_SPOOK_LANTERN",
+        "decal": "C06_PHANTOM_SPIRIT_SEAL",
+        "background": "C06_PHANTOM_SPIRIT_SCENE",
+        "icon": "C06_PHANTOM_SPIRIT_ICON",
+        "family": "Phantom Spirit",
+        "collectionId": "c06-phantom-spirit"
+      },
+      {
+        "id": "C06_ROXY_RETRO_LOUNGE_CARTY_JUNIOR",
+        "label": "Sunset DJ CARTY",
+        "personality": "Music and sunsets",
+        "body": "C06_JUKEBOX_CART",
+        "expression": "C06_HYPER",
+        "colourway": "C06_ROXY_RETRO_LOUNGE_PALETTE",
+        "accessory": "C06_LOUNGE_HEADSET",
+        "decal": "C06_ROXY_RETRO_LOUNGE_SEAL",
+        "background": "C06_ROXY_RETRO_LOUNGE_SCENE",
+        "icon": "C06_ROXY_RETRO_LOUNGE_ICON",
+        "family": "Roxy Retro Lounge",
+        "collectionId": "c06-roxy-retro-lounge"
+      },
+      {
+        "id": "C06_REMIX_LAB_CARTY_JUNIOR",
+        "label": "Puzzle Builder CARTY",
+        "personality": "Make and discover",
+        "body": "C06_TRAINING_CART",
+        "expression": "C06_COOL_SMILE",
+        "colourway": "C06_REMIX_LAB_PALETTE",
+        "accessory": "C06_MOD_METER",
+        "decal": "C06_REMIX_LAB_SEAL",
+        "background": "C06_REMIX_LAB_SCENE",
+        "icon": "C06_REMIX_LAB_ICON",
+        "family": "Remix Lab",
+        "collectionId": "c06-remix-lab"
+      },
+      {
+        "id": "C06_KART_WORKSHOP_CARTY_JUNIOR",
+        "label": "Track Buddy CARTY",
+        "personality": "Race and explore",
+        "body": "C06_SPEED_CAB",
+        "expression": "C06_HYPER",
+        "colourway": "C06_KART_WORKSHOP_PALETTE",
+        "accessory": "C06_KART_FIN",
+        "decal": "C06_KART_WORKSHOP_SEAL",
+        "background": "C06_KART_WORKSHOP_SCENE",
+        "icon": "C06_KART_WORKSHOP_ICON",
+        "family": "Kart Workshop",
+        "collectionId": "c06-kart-workshop"
+      },
+      {
+        "id": "C06_STREET_FIVE_CARTY_JUNIOR",
+        "label": "Street Striker CARTY",
+        "personality": "Play together",
+        "body": "C06_FIELD_CART",
+        "expression": "C06_COOL_SMILE",
+        "colourway": "C06_STREET_FIVE_PALETTE",
+        "accessory": "C06_STREET_BAND",
+        "decal": "C06_STREET_FIVE_SEAL",
+        "background": "C06_STREET_FIVE_SCENE",
+        "icon": "C06_STREET_FIVE_ICON",
+        "family": "Street Five",
+        "collectionId": "c06-street-five"
+      },
+      {
+        "id": "C06_BEACH_LEAGUE_CARTY_JUNIOR",
+        "label": "Beach Buddy CARTY",
+        "personality": "Beach games",
+        "body": "C06_FIELD_CART",
+        "expression": "C06_HYPER",
+        "colourway": "C06_BEACH_LEAGUE_PALETTE",
+        "accessory": "C06_SUN_SHADE",
+        "decal": "C06_BEACH_LEAGUE_SEAL",
+        "background": "C06_BEACH_LEAGUE_SCENE",
+        "icon": "C06_BEACH_LEAGUE_ICON",
+        "family": "Beach League",
+        "collectionId": "c06-beach-league"
+      },
+      {
+        "id": "C06_BUZZER_BEATER_CARTY_JUNIOR",
+        "label": "Court Star CARTY",
+        "personality": "Shoot for fun",
+        "body": "C06_FIELD_CART",
+        "expression": "C06_COOL_SMILE",
+        "colourway": "C06_BUZZER_BEATER_PALETTE",
+        "accessory": "C06_COURT_BALL",
+        "decal": "C06_BUZZER_BEATER_SEAL",
+        "background": "C06_BUZZER_BEATER_SCENE",
+        "icon": "C06_BUZZER_BEATER_ICON",
+        "family": "Buzzer Beater",
+        "collectionId": "c06-buzzer-beater"
+      }
+    ]
+  }
+}

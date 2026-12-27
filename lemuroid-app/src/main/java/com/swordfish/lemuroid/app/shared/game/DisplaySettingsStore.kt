@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -80,7 +81,7 @@ class DisplaySettingsStore(
         ): Border = if (landscape && touch) landscapeBorder ?: Border.STANDARD else border(landscape)
 
         fun border(landscape: Boolean): Border =
-            if (landscape) landscapeBorder ?: Border.OFF else portraitBorder ?: Border.STANDARD
+            if (landscape) landscapeBorder ?: Border.STANDARD else portraitBorder ?: Border.STANDARD
     }
 
     data class Snapshot(val effective: Choices, val own: Choices, val error: String? = null)
@@ -203,12 +204,23 @@ class DisplaySettingsStore(
         key: String,
         value: String,
         allowed: Set<String>,
+    ) {
+        require(value in allowed)
+        updateEngineOptions(cartridge, namespace, mapOf(key to value))
+    }
+
+    internal fun updateEngineOptions(
+        cartridge: String?,
+        namespace: String,
+        changes: Map<String, String?>,
     ) = locked {
-        require(namespace.isNotBlank() && key.isNotBlank() && value in allowed)
-        require(namespace.length <= 160 && key.length <= 160 && value.length <= 256)
+        require(namespace.isNotBlank() && namespace.length <= 160)
+        require(changes.all { (key, value) -> key.isNotBlank() && key.length <= 160 && (value?.length ?: 0) <= 256 })
         val document = document(cartridge).toMutableMap()
         val options = document["engineOptions"]?.jsonObject?.toMutableMap() ?: mutableMapOf()
-        options["$namespace:$key"] = JsonPrimitive(value)
+        for ((key, value) in changes) {
+            if (value == null) options.remove("$namespace:$key") else options["$namespace:$key"] = JsonPrimitive(value)
+        }
         document["engineOptions"] = JsonObject(options)
         document["schema"] = JsonPrimitive(1)
         val atomic = AtomicFile(file(cartridge))
@@ -216,6 +228,8 @@ class DisplaySettingsStore(
         try {
             output.write(json.encodeToString(JsonObject(document)).toByteArray())
             atomic.finishWrite(output)
+            // Notify the active menus even on filesystems that omit a rename notification.
+            rendererWrites.value++
         } catch (
             error: Throwable,
         ) {
@@ -249,11 +263,15 @@ class DisplaySettingsStore(
                     }
                 }
             observer.startWatching()
-            trySend(Unit)
-            awaitClose { observer.stopWatching() }
+            val writes = launch { rendererWrites.collect { trySend(Unit) } }
+            awaitClose {
+                writes.cancel()
+                observer.stopWatching()
+            }
         }.conflate().map { readSafely(cartridge) }.distinctUntilChanged().flowOn(Dispatchers.IO)
 
     companion object {
         private val processLock = Any()
+        private val rendererWrites = kotlinx.coroutines.flow.MutableStateFlow(0L)
     }
 }

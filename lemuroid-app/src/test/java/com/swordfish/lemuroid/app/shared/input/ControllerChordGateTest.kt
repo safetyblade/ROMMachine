@@ -41,4 +41,23 @@ class ControllerChordGateTest {
         assertTrue(gate.route(1, 106, false, keys).replay.isEmpty())
         assertFalse(gate.route(1, 96, true, setOf(108, 109)).consumed)
     }
+
+    @Test fun menuHandoffSwallowsOpeningReleaseThenClosesOnceOnTheNextCompleteRelease() {
+        val gate = ControllerChordGate(invokeOnRelease = true)
+        val keys = setOf(106, 107)
+
+        fun press(
+            k: Int,
+            down: Boolean,
+        ) = gate.route(7, k, down, keys)
+        for (k in keys) check(press(k, false) == ControllerChordGate.Decision(true))
+        for (k in keys) check(press(k, true) == ControllerChordGate.Decision(true))
+        check(!press(106, false).invoke)
+        check(press(107, false).invoke)
+        check(!press(107, false).invoke)
+        val hat = ControllerHatEdges()
+        check(hat.navigation(0f, 0f, 0f, 1f) == listOf(20 to true))
+        check(hat.navigation(0f, 1f, 1f, 0f).isEmpty())
+        check(hat.navigation(0f, 0f, 0f, 0f) == listOf(20 to false))
+    }
 }

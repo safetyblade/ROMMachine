@@ -165,6 +165,50 @@ class PivotArcFamilyRenderingTest {
         controls.mapKeys { pivotArcHardwareSeatKey(it.key) }.mapValues { it.value.rect() }
 
     @Test
+    fun automaticDirectionsFitEveryActiveFamilyAndPreserveInputs() {
+        val measurements = File("build/reports/pivot-directions.csv")
+        checkNotNull(measurements.parentFile).mkdirs()
+        measurements.writeText("system,profile,landscape,alternate,key,hitBefore,hitAfter,visualBefore,visualAfter\n")
+        for (mode in modes().filterNot { it.historical || it.system == SystemID.PLAYSTATION_3 }) {
+            for (left in if (mode.standard) listOf(false) else listOf(false, true)) {
+                for (device in listOf(
+                    ControlDeckDeviceFixture(360f, 740f),
+                    ControlDeckDeviceFixture(393f, 852f),
+                    ControlDeckDeviceFixture(412f, 915f),
+                )) {
+                    val glass = viewport(mode, device)
+                    val original = placement(mode, device, left)
+                    val expanded =
+                        DirectionalReflow.pivot(
+                            original,
+                            mode.profile,
+                            device.safe,
+                            glass,
+                            null,
+                            GripArcDirectionSize.AUTO,
+                        )
+                    assertEquals(original.controls.keys, expanded.controls.keys)
+                    for ((key, rect) in expanded.controls) {
+                        assertTrue(mode.id, rect.inside(device.safe) && !rect.intersects(glass))
+                        assertFalse(mode.id, expanded.controls.filterKeys { it != key }.values.any(rect::intersects))
+                        val seat = mode.profile?.seats?.find { it.id == key }
+                        if (key !in setOf("D", "Cursor", "Analog") && seat?.direction == null) continue
+                        val prior = original.controls.getValue(key)
+                        val cap = original.visuals.getValue(key)
+                        val updated = expanded.visuals.getValue(key)
+                        assertTrue(rect.width >= prior.width - 0.01f && updated.w >= cap.w)
+                        val id = "Pivot-${mode.id}-left=$left-${device.width.toInt()}"
+                        measurements.appendText(
+                            "${mode.system},$id,false,${mode.analogPrimary},$key," +
+                                "${prior.width},${rect.width},${cap.w},${updated.w}\n",
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
     fun configuredModesFitHandsetsWithIndependentTargetsAndAWordmark() {
         val modes = modes().filterNot { it.historical }
         assertEquals(SystemID.entries.toSet(), modes.map { it.system }.toSet())
@@ -249,11 +293,27 @@ class PivotArcFamilyRenderingTest {
     fun renderFamilyContactSheet() {
         val modes = modes()
         val device = ControlDeckDeviceFixture(393f, 852f)
+        val automatic = mutableStateOf(false)
         val current = mutableStateOf(modes.first() to false)
         val background = Color(0xFF272233)
         compose.setContent {
             val (mode, left) = current.value
-            val placement = remember(mode, left) { placement(mode, device, left) }
+            val placement =
+                remember(mode, left, automatic.value) {
+                    val initial = placement(mode, device, left)
+                    if (automatic.value) {
+                        DirectionalReflow.pivot(
+                            initial,
+                            mode.profile,
+                            device.safe,
+                            viewport(mode, device),
+                            null,
+                            GripArcDirectionSize.AUTO,
+                        )
+                    } else {
+                        initial
+                    }
+                }
             val contouredPivot = !mode.standard && !mode.historical && mode.system != SystemID.GBA
             val video = viewport(mode, device).rect()
             val tokens = compose.activity.resolveCartdeckEdition(CartdeckEditionPreset.ORIGINAL)
@@ -312,6 +372,13 @@ class PivotArcFamilyRenderingTest {
         }
         val golden = File(output, "gba-gba-reference.png").readBytes()
         assertTrue(File(output, "gba-gba.png").readBytes().contentEquals(golden))
+        automatic.value = true
+        val expanded = File(output, "automatic").apply { mkdirs() }
+        val active = modes.filterNot { it.historical || it.system == SystemID.PLAYSTATION_3 }
+        captureGallery(active, false, expanded, background, device) { current.value = it to false }
+        captureGallery(active.filterNot { it.standard }, true, expanded, background, device) {
+            current.value = it to true
+        }
     }
 
     private fun captureGallery(

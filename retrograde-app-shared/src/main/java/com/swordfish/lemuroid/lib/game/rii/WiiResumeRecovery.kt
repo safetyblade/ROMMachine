@@ -3,8 +3,35 @@ package com.swordfish.lemuroid.lib.game.rii
 import java.io.File
 import java.util.UUID
 
-/** Called only for an explicit modified-cartridge restart under the game process lease. */
+/** Recovery is opt-in and scoped to one installed modification. No NAND files are changed. */
 object WiiResumeRecovery {
+    private fun marker(
+        root: File,
+        id: String,
+    ): File {
+        require(UUID.fromString(id).toString() == id)
+        return File(root.canonicalFile, "rii-cold-$id")
+    }
+
+    fun coldOnly(
+        root: File,
+        id: String,
+    ): Boolean = marker(root, id).isFile
+
+    fun setColdOnly(
+        root: File,
+        id: String,
+        enabled: Boolean,
+    ) {
+        val file = marker(root, id)
+        check(file.canonicalFile == file)
+        if (enabled) {
+            check(file.createNewFile() || file.isFile)
+        } else if (file.exists()) {
+            check(file.delete())
+        }
+    }
+
     fun preserve(
         state: File,
         cartridgeId: String,

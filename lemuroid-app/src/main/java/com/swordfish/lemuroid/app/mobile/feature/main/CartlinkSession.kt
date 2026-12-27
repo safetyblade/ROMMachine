@@ -20,9 +20,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -598,15 +600,40 @@ internal fun Consult(
             CartlinkPreferencesStore.activeCompanion(context, game)?.takeIf { !isJunior || it.juniorAllowed }
         }
     val workspaceKey = settings(context, game).name
-    LaunchedEffect(workspaceKey) {
-        context.getSharedPreferences("cartlink", 0).edit()
-            .putLong("restore-$workspaceKey", System.nanoTime()).apply()
+    val nativePins =
+        remember(workspaceKey) {
+            MountedCompanion.find(workspaceKey) ?: CompanionState().apply { bindWorkspace(context, game, workspaceKey) }
+        }
+    // Hide all suppresses even the shortcut. Reopening the companion explicitly restores it.
+    LaunchedEffect(workspaceKey, nativePins) {
+        if (nativePins.fullyHidden) {
+            nativePins.fullyHidden = false
+            nativePins.hidden = false
+        }
     }
+    var replaceNext by remember(workspaceKey) { mutableStateOf(false) }
+    var pinFailure by remember(workspaceKey) { mutableStateOf<String?>(null) }
+    var findRecord by remember(workspaceKey) { mutableStateOf(false) }
+
+    fun saveNative(ref: CartlinkReference): Boolean {
+        val saved =
+            settings(context, game).name == workspaceKey && eligible(context, game) &&
+                CartlinkPreferencesStore.activeCompanion(context, game)?.id == ref.companionId &&
+                nativePins.commitPin(ref, replaceNext)
+        if (saved) {
+            pinFailure = null
+            replaceNext = false
+        } else {
+            pinFailure = "Pin failed"
+        }
+        return saved
+    }
+
     var pageSearch by remember(workspaceKey) { mutableStateOf(true) }
     var targetPokemon by remember(workspaceKey) { mutableStateOf<String?>(null) }
     var activeSpec by remember(game.cartridgeId) { mutableStateOf(assignedInitial) }
     val practice =
-        remember(workspaceKey, activeSpec?.id) {
+        remember(workspaceKey, activeSpec?.id, nativePins.pinCount) {
             if (activeSpec?.id == CartlinkRegistry.FIGHTDEX_ID) {
                 val saved = CompanionState().apply { bindWorkspace(context, game, workspaceKey) }
                 (listOfNotNull(saved.reference) + saved.otherPins()).filter {
@@ -630,6 +657,7 @@ internal fun Consult(
 
     BackHandler {
         when {
+            findRecord -> findRecord = false
             showSelector && activeSpec != null && !initialShowSelector -> showSelector = false
             editingPlaylist && practice.isNotEmpty() -> editingPlaylist = false
             advancedPokemon && activeSpec?.id == CartlinkRegistry.POKEDECK_ID -> advancedPokemon = false
@@ -691,6 +719,24 @@ internal fun Consult(
         }
         HorizontalDivider()
 
+        if (!showSelector && currentSpec != null) {
+            PinHeader(
+                workspaceKey,
+                currentSpec.id,
+                nativePins,
+                replaceNext,
+                { replaceNext = !replaceNext },
+                if (currentSpec.id == CartlinkRegistry.FIGHTDEX_ID) {
+                    {
+                        editingPlaylist = true
+                        findRecord = !findRecord
+                    }
+                } else {
+                    null
+                },
+                pinFailure,
+            )
+        }
         if (showSelector || currentSpec == null) {
             Column(
                 modifier = Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(12.dp),
@@ -740,7 +786,15 @@ internal fun Consult(
                         val step = entry.combo.steps.first()
                         Text("${i + 1}   " + step.note.removeSuffix(" (${step.input})") + "  ·  ×${entry.target}")
                     }
-                    OutlinedButton(onClick = { pin(ref) }) { Text("Resume practice") }
+                    OutlinedButton(onClick = {
+                        if (settings(context, game).name == workspaceKey && eligible(context, game) &&
+                            CartlinkPreferencesStore.activeCompanion(context, game)?.id ==
+                            CartlinkRegistry.FIGHTDEX_ID &&
+                            saveNative(ref)
+                        ) {
+                            pin(ref)
+                        }
+                    }) { Text("Resume practice") }
                 }
             }
         } else if (currentSpec.id == CartlinkRegistry.POKEDECK_ID && !advancedPokemon) {
@@ -756,8 +810,7 @@ internal fun Consult(
                     val saved =
                         permitted &&
                             runCatching {
-                                CompanionState().apply { bindWorkspace(context, game, workspaceKey) }
-                                    .commitPin(reference)
+                                saveNative(reference)
                             }.getOrDefault(false)
                     if (saved) pin(reference)
                     saved
@@ -775,14 +828,14 @@ internal fun Consult(
             if (pack == null) {
                 Text("This data pack is no longer installed.", modifier = Modifier.padding(12.dp))
             } else {
-                CartlinkPackPanel(pack, settings(context, game).name, pin)
+                CartlinkPackPanel(pack, workspaceKey) { if (saveNative(it)) pin(it) }
             }
         } else {
             // Key ONLY on (currentSpec.id, resolvedGen, ruleset, attempt) — NEVER on `fullScreen`!
             // Expanding Panel <-> Full screen preserves WebView navigation and search state.
             key(currentSpec.id, resolvedGen, ruleset, attempt, pageSearch, workspaceKey) {
                 val searchMode = CartlinkSearchProtocol.mode(currentSpec.id, pageSearch)
-                val inPage = searchMode.inPage
+                val inPage = searchMode.inPage && !(currentSpec.id == CartlinkRegistry.FIGHTDEX_ID && findRecord)
                 val nonce = remember { UUID.randomUUID().toString() }
                 val origin = remember(currentSpec) { currentSpec.originUri }
                 val edition =
@@ -859,6 +912,22 @@ internal fun Consult(
                 var pending by remember { mutableStateOf<CartlinkSearchProtocol.Request?>(null) }
                 var reading by remember { mutableStateOf(false) }
                 val focus = androidx.compose.ui.platform.LocalFocusManager.current
+                val ime = WindowInsets.ime
+                val density = androidx.compose.ui.platform.LocalDensity.current
+                val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+                // Hardware Back can reach the activity while the embedded search field owns the IME.
+                var webEditing by remember { mutableStateOf(false) }
+                BackHandler(enabled = reading && !inPage) { reading = false }
+                BackHandler(
+                    enabled =
+                        ime.getBottom(density) > 0 ||
+                            webEditing && currentSpec.id == CartlinkRegistry.FIGHTDEX_ID,
+                ) {
+                    webEditing = false
+                    keyboard?.hide()
+                    browser?.clearFocus()
+                    focus.clearFocus()
+                }
                 var searchResults by remember { mutableStateOf<CartlinkSearchEvent.Results?>(null) }
                 var searchRetry by remember { mutableStateOf(0) }
 
@@ -900,7 +969,7 @@ internal fun Consult(
                     }
                 }
 
-                LaunchedEffect(ready, searchKinds, searchKind, searchQuery, searchOffset, searchRetry) {
+                LaunchedEffect(ready, searchKinds, searchKind, searchQuery, searchOffset, searchRetry, inPage) {
                     if (inPage || !ready || searchKinds.isEmpty()) return@LaunchedEffect
                     delay(220)
                     sendSearch()
@@ -915,6 +984,9 @@ internal fun Consult(
                     }
                     val receipts = CartlinkDelivery(context, workspace, currentSpec.id, nonce)
                     val builtIn = CartlinkRegistry.byId(currentSpec.id) != null
+                    val persistentSearch = currentSpec.id == CartlinkRegistry.FIGHTDEX_ID
+                    val messages = CartlinkBurst(160)
+                    val pins = CartlinkBurst(24)
                     var remaining = 160
                     var remainingPins = 24
                     channels[0].setWebMessageCallback(
@@ -929,7 +1001,9 @@ internal fun Consult(
                                     payload == "ready/2/$nonce" ||
                                         (currentSpec.id == CartlinkRegistry.POKEDECK_ID && payload == "ready/1/$nonce")
                                 if (!handshake.accept(channels[0], acknowledged)) return
-                                if (--remaining < 0 || settings(context, game).name != workspace ||
+                                val now = android.os.SystemClock.elapsedRealtime()
+                                val allowed = if (persistentSearch) messages.accept(now) else --remaining >= 0
+                                if (!allowed || settings(context, game).name != workspace ||
                                     !activeProfileMayUseCompanion(context)
                                 ) {
                                     errorDetail = "The CARTLINK session ended. Resume and reopen the companion."
@@ -943,6 +1017,7 @@ internal fun Consult(
                                 }
 
                                 fun reject(reason: String) {
+                                    pinFailure = "Pin failed"
                                     if (builtIn) send(receipts.status("rejected", reason))
                                     android.widget.Toast.makeText(
                                         context,
@@ -1071,7 +1146,8 @@ internal fun Consult(
                                 ) {
                                     return reject("Search is not connected. Reopen CARTLINK.")
                                 }
-                                if (--remainingPins < 0) return reject("Pin limit reached. Reopen CARTLINK.")
+                                val allowPin = if (persistentSearch) pins.accept(now) else --remainingPins >= 0
+                                if (!allowPin) return reject("Pin limit reached. Reopen CARTLINK.")
                                 if (!eligible(context, game) ||
                                     CartlinkPreferencesStore.activeCompanion(context, game)?.id != currentSpec.id
                                 ) {
@@ -1084,16 +1160,17 @@ internal fun Consult(
                                         spec = currentSpec,
                                         resources = resources,
                                     )
+                                val stored = runCatching { saveNative(enriched) }.getOrDefault(false)
+                                if (!stored) return reject("Could not save this pin. Check device storage.")
                                 if (builtIn) {
-                                    val stored =
-                                        runCatching {
-                                            val state = CompanionState()
-                                            state.bindWorkspace(context, game, workspace)
-                                            state.commitPin(enriched) && receipts.saved(enriched)
-                                        }.getOrDefault(false)
-                                    if (!stored) return reject("Could not save this pin. Check device storage.")
+                                    receipts.saved(enriched)
                                     send(receipts.status("persisted", enriched.title))
                                 }
+                                android.widget.Toast.makeText(
+                                    context,
+                                    "Pinned · " + enriched.title,
+                                    android.widget.Toast.LENGTH_SHORT,
+                                ).show()
                                 pin(enriched)
                             }
                         },
@@ -1296,6 +1373,7 @@ internal fun Consult(
                         factory = { ctx ->
                             observation = CompanionObservation(currentSpec.id).also { CompanionObservation.latest = it }
                             WebView(ctx).apply {
+                                setOnFocusChangeListener { _, focused -> webEditing = focused }
                                 browser = this
                                 settings.allowFileAccess = false
                                 settings.allowContentAccess = false
@@ -1367,6 +1445,25 @@ internal fun Consult(
                                                 emptyMap(),
                                                 "".byteInputStream(),
                                             )
+                                        }
+
+                                        override fun onRenderProcessGone(
+                                            view: WebView,
+                                            detail: android.webkit.RenderProcessGoneDetail,
+                                        ): Boolean {
+                                            if (browser !== view) return true
+                                            browser = null
+                                            port = null
+                                            handshake.dispose()
+                                            ready = false
+                                            failed = true
+                                            val reason = if (detail.didCrash()) "stopped" else "was closed by Android"
+                                            errorDetail = "${currentSpec.displayName} $reason. Retry."
+                                            android.util.Log.w("CARTLINK", "${currentSpec.id} renderer $reason")
+                                            (view.parent as? android.view.ViewGroup)?.removeView(view)
+                                            view.destroy()
+                                            observation?.disposed()
+                                            return true
                                         }
 
                                         override fun onReceivedError(

@@ -8,12 +8,17 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.NavigationBar
@@ -143,9 +148,21 @@ private fun ProductDock(
     val materials = LocalShelfMaterials.current
     val destinations = ProductDestination.mountedDock()
 
-    if (LocalConfiguration.current.screenHeightDp < 480) {
+    val compact = compactProductHeight()
+    if (LocalConfiguration.current.screenHeightDp < 480 || compact) {
+        val labelOnly =
+            compact && LocalConfiguration.current.screenWidthDp /
+                androidx.compose.ui.platform.LocalDensity.current.fontScale < 720
         Row(
-            Modifier.fillMaxWidth().navigationBarsPadding().heightIn(min = 48.dp),
+            Modifier.fillMaxWidth().then(
+                if (compactProductHeight()) {
+                    Modifier.windowInsetsPadding(
+                        WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom),
+                    )
+                } else {
+                    Modifier.navigationBarsPadding()
+                },
+            ).heightIn(min = 48.dp),
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -155,13 +172,15 @@ private fun ProductDock(
                     modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                 ) {
                     val color = if (currentRoute == route) materials.interactionAccent else materials.sectionText
-                    Icon(
-                        painterResource(mark),
-                        contentDescription = null,
-                        tint = color,
-                        modifier = Modifier.size(20.dp).testTag("product-dock-mark-${route.route}"),
-                    )
-                    Text(title, Modifier.padding(start = 8.dp), color = color)
+                    if (!labelOnly) {
+                        Icon(
+                            painterResource(mark),
+                            contentDescription = null,
+                            tint = color,
+                            modifier = Modifier.size(20.dp).testTag("product-dock-mark-${route.route}"),
+                        )
+                    }
+                    Text(title, Modifier.padding(start = if (labelOnly) 0.dp else 8.dp), color = color)
                 }
             }
         }

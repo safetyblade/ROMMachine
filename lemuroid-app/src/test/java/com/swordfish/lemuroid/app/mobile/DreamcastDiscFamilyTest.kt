@@ -15,6 +15,32 @@ import java.io.IOException
 import java.nio.file.Files
 
 class DreamcastDiscFamilyTest {
+    @Test fun interruptedTrackNeverPublishesAnIncompleteDisc() {
+        val root = Files.createTempDirectory("cancel-disc").toFile()
+        val cache = root.resolve("disc").apply { mkdirs() }
+        cache.resolve("prior").writeText("preserve")
+        val gdi = "1\n1 0 4 2352 track.bin 0".toByteArray()
+        val sources =
+            mapOf(
+                "disc.gdi" to DiscFamilyStager.Source(gdi.size.toLong(), 1) { ByteArrayInputStream(gdi) },
+                "track.bin" to
+                    DiscFamilyStager.Source(2, 1) {
+                        Thread.currentThread().interrupt()
+                        ByteArrayInputStream(byteArrayOf(1, 2))
+                    },
+            )
+        try {
+            org.junit.Assert.assertThrows(InterruptedException::class.java) {
+                DiscFamilyStager.stage("disc.gdi", sources, cache)
+            }
+        } finally {
+            Thread.interrupted()
+        }
+        assertEquals("preserve", cache.resolve("prior").readText())
+        assertEquals(listOf(cache), root.listFiles()?.toList())
+        root.deleteRecursively()
+    }
+
     @Test fun gdiPlaylistStagesExactReferencesAndReopensWithoutChangingSources() {
         val root = Files.createTempDirectory("disc-family").toFile()
         try {

@@ -26,24 +26,48 @@ import kotlinx.coroutines.launch
 
 /** Settings and cartridge entry points use the same editor, tester and store as native hosts. */
 open class ControllerSettingsActivity : ComponentActivity() {
+    private var editorMotion: ((MotionEvent) -> Unit)? = null
+    private var editorKey: ((KeyEvent) -> Boolean)? = null
     private lateinit var session: NativeControllerMappingSession
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         @Suppress("DEPRECATION")
         val game = intent.getSerializableExtra("cartdeck.game") as? Game
+        val console =
+            intent.getStringExtra("cartdeck.console")?.let {
+                    key ->
+                GameSystem.all().firstOrNull {
+                    it.id.dbname == key && com.swordfish.lemuroid.lib.library.NativeGameSystems.active(key)
+                }
+            }
+        if (intent.hasExtra("cartdeck.console") && (console == null || game != null)) {
+            finish()
+            return
+        }
         val engine = game?.let { runCatching { EngineSelectionPreferences(this).select(it, null).engine }.getOrNull() }
-        val config = engine?.config ?: game?.let { GameSystem.findById(it.systemId).systemCoreConfigs.firstOrNull() }
+        val config =
+            console?.systemCoreConfigs?.firstOrNull() ?: engine?.config ?: game?.let {
+                GameSystem.findById(it.systemId).systemCoreConfigs.firstOrNull()
+            }
         val controller =
             config?.controllerConfigs?.get(0)?.firstOrNull()?.touchControllerID
-                ?: game?.let { nativePreviewController(GameSystem.findById(it.systemId).id) }
-        val system = game?.let { GameSystem.findById(it.systemId).id }
+                ?: console?.let {
+                    nativePreviewController(it.id)
+                } ?: game?.let { nativePreviewController(GameSystem.findById(it.systemId).id) }
+        val system = console?.id ?: game?.let { GameSystem.findById(it.systemId).id }
         val ports = config?.let { (0 until ControllerPlan.capacity(it.coreID, system)).toSet() }.orEmpty()
-        val capacity = controllerPortCapacity(engine?.host, ports, game != null)
+        val capacity =
+            when (console?.id?.dbname) {
+                "ps2" -> 8
+                "wiiu", "xbox", "xbox360" -> 4
+                "vita" -> 1
+                else -> controllerPortCapacity(engine?.host, ports, game != null || console != null)
+            }
         session =
             NativeControllerMappingSession(
                 this, lifecycleScope, controller, game?.cartridgeId,
-                runtime = false, portCapacity = capacity,
+                runtime = false, portCapacity = capacity, console = system?.dbname,
             ) { null }
         if (game != null && config != null) {
             lifecycleScope.launch {
@@ -61,9 +85,17 @@ open class ControllerSettingsActivity : ComponentActivity() {
             )
         val mappingOnly = intent.getBooleanExtra("cartdeck.mapping_only", false)
         setContent {
+            if (console != null && mappingOnly) {
+                com.swordfish.lemuroid.app.mobile.feature.product.CartdeckSafeSaveTheme {
+                    com.swordfish.lemuroid.app.mobile.feature.cartvault.ConsoleEditor(console, controller, {
+                        editorKey = it
+                    }, { finish() }, { editorMotion = it })
+                }
+                return@setContent
+            }
             GameMenuTheme {
                 GameMenuPanel(
-                    title = game?.displayName() ?: "CARTDECK",
+                    title = game?.displayName() ?: console?.let { getString(it.titleResId) } ?: "CARTDECK",
                     console = "Controller configuration",
                     page = if (mappingOnly) "Controller mapping" else "Controls",
                     canGoBack = true,
@@ -106,21 +138,25 @@ open class ControllerSettingsActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        session.start()
+        if (::session.isInitialized) session.start()
     }
 
     override fun onPause() {
-        session.stop()
+        editorMotion = null
+        editorKey = null
+        if (::session.isInitialized) session.stop()
         super.onPause()
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (editorKey?.invoke(event) == true) return true
         if (::session.isInitialized && session.captureKey(event)) return true
         return super.dispatchKeyEvent(event)
     }
 
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
         if (::session.isInitialized) {
+            editorMotion?.invoke(event)
             session.observeMotion(event)
             if (event.isFromSource(android.view.InputDevice.SOURCE_JOYSTICK)) return true
         }

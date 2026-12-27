@@ -27,6 +27,13 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
+import com.swordfish.lemuroid.app.mobile.feature.main.CartlinkCartridgePrefs
+import com.swordfish.lemuroid.app.mobile.feature.main.CartlinkPreferencesStore
+import com.swordfish.lemuroid.app.mobile.feature.main.CartlinkProtocol
+import com.swordfish.lemuroid.app.mobile.feature.main.CartlinkRegistry
+import com.swordfish.lemuroid.app.mobile.feature.main.CompanionState
+import com.swordfish.lemuroid.app.mobile.feature.main.ReferenceOverlay
+import com.swordfish.lemuroid.app.mobile.feature.main.settings
 import com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfAppearance
 import com.swordfish.touchinput.radial.settings.TouchControllerID
 import org.junit.After
@@ -58,6 +65,51 @@ import java.io.File
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class CompactMenuScreensTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+
+    @Test fun consoleEditorShowsInheritedMappingsAndController() {
+        MenuFixtureInputManager.device =
+            InputDeviceBuilder.newBuilder().setId(41)
+                .setName("Xbox Wireless Controller").setDescriptor("console-editor").setControllerNumber(1)
+                .setVendorId(0x045e).setProductId(1).setExternal(true)
+                .setSources(InputDevice.SOURCE_GAMEPAD or InputDevice.SOURCE_JOYSTICK).build()
+        val editor =
+            NativeControllerMappingSession(
+                compose.activity,
+                compose.activity.lifecycleScope,
+                TouchControllerID.XBOX,
+                runtime = false,
+                console = "xbox",
+                portCapacity = 4,
+            ) { 0 }
+        compose.setContent {
+            DisposableEffect(editor) {
+                editor.start()
+                onDispose { editor.stop() }
+            }
+            GameMenuTheme {
+                Box(Modifier.requiredSize(420.dp, 880.dp).testTag("fixture")) {
+                    GameMenuPanel(
+                        title = "Microsoft Xbox",
+                        console = "Controller configuration",
+                        page = "Controller mapping",
+                        canGoBack = true,
+                        fullScreen = true,
+                        onBack = {},
+                        onResume = {},
+                    ) {
+                        Column(Modifier.verticalScroll(rememberScrollState())) { editor.Panel() }
+                    }
+                }
+            }
+        }
+        compose.waitUntil(
+            10000,
+        ) { compose.onAllNodesWithText("View current mappings").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("View current mappings").performScrollTo().performClick()
+        compose.waitUntil(10000) { compose.onAllNodesWithText("A ← A").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Console default · Inherited").performScrollTo().assertIsDisplayed()
+        capture("mapping-editor")
+    }
 
     @After
     fun clearControllerFixture() {
@@ -187,6 +239,104 @@ class CompactMenuScreensTest {
         compose.onNodeWithText("GripARC").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("PivotARC + GripARC", substring = true).assertDoesNotExist()
         compose.onNodeWithText("Use Standard").performScrollTo().performClick()
+    }
+
+    @Test fun consoleManagementAndPresentationPages() {
+        val page = mutableStateOf("controllers")
+        val sys =
+            com.swordfish.lemuroid.lib.library.NativeGameSystems.configurations().first {
+                it.id == com.swordfish.lemuroid.lib.library.SystemID.DREAMCAST
+            }
+        val config =
+            sys.systemCoreConfigs.first { it.coreID == com.swordfish.lemuroid.lib.library.CoreID.FLYCAST_MODERN }
+        val game =
+            com.swordfish.lemuroid.lib.library.db.entity.Game(
+                id = 2, fileName = "Dreamcast.gdi",
+                fileUri = "file:///Dreamcast.gdi", title = "Dreamcast", systemId = sys.id.dbname,
+                developer = null, coverFrontUrl = null,
+                lastIndexedAt = 1L, cartridgeId = "dc-ui",
+            )
+        compose.setContent {
+            GameMenuTheme {
+                Box(Modifier.requiredSize(420.dp, 820.dp).testTag("fixture")) {
+                    if (page.value == "controllers") {
+                        com.swordfish.lemuroid.app.mobile.feature.cartvault.CartvaultScreen(
+                            enabled = true,
+                            games = emptyList(),
+                            onOpenGuest = {
+                            },
+                            onOpenShelf = {},
+                            onChooseSource = {},
+                            initialPage = "controllers",
+                        )
+                    } else {
+                        DisplaySettingsScreen(
+                            game,
+                            true,
+                            Modifier.matchParentSize(),
+                            coreConfig = config,
+                            initialSection = page.value,
+                        )
+                    }
+                }
+            }
+        }
+        compose.onNodeWithText("Controller Management").assertIsDisplayed()
+        capture("controller-management")
+        for (name in listOf("Display", "Appearance", "Graphics")) {
+            compose.runOnIdle { page.value = name }
+            compose.waitForIdle()
+            if (name == "Graphics") {
+                compose.onNodeWithText("Threaded rendering", substring = true).performScrollTo().assertIsDisplayed()
+            }
+            capture("menu-$name")
+        }
+    }
+
+    @Test fun fightdexMenuCommitRefreshesHiddenGameplayOverlay() {
+        val game =
+            com.swordfish.lemuroid.lib.library.db.entity.Game(
+                id = 3, fileName = "Fighter.gdi",
+                fileUri = "file:///Fighter.gdi", title = "Fighter", systemId = "dc",
+                developer = null, coverFrontUrl = null,
+                lastIndexedAt = 1L, cartridgeId = "fight-ui",
+            )
+        val context = compose.activity
+        CartlinkPreferencesStore.save(context, game, CartlinkCartridgePrefs().withAssignedCompanion("fightdex"))
+        val key = settings(context, game).name
+        val host = CompanionState()
+        val menu = CompanionState().apply { bindWorkspace(context, game, key) }
+        compose.setContent {
+            GameMenuTheme {
+                Box(Modifier.requiredSize(800.dp, 360.dp).testTag("fixture")) {
+                    ReferenceOverlay(game, host, true, play = {}, open = {})
+                }
+            }
+        }
+        compose.waitForIdle()
+        val base = """{"v":2,"nonce":"test","companionId":"fightdex","type":"reference","body":"Move info","title":"""
+        val move = """{"id":"move","kind":"combo","steps":[{"input":"A","note":"Jab"}]}"""
+        for ((label, payload) in listOf(
+            "Basic" to """$base"Basic"}""",
+            "Punch" to """$base"Punch","interactive":$move}""",
+        )) {
+            compose.runOnIdle {
+                host.fullyHidden = true
+                host.hidden = true
+                val parsed = requireNotNull(CartlinkProtocol.parseMessage(payload, "test", CartlinkRegistry.fightdex))
+                assertTrue(menu.commitPin(parsed))
+            }
+            compose.waitForIdle()
+            compose.runOnIdle { assertEquals(label, host.displayReference?.title) }
+            compose.onNodeWithText(label).assertIsDisplayed()
+            capture("fightdex-$label")
+        }
+        compose.runOnIdle {
+            host.nextPin()
+            assertEquals("Basic", host.displayReference?.title)
+            host.removeCurrentPin()
+            assertEquals("Punch", host.displayReference?.title)
+        }
     }
 
     private fun capture(name: String) {

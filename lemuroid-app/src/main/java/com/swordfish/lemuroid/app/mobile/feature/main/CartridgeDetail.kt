@@ -80,6 +80,9 @@ fun CartridgeDetailHost(
     sourceBounds: androidx.compose.ui.geometry.Rect? = null,
     onUseOnlineCover: (suspend (Game, Bitmap) -> Boolean)? = null,
     onOpenIntelligence: ((Game) -> Unit)? = null,
+    extras: (@Composable (Game, () -> Unit, String?, (String) -> Unit) -> Unit)? = null,
+    directSetup: Boolean = false,
+    resumeAvailable: suspend (Game) -> Boolean = { false },
 ) {
     val record =
         remember(gameId, database) {
@@ -97,6 +100,20 @@ fun CartridgeDetailHost(
                 .map { revision -> revision to database.gameDao().selectById(gameId) }.flowOn(Dispatchers.IO)
         }.collectAsState(initial = 0 to null)
     val game = record.value.second?.takeIf { NativeGameSystems.active(it.systemId) }
+    if (directSetup && game == null && record.value.first == 0) return
+    if (directSetup && game != null) {
+        FullCartridgeSetup(
+            game,
+            onDismiss,
+            onDismiss,
+            onChangeCover,
+            onResetCover,
+            onUseOnlineCover,
+            extras,
+            onOpenIntelligence = onOpenIntelligence,
+        )
+        return
+    }
     CartridgePickup(
         gameId,
         game,
@@ -125,7 +142,7 @@ fun CartridgeDetailHost(
                 front,
                 onUseOnlineCover = onUseOnlineCover,
                 onOpenIntelligence = onOpenIntelligence,
-                playFocus = playFocus,
+                playFocus = playFocus, extras = extras, resumeAvailable = resumeAvailable,
             )
         }
     }
@@ -142,12 +159,11 @@ fun CartridgeDetail(
     frontModifier: Modifier = Modifier,
     onUseOnlineCover: (suspend (Game, Bitmap) -> Boolean)? = null,
     onOpenIntelligence: ((Game) -> Unit)? = null,
+    extras: (@Composable (Game, () -> Unit, String?, (String) -> Unit) -> Unit)? = null,
+    resumeAvailable: suspend (Game) -> Boolean = { false },
     playFocus: FocusRequester? = null,
 ) {
-    val picker =
-        rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
-            if (uri != null) onChangeCover(game, uri.toString())
-        }
+    val resume by androidx.compose.runtime.produceState(false, game.id) { value = resumeAvailable(game) }
     // Consumed before dispatch, so rapid taps cannot launch twice. Reopening permits a retry.
     var opening by remember(game.id) { mutableStateOf(false) }
     var setup by rememberSaveable(game.id) { mutableStateOf(false) }
@@ -184,9 +200,10 @@ fun CartridgeDetail(
                 modifier =
                     Modifier.fillMaxWidth().heightIn(min = 48.dp)
                         .then(playFocus?.let { Modifier.focusRequester(it) } ?: Modifier),
-            ) { Text(stringResource(R.string.cartdeck_open)) }
+            ) { Text(if (resume) "Resume" else stringResource(R.string.cartdeck_open)) }
+
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                TextButton(onClick = { setup = true }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Setup") }
+                TextButton(onClick = { setup = true }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Full Setup") }
                 if (onOpenIntelligence != null) {
                     TextButton(
                         onClick = { onOpenIntelligence(game) },
@@ -241,15 +258,37 @@ fun CartridgeDetail(
         }
     }
     if (setup) {
-        CartridgeSetupSheet(
-            game = game,
-            onDismiss = { setup = false },
-            onChangeCover = { picker.launch("image/*") },
-            onResetCover = { onResetCover(game) },
-            emulator = { CartridgeEmulatorChoice(game) },
-            onUseOnlineCover = onUseOnlineCover,
-        )
+        FullCartridgeSetup(game, {
+            setup = false
+        }, onDismiss, onChangeCover, onResetCover, onUseOnlineCover, extras, onOpenIntelligence)
     }
+}
+
+@Composable
+internal fun FullCartridgeSetup(
+    game: Game,
+    back: () -> Unit,
+    close: () -> Unit,
+    onChangeCover: (Game, String) -> Unit,
+    onResetCover: (Game) -> Unit,
+    onUseOnlineCover: (suspend (Game, Bitmap) -> Boolean)?,
+    extras: (@Composable (Game, () -> Unit, String?, (String) -> Unit) -> Unit)?,
+    onOpenIntelligence: ((Game) -> Unit)? = null,
+) {
+    val picker =
+        rememberLauncherForActivityResult(
+            ActivityResultContracts.GetContent(),
+        ) { uri -> if (uri != null) onChangeCover(game, uri.toString()) }
+    CartridgeSetupSheet(
+        onOpenIntelligence = onOpenIntelligence,
+        management = if (extras == null) null else { section, navigate -> extras(game, close, section, navigate) },
+        game = game,
+        onDismiss = back,
+        onChangeCover = { picker.launch("image/*") },
+        onResetCover = { onResetCover(game) },
+        emulator = { CartridgeEmulatorChoice(game) },
+        onUseOnlineCover = onUseOnlineCover,
+    )
 }
 
 @Composable

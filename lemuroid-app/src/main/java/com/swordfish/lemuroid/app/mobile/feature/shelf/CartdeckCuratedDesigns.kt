@@ -219,13 +219,15 @@ object CartdeckCuratedDesigns {
 
     /** All 15 Designer collections (4 existing + 5 CUSTOM-03 + 6 CUSTOM-03B Heritage). */
     val designerCollections: List<CartdeckCuratedDesign> =
-        legacyDesigns.filter { it.id != LIGHT_ID } + CartdeckApprovedCatalogue.designerCollectionDesigns
+        legacyDesigns.filter { it.id != LIGHT_ID } + CartdeckApprovedCatalogue.designerCollectionDesigns +
+            ProductionRecipes.designers
 
     /** All 24 immutable curated/factory designs addressable by curatedDesignId. */
     val designs: List<CartdeckCuratedDesign> =
         legacyDesigns +
             CartdeckApprovedCatalogue.factoryEditionDesigns +
-            CartdeckApprovedCatalogue.designerCollectionDesigns
+            CartdeckApprovedCatalogue.designerCollectionDesigns +
+            ProductionRecipes.designers
 
     /** Ordered list of all 12 Quick edition IDs (3 legacy base editions + Light + 8 CUSTOM-02 editions). */
     val quickEditionIds: List<String> =
@@ -245,17 +247,24 @@ object CartdeckCuratedDesigns {
         designId: String,
     ): ShelfAppearance {
         val design = requireNotNull(byId(designId)) { "Unknown CARTDECK curated design: $designId" }
+        val overlay = OverlayRecipe.collections[design.id]
         return appearance.copy(
             edition = design.baseEdition,
             custom = design.colours,
             activeProfileId = null,
             curatedDesignId = design.id,
-            patternId = design.patternId,
-            stampId = design.stampId,
-            finishId = design.finishId,
+            patternId = overlay?.pattern ?: design.patternId,
+            stampId = overlay?.seal ?: design.stampId,
+            finishId = overlay?.finish ?: design.finishId, handheldStyle = null,
+            cartridgeStyle =
+                Studio06.cartridges.firstOrNull {
+                    it.first == design.id + "-cartridge"
+                }?.first,
             decal = null,
             lighting =
-                if (design.id == SIGNATURE_ID) {
+                if (design.id in Studio06.scenes) {
+                    appearance.lighting
+                } else if (design.id == SIGNATURE_ID) {
                     CartdeckLighting(
                         mode = CartdeckLighting.MODE_STATIC,
                         finish = CartdeckLighting.FINISH_NEON,

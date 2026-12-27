@@ -437,7 +437,11 @@ internal fun XboxGameControls(
                             checkNotNull(arc).side,
                             checkNotNull(arc).dx,
                             checkNotNull(arc).dy,
-                        )?.takeIf { fitted -> fitted.complete }
+                        )?.takeIf { fitted -> fitted.complete }?.let { fitted ->
+                            remember(fitted, legacySafe, videoBounds, directionSize) {
+                                DirectionalReflow.grip(fitted, legacySafe, videoBounds, directionSize)
+                            }
+                        }
                     }
                 }
             } else {
@@ -487,7 +491,11 @@ internal fun XboxGameControls(
                         pivotSettings.offsetYdp,
                         landscape,
                     ) as? PivotArcResolution.Fits
-                )?.placement
+                )?.placement?.let {
+                    remember(it, pivotProfile, safe, videoBounds, directionSize) {
+                        DirectionalReflow.pivot(it, pivotProfile, safe, videoBounds, null, directionSize)
+                    }
+                }
             } else {
                 null
             }
@@ -658,7 +666,8 @@ internal fun XboxGameControls(
                     landscape && !physicalControllerConnected && !isTv &&
                         (
                             authoredStandard || (
-                                hardwareBorder && arc?.mode == ArcControlMode.STANDARD_GRIPARC &&
+                                (hardwareBorder || hostSystem == SystemID.WII_U) &&
+                                    arc?.mode == ArcControlMode.STANDARD_GRIPARC &&
                                     (standalone || roomyLandscape)
                             )
                         )

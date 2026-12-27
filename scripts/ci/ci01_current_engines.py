@@ -13,11 +13,12 @@ SPECS["armsx2"] = dict(SPECS["armsx2"], sha=SOURCE_SHA)
 EXTRA_SCRIPTS["armsx2"] = [
     "scripts/ci/package_ps2_runtime_support.py",
     "scripts/ci/check_ipu.py",
+    "scripts/ci/check_armsx2_timing.py",
     "scripts/ci/ps2_rust_notices.py",
     "scripts/ci/ps2_sdl_contract.py",
     "scripts/ci/ci01_current_engines.py",
 ]
-PATCHES["armsx2"] = ["armsx2-ipu.patch"]
+PATCHES["armsx2"] = ["armsx2-ipu.patch", "armsx2-timing.inc"]
 
 if __name__ == "__main__":
     main()

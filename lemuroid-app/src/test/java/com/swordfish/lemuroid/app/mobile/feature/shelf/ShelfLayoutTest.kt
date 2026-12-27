@@ -386,4 +386,48 @@ class ShelfLayoutTest {
         assertTrue(colorContrast(custom.sectionText, custom.shelfBackboard) >= 4.5f)
         assertTrue(colorContrast(custom.focusOutline, custom.vacantCell) >= 3f)
     }
+
+    @Test fun optionalBannerAndPresentationPreserveLegacyIdentity() {
+        val original =
+            ShelfLayout().reconcile(mapOf("a" to "A", "b" to "B"))
+                .setFacing("game:a", CartridgeFacing.FRONT).insertSpace(ShelfLayout.UNSORTED, "game:b")
+        val legacy = encode(original)
+        assertTrue(!org.json.JSONObject(legacy).getJSONArray("sections").getJSONObject(0).has("banner"))
+        assertEquals(original, decode(legacy))
+        val banner = ShelfBanner(icon = "♥", accent = "Pine", image = "content://fixture/photo")
+        val styled =
+            original.copy(
+                sections =
+                    original.sections.map {
+                        it.copy(banner = banner, presentation = CartridgeFacing.SPINE)
+                    },
+            )
+        val restored = decode(encode(styled))
+        assertEquals(styled, restored)
+        val visible = restored.visibleSections(setOf("a", "b")).single()
+        assertTrue(visible.cells.all { it.facing == CartridgeFacing.SPINE })
+        assertEquals(original.sections.single().cells, restored.sections.single().cells)
+        val player = styled.copy(appearance = styled.appearance.copy(reducedMotion = true))
+        val saved = persistPlayerShelf(legacy, player, "visitor")
+        assertEquals(player, resolvePlayerShelf(saved, "visitor"))
+        assertEquals(original.appearance, resolvePlayerShelf(saved, "other").appearance)
+        assertEquals(original.sections.single().cells, resolvePlayerShelf(saved, "other").sections.single().cells)
+    }
+
+    @Test fun shelfDragDoesNotEatAnAdjacentSpaceOrOverwriteStaleTargets() {
+        val base =
+            ShelfLayout().reconcile((1..2000).associate { it.toString() to "Game $it" })
+                .insertSpace(ShelfLayout.UNSORTED, "game:4").createSection("Next")
+        val space = base.sections.first().cells[3]
+        val placed = base.place("game:1", DropPosition(ShelfLayout.UNSORTED, space.id))
+        assertEquals(listOf("2", "3", "1", null), placed.sections.first().cells.take(4).map { it.gameKey })
+        val moved = placed.place("game:2000", DropPosition(ShelfLayout.UNSORTED, space.id, true))
+        assertEquals("2000", moved.sections.first().cells[3].gameKey)
+        assertEquals(space, moved.sections.first().cells.last())
+        assertEquals(moved, moved.place("game:2", DropPosition("missing", null)))
+        assertEquals(moved, moved.place("game:2", DropPosition(ShelfLayout.UNSORTED, "missing")))
+        val destination = base.sections.last().id
+        val back = moved.place("game:2", DropPosition(destination, null)).deleteSection(destination)
+        assertEquals(base.sections.first().cells.toSet(), back.sections.single().cells.toSet())
+    }
 }

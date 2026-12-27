@@ -777,7 +777,13 @@ class VitaGameplayActivity : Emulator() {
 
     private val companion = CompanionState()
     private val shortcuts by lazy {
-        NativeControllerMappingSession(this, lifecycleScope, TouchControllerID.PSX_DUALSHOCK, cartridgeId) {
+        NativeControllerMappingSession(
+            this,
+            lifecycleScope,
+            TouchControllerID.PSX_DUALSHOCK,
+            cartridgeId,
+            console = "vita",
+        ) {
             arcPresence.port(it.id)
         }
     }
@@ -854,6 +860,13 @@ class VitaGameplayActivity : Emulator() {
 
     private fun refreshArcControls() {
         val overlay = getmOverlay() ?: return
+        val holder = cartdeckGuestSurface()?.holder
+        if (observedSurface !== holder) {
+            observedSurface?.removeCallback(presentationEvents)
+            observedSurface = holder
+            holder?.addCallback(presentationEvents)
+            requestPresentation("bound")
+        }
         if (arcFallback || quitRequested || isFinishing || isDestroyed) return
         if (arcControls?.boundToCurrentViews() == false) {
             releaseGameplayInputs()
@@ -866,6 +879,7 @@ class VitaGameplayActivity : Emulator() {
         val game = intent.getSerializableExtra("cartdeck.game") as? Game ?: return
         arcControls?.let { current ->
             current.setPhysicalControllerConnected(arcPhysicalDevice != null)
+            if (arcResumed && hasWindowFocus() && !cartdeckMenuOpen) current.reconcileViewport()
             return
         }
         if (!arcResumed || !hasWindowFocus() || arcInstallFailed ||
@@ -1110,6 +1124,7 @@ class VitaGameplayActivity : Emulator() {
             return
         }
         cartdeckMenuOpen = true
+        requestPresentation("menu")
         refreshArcVisibility()
         try {
             startActivityForResult(
@@ -1453,6 +1468,45 @@ class VitaGameplayActivity : Emulator() {
     private var loading: ComposeView? = null
     private var stage by mutableStateOf(VitaStartup.Stage.ENGINE)
     private var firstFrame = false
+    private var pendingPresentation = true
+    private var measuredAgain = false
+    private var observedSurface: android.view.SurfaceHolder? = null
+    private val presentationEvents =
+        object : android.view.SurfaceHolder.Callback {
+            override fun surfaceCreated(holder: android.view.SurfaceHolder) = requestPresentation("created")
+
+            override fun surfaceChanged(
+                holder: android.view.SurfaceHolder,
+                format: Int,
+                width: Int,
+                height: Int,
+            ) = requestPresentation("changed ${width}x$height")
+
+            override fun surfaceDestroyed(holder: android.view.SurfaceHolder) = requestPresentation("destroyed")
+        }
+
+    private fun requestPresentation(reason: String) {
+        if (quitRequested || isDestroyed) return
+        pendingPresentation = true
+        measuredAgain = false
+        val guest = cartdeckGuestSurface() ?: return
+        GameSessionCheckpoint(this).observe(
+            fields =
+                mapOf(
+                    "nativePresentation" to
+                        "$reason attached=${guest.isAttachedToWindow} shown=${guest.isShown} " +
+                        "view=${guest.width}x${guest.height} aligned=${arcControls?.hasViewport}",
+                ),
+        )
+        guest.post {
+            if (arcResumed && !quitRequested && !cartdeckMenuOpen && guest === cartdeckGuestSurface()) {
+                arcControls?.reconcileViewport()
+                refreshArcVisibility()
+                guest.postInvalidateOnAnimation()
+            }
+        }
+    }
+
     private var runtimeFailure: String? = null
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
@@ -1478,9 +1532,29 @@ class VitaGameplayActivity : Emulator() {
     ) {
         val surface = cartdeckGuestSurface()
         val aligned =
-            surface != null && surface.holder.surface.isValid &&
+            surface != null && surface.isAttachedToWindow && surface.isShown && surface.holder.surface.isValid &&
                 (arcFallback || arcControls?.hasViewport == true)
-        val presented = aligned && running && NativeLib.cartdeckPresented(surface.width, surface.height)
+        // Vulkan reports the swapchain in buffer pixels. A SurfaceView can scale that
+        // buffer into a different layout rectangle. Touch still uses the measured views.
+        val frame = surface?.holder?.surfaceFrame
+        val width = frame?.width() ?: 0
+        val height = frame?.height() ?: 0
+        val presented =
+            startup.guestBufferPresented(aligned && running, width, height) { w, h ->
+                NativeLib.cartdeckPresented(w, h)
+            }
+        if (firstFrame) {
+            if (presented) {
+                pendingPresentation = false
+                GameSessionCheckpoint(this).observe(
+                    fields = mapOf("nativePresentation" to "Vulkan resumed ${width}x$height"),
+                )
+            } else if (!measuredAgain && running && !aligned && surface?.isShown == true && !arcFallback) {
+                measuredAgain = true
+                arcControls?.rebindLayout()
+            }
+            return
+        }
         val next = startup.stage(active, running, aligned, presented)
         if (stage != next) {
             stage = next
@@ -1488,12 +1562,13 @@ class VitaGameplayActivity : Emulator() {
         }
         if (next == VitaStartup.Stage.PRESENTED) {
             firstFrame = true
+            pendingPresentation = false
             gameplayCapture.mount()
             GameSessionCheckpoint(this).observe(
                 "VITA_FIRST_FRAME",
                 mapOf(
                     "actualEngine" to "vita3k",
-                    "nativePresentation" to "Vulkan guest present ${surface.width}x${surface.height}",
+                    "nativePresentation" to "Vulkan guest present ${width}x$height",
                     "renderer" to "Vulkan",
                 ),
             )
@@ -1542,7 +1617,9 @@ class VitaGameplayActivity : Emulator() {
                     refreshArcControls()
                     refreshArcVisibility()
                 }
-                if (!firstFrame && arcResumed) checkPresentation(active, running)
+                if (pendingPresentation && arcResumed && !cartdeckMenuOpen && hasWindowFocus()) {
+                    checkPresentation(active, running)
+                }
                 handler.postDelayed(this, 250)
             }
         }
@@ -1583,7 +1660,9 @@ class VitaGameplayActivity : Emulator() {
         audioFocus.acquire(audioSelection.behaviour)
         applyAudioGain()
         applyControllerPresentation()
-        arcControls?.rebindLayout()
+        // A menu return with an unchanged viewport must not tear down the composed guest deck.
+        if (arcControls?.hasViewport == false) arcControls?.rebindLayout()
+        requestPresentation("resume")
         shortcuts.start()
         arcPresence.start { devices ->
             shortcuts.retainDevices(devices.map { it.id }.toSet())
@@ -1650,6 +1729,8 @@ class VitaGameplayActivity : Emulator() {
     }
 
     override fun onDestroy() {
+        observedSurface?.removeCallback(presentationEvents)
+        observedSurface = null
         arcResumed = false
         shortcuts.stop()
         arcPresence.stop()
@@ -1678,12 +1759,14 @@ class VitaCartdeckMenuActivity : ComponentActivity() {
                 controls = true,
                 states = true,
                 display = titleId != null,
+                advanced = true,
                 audio = true,
                 reporting = true,
             )
         setContent {
             GameMenuTheme {
                 var page by rememberSaveable { mutableStateOf<GameMenuAction?>(null) }
+                var section by rememberSaveable { mutableStateOf("Display") }
                 val available = eligible(this@VitaCartdeckMenuActivity, game)
                 var consult by rememberSaveable { mutableStateOf(intent.getBooleanExtra("cartlink.open", false)) }
                 if (consult && available) {
@@ -1704,9 +1787,13 @@ class VitaCartdeckMenuActivity : ComponentActivity() {
                 GameMenuPanel(
                     title = game.displayName(),
                     console = "PlayStation Vita",
-                    page = page?.label ?: "Game menu",
+                    page = if (page == GameMenuAction.DISPLAY) section else page?.label ?: "Game menu",
                     canGoBack = page != null,
-                    onBack = { if (page == null) finish() else page = null },
+                    onBack = {
+                        if (page == null) finish()
+                        section = "Display"
+                        page = null
+                    },
                     onResume = ::finish,
                 ) {
                     if (page == null) {
@@ -1717,7 +1804,16 @@ class VitaCartdeckMenuActivity : ComponentActivity() {
                                 finish()
                             }
                             RestartGameLink { exitGame(true) }
-                            GameMenuAppearanceLink()
+                            if (titleId != null) {
+                                for (option in listOf("Appearance", "Graphics")) {
+                                    GameMenuLink(option) {
+                                        section = option
+                                        page = GameMenuAction.DISPLAY
+                                    }
+                                }
+                            } else {
+                                GameMenuAppearanceLink()
+                            }
                             GameMenuLink("Help Centre") {
                                 startActivity(
                                     com.swordfish.lemuroid.app.mobile.feature.help.HelpCentreActivity.intent(
@@ -1740,9 +1836,24 @@ class VitaCartdeckMenuActivity : ComponentActivity() {
                             when (page) {
                                 GameMenuAction.DISPLAY ->
                                     titleId?.let {
-                                        Display(it)
-                                        DisplaySettingsScreen(game, libretroHost = false, scrollable = false)
+                                        if (section == "Graphics") Display(it)
+                                        if (section == "Appearance") GameMenuAppearanceLink()
+                                        DisplaySettingsScreen(
+                                            game,
+                                            libretroHost = false,
+                                            scrollable = false,
+                                            initialSection = section,
+                                        )
                                     }
+                                GameMenuAction.ADVANCED -> {
+                                    GameMenuLink("Report a Problem") { report(game) }
+                                    DisplaySettingsScreen(
+                                        game,
+                                        libretroHost = false,
+                                        scrollable = false,
+                                        initialSection = "Advanced",
+                                    )
+                                }
                                 GameMenuAction.CONTROLS -> Controls(game)
                                 GameMenuAction.AUDIO -> LibretroGameplayAudioSettings(game)
                                 GameMenuAction.STATES ->

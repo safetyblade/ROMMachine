@@ -70,6 +70,18 @@ internal enum class StorageCategoryId(
         protectedReason = null,
         safeCleanupEligible = true,
     ),
+    INSTALLATIONS(
+        title = "Managed installations and packages",
+        description = "Installed archive games, patched editions and retained recovery packages.",
+        protectedReason = "Use Storage Manager to verify ownership before removal.",
+        safeCleanupEligible = false,
+    ),
+    SHARED_AND_OTHER(
+        title = "Shared and unidentified files",
+        description = "Settings, other app files and content without exclusive ownership.",
+        protectedReason = "Shared or unknown ownership. Keep these files in place.",
+        safeCleanupEligible = false,
+    ),
     TEMP_AND_INTERRUPTED(
         title = "Temporary files & interrupted operations",
         description = "Staged partial transfers and temporary import scratch files.",
@@ -109,6 +121,7 @@ internal data class StorageManagementSnapshot(
     val externalLocations: List<ExternalRomLocationSummary>,
     val inaccessibleCount: Int,
     val interruptedOperationCount: Int,
+    val titleBytes: Map<String, Long> = emptyMap(),
 )
 
 /**
@@ -176,6 +189,10 @@ internal object StorageManagementInventory {
                 }
             }.getOrDefault(emptyList())
 
+        val titleBytes = mutableMapOf<String, Long>()
+        val vitaRoot = filesRoot?.resolve("cartdeck/vita-owner/vita/ux0")
+        val titleFolders = listOf("app", "patch", "addcont").map { File(vitaRoot, it) }.toSet()
+
         fun measureDir(
             dir: File,
             depth: Int = 0,
@@ -202,6 +219,9 @@ internal object StorageManagementInventory {
             for (child in children) {
                 total += measureDir(child, depth + 1)
             }
+            if (canonical.parentFile?.let { it in titleFolders } == true) {
+                titleBytes["vita/" + canonical.name + "/" + canonical.parentFile!!.name] = total
+            }
             return total
         }
 
@@ -214,6 +234,10 @@ internal object StorageManagementInventory {
         ) {
             if (dir == null) return
             val canonical = runCatching { dir.canonicalFile }.getOrNull() ?: return
+            if (canonical != dir.absoluteFile) {
+                inaccessible++
+                return
+            }
             if (!canonical.exists()) return
             val bytes = measureDir(canonical)
             if (bytes > 0L) {
@@ -366,6 +390,10 @@ internal object StorageManagementInventory {
             )
         }
 
+        cacheRoot?.let {
+            record(temporary, "Archive extraction and review", File(it, "archive-review"), 0L)
+            record(temporary, "Patch preparation", File(it, "cartpatch-inputs"), 0L)
+        }
         // 5. Image cache & remaining disposable cache (anything not already visited!)
         if (cacheRoot != null && cacheRoot.isDirectory) {
             // Measured below; explicitly mark cache reclaimable afterwards.
@@ -412,6 +440,25 @@ internal object StorageManagementInventory {
                 )
             }
 
+        // Account for the remainder only after specific owners. Unknown files are never cleanup candidates.
+        val owned = StorageCategoryId.INSTALLATIONS
+        val other = StorageCategoryId.SHARED_AND_OTHER
+        filesRoot?.let {
+            record(owned, "Installed from archives", File(it, "cartvault-installed"))
+            record(owned, "Texture packs", File(it, "textures"))
+            record(owned, "Shader files", File(it, "shaders"))
+            record(owned, "Modifications", File(it, "mods"))
+            record(other, "Shared and unidentified files", it, 0L)
+        }
+        noBackupRoot?.let {
+            record(owned, "Retained ZIP and 7z installers", File(it, "retained-installers"))
+            record(owned, "CARTPATCH editions", File(it, "cartpatch"))
+            record(other, "Private settings and shared files", it, 0L)
+        }
+        app.getExternalFilesDirs(null).filterNotNull().forEach {
+            record(owned, "Installed from archives · removable", File(it, "cartvault-installed"))
+            record(other, "Other app files · ${it.path.substringBefore("/Android")}", it, 0L)
+        }
         val summaries =
             StorageCategoryId.entries.map { cat ->
                 val list = entriesByCategory.getValue(cat).sortedByDescending { it.bytes }
@@ -442,6 +489,7 @@ internal object StorageManagementInventory {
             externalLocations = externalSummaries,
             inaccessibleCount = inaccessible,
             interruptedOperationCount = interruptedOperationCount,
+            titleBytes = titleBytes,
         )
     }
 

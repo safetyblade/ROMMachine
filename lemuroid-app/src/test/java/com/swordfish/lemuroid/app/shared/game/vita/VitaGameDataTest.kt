@@ -496,4 +496,25 @@ class VitaGameDataTest {
         assertEquals("data", media.resolve("old.png").readText())
         assertEquals("data", media.resolve("user.cfg").readText())
     }
+
+    @Test fun sonicProfileUsesSharedDataAndRejectsMissingOrUnrelatedAssets() {
+        prepare()
+        val sonic = "Sonic Mania"
+        val archive = zip("SonicMania/Data.rsdk")
+        val plan = VitaGameData.inspect(archive, "data.zip", id, sonic)
+        assertEquals("SonicMania", plan.folder)
+        assertTrue(runCatching { VitaGameData.inspect(zip("Mania/Settings.ini"), "data.zip", id, sonic) }.isFailure)
+        VitaGameData.install(root, id, archive, "data.zip", plan.folder, true, sonic) { _, _ -> }
+        val vita = root.resolve("cartdeck/vita-owner/vita")
+        assertTrue(VitaGameData.setupStatus(vita, id, sonic).dataReadable)
+        assertTrue(vita.resolve("ux0/data/SonicMania/Data.rsdk").delete())
+        assertFalse(VitaGameData.setupStatus(vita, id, sonic).dataReadable)
+    }
+
+    @Test fun oneSurvivingFileDoesNotProveCompleteMedia() {
+        prepare()
+        install(zip("Media/a", "Media/b"))
+        assertTrue(media.resolve("b").delete())
+        assertTrue(VitaGameData.setupStatus(root.resolve("cartdeck/vita-owner/vita"), id).needsData)
+    }
 }

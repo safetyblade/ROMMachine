@@ -33,7 +33,7 @@ import com.swordfish.lemuroid.lib.library.db.entity.RetiredCartridge
 
 @Database(
     entities = [Game::class, DataFile::class, RetiredCartridge::class, PlayerProfile::class],
-    version = 14,
+    version = 15,
     exportSchema = true,
 )
 abstract class RetrogradeDatabase : RoomDatabase() {

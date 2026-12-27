@@ -131,7 +131,7 @@ class FinishQa01CartlinkVerificationTest {
             }
         }
         compose.onNodeWithText("Gameplay companions").assertIsDisplayed()
-        compose.onNodeWithText("PokeDeck").assertIsDisplayed()
+        compose.onNodeWithText("PokeDesk").assertIsDisplayed()
         savePng("after-cartlink-brand-dock")
     }
 

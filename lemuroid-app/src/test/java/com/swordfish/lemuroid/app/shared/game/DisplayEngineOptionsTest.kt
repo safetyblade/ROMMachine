@@ -15,6 +15,41 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28], application = Application::class)
 class DisplayEngineOptionsTest {
+    @Test fun runtimeFlycastOptionsSurviveRestartAndStayCartridgeLocal() {
+        val config =
+            com.swordfish.lemuroid.lib.library.NativeGameSystems.configurations().first {
+                it.id == com.swordfish.lemuroid.lib.library.SystemID.DREAMCAST
+            }.systemCoreConfigs.first()
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val options = DisplayEngineOptions(context)
+        val key = "reicast_threaded_rendering"
+        val namespace = DisplayEngineOptions.namespace("dc", config)
+        val reported =
+            options.record(
+                namespace,
+                config,
+                arrayOf(
+                    Variable(key, "disabled", "Threaded rendering; disabled|enabled"),
+                    Variable("reicast_vblank_pacing", "enabled", "VBlank pacing; disabled|enabled"),
+                    Variable("reicast_widescreen_cheats", "disabled", "Widescreen cheats; disabled|enabled"),
+                ),
+            )
+        assertEquals(3, reported.size)
+        assertTrue(reported.all { it.restartRequired })
+        assertEquals(DisplayEngineOptions.GraphicsCategory.PERFORMANCE, DisplayEngineOptions.graphicsCategory(key))
+        val store = DisplaySettingsStore(context)
+        store.setEngineOption("dc-1", namespace, key, "enabled", reported.first { it.key == key }.values.toSet())
+
+        fun overrides(id: String) =
+            DisplayEngineOptions(
+                context,
+            ).startupOverrides(namespace, config, store.read(id).effective)
+        assertEquals("enabled", overrides("dc-1").single { it.key == key }.value)
+        assertFalse(overrides("dc-2").any { it.key == key })
+        assertEquals("disabled", config.defaultSettings.single { it.key == key }.value)
+        assertEquals("enabled", config.defaultSettings.single { it.key == "reicast_vblank_pacing" }.value)
+    }
+
     @Test fun graphicsCategoriesRecogniseConfiguredCoreKeysWithoutInventingCapabilities() {
         val category = DisplayEngineOptions.GraphicsCategory.RESOLUTION
         val resolutionKeys =

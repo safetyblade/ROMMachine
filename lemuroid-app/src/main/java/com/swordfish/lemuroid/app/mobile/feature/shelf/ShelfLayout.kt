@@ -17,7 +17,23 @@ data class ShelfCell(
     fun span(columns: Int): Int = if (gameKey != null && facing == CartridgeFacing.FRONT) minOf(3, columns) else 1
 }
 
-data class ShelfSection(val id: String, val title: String, val cells: List<ShelfCell> = emptyList())
+data class ShelfBanner(
+    val enabled: Boolean = true,
+    val icon: String = "★",
+    val accent: String = "Theme",
+    val image: String? = null,
+    val compact: Boolean = true,
+    val pattern: String = "none",
+    val artId: String? = null,
+)
+
+data class ShelfSection(
+    val id: String,
+    val title: String,
+    val cells: List<ShelfCell> = emptyList(),
+    val banner: ShelfBanner? = null,
+    val presentation: CartridgeFacing? = null,
+)
 
 /** Sort mode changes only shelf presentation; not ROM identity or saved game data. */
 enum class ShelfArrangeMode { TITLE_A_TO_Z, CONSOLE_THEN_TITLE }
@@ -34,7 +50,13 @@ data class NamedAppearance(
     val stampId: String = CartdeckSurfaceDesign.STAMP_NONE,
     val decal: CartdeckPersonalDecal? = null,
     val lighting: CartdeckLighting = CartdeckLighting(),
+    val lettering: WorkshopType = WorkshopType(),
     val finishId: String = CartdeckSurfaceDesign.FINISH_NONE,
+    val handheldStyle: String? = null,
+    val cartridgeStyle: String? = null,
+    val playerBanner: String? = null,
+    val carty: String? = null,
+    val sectionStyle: ShelfBanner? = null,
 )
 
 /**
@@ -55,7 +77,10 @@ data class ShelfAppearance(
     val stampId: String = CartdeckSurfaceDesign.STAMP_NONE,
     val decal: CartdeckPersonalDecal? = null,
     val lighting: CartdeckLighting = CartdeckLighting(),
+    val lettering: WorkshopType = WorkshopType(),
     val finishId: String = CartdeckSurfaceDesign.FINISH_NONE,
+    val handheldStyle: String? = null,
+    val cartridgeStyle: String? = null,
     val bannerId: String = "signature",
 ) {
     fun choosePreset(id: String): ShelfAppearance {
@@ -67,9 +92,10 @@ data class ShelfAppearance(
                 curatedDesignId = null,
                 patternId = CartdeckSurfaceDesign.PATTERN_NONE,
                 stampId = CartdeckSurfaceDesign.STAMP_NONE,
-                finishId = CartdeckSurfaceDesign.FINISH_NONE,
+                handheldStyle = null,
+                finishId = CartdeckSurfaceDesign.FINISH_NONE, cartridgeStyle = null,
                 decal = null,
-                lighting = CartdeckLighting(),
+                lighting = CartdeckLighting(), lettering = WorkshopType(),
             )
         }
         return CartdeckCuratedDesigns.apply(this, id)
@@ -84,9 +110,10 @@ data class ShelfAppearance(
             curatedDesignId = null,
             patternId = profile.patternId,
             stampId = profile.stampId,
-            finishId = profile.finishId,
+            handheldStyle = profile.handheldStyle,
+            finishId = profile.finishId, cartridgeStyle = profile.cartridgeStyle,
             decal = profile.decal,
-            lighting = profile.lighting,
+            lighting = profile.lighting, lettering = profile.lettering, bannerId = profile.playerBanner ?: bannerId,
         )
     }
 
@@ -109,10 +136,11 @@ data class ShelfAppearance(
                 custom = custom,
                 patternId = patternId,
                 stampId = stampId,
-                finishId = finishId,
+                handheldStyle = handheldStyle,
+                finishId = finishId, cartridgeStyle = cartridgeStyle,
                 decal = decal,
-                lighting = lighting,
-                createdAt = now,
+                lighting = lighting, lettering = lettering,
+                playerBanner = bannerId, createdAt = now,
                 updatedAt = now,
             )
         return copy(profiles = profiles + profile, activeProfileId = profile.id, curatedDesignId = null)
@@ -147,9 +175,10 @@ data class ShelfAppearance(
             curatedDesignId = null,
             patternId = duplicate.patternId,
             stampId = duplicate.stampId,
-            finishId = duplicate.finishId,
+            handheldStyle = duplicate.handheldStyle,
+            finishId = duplicate.finishId, cartridgeStyle = duplicate.cartridgeStyle,
             decal = duplicate.decal,
-            lighting = duplicate.lighting,
+            lighting = duplicate.lighting, lettering = duplicate.lettering,
         )
     }
 }
@@ -265,9 +294,30 @@ data class ShelfLayout(
                 cells =
                     section.cells.filter { cell ->
                         cell.gameKey == null || cell.gameKey in activeGameKeys
+                    }.map { cell ->
+                        if (section.presentation != null && cell.gameKey != null) {
+                            cell.copy(
+                                facing = section.presentation,
+                            )
+                        } else {
+                            cell
+                        }
                     },
             )
         }
+
+    fun flipCartridge(key: String): ShelfLayout {
+        val section = sections.firstOrNull { it.cells.any { cell -> cell.gameKey == key } } ?: return this
+        val cell = section.cells.first { it.gameKey == key }
+        return setFacing(
+            cell.id,
+            if ((section.presentation ?: cell.facing) == CartridgeFacing.FRONT) {
+                CartridgeFacing.SPINE
+            } else {
+                CartridgeFacing.FRONT
+            },
+        )
+    }
 
     fun setFacing(
         cellId: String,
@@ -278,7 +328,14 @@ data class ShelfLayout(
         return copy(
             sections =
                 sections.map { section ->
-                    section.copy(cells = section.cells.map { if (it.id == cellId) it.copy(facing = facing) else it })
+                    if (section.cells.none { it.id == cellId }) {
+                        section
+                    } else {
+                        section.copy(
+                            presentation = null,
+                            cells = section.cells.map { if (it.id == cellId) it.copy(facing = facing) else it },
+                        )
+                    }
                 },
         ).validate()
     }
@@ -340,13 +397,14 @@ data class ShelfLayout(
         cellId: String,
         sectionId: String,
         beforeCellId: String? = null,
+        swapSpace: Boolean = true,
     ): ShelfLayout {
         val sourceSection = sections.first { section -> section.cells.any { it.id == cellId } }
         val source = sourceSection.cells.first { it.id == cellId }
         require(sections.any { it.id == sectionId })
         if (cellId == beforeCellId) return this
         val destination = sections.first { it.id == sectionId }.cells.firstOrNull { it.id == beforeCellId }
-        if (destination != null && destination.gameKey == null && !destination.emptyRow) {
+        if (swapSpace && destination != null && destination.gameKey == null && !destination.emptyRow) {
             return copy(
                 sections =
                     sections.map { section ->
@@ -480,4 +538,25 @@ fun ShelfSection.rows(columns: Int): List<ShelfRow> {
     }
     flush()
     return rows
+}
+
+/** Legacy palettes share colour roles. A modular handheld must leave the room and cartridge untouched. */
+internal val padKeys by lazy {
+    Studio06.hardware.first().third.keys.associateWith { "pad" + it.replaceFirstChar(Char::uppercaseChar) }
+}
+
+internal fun ShelfAppearance.forHandheld(): ShelfAppearance {
+    val overrides = padKeys.mapNotNull { (name, key) -> custom[key]?.let { name to it } }.toMap()
+    val prefix = handheldStyle?.removeSuffix("-handheld")
+    if (prefix == null && overrides.isEmpty())return this
+    return copy(
+        custom = custom + overrides,
+        handheldStyle = null,
+        patternId =
+            prefix?.let {
+                "$it-pattern"
+            } ?: patternId,
+        stampId = prefix?.let { "$it-stamp" } ?: stampId,
+        finishId = prefix?.let { "$it-finish" } ?: finishId,
+    )
 }

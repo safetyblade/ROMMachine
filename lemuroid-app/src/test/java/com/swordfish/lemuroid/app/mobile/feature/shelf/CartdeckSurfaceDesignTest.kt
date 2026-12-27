@@ -53,8 +53,8 @@ class CartdeckSurfaceDesignTest {
         }
         assertEquals(5, CartdeckCuratedDesigns.legacyDesigns.map { it.id }.distinct().size)
         assertEquals(12, CartdeckCuratedDesigns.quickEditionIds.distinct().size)
-        assertEquals(15, CartdeckCuratedDesigns.designerCollections.map { it.id }.distinct().size)
-        assertEquals(24, CartdeckCuratedDesigns.designs.map { it.id }.distinct().size)
+        assertEquals(70, CartdeckCuratedDesigns.designerCollections.map { it.id }.distinct().size)
+        assertEquals(79, CartdeckCuratedDesigns.designs.map { it.id }.distinct().size)
         val thunder = requireNotNull(CartdeckCuratedDesigns.byId(CartdeckCuratedDesigns.THUNDER_ID))
         assertEquals(0xFFFFDA24L, thunder.colours["chassis"])
         assertEquals(0xFF211E16L, thunder.colours["appBackground"])

@@ -350,6 +350,34 @@ class InputDeviceManager(
             inputManager.registerInputDeviceListener(listener, android.os.Handler(android.os.Looper.getMainLooper()))
             trySend(getAllGamePads())
             awaitClose { inputManager.unregisterInputDeviceListener(listener) }
+        }.map { connected ->
+            val pads = connected.filter(ControllerHardwareProfile::isGameplayPad)
+            if (pads.isNotEmpty()) {
+                runCatching {
+                    val inventory = SavedPads(context)
+                    pads.filter { pad -> pads.count { it.descriptor == pad.descriptor } == 1 }.forEach { pad ->
+                        val defaults =
+                            parseBindingsPreference(
+                                sharedPreferences.getString(computeKeyBindingGamePadPreference(pad), ""),
+                                pad,
+                            )
+                        inventory.remember(
+                            SavedPad(
+                                pad.descriptor,
+                                pad.name,
+                                ControllerHardwareProfile.family(
+                                    pad,
+                                ),
+                                defaults.mapKeys {
+                                    it.key.keyCode
+                                }.mapValues { it.value.keyCode },
+                                PhysicalControllerInput.hardware(pad).keys.toSet(),
+                            ),
+                        )
+                    }
+                }
+            }
+            connected
         }.shareIn(
             kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.Default),
             SharingStarted.WhileSubscribed(replayExpirationMillis = 0),

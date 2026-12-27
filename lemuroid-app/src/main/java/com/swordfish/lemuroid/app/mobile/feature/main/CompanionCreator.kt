@@ -1,0 +1,129 @@
+package com.swordfish.lemuroid.app.mobile.feature.main
+
+import android.annotation.SuppressLint
+import android.util.Base64
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import org.json.JSONTokener
+
+// Only the packaged SDK executes here. No plugin navigation, file access, network or JS interfaces.
+@SuppressLint("SetJavaScriptEnabled")
+@Composable
+internal fun CompanionCreator(
+    modifier: Modifier,
+    original: String?,
+    close: () -> Unit,
+    review: (String, CartlinkDataPack) -> Unit,
+    export: (String, CartlinkDataPack) -> Unit,
+) {
+    val context = LocalContext.current
+    var loaded by remember { mutableStateOf(false) }
+    var leaving by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf("") }
+    val browser =
+        remember(context) {
+            WebView(context).apply {
+                settings.allowFileAccess = false
+                settings.allowContentAccess = false
+                settings.blockNetworkLoads = true
+                settings.domStorageEnabled = false
+                settings.javaScriptEnabled = true
+                webChromeClient = WebChromeClient()
+                webViewClient =
+                    object : WebViewClient() {
+                        override fun shouldOverrideUrlLoading(
+                            view: WebView,
+                            request: WebResourceRequest,
+                        ) = true
+
+                        override fun onPageFinished(
+                            view: WebView,
+                            url: String,
+                        ) {
+                            if (loaded)return
+                            val input = original?.let { Base64.encodeToString(it.toByteArray(), Base64.NO_WRAP) }
+                            val seed =
+                                if (input == null) {
+                                    ""
+                                } else {
+                                    "replacePack(parsePack(new TextDecoder().decode(" +
+                                        "Uint8Array.from(atob('$input'), c=>c.charCodeAt(0)))));"
+                                }
+                            view.evaluateJavascript("(()=>{try{" + seed + "return !!pack}catch(e){return false}})()") {
+                                loaded = it == "true"
+                                if (!loaded) error = "Cannot edit this pack. Original unchanged."
+                            }
+                        }
+                    }
+                val html = context.assets.open("cartlink-creator.html").bufferedReader().use { it.readText() }
+                loadDataWithBaseURL("https://creator.invalid/", html, "text/html", "UTF-8", null)
+            }
+        }
+    DisposableEffect(browser) {
+        onDispose {
+            browser.stopLoading()
+            browser.destroy()
+        }
+    }
+
+    fun deliver(action: (String, CartlinkDataPack) -> Unit) {
+        if (!CartlinkPackStore.allowed(context))return
+        browser.evaluateJavascript(
+            "(()=>{try{return serializePack(releasePack(pack))}catch(e){renderValidation();return null}})()",
+        ) { result ->
+            val data =
+                runCatching {
+                    val raw = JSONTokener(result).nextValue() as String
+                    raw to CartlinkPackStore.parse(raw)
+                }.getOrNull()
+            if (data == null) {
+                error = "Check the pack details and validation messages before continuing."
+            } else {
+                error = ""
+                action(data.first, data.second)
+            }
+        }
+    }
+    BackHandler { leaving = true }
+    if (leaving) {
+        AlertDialog(
+            onDismissRequest = { leaving = false },
+            title = { Text("Leave Creator?") },
+            text = { Text("Changes that haven't been exported or installed will be lost.") },
+            confirmButton = { OutlinedButton(onClick = close) { Text("Leave") } },
+            dismissButton = { Button(onClick = { leaving = false }) { Text("Keep editing") } },
+        )
+    }
+    Column(modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxWidth().padding(6.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+            OutlinedButton(onClick = { leaving = true }) { Text("Back") }
+            OutlinedButton(enabled = loaded, onClick = { deliver(export) }) { Text("Export") }
+            Button(enabled = loaded, onClick = { deliver(review) }) { Text("Review") }
+        }
+        if (error.isNotEmpty())Text(error)
+        AndroidView(factory = { browser }, modifier = Modifier.fillMaxWidth().weight(1f))
+    }
+}

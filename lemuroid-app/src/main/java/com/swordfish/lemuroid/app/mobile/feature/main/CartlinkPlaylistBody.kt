@@ -219,11 +219,11 @@ internal fun CartlinkPlaylistBody(
         CartlinkInfoPanel(reference, details)
         if (entry != null && !LocalGlance.current) {
             androidx.compose.foundation.layout.Row {
-                ToolButton("Back step") {
+                MiniArrow(false, "Previous step") {
                     manual()
                     step = (step - 1).coerceAtLeast(0)
                 }
-                ToolButton("Advance") {
+                MiniArrow(true, "Advance practice") {
                     manual()
                     if (step + 1 == entry.combo.steps.size) {
                         step = 0

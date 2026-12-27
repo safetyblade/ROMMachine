@@ -3,6 +3,12 @@ name: Wii Riivolution Android runtime
 on:
   pull_request:
     paths:
+      - "lemuroid-app/src/main/java/com/swordfish/lemuroid/app/mobile/feature/cartvault/DiscPreparation.kt"
+      - "lemuroid-app/src/main/java/com/swordfish/lemuroid/app/mobile/feature/cartvault/CisoFooter.kt"
+      - "lemuroid-app/src/main/java/com/swordfish/lemuroid/app/mobile/feature/cartvault/RvzReader.kt"
+      - 'lemuroid-app/src/main/java/com/swordfish/lemuroid/app/mobile/feature/cartvault/*atch*.kt'
+      - 'lemuroid-app/src/main/cpp/cartpatch/**'
+      - 'scripts/cartpatch/**'
       - 'retrograde-app-shared/src/main/java/com/swordfish/lemuroid/lib/game/rii/**'
       - 'retrograde-app-shared/src/androidTest/java/com/swordfish/lemuroid/lib/game/rii/**'
       - 'retrograde-app-shared/src/main/java/com/swordfish/lemuroid/lib/storage/local/**'
@@ -33,6 +39,16 @@ jobs:
           test -c /dev/kvm
           sudo chmod 0666 /dev/kvm
           bash scripts/ci/bootstrap_gradle.sh
+      - name: Include production CARTPATCH installer and emulator JNI decoder in the ART test APK
+        run: |
+          set -euo pipefail
+          tests=retrograde-app-shared/src/androidTest
+          sources=lemuroid-app/src/main/java/com/swordfish/lemuroid/app/mobile/feature/cartvault
+          mkdir -p "$tests/java/cartpatch" "$tests/jniLibs/x86_64"
+          cp "$sources"/{Cartpatch,PatchSession,PatchInputs,PatchDecoder,DiscPreparation,CisoFooter,RvzReader}.kt scripts/cartpatch/CartpatchAndroidTest.kt "$tests/java/cartpatch/"
+          compiler=$(find "$ANDROID_HOME/ndk" -name x86_64-linux-android26-clang | sort -V | tail -1)
+          test -x "$compiler"
+          bash lemuroid-app/src/main/cpp/cartpatch/build.sh "$compiler" "$PWD/$tests/jniLibs/x86_64/libcartpatch.so"
       - name: Compile synthetic fixtures
         run: |
           bash scripts/ci/retry_gradle_transport.sh "$GRADLE_BIN" :retrograde-app-shared:assembleDebugAndroidTest \
@@ -45,10 +61,14 @@ jobs:
           disable-animations: true
           script: >-
             "$GRADLE_BIN" :retrograde-app-shared:connectedDebugAndroidTest
-            -Pandroid.testInstrumentationRunnerArguments.class=com.swordfish.lemuroid.lib.game.rii.RiivolutionAndroidTest,com.swordfish.lemuroid.lib.storage.local.ArchiveRuntimeTest
+            -Pandroid.testInstrumentationRunnerArguments.class=com.swordfish.lemuroid.lib.game.rii.RiivolutionAndroidTest,com.swordfish.lemuroid.lib.storage.local.ArchiveRuntimeTest,com.swordfish.lemuroid.app.mobile.feature.cartvault.CartpatchAndroidTest
             --no-configuration-cache --max-workers=2
       - name: Require registration and archive evidence
         run: |
+          grep -R -F 'preparedDiscAndBuilderCodecs' \
+            retrograde-app-shared/build/outputs/androidTest-results/connected/debug --include='TEST-*.xml'
+          grep -R -F 'providerRemovalCancellationAndNativeRetry' \
+            retrograde-app-shared/build/outputs/androidTest-results/connected/debug --include='TEST-*.xml'
           grep -R -F 'wrappedSevenZipSurvivesRepeatedRefreshAndStaging' \
             retrograde-app-shared/build/outputs/androidTest-results/connected/debug --include='TEST-*.xml'
           grep -R -F 'nativeSevenZipStagesSingleAndMultipleMembers' \

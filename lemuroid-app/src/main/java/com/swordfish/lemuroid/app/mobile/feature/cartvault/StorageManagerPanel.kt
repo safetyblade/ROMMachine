@@ -1,0 +1,666 @@
+package com.swordfish.lemuroid.app.mobile.feature.cartvault
+
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
+import com.swordfish.lemuroid.app.shared.cartvault.ByteFormat
+import com.swordfish.lemuroid.app.shared.filemanager.StorageManagementSnapshot
+import com.swordfish.lemuroid.app.shared.game.GameProcessLock
+import com.swordfish.lemuroid.lib.library.db.RetrogradeDatabase
+import com.swordfish.lemuroid.lib.library.db.entity.Game
+import com.swordfish.lemuroid.lib.storage.cache.RomCachePruner
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.text.DateFormat
+import java.util.Date
+
+@Composable
+private fun StorageChoice(
+    value: String,
+    options: List<String>,
+    choose: (String) -> Unit,
+) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        OutlinedButton(onClick = { open = true }) { Text("$value ▾") }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            options.forEach { option ->
+                DropdownMenuItem(text = { Text(option) }, onClick = {
+                    open = false
+                    choose(option)
+                })
+            }
+        }
+    }
+}
+
+private fun size(bytes: Long) = ByteFormat.format(bytes)
+
+private fun date(ms: Long?) = ms?.let { DateFormat.getDateInstance(DateFormat.MEDIUM).format(Date(it)) } ?: "Unknown"
+
+@Composable
+internal fun StorageOverview(
+    snapshot: StorageManagementSnapshot,
+    volumes: List<StorageVolume>,
+    reserve: Long,
+    warn: Boolean,
+) {
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            val total = snapshot.totalDeviceBytes
+            val free = snapshot.freeDeviceBytes
+            Text("Internal storage", style = MaterialTheme.typography.titleMedium)
+            if (total > 0) {
+                LinearProgressIndicator(progress = {
+                    ((total - free).toFloat() / total).coerceIn(0f, 1f)
+                }, modifier = Modifier.fillMaxWidth())
+                Text("${size(total - free)} used of ${size(total)} · ${size(free)} available")
+                if (warn && free < reserve) {
+                    Text(
+                        "Below your installation reserve",
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            } else {
+                Text("Capacity unavailable")
+            }
+            volumes.forEach { Text("${it.name} · ${size(it.available)} free of ${size(it.total)}") }
+            Text("CARTDECK files · ${size(snapshot.totalManagedBytes)}", style = MaterialTheme.typography.titleMedium)
+            Text("Estimated cleanup · ${size(snapshot.totalReclaimableBytes)}")
+            Text("Linked folders are separate. Shared files count once.", style = MaterialTheme.typography.bodySmall)
+        }
+    }
+}
+
+@Composable
+internal fun StorageManagerPanel(
+    snapshot: StorageManagementSnapshot,
+    games: List<Game>,
+    db: RetrogradeDatabase,
+    lifecycle: StorageLifecycle?,
+    initial: String?,
+    authorise: suspend() -> Boolean,
+    revision: Int,
+    refresh: () -> Unit,
+    browser: (() -> Unit)?,
+    tools: @Composable () -> Unit,
+) {
+    val context = LocalContext.current
+    val policy = remember { StoragePolicy(context) }
+    val prefs = policy.prefs
+    val scope = rememberCoroutineScope()
+    var job by remember { mutableStateOf<Job?>(null) }
+    var notice by rememberSaveable { mutableStateOf("") }
+    var section by rememberSaveable { mutableStateOf(if (initial == null) "Overview" else "Installed library") }
+    var filter by rememberSaveable { mutableStateOf("") }
+    var console by rememberSaveable { mutableStateOf("") }
+    var order by rememberSaveable { mutableStateOf(StorageOrder.LARGE) }
+    var days by rememberSaveable { mutableStateOf(0) }
+    var limit by rememberSaveable { mutableStateOf(16) }
+    var selected by remember { mutableStateOf(setOf<String>()) }
+    var detail by rememberSaveable { mutableStateOf(initial) }
+    var pending by remember { mutableStateOf<Pair<StorageAction, List<StorageGame>>?>(null) }
+    var trim by remember { mutableStateOf(false) }
+    val result by produceState<Result<Pair<List<StorageVolume>, List<StorageGame>>>?>(null, revision, games) {
+        value =
+            withContext(Dispatchers.IO) {
+                runCatching { storageVolumes(context) to storageLibrary(context, db, games, snapshot.titleBytes) }
+            }
+    }
+    val data = result?.getOrNull()
+    val targets by produceState(emptyList<InstallVolume>(), revision) {
+        value = withContext(Dispatchers.IO) { installVolumes(context) }
+    }
+    val rows = data?.second.orEmpty()
+    val retained by produceState(emptyList<InstallerCopy>(), revision) {
+        value = withContext(Dispatchers.IO) { RetainedInstallers(policy).list() }
+    }
+    val scratch by produceState(emptyMap<java.io.File, Long>(), revision) {
+        value = withContext(Dispatchers.IO) { ManagedArchive.abandoned(context).associateWith { it.length() } }
+    }
+    var discardScratch by remember { mutableStateOf(false) }
+    var duplicate by remember { mutableStateOf<InstallerCopy?>(null) }
+    val cache = prefs.getInt("cache", 512)
+    val age = prefs.getInt("days", 90)
+    val warn = prefs.getBoolean("warn", true)
+
+    fun execute(block: suspend() -> Unit) {
+        if (job != null) return
+        job =
+            scope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
+                try {
+                    check(authorise()) { "Manager approval required." }
+                    withContext(Dispatchers.IO) { block() }
+                } catch (
+                    e: CancellationException,
+                ) {
+                    notice = "Stopped. Review completed items before retrying."
+                } catch (
+                    e: Exception,
+                ) {
+                    notice = (e as? IllegalStateException)?.message ?: "Reconnect storage and retry."
+                } finally {
+                    job = null
+                    refresh()
+                }
+            }.also { it.start() }
+    }
+
+    fun setting(
+        key: String,
+        value: Int,
+    ) = execute {
+        check(prefs.edit().putInt(key, value).commit())
+        notice = "Policy saved"
+    }
+
+    fun toggle(key: String) =
+        execute {
+            check(prefs.edit().putBoolean(key, !prefs.getBoolean(key, key=="warn")).commit())
+            notice = "Storage preferences updated"
+        }
+
+    fun perform(
+        action: StorageAction,
+        batch: List<StorageGame>,
+        uri: Uri? = null,
+    ) = execute {
+        var count = 0
+        var error = ""
+        for ((i, item) in batch.withIndex()) {
+            try {
+                val prefix = "${i + 1}/${batch.size} · ${item.game.displayName()}"
+                notice = prefix
+                requireNotNull(lifecycle).run(item.game, action, uri) { notice = "$prefix · $it" }
+                count++
+            } catch (
+                e: CancellationException,
+            ) {
+                throw e
+            } catch (
+                e: Exception,
+            ) {
+                error = " · ${item.game.displayName()} · " +
+                    ((e as? IllegalStateException)?.message ?: "Check archive, permission and free space.")
+            }
+        }
+        notice = "${action.label} · $count of ${batch.size} completed$error"
+        selected = emptySet()
+    }
+    val picker =
+        rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            val item = rows.find { it.game.cartridgeId == detail }
+            if (uri != null && item != null) {
+                perform(
+                    if (item.offline) StorageAction.RESTORE else StorageAction.LINK,
+                    listOf(item),
+                    uri,
+                )
+            }
+        }
+    if (job != null) {
+        LinearProgressIndicator(Modifier.fillMaxWidth())
+        OutlinedButton(onClick = { job?.cancel() }) { Text("Cancel operation") }
+    }
+    if (notice.isNotBlank()) Text(notice)
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        StorageChoice(section, listOf("Overview", "Installed library", "Cleanup", "Policies", "Files and recovery")) {
+            section = it
+            detail = null
+            selected = emptySet()
+        }
+        TextButton(onClick = refresh, enabled = job == null) { Text("Refresh") }
+    }
+    if (data == null) {
+        Text(if (result == null) "Reading games…" else "Storage unavailable. Reconnect and refresh.")
+        return
+    }
+    val systems = rows.map { it.game.systemId }.distinct().sorted()
+    val now = System.currentTimeMillis()
+    when (section) {
+        "Overview" -> {
+            StorageOverview(snapshot, data.first, policy.reserve, warn)
+            Button(onClick = {
+                section = "Installed library"
+            }, modifier = Modifier.fillMaxWidth()) { Text("Installed library · ${rows.size} cartridges") }
+            SystemToolRow("Cleanup", "Review large games and reusable cache") { section = "Cleanup" }
+            VaultSection("By console · indexed media")
+            val unique =
+                remember(rows) {
+                    rows.flatMap {
+                            row ->
+                        row.files.map { Triple(it.key, it.value, row.game.systemId) }
+                    }.groupBy { it.first }
+                }
+            unique.values.groupBy {
+                    list ->
+                list.map { it.third }.distinct().singleOrNull() ?: "Shared"
+            }.toSortedMap().forEach { (system, entries) ->
+                val bytes = entries.map { it.first().second }
+                TextButton(onClick = {
+                    console = if (system == "Shared") "" else system
+                    section = "Installed library"
+                }) {
+                    Text(
+                        system.uppercase() + " · " +
+                            (if (bytes.all { it == null }) "—" else size(bytes.filterNotNull().sum())) +
+                            if (null in bytes) " · some sizes unknown" else "",
+                    )
+                }
+            }
+            VaultSection("Managed files by category")
+            snapshot.categories.filter { it.bytes > 0 }.forEach { Text(it.category.title + " · " + size(it.bytes)) }
+            SystemToolRow(
+                "Files and recovery",
+                "File Manager, SafeSave and console tools",
+            ) { section = "Files and recovery" }
+        }
+        "Files and recovery" -> tools()
+        "Policies" -> {
+            VaultSection("New archive installations")
+            OutlinedButton(onClick = { toggle("retain") }) {
+                Text(
+                    if (prefs.getBoolean(
+                            "retain",
+                            false,
+                        )
+                    ) {
+                        "Keep private installer copy · On"
+                    } else {
+                        "Keep private installer copy · Off"
+                    },
+                )
+            }
+            Text("Keep one recovery copy internally per archive. Turning this off affects future installs only.")
+            Text(
+                "Internal by default. Keep selected removable storage connected.",
+            )
+            systems.forEach { system ->
+                val key = "location.$system"
+                val current = targets.firstOrNull { it.key == prefs.getString(key, "internal") }
+                if (targets.size > 1 || current == null) {
+                    StorageChoice(
+                        system.uppercase() + " · " + (current?.name ?: "Reconnect storage"),
+                        targets.map { it.name },
+                    ) { name ->
+                        execute {
+                            check(prefs.edit().putString(key, targets.single { it.name == name }.key).commit())
+                            notice = "Future installation location saved"
+                        }
+                    }
+                }
+            }
+            Text("Original archives stay in place. Installed games and saves are never removed automatically.")
+            StorageChoice(
+                "Reserve · ${policy.reserve shr 20} MiB",
+                listOf("64", "256", "512", "1024", "2048", "4096"),
+            ) {
+                setting("reserve", it.toInt())
+            }
+            StorageChoice("ROM cache · $cache MiB", listOf("0", "256", "512", "1024", "2048", "4096")) {
+                setting("cache", it.toInt())
+            }
+            StorageChoice("Inactive · $age days", listOf("30", "60", "90", "180")) { setting("days", it.toInt()) }
+            OutlinedButton(onClick = { toggle("warn") }) { Text("Low storage warning · " + if (warn) "On" else "Off") }
+            Text(
+                "Confirm cleanup to apply cache limits. Protect games and folders in Installed library.",
+            )
+            VaultSection("Protect by console")
+            systems.forEach {
+                    sys ->
+                OutlinedButton(onClick = {
+                    toggle("system.$sys")
+                }) {
+                    Text(
+                        sys.uppercase() +
+                            if (prefs.getBoolean("system.$sys", false)) " · Protected" else " · Protect",
+                    )
+                }
+            }
+        }
+        "Cleanup" -> {
+            val inactive = rows.filter { it.inactive(age, now) && it.removable }.sortedByDescending { it.bytes }
+            VaultSection("Inactive for $age days")
+            Text(
+                "Up to ${size(
+                    inactive.sumOf{it.recoverable},
+                )} after archive verification. Keep original archives for recovery.",
+            )
+            inactive.take(8).forEach {
+                    item ->
+                SystemToolRow(item.game.displayName(), size(item.bytes) + " · Review installation") {
+                    detail = item.game.cartridgeId
+                    section = "Installed library"
+                }
+            }
+            if (inactive.isEmpty()) Text("No eligible inactive installations.")
+            val staged = snapshot.categories.first { it.category.name == "STAGED_ROM_COPIES" }.reclaimableBytes
+            if (scratch.isNotEmpty()) {
+                SystemToolRow("Abandoned archive staging", size(scratch.values.sum()) + " · Older than one day") {
+                    discardScratch = true
+                }
+            }
+            if (retained.isNotEmpty()) {
+                VaultSection("Retained installers")
+                Text("Only duplicate copies with an identical readable original can be removed.")
+                retained.forEach { copy ->
+                    val names = games.filter { it.cartridgeId in copy.ids }.joinToString { it.displayName() }
+                    SystemToolRow(
+                        names.ifBlank { "Retained installation" },
+                        size(copy.bytes) + " · Verify duplicate",
+                    ) { duplicate = copy }
+                }
+            }
+            VaultSection("Regenerable ROM copies · ${size(staged)}")
+            Text("Keep up to $cache MiB. Games may need to unpack again.")
+            OutlinedButton(
+                enabled = staged > (cache.toLong() shl 20),
+                onClick = { trim = true },
+            ) { Text("Trim staged copies") }
+            SystemToolRow("Inspect files", "Review shared data, temporary files and retained packages") {
+                section = "Files and recovery"
+            }
+        }
+        else -> {
+            val item = rows.find { it.game.cartridgeId == detail }
+            if (item != null) {
+                val game = item.game
+                val id = game.cartridgeId
+                TextButton(onClick = { detail = null }) { Text("‹ All cartridges") }
+                StorageGameCard(item, null, { detail = null }) { }
+                Text("Installation date · " + date(item.installed))
+                Text("Recovery archive · " + (item.source ?: "No linked archive"))
+                Text("Potential offload · " + size(item.recoverable))
+                val keys =
+                    listOf(
+                        "protect.$id" to "game",
+                        policy.folderKey(game) to "folder",
+                    )
+                keys.forEach {
+                        (key, label) ->
+                    OutlinedButton(onClick = {
+                        toggle(key)
+                    }) { Text((if (prefs.getBoolean(key, false)) "Unprotect " else "Protect ") + label) }
+                }
+                if (item.managed && lifecycle != null) {
+                    OutlinedButton(onClick = {
+                        picker.launch(arrayOf("*/*"))
+                    }) { Text(if (item.offline) "Reinstall from archive…" else "Connect original archive") }
+                    if (item.offline || item.removable) {
+                        for (action in if (item.offline) {
+                            listOf(
+                                StorageAction.RESTORE,
+                            )
+                        } else {
+                            listOf(StorageAction.OFFLOAD, StorageAction.REMOVE)
+                        }) {
+                            Button(
+                                enabled = action == StorageAction.REMOVE || item.source != null,
+                                onClick = {
+                                    pending = action to listOf(item)
+                                },
+                            ) { Text(action.label) }
+                        }
+                    } else {
+                        Text("Check protection, shared files or missing media before removal.")
+                    }
+                } else {
+                    Text(
+                        "Use the source folder or console installer. External originals stay in place.",
+                    )
+                }
+                if (browser != null && game.fileUri.startsWith("content://") && !item.protected) {
+                    SystemToolRow(
+                        "Inspect or relocate",
+                        "Select a matching single file in Storage Browser, then verify relocation.",
+                        browser,
+                    )
+                }
+                VaultSection("Files")
+                item.files.forEach {
+                        (path, length) ->
+                    Text(
+                        (Uri.parse(path).lastPathSegment ?: "Game file") + " · " +
+                            (length?.let(::size) ?: "Unavailable"),
+                    )
+                }
+            } else {
+                OutlinedTextField(filter, {
+                    filter = it
+                    limit = 16
+                }, label = {
+                    Text(
+                        "Search games or consoles",
+                    )
+                }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                StorageChoice(
+                    console.ifEmpty {
+                        "All consoles"
+                    },
+                    listOf("All consoles") + systems,
+                ) { console = if (it == "All consoles") "" else it }
+                StorageChoice(
+                    order.label,
+                    StorageOrder.entries.map {
+                        it.label
+                    },
+                ) { label -> order = StorageOrder.entries.first { it.label == label } }
+                StorageChoice(
+                    if (days == 0) "Any activity" else "Inactive · $days days",
+                    listOf("Any activity", "30", "60", "90", "180"),
+                ) {
+                    days = it.toIntOrNull() ?: 0
+                }
+                val visible =
+                    remember(
+                        rows,
+                        filter,
+                        console,
+                        order,
+                        days,
+                    ) { storageResults(rows, filter, console, order, days, now) }
+                val batch = rows.filter { it.game.cartridgeId in selected }
+                if (batch.isNotEmpty()) {
+                    Text("${batch.size} selected · ${size(batch.sumOf{it.bytes})} including filtered items")
+                    OutlinedButton(onClick = { selected = emptySet() }) { Text("Clear selection") }
+                    listOf(StorageAction.OFFLOAD, StorageAction.REMOVE).forEach { action ->
+                        Button(
+                            enabled =
+                                batch.all {
+                                    it.removable && (action == StorageAction.REMOVE || it.source != null)
+                                },
+                            onClick = { pending = action to batch },
+                        ) { Text(action.label + " selected") }
+                    }
+                }
+                if (visible.isEmpty()) Text("No cartridges match these filters.")
+                visible.take(limit).forEach { row ->
+                    val id = row.game.cartridgeId
+                    StorageGameCard(row, if (row.removable && lifecycle != null) id in selected else null, {
+                        detail = id
+                    }) { selected = if (it) selected + id else selected - id }
+                }
+                if (limit < visible.size) OutlinedButton(onClick = { limit += 16 }) { Text("Show more") }
+            }
+        }
+    }
+    if (discardScratch) {
+        AlertDialog(
+            onDismissRequest = { discardScratch = false },
+            title = { Text("Remove interrupted staging files?") },
+            text = {
+                Text(
+                    "Restart inspection from your original archive.",
+                )
+            },
+            confirmButton = {
+                Button(onClick = {
+                    discardScratch = false
+                    execute {
+                        check(
+                            GameProcessLock.withIdleAccess(context) {
+                                var freed = 0L
+                                for (file in ManagedArchive.abandoned(context)) {
+                                    val bytes = scratch[file] ?: continue
+                                    if (file.length() == bytes && file.delete())freed += bytes
+                                }
+                                notice = "Recovered " + size(freed)
+                            },
+                        ) { "Close gameplay first." }
+                    }
+                }) { Text("Remove copies") }
+            },
+            dismissButton = { TextButton(onClick = { discardScratch = false }) { Text("Cancel") } },
+        )
+    }
+    duplicate?.let { copy ->
+        AlertDialog(
+            onDismissRequest = { duplicate = null },
+            title = { Text("Remove duplicate installer?") },
+            text = {
+                Text(
+                    "After verification, free " + size(copy.bytes) + ". Keep the original archive to reinstall.",
+                )
+            },
+            confirmButton = {
+                Button(onClick = {
+                    duplicate = null
+                    execute {
+                        RetainedInstallers(policy).removeDuplicate(copy, db)
+                        notice = "Removed verified duplicate"
+                    }
+                }) { Text("Verify and remove") }
+            },
+            dismissButton = { TextButton(onClick = { duplicate = null }) { Text("Cancel") } },
+        )
+    }
+    pending?.let { (action, batch) ->
+        AlertDialog(onDismissRequest = {
+            pending = null
+        }, title = { Text(action.label + " · " + size(batch.sumOf { it.bytes })) }, text = {
+            Text(
+                batch.take(3).joinToString {
+                    it.game.displayName()
+                } + (if (batch.size > 3) " and ${batch.size - 3} more" else "") + "\n" +
+                    when (action) {
+                        StorageAction.REMOVE -> "Remove games for all players. Keep saves and source archives."
+                        StorageAction.OFFLOAD ->
+                            "Remove game files for all players. Keep archives to restore. Saves and Shelf entries stay."
+                        else -> "Reinstall from the linked archive. Leave saves in place."
+                    },
+            )
+        }, confirmButton = {
+            Button(onClick = {
+                pending = null
+                perform(action, batch)
+            }) { Text(action.label) }
+        }, dismissButton = { TextButton(onClick = { pending = null }) { Text("Cancel") } })
+    }
+    if (trim) {
+        AlertDialog(onDismissRequest = {
+            trim = false
+        }, title = {
+            Text("Remove regenerable copies?")
+        }, text = { Text("Older copies are removed first. Keep original game files.") }, confirmButton = {
+            Button(onClick = {
+                trim = false
+                execute {
+                    check(
+                        GameProcessLock.withIdleAccess(context) {
+                            val outcome =
+                                RomCachePruner.prune(
+                                    context.cacheDir,
+                                    context.filesDir,
+                                    cache.toLong() shl 20,
+                                )
+                            notice = "Recovered " +
+                                size((outcome.beforeBytes - outcome.remainingBytes).coerceAtLeast(0))
+                        },
+                    ) { "Close gameplay first." }
+                }
+            }) { Text("Trim cache") }
+        }, dismissButton = { TextButton(onClick = { trim = false }) { Text("Cancel") } })
+    }
+}
+
+@Composable
+internal fun StorageGameCard(
+    row: StorageGame,
+    selected: Boolean?,
+    open: () -> Unit = {},
+    select: (Boolean) -> Unit,
+) {
+    val game = row.game
+    Card(onClick = open, modifier = Modifier.fillMaxWidth()) {
+        Row(
+            Modifier.padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            if (selected != null) Checkbox(checked = selected, onCheckedChange = select)
+            game.displayCoverUrl()?.let { AsyncImage(it, null, Modifier.size(48.dp)) }
+            Column(Modifier.weight(1f)) {
+                Text(game.displayName(), style = MaterialTheme.typography.titleMedium)
+                val status =
+                    when {
+                        row.offline -> "Offloaded"
+                        !row.ready -> "Size or source unavailable"
+                        row.managed -> "Installed"
+                        else -> "Linked"
+                    }
+                Text(
+                    game.systemId.uppercase() + " · " + status + if (row.ready) " · " + size(row.bytes) else "",
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                Text(
+                    row.location + (if (game.isFavorite) " · Favourite" else "") +
+                        (if (row.protected) " · Protected" else "") +
+                        (if (row.shared) " · Shared" else ""),
+                )
+                Text(
+                    "Last played · " + (
+                        row.played?.let {
+                            date(it)
+                        } ?: "No activity"
+                    ) + " · ${row.duration / 60000} min",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+        }
+    }
+}

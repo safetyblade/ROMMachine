@@ -70,7 +70,8 @@ PATCHES = {
         "libretrodroid-gles-context-validation.patch", "libretrodroid-frontend-gl-state.patch",
         "libretrodroid-graphics-error.patch", "libretrodroid-core-frame-signal.patch",
         "libretrodroid-play-vm-bridge.patch", "libretrodroid-gameplay-audio.patch",
-        "libretrodroid-smartvisual-authentic.patch",
+        "libretrodroid-smartvisual-authentic.patch", "libretrodroid-cartlink-gba-memory.patch",
+        "libretrodroid-dolphin-presentation.patch",
     ],
 }
 

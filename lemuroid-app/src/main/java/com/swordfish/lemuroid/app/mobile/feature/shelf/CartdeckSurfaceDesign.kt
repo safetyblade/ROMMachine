@@ -8,6 +8,8 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.unit.dp
 import com.swordfish.lemuroid.app.mobile.feature.shelf.CartdeckSurfaceVectors.drawTile64
 import kotlin.math.ceil
 import kotlin.math.sqrt
@@ -77,7 +79,7 @@ object CartdeckSurfaceDesign {
             PATTERN_SENTINEL_PANELS to "Sentinel panels",
             PATTERN_CRYSTAL_FILIGREE to "Crystal filigree",
             PATTERN_GRID_AND_APEX to "Grid & apex",
-        )
+        ).apply { ProductionRecipes.patterns.forEach { put(it.first, it.second) } }
 
     val stamps =
         linkedMapOf(
@@ -98,7 +100,7 @@ object CartdeckSurfaceDesign {
             STAMP_FUSION_CORE to "Fusion core",
             STAMP_ETERNITY_PRISM to "Eternity prism",
             STAMP_APEX_TRACK to "Apex track",
-        )
+        ).apply { ProductionRecipes.stamps.forEach { put(it.first, it.second) } }
 
     val finishes: LinkedHashMap<String, String> =
         linkedMapOf(FINISH_NONE to "Standard matte").apply {
@@ -196,6 +198,7 @@ internal fun DrawScope.drawCartdeckMaterialFinish(
     exclusions: List<Rect> = emptyList(),
     textureTint: Color = Color.White,
     highContrast: Boolean = false,
+    skipTexture: Boolean = false,
 ) {
     if (highContrast || finishId == CartdeckSurfaceDesign.FINISH_NONE) return
     val finish = CartdeckApprovedCatalogue.materialFinishes[finishId] ?: return
@@ -204,19 +207,22 @@ internal fun DrawScope.drawCartdeckMaterialFinish(
         finish.stops.map { stop ->
             stop.position to Color(stop.argb).copy(alpha = stop.alpha)
         }.toTypedArray()
+    val angle = finish.angle?.let { Math.toRadians(it.toDouble()) }
+    val axis = angle?.let { Offset(kotlin.math.cos(it).toFloat(), kotlin.math.sin(it).toFloat()) }
+    val reach = axis?.let { it * ((frame.width * kotlin.math.abs(it.x) + frame.height * kotlin.math.abs(it.y)) / 2f) }
     clipRect(frame.left, frame.top, frame.right, frame.bottom) {
         drawRect(
             brush =
                 Brush.linearGradient(
                     colorStops = colorStops,
-                    start = Offset(frame.left, frame.top),
-                    end = Offset(frame.right, frame.bottom),
+                    start = reach?.let { frame.center - it } ?: Offset(frame.left, frame.top),
+                    end = reach?.let { frame.center + it } ?: Offset(frame.right, frame.bottom),
                 ),
             topLeft = frame.topLeft,
             size = frame.size,
         )
         val texId = finish.texturePatternId
-        if (texId != null && finish.textureOpacity > 0f) {
+        if (!skipTexture && texId != null && finish.textureOpacity > 0f) {
             val prims = CartdeckSurfaceVectors.patterns[texId]
             if (prims != null) {
                 val tiles = CartdeckSurfaceDesign.safeTiles(frame, exclusions, 48f, 2f)
@@ -240,20 +246,28 @@ internal fun DrawScope.drawCartdeckSurfaceDesign(
     stampSeatOverride: Rect? = null,
     finishId: String = CartdeckSurfaceDesign.FINISH_NONE,
 ) {
+    val recipe = OverlayRecipe.patterns[patternId]
+    val mark = OverlayRecipe.seals[stampId]
     if (finishId != CartdeckSurfaceDesign.FINISH_NONE) {
         drawCartdeckMaterialFinish(
             finishId = finishId,
             frame = frame,
             exclusions = exclusions,
             textureTint = lineColour,
+            skipTexture = recipe != null && recipe.finish == finishId,
             highContrast = false,
         )
     }
     if (patternId != CartdeckSurfaceDesign.PATTERN_NONE) {
         val approvedVectorPattern = CartdeckSurfaceVectors.patterns[patternId]
-        CartdeckSurfaceDesign.safeTiles(frame, exclusions, cellSize, clearance).forEach { tile ->
+        val repeat = recipe?.let { minOf(it.repeatDp.dp.toPx(), frame.width, frame.height) } ?: cellSize
+        CartdeckSurfaceDesign.safeTiles(frame, exclusions, repeat, clearance).forEach { tile ->
             if (approvedVectorPattern != null) {
-                drawTile64(approvedVectorPattern, tile, lineColour.copy(alpha = 0.16f))
+                val tint =
+                    recipe?.let {
+                        Color(if (lineColour.luminance() > 0.5f) it.secondary else it.ink).copy(alpha = it.opacity)
+                    } ?: lineColour.copy(alpha = 0.16f)
+                drawTile64(approvedVectorPattern, tile, tint)
             } else {
                 val cx = tile.center.x
                 val cy = tile.center.y
@@ -332,7 +346,13 @@ internal fun DrawScope.drawCartdeckSurfaceDesign(
             ?: return
     val approvedVectorStamp = CartdeckSurfaceVectors.engravings[stampId]
     if (approvedVectorStamp != null) {
-        drawTile64(approvedVectorStamp, stamp, stampColour.copy(alpha = 0.55f))
+        drawTile64(
+            approvedVectorStamp,
+            stamp,
+            mark?.let {
+                Color(it.engraving).copy(alpha = it.stampOpacity)
+            } ?: stampColour.copy(alpha = 0.55f),
+        )
         return
     }
     val center = stamp.center

@@ -72,7 +72,7 @@ class CartridgeV1RepairTest {
         org.junit.Assert.assertTrue((art.bottom - art.top).value <= 236.1f)
         org.junit.Assert.assertTrue(art.right <= open.left)
         compose.onNodeWithText("Open").assertIsDisplayed()
-        compose.onNodeWithText("Setup").assertIsDisplayed()
+        compose.onNodeWithText("Full Setup").assertIsDisplayed()
     }
 
     @Test fun verticalShelfStacksRowsAndRetainsFullAccessibleTitles() {

@@ -18,6 +18,28 @@ import java.nio.ByteBuffer
 class ArchiveRuntimeTest {
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
 
+    @Test fun wrappedUnicodeSevenZipUsesExplicitCharset() {
+        // Synthetic solid 7z built with libarchive. No commercial content.
+        val encoded = """
+            N3q8ryccAAMnj1iV9gEAAAAAAAAiAAAAAAAAAN644WcAAABSUAqE+ZuygCGpadYn4D4GWl8EjVPUBLo5
+            VwUJwVUk3p24cVkxYKGf+W9Jc/LI6oy6GospaSGA/jODZq9GbeyeiYoLg/A8DomOP+1f556Q2Rz/MvSy
+            4DlRstIUFbTFcbrbBuN5mp+7OMGwAKyTC6oGGQMSCBVbm8hI8DIu/i2gh8jwpODSUeuNZ1aSsk2ExfGG
+            Md9qYlvCeS3Z9zxzunR0B9g8qVYiJKFm+FqEXzBn0vZLSS5/IOvb+BAOlHh3xz9r77TNleJv9kRuBs8L
+            ghrL23rwV42Y/5DAPubBEkF17gMolusT+6cozK8yu6QOJfJYsN7YVhxm8OIbOXb5l/+Po8gv9K3y2zgx
+            MHrAdyIkheoCBAKhPETlITPreLz+YpVWangtg/9LJkhSBzHXP3W9ldOi6QKUWJs2JXQtYBq9Ll+qDz5L
+            ZkKQEw7/EJP4cXhZ+AvN/5UoRg+p/Hze+5owLlbAj4Xzg2wZC8pJ1zTwy7HTCaTMq17c///cpKYAAACB
+            MweuD9VAKDFpPm0T+822FmI00HfoPMBR/v8WJnZS8EuSoh4ceM/r6cZgC/r1oCQNGq5LHDjy4sC/3tpS
+            Bqa5LGB46zFVlo64J7GhFwvy0T2tmBmegsC+uMDhqB6vXpfSrhCZRZ04ouv+hAFXn//DD2AAFwaBgQEJ
+            dQAHCwEAASMDAQEFXQAAgAAMgIsKAaRhr24AAA==
+        """
+        val file = File(context.cacheDir, "unicode.7z")
+        file.writeBytes(android.util.Base64.decode(encoded, android.util.Base64.DEFAULT))
+        val names = listOf("Builder/Pokémon.gba", "Builder/ゲーム.gbc")
+        assertEquals(names, ArchiveReader.inspect(file).map { it.name })
+        val body = ArchiveReader.openEntry(context, Uri.fromFile(file), names.first()).use { it.readBytes() }
+        assertArrayEquals(ByteArray(460800) { it.toByte() }, body)
+    }
+
     @Test fun nativeSevenZipStagesSingleAndMultipleMembers() {
         val bytes = ByteArray(32791) { (it % 191).toByte() }
         val second = ByteArray(8192) { (it % 97).toByte() }

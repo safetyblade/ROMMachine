@@ -94,10 +94,14 @@ import org.json.JSONArray
 import kotlin.math.roundToInt
 
 internal class CompanionState {
+    var layoutRevision by mutableStateOf(0)
+    var appliedPlacement by mutableStateOf<String?>(null)
+
     private var cards by mutableStateOf<List<CartlinkReference>>(emptyList())
     private var index by mutableStateOf(0)
     private var workspace: SharedPreferences? = null
     private var workspaceKey: String? = null
+    private var seenPin: Long? = null
     private var followCard by mutableStateOf<CartlinkReference?>(null)
     private var followEnabled = false
     private var followDismissed = false
@@ -235,7 +239,11 @@ internal class CompanionState {
         game: Game,
         key: String,
     ) {
-        if (workspaceKey == key) return
+        if (workspaceKey == key) {
+            if (seenPin != workspace?.getLong("lastPin", 0L)) reload(context, game)
+            return
+        }
+        if (workspaceKey != null) seenPin = null
         val initial = if (workspaceKey == null) reference else null
         if (workspaceKey != null) {
             fullyHidden = false
@@ -254,7 +262,8 @@ internal class CompanionState {
             } else {
                 runCatching {
                     val raw = workspace?.getString("cards", "[]") ?: "[]"
-                    require(raw.length <= 70_000)
+                    // Eight individually bounded JSON cards can more than double when quoted in the array.
+                    require(raw.length <= 8 * (4 * CartlinkRegistry.MAX_V2_PAYLOAD_BYTES + 4) + 2)
                     val array = JSONArray(raw)
                     (0 until minOf(array.length(), 8)).mapNotNull {
                         CartlinkReference.fromJson(array.optString(it))
@@ -273,6 +282,15 @@ internal class CompanionState {
                 }.getOrDefault(emptyList())
             }
         index = (workspace?.getInt("index", 0) ?: 0).coerceAtMost(cards.lastIndex).coerceAtLeast(0)
+        val marker = workspace?.getLong("lastPin", 0L)
+        if (assigned == CartlinkRegistry.FIGHTDEX_ID && reference != null && seenPin != null && marker != seenPin) {
+            fullyHidden = false
+            hidden = false
+            locked = false
+            followSelected = false
+            clearFollow()
+        }
+        seenPin = marker
         if (assigned == CartlinkRegistry.POKEDECK_ID) {
             val saved = PokemonSaved(context, key)
             if (!saved.migrated) {
@@ -288,9 +306,17 @@ internal class CompanionState {
         if (cards.isEmpty() && initial != null && initial.companionId == assigned) reference = initial
     }
 
-    fun commitPin(card: CartlinkReference): Boolean {
-        reference = card
+    fun commitPin(
+        card: CartlinkReference,
+        replace: Boolean = false,
+    ): Boolean {
         val store = workspace ?: return false
+        if (CartlinkReference.fromJson(card.toJson()) == null) return false
+        if (replace && reference != null && reference?.companionId == card.companionId) {
+            cards = cards.filterIndexed { i, _ -> i != index }
+            index = index.coerceAtMost(cards.lastIndex).coerceAtLeast(0)
+        }
+        reference = card
         return store.edit().putLong("lastPin", System.nanoTime()).commit() &&
             JSONArray(store.getString("cards", "[]")).optString(index) == card.toJson()
     }
@@ -339,7 +365,26 @@ internal fun ReferenceOverlay(
     LaunchedEffect(workspaceKey, state) { state.bindWorkspace(context, game, workspaceKey) }
     // The game menu can run in a second Activity. Both hosts share this cartridge/profile key.
     DisposableEffect(workspaceKey, state) {
+        MountedCompanion.attach(workspaceKey, state)
         val preferences = context.getSharedPreferences("cartlink", 0)
+        // The menu can commit a card from a different Activity while the
+        // gameplay composition remains alive with an already-bound workspace.
+        val pins = context.getSharedPreferences("cartlink-workspace-$workspaceKey", 0)
+        val delivery =
+            SharedPreferences.OnSharedPreferenceChangeListener { _, field ->
+                if (field == "lastPin" && settings(context, game).name == workspaceKey && eligible(context, game) &&
+                    CartlinkPreferencesStore.activeCompanion(context, game)?.id == CartlinkRegistry.FIGHTDEX_ID
+                ) {
+                    state.reload(context, game)
+                    if (state.reference != null) {
+                        state.clearFollow()
+                        state.fullyHidden = false
+                        state.hidden = false
+                        state.locked = false
+                    }
+                }
+            }
+        pins.registerOnSharedPreferenceChangeListener(delivery)
         val listener =
             SharedPreferences.OnSharedPreferenceChangeListener { source, changed ->
                 when (changed) {
@@ -351,7 +396,11 @@ internal fun ReferenceOverlay(
                 }
             }
         preferences.registerOnSharedPreferenceChangeListener(listener)
-        onDispose { preferences.unregisterOnSharedPreferenceChangeListener(listener) }
+        onDispose {
+            MountedCompanion.detach(state)
+            pins.unregisterOnSharedPreferenceChangeListener(delivery)
+            preferences.unregisterOnSharedPreferenceChangeListener(listener)
+        }
     }
     val trainerEdition =
         CartlinkContextProtocol.fightingEdition(game.title, game.displayName())
@@ -399,10 +448,10 @@ internal fun ReferenceOverlay(
         remember(workspaceKey, companion) {
             context.getSharedPreferences("reference-$workspaceKey-$companion-level", 0)
         }
-    var compact by remember(store, hint) {
+    var compact by remember(store, hint, state.layoutRevision) {
         mutableStateOf(modes.getBoolean("compact", store.getBoolean("compact", hint in listOf("mini", "micro"))))
     }
-    var micro by remember(store, hint) {
+    var micro by remember(store, hint, state.layoutRevision) {
         mutableStateOf(modes.getBoolean("micro", store.getBoolean("micro", hint == "micro")))
     }
     var cycle by remember(store) { mutableStateOf(store.getBoolean("cycle", false)) }
@@ -448,18 +497,27 @@ internal fun ReferenceOverlay(
             context.getSharedPreferences("cartlink-interactive-$workspaceKey", 0)
         }
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        var dock by remember(store) { mutableStateOf(store.getBoolean("dock", false)) }
+        var dock by remember(store, state.layoutRevision) { mutableStateOf(store.getBoolean("dock", false)) }
         var left by remember(store) { mutableStateOf(store.getBoolean("left", false)) }
         val canSplit = maxWidth > maxHeight && maxWidth >= 660.dp && maxHeight >= 260.dp
         val dual = game.systemId in setOf(SystemID.NDS.dbname, SystemID.NINTENDO_3DS.dbname, SystemID.WII_U.dbname)
         val visible = card != null && !state.hidden && !state.fullyHidden
-        var edge by remember(store) { mutableStateOf(store.getString("edge", "").orEmpty()) }
+        var edge by remember(store, state.layoutRevision) { mutableStateOf(store.getString("edge", "").orEmpty()) }
         val horizontal = visible && compact && !turned && (edge.isNotEmpty() || dual && !canSplit)
         val split = !horizontal && (dock || dual && compact) && canSplit && visible
         var measured by remember(store, compact, micro) { mutableStateOf(if (micro)144.dp else 202.dp) }
         val stripAnchor = if (edge == "bottom") Alignment.BottomCenter else Alignment.TopCenter
         val stripHeight = minOf(maxHeight * 0.45f, measured + 12.dp)
         val density = LocalDensity.current
+        val placementLabel =
+            when {
+                horizontal -> if (edge == "bottom") "Bottom" else "Top"
+                split -> if (left) "Docked left" else "Docked right"
+                else -> "Floating"
+            }
+        LaunchedEffect(placementLabel, compact, micro, state) {
+            state.appliedPlacement = placementLabel + if (compact) (if (micro) " · Micro" else " · Mini") else ""
+        }
         val dockWidth = if (split) minOf((190 + size * 24).dp, maxWidth * 0.32f) else 0.dp
         val geometry = remember(workspaceKey) { CartlinkGeometry() }
         CompositionLocalProvider(LocalCartlinkGeometry provides geometry) {
@@ -818,6 +876,11 @@ internal fun CartlinkNativeReferenceCard(
     val background = if (split) androidx.compose.ui.graphics.lerp(colors.surface, chassis, 0.4f) else colors.surface
     val inlineTitle = !split && !mini && !tools && !library && !pokemon && card.title.length <= 24
     val tight = !split && !tools && !library
+    val headerPager = remember(card) { mutableStateOf<MiniPager?>(null) }
+    val inlinePager =
+        tight && !rotate && mini && maxHeight > maxWidth &&
+            MiniLayout.inlinePager(width.value, maxHeight.value, LocalDensity.current.fontScale)
+
     if (focused) {
         androidx.compose.ui.window.Dialog(onDismissRequest = { focused = false }) {
             val first = remember { FocusRequester() }
@@ -900,6 +963,11 @@ internal fun CartlinkNativeReferenceCard(
                 if (mini && !library && width >= 236.dp) {
                     TextButton(onClick = info.toggleMicro, contentPadding = PaddingValues(2.dp)) {
                         Text(if (info.micro) "Mini" else "Micro")
+                    }
+                }
+                if (inlinePager) {
+                    headerPager.value?.let { pager ->
+                        Box(Modifier.weight(1f)) { pager.Controls() }
                     }
                 }
                 if (inlineTitle) {
@@ -1155,6 +1223,7 @@ internal fun CartlinkNativeReferenceCard(
                 },
             ) {
                 CompositionLocalProvider(
+                    LocalMiniPager provides if (inlinePager) headerPager else null,
                     LocalGlance provides info.micro,
                     LocalPanelHeight provides (if (rotate)maxWidth else maxHeight).value.toInt(),
                 ) { CartlinkReferenceBody(card, sizeTier, false, 1f, split) }

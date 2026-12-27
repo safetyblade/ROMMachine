@@ -25,12 +25,18 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AspectRatio
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.Gamepad
+import androidx.compose.material.icons.filled.HelpOutline
+import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Logout
 import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.ReportProblem
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -40,23 +46,23 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
-import com.swordfish.lemuroid.app.mobile.feature.shelf.CartdeckCuratedDesigns
 import com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfAppearance
 import com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfStore
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.CartridgeLibraryTheme
@@ -69,29 +75,9 @@ internal fun GameMenuTheme(
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
-    // ShelfStore.read is suspend; load the saved palette without blocking composition.
-    // Never overwrite a corrupt or newer shelf file while displaying the menu.
-    // A supplied live appearance takes precedence immediately. The saved
-    // palette is only loaded when the caller has no explicit appearance;
-    // produceState's initialValue is not reapplied on key changes.
-    val persisted =
-        produceState(
-            initialValue = CartdeckCuratedDesigns.defaultAppearance(),
-            key1 = context,
-            key2 = appearance == null,
-        ) {
-            if (appearance == null) {
-                try {
-                    value = ShelfStore(context).read().appearance
-                } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                    throw cancelled
-                } catch (error: Exception) {
-                    timber.log.Timber.e(error, "Unable to read CARTDECK menu appearance; retained shelf data")
-                }
-            }
-        }.value
+    val persisted = appearance ?: remember(context) { ShelfStore.readSavedAppearance(context) }
     androidx.compose.runtime.CompositionLocalProvider(LocalCompactCartdeckMenu provides true) {
-        CartridgeLibraryTheme(appearance ?: persisted, content)
+        CartridgeLibraryTheme(persisted, content)
     }
 }
 
@@ -114,7 +100,7 @@ internal fun GameMenuPanel(
     val backEdge = remember { ControllerMenuEdge() }
     // Nested routes start with a reachable Back control. Home keeps its
     // separate first-action focus, so opening a menu selects Resume.
-    LaunchedEffect(page, canGoBack) {
+    LaunchedEffect(page, canGoBack, LocalWindowInfo.current.isWindowFocused) {
         if (canGoBack) {
             withFrameNanos { }
             backFocus.requestFocus()
@@ -151,7 +137,7 @@ internal fun GameMenuPanel(
     ) {
         Box(
             Modifier.fillMaxSize().background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.45f))
-                .clickable(onClick = onResume),
+                .focusProperties { canFocus = false }.clickable(onClick = onResume),
         )
         val panelWidth =
             if (fullScreen) {
@@ -203,10 +189,24 @@ internal fun GameMenuLink(
     leading: ImageVector? = null,
     onClick: () -> Unit,
 ) {
+    val symbol =
+        leading ?: if (icon == null) {
+            when (label.substringBefore(" ·")) {
+                "Graphics" -> Icons.Default.Image
+                "Appearance" -> Icons.Default.Palette
+                "CARTLINK" -> Icons.Default.Extension
+                "Help", "Help Centre" -> Icons.Default.HelpOutline
+                "Report a Problem" -> Icons.Default.ReportProblem
+                "Audio" -> Icons.Default.VolumeUp
+                else -> null
+            }
+        } else {
+            null
+        }
     val artwork: (@Composable () -> Unit)? =
         when {
-            leading != null -> {
-                { Icon(leading, null, Modifier.size(22.dp)) }
+            symbol != null -> {
+                { Icon(symbol, null, Modifier.size(22.dp)) }
             }
             icon != null -> {
                 { Icon(painterResource(icon), null, Modifier.size(22.dp)) }
@@ -230,7 +230,11 @@ internal fun SharedGameMenuHome(
     onAction: (GameMenuAction) -> Unit,
 ) {
     val firstFocus = remember { FocusRequester() }
-    LaunchedEffect(canResume) { firstFocus.requestFocus() }
+    val owner = LocalView.current
+    LaunchedEffect(canResume, LocalWindowInfo.current.isWindowFocused) {
+        if (!owner.hasFocus()) owner.requestFocus()
+        firstFocus.requestFocus()
+    }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 8.dp)) {
         GameMenuLink(
             GameMenuAction.RESUME.label,
@@ -238,6 +242,11 @@ internal fun SharedGameMenuHome(
             modifier = if (canResume) Modifier.focusRequester(firstFocus) else Modifier,
             leading = Icons.Default.PlayArrow,
         ) { onAction(GameMenuAction.RESUME) }
+        if (capabilities.states) {
+            GameMenuLink(GameMenuAction.STATES.label, leading = Icons.Default.Save) {
+                onAction(GameMenuAction.STATES)
+            }
+        }
         extras()
         if (!canResume && capabilities.advanced) {
             GameMenuLink(
@@ -248,8 +257,21 @@ internal fun SharedGameMenuHome(
                 onAction(GameMenuAction.ADVANCED)
             }
         }
-        capabilities.homeActions().filterNot { it == GameMenuAction.RESUME || it == GameMenuAction.ADVANCED }.forEach {
-                action ->
+        val actions =
+            capabilities.homeActions()
+                .filterNot {
+                    it == GameMenuAction.RESUME || it == GameMenuAction.STATES
+                }
+                .sortedBy {
+                    when (it) {
+                        GameMenuAction.ADVANCED -> 1
+                        GameMenuAction.REPORT_PROBLEM -> 2
+                        GameMenuAction.RETURN_TO_SHELF -> 3
+                        else -> 0
+                    }
+                }
+        for (action in actions) {
+            if (action == GameMenuAction.RETURN_TO_SHELF) HorizontalDivider(Modifier.padding(horizontal = 16.dp))
             GameMenuLink(
                 action.label,
                 modifier =
@@ -265,16 +287,12 @@ internal fun SharedGameMenuHome(
                         GameMenuAction.DISPLAY -> Icons.Default.AspectRatio
                         GameMenuAction.SETTINGS -> Icons.Default.Tune
                         GameMenuAction.RETURN_TO_SHELF -> Icons.Default.Logout
-                        else -> Icons.Default.PlayArrow
+                        GameMenuAction.AUDIO -> Icons.Default.VolumeUp
+                        GameMenuAction.REPORT_PROBLEM -> Icons.Default.ReportProblem
+                        GameMenuAction.ADVANCED -> Icons.Default.MoreHoriz
+                        GameMenuAction.RESUME -> Icons.Default.PlayArrow
                     },
             ) { onAction(action) }
-        }
-        if (capabilities.advanced) {
-            HorizontalDivider(Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
-            GameMenuLink(
-                GameMenuAction.ADVANCED.label,
-                leading = Icons.Default.MoreHoriz,
-            ) { onAction(GameMenuAction.ADVANCED) }
         }
     }
 }
