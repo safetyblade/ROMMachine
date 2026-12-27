@@ -3,19 +3,12 @@ package com.swordfish.lemuroid.app.mobile.feature.product
 import android.content.Context
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.swordfish.lemuroid.app.shared.profile.ProfileKind
 import com.swordfish.lemuroid.app.shared.profile.ProfileRegistryCodec
 import com.swordfish.lemuroid.lib.library.db.entity.PlayerProfile
-import kotlinx.coroutines.launch
 import java.io.File
 
 /** Legacy access is never an authenticated secondary-player session. Fail closed for Junior,
@@ -51,8 +44,9 @@ internal object LegacySafeSaveAccess {
     }
 }
 
-/** The legacy unconfigured install keeps its established behaviour. Once configured,
- * Manager entry requires the existing device credential path for each new visit. */
+/** Never store a credential or carry a grant into another operation. */
+internal val LocalSaveCommit = androidx.compose.runtime.staticCompositionLocalOf<suspend () -> Boolean> { { false } }
+
 @Composable
 internal fun LegacySaveAccessGate(
     verify: suspend () -> Boolean,
@@ -60,9 +54,6 @@ internal fun LegacySaveAccessGate(
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var verified by remember { mutableStateOf(false) }
-    var checking by remember { mutableStateOf(false) }
     when {
         !LegacySafeSaveAccess.permitted(context) -> {
             androidx.compose.material3.Surface(
@@ -90,43 +81,9 @@ internal fun LegacySaveAccessGate(
                 }
             }
         }
-        !LegacySafeSaveAccess.credentialRequired(context) || verified -> content()
-        else -> {
-            androidx.compose.material3.Surface(
-                color = androidx.compose.material3.MaterialTheme.colorScheme.surface,
-                contentColor = androidx.compose.material3.MaterialTheme.colorScheme.onSurface,
-            ) {
-                androidx.compose.foundation.layout.Column(
-                    modifier = androidx.compose.ui.Modifier.padding(20.dp),
-                    verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp),
-                ) {
-                    Text(
-                        "Confirm Manager access",
-                        style = androidx.compose.material3.MaterialTheme.typography.titleLarge,
-                    )
-                    Text(
-                        "Verify your device credential to open Manager save and storage tools.",
-                        style = androidx.compose.material3.MaterialTheme.typography.bodyMedium,
-                    )
-                    androidx.compose.material3.Button(
-                        enabled = !checking,
-                        onClick = {
-                            checking = true
-                            scope.launch {
-                                verified =
-                                    runCatching { verify() }.getOrDefault(false) &&
-                                    LegacySafeSaveAccess.permitted(context)
-                                checking = false
-                            }
-                        },
-                    ) { Text(if (checking) "Verifying…" else "Verify Manager access") }
-                    if (onOpenProfiles != null) {
-                        TextButton(onClick = onOpenProfiles) {
-                            Text("Open Profiles")
-                        }
-                    }
-                }
+        else ->
+            androidx.compose.runtime.CompositionLocalProvider(LocalSaveCommit provides verify) {
+                content()
             }
-        }
     }
 }

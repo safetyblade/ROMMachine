@@ -118,6 +118,7 @@ fun FileManagerDestination(
     onLaunchGame: ((Game, Boolean) -> Unit)? = null,
 ) {
     val context = LocalContext.current
+    val approveCommit = com.swordfish.lemuroid.app.mobile.feature.product.LocalSaveCommit.current
     if (!LegacySafeSaveAccess.permitted(context)) {
         com.swordfish.lemuroid.app.mobile.feature.product.CartdeckSafeSaveTheme {
             androidx.compose.material3.Surface(
@@ -426,6 +427,18 @@ fun FileManagerDestination(
         val token = CancellationToken()
         cancellation = token
         scope.launch {
+            val protected =
+                when (request) {
+                    is FileOperationRequest.Copy -> request.conflictPolicy == ConflictPolicy.REPLACE
+                    is FileOperationRequest.Import -> request.conflictPolicy == ConflictPolicy.REPLACE
+                    is FileOperationRequest.CreateFolder -> false
+                    else -> true
+                }
+            if (protected && !approveCommit()) {
+                saveMessage = "Manager approval required. No changes made."
+                cancellation = null
+                return@launch
+            }
             val result =
                 withContext(Dispatchers.IO) {
                     runCatching {
@@ -557,6 +570,11 @@ fun FileManagerDestination(
                         cleaningCache = true
                         cleanupNotice = null
                         scope.launch {
+                            if (!approveCommit()) {
+                                cleanupNotice = "Manager approval required. No changes made."
+                                cleaningCache = false
+                                return@launch
+                            }
                             val result =
                                 withContext(Dispatchers.IO) {
                                     com.swordfish.lemuroid.app.shared.filemanager.StorageManagementInventory
@@ -814,6 +832,11 @@ fun FileManagerDestination(
                         relocationTarget = null
                         recoveryBusy = true
                         scope.launch {
+                            if (remove && !approveCommit()) {
+                                saveMessage = "Manager approval required. No changes made."
+                                recoveryBusy = false
+                                return@launch
+                            }
                             val result = runCatching { association.relocate(game.cartridgeId, store, target, remove) }
                             saveMessage = result.getOrElse { it.message ?: "Relocation refused" }
                             recoveryBusy = false
@@ -842,6 +865,11 @@ fun FileManagerDestination(
                     recoveryCandidate = null
                     recoveryBusy = true
                     scope.launch {
+                        if (!approveCommit()) {
+                            saveMessage = "Manager approval required. No changes made."
+                            recoveryBusy = false
+                            return@launch
+                        }
                         val result =
                             withContext(Dispatchers.IO) {
                                 runCatching {

@@ -56,6 +56,7 @@ internal fun SafeSaveRecordedLibrary(
     onBack: () -> Unit,
 ) {
     val context = LocalContext.current
+    val approveCommit = LocalSaveCommit.current
     val ids = remember(games) { games.map { it.cartridgeId }.toSet() }
     var library by remember(ids) { mutableStateOf<BackupLibrary?>(null) }
     var failed by remember(ids) { mutableStateOf(false) }
@@ -243,6 +244,11 @@ internal fun SafeSaveRecordedLibrary(
                         pendingGroupRollback = null
                         busy = true
                         scope.launch {
+                            if (!approveCommit()) {
+                                message = "Manager approval required. No changes made."
+                                busy = false
+                                return@launch
+                            }
                             val result =
                                 withContext(Dispatchers.IO) {
                                     runCatching {
@@ -310,6 +316,11 @@ internal fun SafeSaveRecordedLibrary(
                         pendingRollback = null
                         busy = true
                         scope.launch {
+                            if (!approveCommit()) {
+                                message = "Manager approval required. No changes made."
+                                busy = false
+                                return@launch
+                            }
                             val result =
                                 withContext(Dispatchers.IO) {
                                     runCatching {
@@ -374,6 +385,11 @@ internal fun SafeSaveRecordedLibrary(
                                 if (!busy && chosen != null && game != null && game.systemId == SystemID.PSP.dbname) {
                                     busy = true
                                     scope.launch {
+                                        if (!approveCommit()) {
+                                            message = "Manager approval required. No changes made."
+                                            busy = false
+                                            return@launch
+                                        }
                                         val result =
                                             withContext(Dispatchers.IO) {
                                                 runCatching {

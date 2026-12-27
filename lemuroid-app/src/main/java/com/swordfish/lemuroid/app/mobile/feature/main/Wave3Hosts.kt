@@ -72,7 +72,7 @@ import com.swordfish.lemuroid.app.shared.presentation.PresentationProfileChoices
 import com.swordfish.lemuroid.app.shared.presentation.PresentationProfileLoad
 import com.swordfish.lemuroid.app.shared.profile.CartIdentityJourney
 import com.swordfish.lemuroid.app.shared.profile.CartProfileIdentity
-import com.swordfish.lemuroid.app.shared.profile.CartyBanner
+import com.swordfish.lemuroid.app.shared.profile.IdentityWorkspace
 import com.swordfish.lemuroid.app.shared.profile.JuniorCartPreset
 import com.swordfish.lemuroid.app.shared.profile.JuniorPlayroom
 import com.swordfish.lemuroid.app.shared.profile.JuniorPlayroomScreen
@@ -675,6 +675,44 @@ internal fun ProfileManagerDestination(
         }
     }
 
+    fun clearJunior(profileId: String) {
+        val expected = profileHost.state
+        if (busy || !latestManagerVerified || expected.active()?.kind == ProfileKind.JUNIOR ||
+            expected.profile(profileId)?.kind != ProfileKind.JUNIOR
+        ) {
+            return
+        }
+        busy = true
+        scope.launch {
+            try {
+                val approved = onAuthenticateJuniorExit?.invoke() == true
+                if (!approved) {
+                    switchBlocked = "Confirm your device credential to turn off Junior protections."
+                    return@launch
+                }
+                val idle =
+                    switchFence.whileIdle {
+                        withContext(Dispatchers.IO) { profileHost.reload() }
+                        if (expected != profileHost.state) {
+                            switchBlocked = "Profile changed. Review the current player and try again."
+                        } else {
+                            val authority = ProfileLifecycleManager(Wave3JuniorPolicyConfig) { approved }
+                            when (val outcome = authority.setJunior(expected, profileId, false)) {
+                                is ProfileOperation.Applied -> {
+                                    persistFailed = !profileHost.persistAsync(outcome.state)
+                                    stateRevision++
+                                }
+                                is ProfileOperation.Refused -> switchBlocked = outcome.reason
+                            }
+                        }
+                    }
+                if (!idle) switchBlocked = "Close gameplay before changing Junior protections."
+            } finally {
+                busy = false
+            }
+        }
+    }
+
     fun createProfileWithManagerBaseline(
         rawName: String,
         kind: ProfileKind,
@@ -828,7 +866,7 @@ internal fun ProfileManagerDestination(
         when {
             inJuniorSession -> false
             managedIdentityId != null -> managerVerified && managedIdentity != null
-            else -> managerVerified || activeProfile?.kind == ProfileKind.STANDARD
+            else -> activeProfile != null || currentState.profiles.isEmpty()
         }
     val mayAddIdentity = !inJuniorSession && managerVerified
     androidx.compose.runtime.LaunchedEffect(mayEditIdentity, mayAddIdentity, addingIdentity) {
@@ -1099,7 +1137,7 @@ internal fun ProfileManagerDestination(
                             currentState.profiles.none {
                                 it.profileId != profile.profileId && it.displayName.equals(name, ignoreCase = true)
                             }
-                        val mayRename = profile.kind == ProfileKind.STANDARD || managerVerified
+                        val mayRename = profile.kind != ProfileKind.JUNIOR && profile == activeProfile
                         ProfileIdentityArtwork(
                             CartProfileIdentity.forProfile(profile),
                             "Profile identity",
@@ -1209,7 +1247,7 @@ internal fun ProfileManagerDestination(
                                 Text("Verify manager credential")
                             }
                         }
-                        if (profile != null && (profile.kind == ProfileKind.STANDARD || managerVerified)) {
+                        if (profile != null && profile.kind != ProfileKind.JUNIOR) {
                             androidx.compose.material3.OutlinedButton(
                                 modifier = Modifier.fillMaxWidth(),
                                 enabled = !busy,
@@ -1836,7 +1874,9 @@ internal fun ProfileManagerDestination(
                                 onRenameProfile = { profileId, newName -> apply { core.rename(profileId, newName) } },
                                 onArchiveProfile = { profileId -> apply { core.archive(profileId) } },
                                 onUnarchiveProfile = { profileId -> apply { core.unarchive(profileId) } },
-                                onSetJunior = { profileId, junior -> apply { core.setJunior(profileId, junior) } },
+                                onSetJunior = { profileId, junior ->
+                                    if (junior) apply { core.setJunior(profileId, true) } else clearJunior(profileId)
+                                },
                             )
                         }
                     }
@@ -1970,56 +2010,66 @@ internal fun JuniorPlayroomDestination(
                         var saving by remember { mutableStateOf(false) }
                         var feedback by remember { mutableStateOf("") }
                         val preview = choice?.let { CartProfileIdentity(it.identity) }
-                        CartyBanner(preview ?: CartProfileIdentity.forProfile(child), "My CARTY companion")
-                        androidx.compose.foundation.layout.Row(
-                            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            JuniorCartPreset.entries.forEach { preset ->
-                                QuickPickPresetCard(preset, choice == preset, {
-                                    if (!saving) {
-                                        choice = preset
-                                        feedback = ""
-                                    }
-                                }, Modifier.width(116.dp))
-                            }
-                        }
-                        choice?.let { selected ->
-                            androidx.compose.material3.Button(
-                                enabled = !saving,
-                                onClick = {
-                                    saving = true
-                                    scope.launch {
-                                        try {
-                                            val verified = approvePreset()
-                                            val lifecycle = ProfileLifecycleManager(policy) { verified }
-                                            val fence =
-                                                com.swordfish.lemuroid.app.shared.profile.ProfileSessionAdapters
-                                                    .idleFence(context)
-                                            var saved = false
-                                            if (verified) {
-                                                fence.whileIdle {
-                                                    withContext(Dispatchers.IO) { profileHost.reload() }
-                                                    val result =
-                                                        lifecycle.setJuniorPreset(
-                                                            profileHost.state,
-                                                            child,
-                                                            selected,
-                                                        )
-                                                    if (result is ProfileOperation.Applied) {
-                                                        saved = profileHost.persistAsync(result.state)
-                                                    }
+                        Column(Modifier.fillMaxSize()) {
+                            IdentityWorkspace(
+                                preview ?: CartProfileIdentity.forProfile(child),
+                                "My CARTY companion",
+                                Modifier.weight(1f),
+                            ) {
+                                Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+                                    androidx.compose.foundation.layout.Row(
+                                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        JuniorCartPreset.entries.forEach { preset ->
+                                            QuickPickPresetCard(preset, choice == preset, {
+                                                if (!saving) {
+                                                    choice = preset
+                                                    feedback = ""
                                                 }
-                                            }
-                                            feedback = if (saved) "CARTY saved!" else "Ask a grown-up to try again."
-                                        } finally {
-                                            saving = false
+                                            }, Modifier.width(116.dp))
                                         }
                                     }
-                                },
-                            ) { Text("Ask to save") }
+                                    Text("Swipe to choose a CARTY. A grown-up can help you save it.")
+                                    if (feedback.isNotBlank()) Text(feedback)
+                                }
+                            }
+                            choice?.let { selected ->
+                                androidx.compose.material3.Button(
+                                    enabled = !saving,
+                                    onClick = {
+                                        saving = true
+                                        scope.launch {
+                                            try {
+                                                val verified = approvePreset()
+                                                val lifecycle = ProfileLifecycleManager(policy) { verified }
+                                                val fence =
+                                                    com.swordfish.lemuroid.app.shared.profile.ProfileSessionAdapters
+                                                        .idleFence(context)
+                                                var saved = false
+                                                if (verified) {
+                                                    fence.whileIdle {
+                                                        withContext(Dispatchers.IO) { profileHost.reload() }
+                                                        val result =
+                                                            lifecycle.setJuniorPreset(
+                                                                profileHost.state,
+                                                                child,
+                                                                selected,
+                                                            )
+                                                        if (result is ProfileOperation.Applied) {
+                                                            saved = profileHost.persistAsync(result.state)
+                                                        }
+                                                    }
+                                                }
+                                                feedback = if (saved) "CARTY saved!" else "Ask a grown-up to try again."
+                                            } finally {
+                                                saving = false
+                                            }
+                                        }
+                                    },
+                                ) { Text("Ask to save") }
+                            }
                         }
-                        if (feedback.isNotBlank()) Text(feedback)
                     }
                 } else {
                     null
@@ -2117,13 +2167,17 @@ internal fun CartridgeManagementDestination(
                 TextButton(onClick = { importSaveOpen = false }) {
                     Text("Back to ${game.displayName()}")
                 }
-                com.swordfish.lemuroid.app.mobile.feature.product.SafeSaveScreen(
-                    games = listOf(game),
-                    binding = saveBinding,
-                    preselectedGame = game,
-                    onLaunchGame = onLaunchGame,
-                    modifier = Modifier.weight(1f),
-                )
+                androidx.compose.runtime.CompositionLocalProvider(
+                    com.swordfish.lemuroid.app.mobile.feature.product.LocalSaveCommit provides authoriseVita,
+                ) {
+                    com.swordfish.lemuroid.app.mobile.feature.product.SafeSaveScreen(
+                        games = listOf(game),
+                        binding = saveBinding,
+                        preselectedGame = game,
+                        onLaunchGame = onLaunchGame,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
             }
         }
         return

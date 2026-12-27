@@ -78,6 +78,7 @@ internal fun SafeSaveScreen(
     initialPickedSaveUri: Uri? = null,
 ) {
     val context = LocalContext.current
+    val approveCommit = LocalSaveCommit.current
     if (!LegacySafeSaveAccess.permitted(context)) {
         CartdeckSafeSaveTheme {
             val palette = LocalSafeSavePalette.current
@@ -463,6 +464,11 @@ internal fun SafeSaveScreen(
                         resumeConflict = null
                         busy = true
                         scope.launch {
+                            if (!approveCommit()) {
+                                message = "Manager approval required. No changes made."
+                                busy = false
+                                return@launch
+                            }
                             val result =
                                 withContext(Dispatchers.IO) {
                                     runCatching { importNativeSave(context, binding, game, uri, owner, target) }
@@ -816,6 +822,11 @@ internal fun SafeSaveScreen(
                             playSlot = null
                             busy = true
                             scope.launch {
+                                if (!approveCommit()) {
+                                    message = "Manager approval required. No changes made."
+                                    busy = false
+                                    return@launch
+                                }
                                 val result =
                                     withContext(Dispatchers.IO) {
                                         runCatching { importPlayGroup(context, uri, slot, group) }
@@ -1177,6 +1188,11 @@ internal fun SafeSaveScreen(
                         importPreview = null
                         busy = true
                         scope.launch {
+                            if (!approveCommit()) {
+                                message = "Manager approval required. No changes made."
+                                busy = false
+                                return@launch
+                            }
                             val result =
                                 withContext(Dispatchers.IO) {
                                     runCatching { restoreDocument(context, binding, games, chosen) }
@@ -1369,6 +1385,11 @@ internal fun SafeSaveScreen(
                                     onClick = {
                                         busy = true
                                         scope.launch {
+                                            if (!approveCommit()) {
+                                                message = "Manager approval required. No changes made."
+                                                busy = false
+                                                return@launch
+                                            }
                                             val deleted =
                                                 withContext(Dispatchers.IO) {
                                                     runCatching { UnassignedNativeSaves.delete(context, file) }

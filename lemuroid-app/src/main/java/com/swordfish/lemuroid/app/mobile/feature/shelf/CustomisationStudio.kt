@@ -364,6 +364,8 @@ private val creatorDomainRoles: Map<CreatorDomain, List<Pair<String, String>>> =
                 "appBackground" to "App background",
                 "appSurface" to "App surface",
                 "appSurfaceVariant" to "Card surface",
+                "appBanner" to "Product banner",
+                "appDock" to "Navigation background",
                 "appOnBackground" to "Background text",
                 "appOnSurface" to "Surface text",
                 "appPrimary" to "Primary action",
@@ -381,6 +383,9 @@ internal fun CartdeckApplicationUiPreview(
 ) {
     CartridgeLibraryTheme(appearance = appearance) {
         val scheme = MaterialTheme.colorScheme
+        val materials = shelfMaterials(appearance)
+        val banner = appearance.panelColour("appBanner", materials.roomBackdrop, materials.sectionText)
+        val dock = appearance.panelColour("appDock", materials.shelfBackboard, materials.sectionText)
         Surface(
             modifier =
                 modifier
@@ -400,7 +405,7 @@ internal fun CartdeckApplicationUiPreview(
                     Surface(
                         modifier = Modifier.width(84.dp).fillMaxHeight(),
                         shape = RoundedCornerShape(10.dp),
-                        color = scheme.surface,
+                        color = dock,
                         border = BorderStroke(1.dp, scheme.outlineVariant),
                     ) {
                         Column(
@@ -425,7 +430,7 @@ internal fun CartdeckApplicationUiPreview(
                                 Text(
                                     nav,
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = scheme.onSurfaceVariant,
+                                    color = materials.sectionText,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
@@ -439,7 +444,7 @@ internal fun CartdeckApplicationUiPreview(
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         Row(
-                            Modifier.fillMaxWidth(),
+                            Modifier.fillMaxWidth().background(banner),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
@@ -447,7 +452,7 @@ internal fun CartdeckApplicationUiPreview(
                                 "CARTDECK · Landscape",
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold,
-                                color = scheme.onBackground,
+                                color = materials.sectionText,
                                 maxLines = 1,
                             )
                             Surface(
@@ -497,7 +502,7 @@ internal fun CartdeckApplicationUiPreview(
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Row(
-                        Modifier.fillMaxWidth(),
+                        Modifier.fillMaxWidth().background(banner),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -505,7 +510,7 @@ internal fun CartdeckApplicationUiPreview(
                             "CARTDECK",
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.Bold,
-                            color = scheme.onBackground,
+                            color = materials.sectionText,
                             maxLines = 1,
                         )
                         Surface(
@@ -1023,9 +1028,6 @@ internal fun CustomisationStudioScreen(
             ) {
                 val isExpanded = maxWidth >= 840.dp
                 val isMedium = maxWidth >= 600.dp && maxWidth < 840.dp
-                val sideCharacter = maxWidth > maxHeight || maxWidth >= 840.dp
-                val characterWidth = (maxWidth * 0.29f).coerceAtMost(256.dp)
-                val characterSize = (maxHeight * 0.22f).coerceAtMost(176.dp)
                 val isShortLandscape = maxWidth > maxHeight && maxHeight < 480.dp
                 val twoPane = isMedium || isExpanded || isShortLandscape
                 val tileColumns =
@@ -1205,6 +1207,10 @@ internal fun CustomisationStudioScreen(
                                 },
                                 onResetCategory = {
                                     val baseline = appliedBaseline
+                                    Adjustment.entries.filter { it.group == creatorDomain }.forEach {
+                                        overrides.remove(it.key)
+                                        baseline.custom[it.key]?.let { value -> overrides[it.key] = value }
+                                    }
                                     creatorDomainRoles[creatorDomain].orEmpty().forEach { (role, _) ->
                                         val key =
                                             if (creatorDomain == CreatorDomain.HARDWARE) padKeys[role] ?: role else role
@@ -1496,33 +1502,11 @@ internal fun CustomisationStudioScreen(
                                 ),
                         )
                     }
-                    val editingCarty = destination == StudioDestination.MY_CARTY
-                    if (editingCarty && !sideCharacter) {
-                        Box(Modifier.fillMaxWidth().height(characterSize), contentAlignment = Alignment.Center) {
-                            ProfileIdentityArtwork(
-                                cartyDraft,
-                                "Live CARTY preview for $playerName",
-                                Modifier.size(characterSize),
-                            )
-                        }
-                    }
-                    // Body area: Expanded (3-col rail + editor + preview), Medium/ShortLandscape (2-col), Compact (1-col)
-                    Row(
-                        modifier = Modifier.fillMaxWidth().weight(1f),
-                        horizontalArrangement = Arrangement.spacedBy(0.dp),
+                    com.swordfish.lemuroid.app.shared.profile.IdentityWorkspace(
+                        cartyDraft.takeIf { destination == StudioDestination.MY_CARTY },
+                        "Live CARTY preview for $playerName",
+                        Modifier.weight(1f),
                     ) {
-                        if (editingCarty && sideCharacter) {
-                            Box(
-                                Modifier.width(characterWidth).fillMaxHeight(),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                ProfileIdentityArtwork(
-                                    cartyDraft,
-                                    "Live CARTY preview for $playerName",
-                                    Modifier.size(224.dp),
-                                )
-                            }
-                        }
                         if (isExpanded && !isShortLandscape && destination != StudioDestination.FULL_PREVIEW) {
                             Column(
                                 modifier =
@@ -2494,6 +2478,7 @@ private fun StudioCreatorWorkshopContent(
         )
     }
     WorkshopTabs(CreatorDomain.entries, domain, { it.title }, onDomain)
+    WorkshopAdjustments(domain, draft, onMatchDetails, onResetRole)
     if (original != null) {
         OutlinedButton(onClick = { onRestoreOriginal(original) }) { Text("Reset to Original Design") }
     }
@@ -2701,11 +2686,41 @@ private fun StudioCreatorWorkshopContent(
                     },
                 )
             }
+            val type = draft.lettering
+            val scale = type.sizes[area] ?: 100
+            Text(
+                "Text size · $scale%",
+                style =
+                    type.style(
+                        area,
+                        com.swordfish.lemuroid.app.mobile.shared.compose.ui.CartdeckTypography.bodyLarge,
+                    ),
+            )
+            Slider(
+                value = scale.toFloat(),
+                onValueChange = { onType(type.copy(sizes = type.sizes + (area to it.toInt()))) },
+                valueRange = 90f..115f,
+                steps = 4,
+            )
+            val weight = type.weights[area] ?: 0
+            WorkshopTabs(listOf(0, 400, 500, 700), weight, {
+                when (it) {
+                    0 -> "Default"
+                    400 -> "Regular"
+                    500 -> "Medium"
+                    else -> "Bold"
+                }
+            }) {
+                onType(type.copy(weights = if (it == 0) type.weights - area else type.weights + (area to it)))
+            }
+            TextButton(onClick = {
+                onType(WorkshopType(type.choices - area, type.sizes - area, type.weights - area))
+            }) { Text("Reset ${area.title.lowercase()}") }
             WorkshopGrid(Lettering.entries) { letter, modifier ->
                 WorkshopTile(modifier, letter.name, draft.lettering[area] == letter, {
                     val rest = draft.lettering.choices - area
                     val inherited = letter == Lettering.Original && area != TypeArea.Interface
-                    onType(WorkshopType(if (inherited) rest else rest + (area to letter)))
+                    onType(draft.lettering.copy(choices = if (inherited) rest else rest + (area to letter)))
                 }) {
                     Text(
                         "Aa 08",

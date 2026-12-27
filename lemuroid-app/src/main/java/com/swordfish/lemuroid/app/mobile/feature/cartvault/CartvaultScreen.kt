@@ -305,7 +305,15 @@ internal fun CartvaultScreen(
                                 visibility,
                                 authoriseVita,
                             ) { page = it }
-                        "checksum" -> DiscVerification(authoriseVita, enabled)
+                        "checksum" ->
+                            DiscVerification(
+                                {
+                                    com.swordfish.lemuroid.app.mobile.feature.product.LegacySafeSaveAccess.permitted(
+                                        context,
+                                    )
+                                },
+                                enabled,
+                            )
                         "rii" ->
                             com.swordfish.lemuroid.app.mobile.feature.main.WiiManagement(
                                 games,

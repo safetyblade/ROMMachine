@@ -97,6 +97,10 @@ class ProfileLifecycleTest {
     fun identityChangesAreAuthorisedAndPreserveProfileBindings() {
         val state = twoProfiles()
         val recipe = CartProfileIdentity(JuniorCartPreset.ROCKET.identity, CartIllustratedIcon.ROCKET)
+        val self = requireNotNull(state.active())
+        val changed = applied(manager.setIdentity(state, self.profileId, recipe))
+        assertEquals(self.copy(identityRecipe = recipe.encode()), changed.active())
+        assertEquals(state.profile("p-2"), changed.profile("p-2"))
         assertTrue(manager.setIdentity(state, "p-2", recipe) is ProfileOperation.Refused)
         managerAuthed = true
         val next = applied(manager.setIdentity(state, "p-2", recipe))

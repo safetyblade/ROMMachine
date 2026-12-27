@@ -725,7 +725,9 @@ class ProfilesJuniorCommissionVerificationTest {
         compose.onNodeWithText("Build Your CARTY").performScrollTo().performClick()
         captureScreen("d01-build-cart.png")
         compose.onNodeWithText("Shield").performScrollTo().performClick()
-        compose.onNodeWithText("Save CARTY").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Live profile identity preview").assertIsDisplayed()
+        compose.onNodeWithText("Cancel").assertIsDisplayed()
+        compose.onNodeWithText("Save CARTY").assertIsDisplayed().performClick()
         val cart =
             com.swordfish.lemuroid.app.shared.profile.CartProfileIdentity(
                 com.swordfish.lemuroid.app.shared.profile.MiniatureCartIdentity(

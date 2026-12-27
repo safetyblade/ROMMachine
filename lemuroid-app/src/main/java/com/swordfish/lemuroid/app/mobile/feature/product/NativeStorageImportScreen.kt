@@ -46,6 +46,7 @@ internal fun NativeStorageImportScreen(
     onBack: () -> Unit,
 ) {
     val context = LocalContext.current
+    val approveCommit = LocalSaveCommit.current
     val scope = rememberCoroutineScope()
     var family by remember { mutableStateOf<NativeStorageImports.Family?>(null) }
     var cartridge by remember { mutableStateOf<Game?>(null) }
@@ -178,6 +179,11 @@ internal fun NativeStorageImportScreen(
                             uri = null
                             busy = true
                             scope.launch {
+                                if (!approveCommit()) {
+                                    message = "Manager approval required. No changes made."
+                                    busy = false
+                                    return@launch
+                                }
                                 val result =
                                     withContext(Dispatchers.IO) {
                                         runCatching {
@@ -436,6 +442,7 @@ private fun HollycastPanel(
     actions: @Composable (NativeStorageImports.Target) -> Unit,
 ) {
     val context = LocalContext.current
+    val approveCommit = LocalSaveCommit.current
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf(listOf<NativeStorageImports.Target>()) }
@@ -444,11 +451,18 @@ private fun HollycastPanel(
     var status by remember { mutableStateOf("") }
     var confirm by remember { mutableStateOf(false) }
 
-    fun runTransfer(block: () -> String) {
+    fun runTransfer(
+        replace: Boolean = false,
+        block: () -> String,
+    ) {
         if (busy)return
         busy = true
         scope.launch {
             try {
+                if (replace && !approveCommit()) {
+                    status = "Manager approval required to replace a memory card."
+                    return@launch
+                }
                 status =
                     withContext(Dispatchers.IO) {
                         runCatching {
@@ -594,7 +608,7 @@ private fun HollycastPanel(
             confirmButton = {
                 TextButton(enabled = proposal != null && !busy, onClick = {
                     repairTarget = null
-                    runTransfer {
+                    runTransfer(replace = true) {
                         checkNotNull(SaveStorageLease.acquire(context)) { "Close games and save sync first" }.use {
                             checkOwner(context)
                             val bytes = NativeStorageImports.inspectVmu(context, slot).repair
@@ -626,7 +640,7 @@ private fun HollycastPanel(
             TextButton(onClick = {
                 confirm = false
                 val bytes = cards.getValue(entry)
-                runTransfer {
+                runTransfer(replace = true) {
                     val stage = File.createTempFile("vmu-", ".bin", context.cacheDir.canonicalFile)
                     try {
                         stage.writeBytes(bytes)

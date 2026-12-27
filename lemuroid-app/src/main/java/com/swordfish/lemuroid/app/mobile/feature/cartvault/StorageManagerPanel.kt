@@ -180,12 +180,19 @@ internal fun StorageManagerPanel(
     val age = prefs.getInt("days", 90)
     val warn = prefs.getBoolean("warn", true)
 
-    fun execute(block: suspend() -> Unit) {
+    fun execute(
+        protected: Boolean = true,
+        block: suspend() -> Unit,
+    ) {
         if (job != null || !ready || generation !== activeGeneration) return
         job =
             scope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
                 try {
-                    check(authorise()) { "Manager approval required." }
+                    if (protected) {
+                        check(authorise()) { "Manager approval required. No files changed." }
+                    } else {
+                        com.swordfish.lemuroid.app.mobile.feature.product.LegacySafeSaveAccess.requireOwner(context)
+                    }
                     check(generation === activeGeneration) { "Storage changed. Review the refreshed list." }
                     withContext(Dispatchers.IO) { block() }
                 } catch (
@@ -207,13 +214,13 @@ internal fun StorageManagerPanel(
     fun setting(
         key: String,
         value: Int,
-    ) = execute {
+    ) = execute(protected = false) {
         check(prefs.edit().putInt(key, value).commit())
         notice = "Policy saved"
     }
 
     fun toggle(key: String) =
-        execute {
+        execute(protected = key != "warn") {
             check(prefs.edit().putBoolean(key, !prefs.getBoolean(key, key=="warn")).commit())
             notice = "Storage preferences updated"
         }
@@ -222,7 +229,7 @@ internal fun StorageManagerPanel(
         action: StorageAction,
         batch: List<StorageGame>,
         uri: Uri? = null,
-    ) = execute {
+    ) = execute(protected = action != StorageAction.DETACH) {
         var count = 0
         var error = ""
         var recovered = 0L
@@ -558,7 +565,7 @@ internal fun StorageManagerPanel(
                         visibility,
                         ready && job == null,
                         { action -> pending = action to listOf(item) },
-                        { block -> execute { notice = block() } },
+                        { block -> execute(protected = false) { notice = block() } },
                     )
                 }
                 if (item.managed && lifecycle != null && (item.recovery == null || item.missingFolder)) {

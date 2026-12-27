@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import com.swordfish.lemuroid.app.mobile.feature.shelf.Adjustment
 import com.swordfish.lemuroid.app.mobile.feature.shelf.CartdeckCuratedDesigns
 import com.swordfish.lemuroid.app.mobile.feature.shelf.CartdeckLighting
 import com.swordfish.lemuroid.app.mobile.feature.shelf.CartdeckPersonalDecal
@@ -98,7 +99,14 @@ internal fun resolveCartdeckAppearance(
                 chassis = tokens.chassis,
                 trim = tokens.secondary, controlOutline = tokens.details["controlOutline"],
                 bezel = tokens.bezel,
-                button = tokens.button,
+                button =
+                    if (appearance.highContrast) {
+                        tokens.button
+                    } else {
+                        tokens.button.copy(
+                            alpha = tokens.button.alpha * Adjustment.Pad.factor(source),
+                        )
+                    },
                 accent = tokens.accent,
                 onButton = readableColor(tokens.onButton, listOf(tokens.button, tokens.bezel), 4.5f),
                 focus = tokens.focus,

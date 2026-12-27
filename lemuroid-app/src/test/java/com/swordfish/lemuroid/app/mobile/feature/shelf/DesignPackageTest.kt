@@ -36,6 +36,30 @@ class DesignPackageTest {
             SectionDesigns.styles.getValue("Arcade"),
         )
 
+    @Test fun fineAdjustmentsAndIndependentTypeTravelWithVariants() {
+        val design = sample()
+        val type =
+            WorkshopType(
+                mapOf(TypeArea.Interface to Lettering.Retro),
+                mapOf(TypeArea.Labels to 110),
+                mapOf(TypeArea.Headings to 700),
+            )
+        val adjusted =
+            design.appearance.copy(
+                custom = design.appearance.custom + Adjustment.entries.associate { it.key to it.bounds.last.toLong() },
+                lettering = type,
+            )
+        val bytes = DesignPackage.write(design.copy(appearance = adjusted))
+        val imported = DesignPackage.read(bytes.inputStream()).saved()
+        assertEquals(adjusted.custom, imported.custom)
+        assertEquals(type, imported.lettering)
+        assertEquals(WorkshopType(), WorkshopType.read(org.json.JSONObject()))
+        Adjustment.entries.forEach {
+            assertEquals(it.default, it.read(ShelfAppearance()))
+            assertTrue(!Adjustment.valid(it.key, it.bounds.last + 1L))
+        }
+    }
+
     @Test fun offlineRoundTripAndFreshIdentity() {
         val design = sample()
         val bytes = DesignPackage.write(design)

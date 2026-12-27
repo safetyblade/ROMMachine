@@ -119,12 +119,13 @@ internal fun ShelfRoomBackdrop(appearance: ShelfAppearance) {
             }
             if (
                 appearance.patternId != CartdeckSurfaceDesign.PATTERN_NONE ||
-                appearance.stampId != CartdeckSurfaceDesign.STAMP_NONE
+                appearance.stampId != CartdeckSurfaceDesign.STAMP_NONE ||
+                appearance.finishId != CartdeckSurfaceDesign.FINISH_NONE
             ) {
-                Canvas(Modifier.fillMaxSize()) {
+                Canvas(Modifier.fillMaxSize().graphicsLayer { alpha = Adjustment.Backdrop.factor(appearance) }) {
                     drawCartdeckSurfaceDesign(
                         patternId = appearance.patternId,
-                        stampId = appearance.stampId,
+                        stampId = appearance.stampId, finishId = appearance.finishId,
                         frame = Rect(0f, 0f, size.width, size.height),
                         exclusions = emptyList(),
                         lineColour = colors.interactionAccent,
@@ -584,7 +585,7 @@ fun ShelfBoard(
                         val row = item.row
                         Column(Modifier.fillMaxWidth()) {
                             Row(
-                                Modifier.fillMaxWidth().padding(top = 8.dp),
+                                Modifier.fillMaxWidth().padding(top = (8 + Adjustment.Gap.read(layout.appearance)).dp),
                                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                                 verticalAlignment = Alignment.Bottom,
                             ) {
@@ -879,6 +880,7 @@ fun ShelfBoard(
                             ShelfRail(
                                 lighting = layout.appearance.lighting,
                                 rowIndex = item.ordinal,
+                                appearance = layout.appearance,
                                 highContrast = layout.appearance.highContrast,
                             )
                         }
@@ -978,9 +980,12 @@ fun ShelfRail(
     lighting: CartdeckLighting = CartdeckLighting(),
     highContrast: Boolean = false,
     rowIndex: Int = 0,
+    appearance: ShelfAppearance = LocalShelfAppearance.current,
 ) {
     val colors = LocalShelfMaterials.current
-    Column(Modifier.fillMaxWidth().height(22.dp).graphicsLayer { shadowElevation = 6.dp.toPx() }) {
+    val thickness = Adjustment.Rail.read(appearance).dp
+    val motion = railMotion(appearance)
+    Column(Modifier.fillMaxWidth().height(13.dp + thickness).graphicsLayer { shadowElevation = 6.dp.toPx() }) {
         Canvas(Modifier.fillMaxWidth().height(7.dp)) {
             drawRect(colors.shelfGroove)
             val track = Rect(0f, 5.dp.toPx(), size.width, size.height)
@@ -988,11 +993,12 @@ fun ShelfRail(
             if (lighting.active(CartdeckLighting.SHELF_RAIL, highContrast)) {
                 val halo = Rect(0f, 2.dp.toPx(), size.width, size.height)
                 drawNeonRail(track, halo, lighting, colors.interactionAccent, rowIndex)
+                railShine(track, motion?.value, lighting)
             }
         }
         Box(
             Modifier.fillMaxWidth().height(
-                9.dp,
+                thickness,
             ).background(Brush.verticalGradient(listOf(colors.shelfDeck, colors.shelfLip))),
         )
         Box(Modifier.fillMaxWidth().height(6.dp).background(colors.shelfShadow))

@@ -113,7 +113,14 @@ internal object DesignPackage {
                 },
         ) { "Choose a name without slashes or control characters." }
         ShelfLayout(appearance = a.copy(profiles = emptyList(), activeProfileId = null)).validate()
-        require(a.custom.all { (it.key in roles || it.key in padKeys.values) && it.value in 0..0xffffffffL })
+        require(
+            a.custom.all {
+                (
+                    (it.key in roles || it.key in padKeys.values || it.key in setOf("appBanner", "appDock")) &&
+                        it.value in 0..0xffffffffL
+                ) || Adjustment.valid(it.key, it.value)
+            },
+        )
         require(CartdeckBannerCatalogue.banners.any { it.id == a.bannerId })
         require((a.decal == null) == (design.image == null))
         val result =

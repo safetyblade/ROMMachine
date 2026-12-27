@@ -36,7 +36,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavHostController
 import com.swordfish.lemuroid.R
+import com.swordfish.lemuroid.app.mobile.feature.shelf.LocalShelfAppearance
 import com.swordfish.lemuroid.app.mobile.feature.shelf.LocalShelfMaterials
+import com.swordfish.lemuroid.app.mobile.feature.shelf.panelColour
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.ProductType
 import com.swordfish.lemuroid.app.shared.input.AdaptiveControllers
 
@@ -66,8 +68,14 @@ fun MainNavigationBar(
         exit = shrinkVertically(),
     ) {
         val materials = LocalShelfMaterials.current
+        val dock =
+            if (currentRoute == MainRoute.CARTLINK) {
+                materials.shelfBackboard
+            } else {
+                LocalShelfAppearance.current.panelColour("appDock", materials.shelfBackboard, materials.sectionText)
+            }
         Column(
-            modifier = Modifier.fillMaxWidth().background(materials.shelfBackboard),
+            modifier = Modifier.fillMaxWidth().background(dock),
         ) {
             // A continuous manufactured lip, shared by browsing and arranging.
             Box(
@@ -165,6 +173,12 @@ private fun ProductDock(
     navController: NavHostController,
 ) {
     val materials = LocalShelfMaterials.current
+    val dock =
+        if (currentRoute == MainRoute.CARTLINK) {
+            materials.shelfBackboard
+        } else {
+            LocalShelfAppearance.current.panelColour("appDock", materials.shelfBackboard, materials.sectionText)
+        }
     val destinations = ProductDestination.mountedDock()
 
     val compact = compactProductHeight()
@@ -215,7 +229,7 @@ private fun ProductDock(
         }
         return
     }
-    NavigationBar(containerColor = materials.shelfBackboard, tonalElevation = 0.dp) {
+    NavigationBar(containerColor = dock, tonalElevation = 0.dp) {
         destinations.forEach { (route, title, mark) ->
             NavigationBarItem(
                 selected = currentRoute == route,

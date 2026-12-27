@@ -70,6 +70,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.toSize
 import coil.request.ImageRequest
 import com.swordfish.lemuroid.R
+import com.swordfish.lemuroid.app.mobile.feature.shelf.Adjustment
 import com.swordfish.lemuroid.app.mobile.feature.shelf.CartdeckCuratedDesigns
 import com.swordfish.lemuroid.app.mobile.feature.shelf.CartdeckDecalLayer
 import com.swordfish.lemuroid.app.mobile.feature.shelf.CartdeckLighting
@@ -83,6 +84,8 @@ import com.swordfish.lemuroid.app.mobile.feature.shelf.colorContrast
 import com.swordfish.lemuroid.app.mobile.feature.shelf.detailInk
 import com.swordfish.lemuroid.app.mobile.feature.shelf.drawCartdeckSurfaceDesign
 import com.swordfish.lemuroid.app.mobile.feature.shelf.drawNeonRail
+import com.swordfish.lemuroid.app.mobile.feature.shelf.railMotion
+import com.swordfish.lemuroid.app.mobile.feature.shelf.railShine
 import com.swordfish.lemuroid.app.mobile.feature.shelf.readableColor
 import com.swordfish.lemuroid.app.mobile.feature.shelf.shelfMaterials
 import com.swordfish.lemuroid.app.mobile.feature.shelf.zone
@@ -503,6 +506,8 @@ fun CartdeckAppearancePreview(
     landscape: Boolean = false,
 ) {
     val materials = shelfMaterials(appearance)
+    val motion = railMotion(appearance)
+    val railHeight = (4 + Adjustment.Rail.read(appearance)).dp
     val palette = rememberCartridgePalette(appearance, appearance.edition)
     val scale = (height.value / 152f).coerceIn(0.45f, 1.55f)
     androidx.compose.runtime.CompositionLocalProvider(LocalShelfAppearance provides appearance) {
@@ -533,7 +538,7 @@ fun CartdeckAppearancePreview(
                         appearance.finishId != CartdeckSurfaceDesign.FINISH_NONE
                 )
             ) {
-                Canvas(Modifier.fillMaxSize()) {
+                Canvas(Modifier.fillMaxSize().graphicsLayer { alpha = Adjustment.Backdrop.factor(appearance) }) {
                     drawCartdeckSurfaceDesign(
                         patternId = appearance.patternId,
                         stampId = CartdeckSurfaceDesign.STAMP_NONE,
@@ -575,7 +580,7 @@ fun CartdeckAppearancePreview(
                     }
                 ) * scale
             Row(
-                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 13.dp * scale),
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = railHeight * scale),
                 horizontalArrangement = Arrangement.spacedBy((if (landscape) 10.dp else 12.dp) * scale),
                 verticalAlignment = Alignment.Bottom,
             ) {
@@ -602,7 +607,7 @@ fun CartdeckAppearancePreview(
                 }
             }
             Box(
-                Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(13.dp * scale)
+                Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(railHeight * scale)
                     .background(materials.shelfDeck),
             )
             Canvas(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(9.dp * scale)) {
@@ -611,6 +616,7 @@ fun CartdeckAppearancePreview(
                 val light = appearance.lighting
                 if (light.active(CartdeckLighting.SHELF_RAIL, appearance.highContrast)) {
                     drawNeonRail(rail, Rect(Offset.Zero, size), light, materials.interactionAccent)
+                    railShine(rail, motion?.value, light)
                 }
             }
         }
@@ -626,7 +632,9 @@ private fun CartridgeSpineVisual(
     modifier: Modifier = Modifier,
 ) {
     val scale = width.value / CartridgeSpineSpec.WIDTH
-    val textScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
+    val labelSizes = LocalShelfAppearance.current.lettering.sizes
+    val labelScale = labelSizes[com.swordfish.lemuroid.app.mobile.feature.shelf.TypeArea.Labels] ?: 100
+    val textScale = LocalDensity.current.fontScale.coerceAtLeast(1f) * 100f / labelScale
     Box(
         modifier = modifier.size(width, (CartridgeSpineSpec.HEIGHT * scale).dp),
     ) {
@@ -975,7 +983,9 @@ private fun CartridgeFrontArtwork(
         }
     val edition = effectiveAppearance.edition
     val palette = rememberCartridgePalette(effectiveAppearance, edition)
-    val textScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
+    val labelSizes = LocalShelfAppearance.current.lettering.sizes
+    val labelScale = labelSizes[com.swordfish.lemuroid.app.mobile.feature.shelf.TypeArea.Labels] ?: 100
+    val textScale = LocalDensity.current.fontScale.coerceAtLeast(1f) * 100f / labelScale
     BoxWithConstraints(
         modifier
             .widthIn(max = 320.dp)
@@ -1144,7 +1154,7 @@ private fun CartridgeFrontArtwork(
                 topLeft = Offset(bf.left * u, bf.top * u),
                 size = Size(bf.width * u, bf.height * u),
                 cornerRadius = CornerRadius(CartridgeFrontSpec.BEZEL_CORNER * u),
-                style = Stroke(width = 1.8f * u),
+                style = Stroke(width = 1.8f * u * Adjustment.Frame.factor(appearance)),
             )
 
             // Inner artwork glass aperture backing
@@ -1219,6 +1229,10 @@ private fun CartridgeFrontArtwork(
                 .offset(x = unit * ap.left, y = unit * ap.top)
                 .size(width = unit * ap.width, height = unit * ap.height)
                 .clip(coverShape)
+                .graphicsLayer {
+                    scaleX = Adjustment.Cover.factor(appearance)
+                    scaleY = scaleX
+                }
         if (cataloguePreview) {
             CatalogueCoverArtwork(title, systemId, unit, coverBounds)
         } else {
@@ -1268,6 +1282,12 @@ private fun CartridgeFrontArtwork(
                 modifier = Modifier.weight(1f),
                 color = palette.infoPlateTitleInk,
                 style = plateTitleStyle,
+                textAlign =
+                    when (Adjustment.Title.read(appearance)) {
+                        1 -> TextAlign.Center
+                        2 -> TextAlign.End
+                        else -> TextAlign.Start
+                    },
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )

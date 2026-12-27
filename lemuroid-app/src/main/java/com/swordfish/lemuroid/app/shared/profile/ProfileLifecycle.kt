@@ -132,8 +132,8 @@ class ProfileLifecycleManager(
         val target = state.profile(profileId) ?: return refused(state, "Profile not found")
         if (target.archived) return refused(state, "Archived profile cannot be edited")
         if (state.active()?.kind == ProfileKind.JUNIOR) return refused(state, "Manager verification required")
-        val ownStandard = target.kind == ProfileKind.STANDARD && state.activeProfileId == profileId
-        if (!ownStandard && !managerAuthenticated()) return refused(state, "Manager verification required")
+        val ownAppearance = state.active() == target && target.kind != ProfileKind.JUNIOR
+        if (!ownAppearance && !managerAuthenticated()) return refused(state, "Manager verification required")
         return ProfileOperation.Applied(
             state.copy(
                 profiles =

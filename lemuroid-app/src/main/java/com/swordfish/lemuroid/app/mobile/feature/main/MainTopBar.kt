@@ -58,7 +58,9 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import androidx.navigation.NavHostController
 import com.swordfish.lemuroid.R
+import com.swordfish.lemuroid.app.mobile.feature.shelf.LocalShelfAppearance
 import com.swordfish.lemuroid.app.mobile.feature.shelf.LocalShelfMaterials
+import com.swordfish.lemuroid.app.mobile.feature.shelf.panelColour
 import com.swordfish.lemuroid.app.mobile.feature.shelf.readableColor
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.ProductType
 import com.swordfish.lemuroid.app.shared.profile.ActivePlayerIdentityPill
@@ -110,8 +112,14 @@ fun LemuroidTopAppBar(
         } else {
             null
         }
-    val topBarColor = safeSavePalette?.backdrop ?: materials.roomBackdrop
     val topBarInk = safeSavePalette?.creamInk ?: materials.sectionText
+    val background = safeSavePalette?.backdrop ?: materials.roomBackdrop
+    val topBarColor =
+        if (route == MainRoute.CARTLINK) {
+            background
+        } else {
+            LocalShelfAppearance.current.panelColour("appBanner", background, topBarInk)
+        }
     val topBarAccent = safeSavePalette?.goldAccent ?: materials.interactionAccent
 
     val isJuniorSession =

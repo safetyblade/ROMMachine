@@ -72,40 +72,50 @@ internal val CartdeckTypography =
 // already inherited another role. The same mapping drives drafts and saved designs.
 internal class ProductType(private val settings: WorkshopType) {
     private val original = CartdeckTypography
-    private val heading = settings[TypeArea.Headings]
-    private val general = settings[TypeArea.Interface]
     val theme get() =
         original.copy(
-            displayLarge = heading.style(original.displayLarge),
-            displayMedium = heading.style(original.displayMedium),
-            displaySmall = heading.style(original.displaySmall),
-            headlineLarge = heading.style(original.headlineLarge),
-            headlineMedium = heading.style(original.headlineMedium),
-            headlineSmall = heading.style(original.headlineSmall),
-            titleLarge = heading.style(original.titleLarge),
-            titleMedium = heading.style(original.titleMedium),
-            titleSmall = heading.style(original.titleSmall),
-            bodyLarge = general.style(original.bodyLarge),
-            bodyMedium = general.style(original.bodyMedium),
-            bodySmall = general.style(original.bodySmall),
-            labelLarge = general.style(original.labelLarge),
-            labelMedium = general.style(original.labelMedium),
-            labelSmall = general.style(original.labelSmall),
+            displayLarge = settings.style(TypeArea.Headings, original.displayLarge),
+            displayMedium = settings.style(TypeArea.Headings, original.displayMedium),
+            displaySmall = settings.style(TypeArea.Headings, original.displaySmall),
+            headlineLarge = settings.style(TypeArea.Headings, original.headlineLarge),
+            headlineMedium = settings.style(TypeArea.Headings, original.headlineMedium),
+            headlineSmall = settings.style(TypeArea.Headings, original.headlineSmall),
+            titleLarge = settings.style(TypeArea.Headings, original.titleLarge),
+            titleMedium = settings.style(TypeArea.Headings, original.titleMedium),
+            titleSmall = settings.style(TypeArea.Headings, original.titleSmall),
+            bodyLarge = settings.style(TypeArea.Interface, original.bodyLarge),
+            bodyMedium = settings.style(TypeArea.Interface, original.bodyMedium),
+            bodySmall = settings.style(TypeArea.Interface, original.bodySmall),
+            labelLarge = settings.style(TypeArea.Interface, original.labelLarge),
+            labelMedium = settings.style(TypeArea.Interface, original.labelMedium),
+            labelSmall = settings.style(TypeArea.Interface, original.labelSmall),
         )
-    val section get() = settings[TypeArea.Sections].style(original.labelLarge)
-    val nameplate get() = settings[TypeArea.Sections].style(original.titleMedium)
-    val player get() = settings[TypeArea.Player].style(original.titleLarge)
-    val profileControl get() = settings[TypeArea.Player].style(original.labelLarge)
-    val badge get() = settings[TypeArea.Labels].style(original.labelSmall.copy(fontWeight = FontWeight.Bold))
-    val spine get() = settings[TypeArea.Labels].style(original.labelLarge.copy(fontWeight = FontWeight.SemiBold))
-    val face get() = settings[TypeArea.Labels].style(original.labelSmall.copy(fontWeight = FontWeight.SemiBold))
+    val section get() = settings.style(TypeArea.Sections, original.labelLarge)
+    val nameplate get() = settings.style(TypeArea.Sections, original.titleMedium)
+    val player get() = settings.style(TypeArea.Player, original.titleLarge)
+    val profileControl get() = settings.style(TypeArea.Player, original.labelLarge)
+    val badge get() = settings.style(TypeArea.Labels, original.labelSmall.copy(fontWeight = FontWeight.Bold))
+    val spine get() = settings.style(TypeArea.Labels, original.labelLarge.copy(fontWeight = FontWeight.SemiBold))
+    val face get() = settings.style(TypeArea.Labels, original.labelSmall.copy(fontWeight = FontWeight.SemiBold))
 
     companion object {
         fun product(
             theme: Typography,
             compact: Boolean,
-        ): TextStyle = if (compact) theme.titleLarge.copy(fontSize = 20.sp, lineHeight = 24.sp) else theme.titleLarge
+        ): TextStyle =
+            if (compact) {
+                theme.titleLarge.copy(
+                    fontSize = theme.titleLarge.fontSize * (20f / CartdeckTypography.titleLarge.fontSize.value),
+                    lineHeight = theme.titleLarge.lineHeight * (24f / CartdeckTypography.titleLarge.lineHeight.value),
+                )
+            } else {
+                theme.titleLarge
+            }
 
-        fun navigation(theme: Typography) = theme.labelSmall.copy(fontSize = 10.sp, lineHeight = 12.sp)
+        fun navigation(theme: Typography) =
+            theme.labelSmall.copy(
+                fontSize = theme.labelSmall.fontSize * (10f / CartdeckTypography.labelSmall.fontSize.value),
+                lineHeight = theme.labelSmall.lineHeight * (12f / CartdeckTypography.labelSmall.lineHeight.value),
+            )
     }
 }

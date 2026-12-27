@@ -992,7 +992,7 @@ class MainActivity :
                     }
                     composable(MainRoute.SAFESAVE) {
                         com.swordfish.lemuroid.app.mobile.feature.product.LegacySaveAccessGate(
-                            verify = { parentCredentialVerifier.verify() },
+                            verify = { authoriseDevicePolicyChange(profileHost) },
                             onOpenProfiles = { navController.navigateToRoute(MainRoute.PROFILES) },
                         ) {
                             com.swordfish.lemuroid.app.mobile.feature.product.SafeSaveScreen(
@@ -1009,7 +1009,7 @@ class MainActivity :
                     }
                     composable(MainRoute.SAFESAVE_LIBRARY) {
                         com.swordfish.lemuroid.app.mobile.feature.product.LegacySaveAccessGate(
-                            verify = { parentCredentialVerifier.verify() },
+                            verify = { authoriseDevicePolicyChange(profileHost) },
                             onOpenProfiles = { navController.navigateToRoute(MainRoute.PROFILES) },
                         ) {
                             com.swordfish.lemuroid.app.mobile.feature.product.SafeSaveRecordedLibrary(
@@ -1533,7 +1533,7 @@ class MainActivity :
                     }
                     composable(MainRoute.FILE_MANAGER) { entry ->
                         com.swordfish.lemuroid.app.mobile.feature.product.LegacySaveAccessGate(
-                            verify = { parentCredentialVerifier.verify() },
+                            verify = { authoriseDevicePolicyChange(profileHost) },
                             onOpenProfiles = { navController.navigateToRoute(MainRoute.PROFILES) },
                         ) {
                             val fileEntry =
@@ -1604,11 +1604,7 @@ class MainActivity :
                 val activeKind = activeProfile?.kind ?: com.swordfish.lemuroid.app.shared.profile.ProfileKind.MANAGER
                 val canEditCartIdentity =
                     activeKind != com.swordfish.lemuroid.app.shared.profile.ProfileKind.JUNIOR &&
-                        (
-                            activeKind == com.swordfish.lemuroid.app.shared.profile.ProfileKind.STANDARD ||
-                                juniorSessionGate.isManagerSetupValid() ||
-                                activeProfile == null
-                        )
+                        (activeProfile != null || profileHost.state.profiles.isEmpty())
                 ShelfAppearanceEditor(
                     appearance = shelfState.layout.appearance,
                     exchange =
@@ -1641,6 +1637,7 @@ class MainActivity :
                     onSaveIdentity = { newIdentity ->
                         refreshScope.launch {
                             val current = profileHost.state
+                            if (!canEditCartIdentity || current.active() != activeProfile) return@launch
                             val baseline =
                                 if (current.active() == null) {
                                     profileHost.ensureManagerBaseline(current)
@@ -1652,8 +1649,7 @@ class MainActivity :
                                 com.swordfish.lemuroid.app.shared.profile.ProfileLifecycleManager(
                                     Wave3JuniorPolicyConfig,
                                 ) {
-                                    target.kind == com.swordfish.lemuroid.app.shared.profile.ProfileKind.STANDARD ||
-                                        juniorSessionGate.isManagerSetupValid()
+                                    false // Appearance changes are restricted to the current non-Junior profile.
                                 }
                             val result = lifecycle.setIdentity(baseline, target.profileId, newIdentity)
                             if (result is com.swordfish.lemuroid.app.shared.profile.ProfileOperation.Applied) {
@@ -1824,6 +1820,7 @@ class MainActivity :
                                     else -> "Delete the source file from storage."
                                 },
                             )
+                            if (!detach) Text("Confirm with your device credential to delete files.")
                             Text("Saves, states and SafeSave backups are kept by default.")
                             if (!managed && !detach) {
                                 androidx.compose.foundation.layout.Row {
@@ -1841,6 +1838,14 @@ class MainActivity :
                             val removeProgress = deleteProgress.value
                             deleteCandidate.value = null
                             refreshScope.launch {
+                                if (!detach && !authoriseDevicePolicyChange(profileHost)) {
+                                    android.widget.Toast.makeText(
+                                        applicationContext,
+                                        "Manager approval required. Nothing was deleted.",
+                                        android.widget.Toast.LENGTH_LONG,
+                                    ).show()
+                                    return@launch
+                                }
                                 var deleteResult: GameDeleteResult? = null
                                 val result =
                                     runCatching {
