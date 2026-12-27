@@ -175,6 +175,13 @@ class StorageBrowserCommissionVerificationTest {
             compose.runOnIdle { manager.value = true }
             val installed = "Installed library · 2 cartridges"
             waitFor(installed)
+            captureScreen("storage-dashboard-$orientation.png")
+            compose.onNodeWithText("Library health").performScrollTo().performClick()
+            waitFor("Last library refresh")
+            captureScreen("library-health-$orientation.png")
+            compose.onNodeWithText("Library health ▾").performScrollTo().performClick()
+            compose.onNodeWithText("Overview").performClick()
+            waitFor(installed)
             compose.onNodeWithText(installed).performClick()
             waitFor("Search games or consoles")
             captureScreen("storage-upgrade-$orientation.png")

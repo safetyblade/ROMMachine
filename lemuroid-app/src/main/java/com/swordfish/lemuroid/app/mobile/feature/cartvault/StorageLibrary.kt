@@ -91,6 +91,31 @@ internal data class StorageGame(
     ) = days == 0 || (played ?: installed ?: Long.MAX_VALUE) <= now - days * 86400000L
 }
 
+internal fun storageIdentity(path: String): String {
+    if (!path.startsWith("content://")) return path
+    val uri = Uri.parse(path)
+    return runCatching { "document:" + uri.authority + "/" + DocumentsContract.getDocumentId(uri) }.getOrDefault(path)
+}
+
+internal fun mediaBytes(rows: List<StorageGame>) =
+    rows.flatMap { it.files.entries }
+        .groupBy { storageIdentity(it.key) }.values.sumOf { files -> files.mapNotNull { it.value }.maxOrNull() ?: 0L }
+
+internal enum class InventoryFilter(val title: String, val matches: (StorageGame) -> Boolean) {
+    ALL("All games", { true }),
+    NEVER("Never played", { it.played == null && it.duration == 0L }),
+    LARGE("Large · under 1 hour", { it.ready && it.bytes >= 512L * 1024 * 1024 && it.duration < 3600000L }),
+    LOST("Unavailable or unknown size", { !it.ready && !it.offline }),
+    LOCKED("Protected", { it.protected || it.shared }),
+    OFFLINE("Offloaded", { it.offline }),
+    INSTALLED("Archive installations", { it.origin == StorageOrigin.ARCHIVE && !it.offline }),
+    LINKED("Linked games", { it.origin == StorageOrigin.LINK }),
+    PATCH("CARTPATCH", { it.origin == StorageOrigin.PATCH }),
+    RII("Riivolution", { it.origin == StorageOrigin.RII }),
+    VITA("Vita installations", { it.origin == StorageOrigin.VITA }),
+    OTHER("Console content", { it.origin == StorageOrigin.OTHER }),
+}
+
 internal enum class StorageOrder(val label: String, val order: Comparator<StorageGame>) {
     LARGE("Largest", compareByDescending { it.bytes }),
     SMALL("Smallest", compareBy { it.bytes }),
@@ -98,7 +123,7 @@ internal enum class StorageOrder(val label: String, val order: Comparator<Storag
     OLDEST("Least recent", compareBy { it.played }),
     LONG("Most played", compareByDescending { it.duration }),
     SHORT("Least played", compareBy { it.duration }),
-    DATE("Installed", compareByDescending { it.installed }),
+    DATE("Recently installed", compareByDescending { it.installed }),
     NAME("A–Z", compareBy { it.game.displayName().lowercase() }),
 }
 
@@ -109,8 +134,10 @@ internal fun storageResults(
     order: StorageOrder,
     days: Int,
     now: Long,
+    kind: InventoryFilter = InventoryFilter.ALL,
 ) = rows.filter {
-    (console.isEmpty() || it.game.systemId == console) && it.inactive(days, now) &&
+    kind.matches(it) &&
+        (console.isEmpty() || it.game.systemId == console) && it.inactive(days, now) &&
         (it.game.displayName() + " " + it.game.fileName + " " + it.game.systemId).contains(search.trim(), true)
 }
     .sortedWith(order.order.thenBy { it.game.displayName().lowercase() })
@@ -166,7 +193,7 @@ internal suspend fun storageLibrary(
                 (listOf(game.fileUri) + parts[game.id].orEmpty().map { it.fileUri }).map(::key).distinct()
             }
         }
-    val refs = paths.asSequence().flatten().groupingBy { it }.eachCount()
+    val refs = paths.asSequence().flatten().groupingBy { storageIdentity(it) }.eachCount()
     return games.mapIndexed { index, game ->
         currentCoroutineContext().ensureActive()
         val id = game.cartridgeId
@@ -231,7 +258,7 @@ internal suspend fun storageLibrary(
             policy.prefs.getLong("installed.$id", 0).takeIf { it > 0 }
                 ?: game.lastIndexedAt.takeIf { dir != null },
             stats.maxOfOrNull { it.lastPlayed }, stats.sumOf { it.millis },
-            files.keys.any { refs.getValue(it) > 1 }, location, recovery, absent && !offline, origin,
+            files.keys.any { refs.getValue(storageIdentity(it)) > 1 }, location, recovery, absent && !offline, origin,
         )
     }
 }

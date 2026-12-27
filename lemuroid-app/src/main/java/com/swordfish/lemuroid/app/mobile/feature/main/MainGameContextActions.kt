@@ -189,7 +189,7 @@ fun MainGameContextActions(
                 if (onDeleteGame != null) {
                     androidx.compose.material3.HorizontalDivider()
                     ContextActionEntry(
-                        label = if (selectedGame.installedForRemoval()) "Uninstall game" else "Delete source file",
+                        label = if (selectedGame.installedForRemoval()) "Uninstall" else "Delete game files",
                         destructive = true,
                         icon = R.drawable.cartdeck_action_close,
                         onClick = {

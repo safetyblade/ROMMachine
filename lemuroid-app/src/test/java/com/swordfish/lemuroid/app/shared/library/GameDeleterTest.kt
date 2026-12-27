@@ -180,6 +180,14 @@ class GameDeleterTest {
                     }
                 }
                 assertTrue((tracks + disc).all { it.exists() })
+                val sibling = File(folder, "alternate.cue").apply { writeText("FILE track02.raw BINARY") }
+                assertTrue(runCatching { deleter(db, delete).delete(current, deleteProgress = false) }.isFailure)
+                assertTrue((tracks + disc).all { it.exists() })
+                assertTrue(sibling.delete())
+                val interrupted = GameSourceDeleter { uri -> uri != Uri.fromFile(disc) && delete.delete(uri) }
+                assertTrue(runCatching { deleter(db, interrupted).delete(current, deleteProgress = false) }.isFailure)
+                assertTrue(tracks.none { it.exists() } && disc.exists())
+                assertTrue(db.gameDao().selectByCartridgeId(game.cartridgeId) != null)
                 deleter(db, delete).delete(current, deleteProgress = false)
                 assertTrue((tracks + disc).none { it.exists() })
                 assertTrue(other.isFile)
@@ -187,6 +195,16 @@ class GameDeleterTest {
                 assertTrue(db.gameDao().selectByCartridgeId(game.cartridgeId) == null)
             }
         }
+
+    @Test
+    fun healthSeparatesInformationFilesFromDiscProblems() {
+        val notes = List(34) { "readme.txt" to "No supported cartridge match · check file type" }
+        val report = notes + ("disc.cue" to "Disc family incomplete or invalid")
+        assertEquals(34, report.count(LibraryHealth::ignored))
+        assertEquals(1, report.count(LibraryHealth::needsAttention))
+        assertEquals("Incomplete discs", LibraryHealth.group(report.last()))
+        assertFalse(LibraryHealth.ignored("game.bin" to "No supported cartridge match"))
+    }
 
     @Test fun removedOwnerStillProtectsCueTrackAndRestoringRecoversDependencies() =
         runBlocking {
@@ -226,6 +244,9 @@ class GameDeleterTest {
                 val restored = requireNotNull(db.gameDao().selectByCartridgeId(rows.first().cartridgeId))
                 assertEquals("a.bin", db.dataFileDao().selectDataFilesForGame(restored.id).single().fileName)
                 db.gameDao().delete(listOf(rows.last()))
+                assertTrue(runCatching { service.delete(restored, deleteProgress = false) }.isFailure)
+                assertTrue(track.isFile)
+                assertTrue(File(dir, "two.cue").delete())
                 service.delete(restored, deleteProgress = false)
                 assertFalse(track.exists())
                 assertFalse(File(dir, "one.cue").exists())

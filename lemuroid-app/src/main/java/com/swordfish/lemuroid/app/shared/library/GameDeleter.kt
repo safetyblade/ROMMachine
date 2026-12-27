@@ -311,7 +311,8 @@ class GameDeleter(
                     SourceRemoval.REFUSED
                 }
             check(result == SourceRemoval.VERIFIED) {
-                "Verified $i of ${targets.size} removals. ${result.guidance}"
+                "Verified $i of ${targets.size} removals. ${result.guidance}" +
+                    if (targets.size > 1) " Keep the descriptor and retry Delete game files." else ""
             }
         }
     }
@@ -322,19 +323,8 @@ class GameDeleter(
         files: List<DataFile>,
     ): List<Uri> {
         val error = "Disc tracks changed or are incomplete. Refresh the library and check the disc folder."
-        val text =
-            appContext.contentResolver.openInputStream(source)?.bufferedReader()?.use {
-                val buffer = CharArray(65537)
-                var size = 0
-                while (size < buffer.size) {
-                    val count = it.read(buffer, size, buffer.size - size)
-                    if (count < 0) break
-                    check(count > 0) { error }
-                    size += count
-                }
-                check(size < buffer.size) { error }
-                String(buffer, 0, size)
-            } ?: throw IOException(error)
+        val folder = DiscFolder.inspect(appContext, source, game.fileName)
+        val text = DiscFolder.readDescriptor(appContext, source)
         val expected = checkNotNull(DiscReferences.parse(game.fileName, text)) { error }
         val names = files.map { it.fileName }
         check(
@@ -342,6 +332,7 @@ class GameDeleter(
                 DiscReferences.resolve(it, names)
             }.toSet() == names.toSet(),
         ) { error }
+        folder.checkOtherOwners(appContext, source, names + game.fileName)
         return files.mapNotNull { file ->
             val uri = Uri.parse(file.fileUri)
             check(
@@ -357,25 +348,10 @@ class GameDeleter(
                     check(
                         DocumentsContract.getTreeDocumentId(source) == DocumentsContract.getTreeDocumentId(uri),
                     ) { error }
-                    val columns = arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
-                    // Tracks are removed before the descriptor. On a retry only an explicit
-                    // missing document can be skipped. An unreadable provider still blocks.
-                    val name =
-                        try {
-                            checkNotNull(
-                                appContext.contentResolver.query(uri, columns, null, null, null),
-                            ) { error }.use {
-                                if (!it.moveToFirst()) return@mapNotNull null
-                                it.getString(0)
-                            }
-                        } catch (_: java.io.FileNotFoundException) {
-                            return@mapNotNull null
-                        }
-                    check(name == file.fileName) { error }
                 }
                 else -> throw IOException(error)
             }
-            uri
+            uri.takeIf { folder.track(file.fileName, it) }
         }.also { check(it.distinct().size == it.size) { error } }
     }
 

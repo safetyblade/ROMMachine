@@ -6,13 +6,17 @@ import android.provider.DocumentsContract
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
@@ -43,6 +47,8 @@ import com.swordfish.lemuroid.app.shared.cartvault.ByteFormat
 import com.swordfish.lemuroid.app.shared.filemanager.StorageManagementSnapshot
 import com.swordfish.lemuroid.app.shared.game.GameProcessLock
 import com.swordfish.lemuroid.app.shared.input.AlertDialog
+import com.swordfish.lemuroid.app.shared.library.LibraryHealth
+import com.swordfish.lemuroid.app.shared.library.removeOrphan
 import com.swordfish.lemuroid.lib.library.db.RetrogradeDatabase
 import com.swordfish.lemuroid.lib.library.db.entity.Game
 import com.swordfish.lemuroid.lib.storage.cache.RomCachePruner
@@ -93,10 +99,16 @@ internal fun StorageOverview(
             val free = snapshot.freeDeviceBytes
             Text("Internal storage", style = MaterialTheme.typography.titleMedium)
             if (total > 0) {
-                LinearProgressIndicator(progress = {
-                    ((total - free).toFloat() / total).coerceIn(0f, 1f)
-                }, modifier = Modifier.fillMaxWidth())
-                Text("${size(total - free)} used of ${size(total)} · ${size(free)} available")
+                val used = (total - free).coerceIn(0L, total)
+                val managed = (snapshot.totalManagedBytes - snapshot.separateManagedBytes).coerceIn(0L, used)
+                val colors = MaterialTheme.colorScheme
+                Text("${size(free)} free of ${size(total)}", style = MaterialTheme.typography.headlineSmall)
+                Canvas(Modifier.fillMaxWidth().height(14.dp)) {
+                    drawRect(colors.surfaceVariant)
+                    drawRect(colors.secondary, size = size.copy(width = size.width * used / total))
+                    drawRect(colors.primary, size = size.copy(width = size.width * managed / total))
+                }
+                Text("CARTDECK · ${size(managed)}    Other usage · ${size(used - managed)}")
                 if (warn && free < reserve) {
                     Text(
                         "Below your installation reserve",
@@ -109,7 +121,10 @@ internal fun StorageOverview(
             volumes.forEach { Text("${it.name} · ${size(it.available)} free of ${size(it.total)}") }
             Text("CARTDECK files · ${size(snapshot.totalManagedBytes)}", style = MaterialTheme.typography.titleMedium)
             Text("Estimated cleanup · ${size(snapshot.totalReclaimableBytes)}")
-            Text("Linked folders are separate. Shared files count once.", style = MaterialTheme.typography.bodySmall)
+            Text(
+                "Linked media already uses space on its drive. It adds no capacity.",
+                style = MaterialTheme.typography.bodySmall,
+            )
         }
     }
 }
@@ -127,6 +142,10 @@ internal fun StorageManagerPanel(
     browser: (() -> Unit)?,
     visibility: VaultVisibility? = null,
     measured: Boolean = true,
+    fixedViewport: Boolean = false,
+    startHealth: Boolean = false,
+    scan: (() -> Unit)? = null,
+    choose: (() -> Unit)? = null,
     tools: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
@@ -137,7 +156,18 @@ internal fun StorageManagerPanel(
     var notice by rememberSaveable {
         mutableStateOf(prefs.getString("lastStorageOutcome", null).orEmpty())
     }
-    var section by rememberSaveable { mutableStateOf(if (initial == null) "Overview" else "Installed library") }
+    var section by rememberSaveable {
+        mutableStateOf(
+            if (startHealth) {
+                "Library health"
+            } else if (initial == null) {
+                "Overview"
+            } else {
+                "Installed library"
+            },
+        )
+    }
+    var kind by rememberSaveable { mutableStateOf(InventoryFilter.ALL) }
     var filter by rememberSaveable { mutableStateOf("") }
     var console by rememberSaveable { mutableStateOf("") }
     var order by rememberSaveable { mutableStateOf(StorageOrder.LARGE) }
@@ -149,7 +179,21 @@ internal fun StorageManagerPanel(
     var pending by remember(generation) { mutableStateOf<Pair<StorageAction, List<StorageGame>>?>(null) }
     var current by remember(generation) { mutableStateOf(false) }
     val activeGeneration by rememberUpdatedState(generation)
-    BackHandler(enabled = detail != null && section == "Installed library") { detail = null }
+    var origin by rememberSaveable { mutableStateOf("Installed library") }
+
+    fun leaveDetail() {
+        detail = null
+        section = origin
+    }
+    BackHandler(enabled = detail != null || section != "Overview" || job != null) {
+        if (job != null) {
+            notice = "Finish or cancel this operation first."
+        } else if (detail != null) {
+            leaveDetail()
+        } else {
+            section = "Overview"
+        }
+    }
     var trim by remember(generation) { mutableStateOf(false) }
     val result by produceState<Result<Pair<List<StorageVolume>, List<StorageGame>>>?>(
         null,
@@ -162,8 +206,10 @@ internal fun StorageManagerPanel(
             }
         current = true
     }
-    val data = result?.getOrNull()
-    val ready = current && data != null
+    var lastGood by remember { mutableStateOf<Pair<List<StorageVolume>, List<StorageGame>>?>(null) }
+    androidx.compose.runtime.LaunchedEffect(result) { result?.getOrNull()?.let { lastGood = it } }
+    val data = result?.getOrNull() ?: lastGood
+    val ready = current && measured && result?.isSuccess == true
     val targets by produceState(emptyList<InstallVolume>(), revision) {
         value = withContext(Dispatchers.IO) { installVolumes(context) }
     }
@@ -292,7 +338,11 @@ internal fun StorageManagerPanel(
             }
         val summary = "${action.label} · $count of ${batch.size} completed$outcome"
         // Retain only aggregate counts. Never persist titles, locations or provider errors here.
-        prefs.edit().putString("lastStorageOutcome", summary).apply()
+        val history = listOf(summary) + prefs.getString("activity", "").orEmpty().lines().filter { it.isNotEmpty() }
+        prefs.edit().putString(
+            "lastStorageOutcome",
+            summary,
+        ).putString("activity", history.take(5).joinToString("\n")).apply()
         notice = summary + error
         selected = selected - completed
         if (action != StorageAction.RESTORE && action != StorageAction.LINK && action != StorageAction.OFFLOAD) {
@@ -320,363 +370,404 @@ internal fun StorageManagerPanel(
         LinearProgressIndicator(Modifier.fillMaxWidth())
         OutlinedButton(onClick = { job?.cancel() }) { Text("Cancel operation") }
     }
-    if (notice.isNotBlank()) {
-        Text(notice)
-        if (job == null) {
-            TextButton(onClick = {
-                notice = ""
-                prefs.edit().remove("lastStorageOutcome").apply()
-            }) { Text("Dismiss result") }
-        }
+    val batch = rows.filter { it.game.cartridgeId in selected }
+    val selecting = batch.isNotEmpty() && section == "Installed library" && detail == null
+    if (selecting) {
+        SelectionBar(batch, ready && job == null, { selected = emptySet() }) { pending = it to batch }
     }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        StorageChoice(section, listOf("Overview", "Installed library", "Cleanup", "Policies", "Files and recovery")) {
-            section = it
-            detail = null
-            selected = emptySet()
-        }
-        TextButton(onClick = refresh, enabled = job == null && current) { Text("Refresh") }
-    }
-    if (data == null) {
-        Text(
-            when (result?.exceptionOrNull()) {
-                null -> "Reading games…"
-                is SecurityException -> "Storage permission missing. Restore folder access in Game Library and refresh."
-                is java.io.IOException -> "Storage read failed. Check the volume and refresh."
-                is android.database.sqlite.SQLiteException -> "Library busy or unavailable. Retry."
-                else -> "Inventory could not be completed. Refresh to retry. No files were removed."
-            },
-        )
-        return
-    }
-    val systems = rows.map { it.game.systemId }.distinct().sorted()
-    val now = System.currentTimeMillis()
-    when (section) {
-        "Overview" -> {
-            StorageOverview(snapshot, data.first, policy.reserve, warn)
-            val review = com.swordfish.lemuroid.app.shared.library.LibraryIndexWork.lastReview
-            if (review.isNotEmpty()) {
-                var reviewPage by remember(review) { mutableStateOf(-1) }
-                OutlinedButton(onClick = { reviewPage = if (reviewPage < 0) 0 else -1 }) {
-                    Text(if (reviewPage < 0) "Review last scan · ${review.size}" else "Hide scan details")
-                }
-                if (reviewPage >= 0) {
-                    Text(
-                        "This session · skipped files and protected records",
-                        style = MaterialTheme.typography.labelLarge,
-                    )
-                    val first = reviewPage * 10
-                    review.subList(first, minOf(first + 10, review.size)).forEach { (name, reason) ->
-                        Text(name.substringAfterLast('/'), style = MaterialTheme.typography.titleSmall)
-                        Text(reason, style = MaterialTheme.typography.bodyMedium)
-                    }
-                    Row {
-                        TextButton(enabled = first > 0, onClick = { reviewPage-- }) { Text("Previous") }
-                        TextButton(enabled = first + 10 < review.size, onClick = { reviewPage++ }) { Text("Next") }
-                    }
-                }
+    val listScroll = rememberScrollState()
+    val otherScroll = androidx.compose.runtime.key(section, detail) { rememberScrollState() }
+    val scroll = if (section == "Installed library" && detail == null) listScroll else otherScroll
+    Column(
+        Modifier.fillMaxWidth().then(if (fixedViewport) Modifier.verticalScroll(scroll) else Modifier),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            StorageChoice(
+                section,
+                listOf("Overview", "Installed library", "Cleanup", "Library health", "Policies", "Files and recovery"),
+            ) {
+                section = it
+                detail = null
+                selected = emptySet()
             }
-            val affected = rows.filter { it.recovery != null }
-            if (affected.isNotEmpty()) {
-                VaultSection("Installation recovery · ${affected.size}")
-                affected.take(5).forEach { row ->
-                    SystemToolRow(row.game.title, requireNotNull(row.recovery)) {
-                        section = "Installed library"
-                        detail = row.game.cartridgeId
-                    }
-                }
-                OutlinedButton(onClick = refresh, enabled = job == null) { Text("Recheck original storage") }
-            }
-            Button(onClick = {
-                section = "Installed library"
-            }, modifier = Modifier.fillMaxWidth()) { Text("Installed library · ${rows.size} cartridges") }
-            SystemToolRow("Cleanup", "Review large games and reusable cache") { section = "Cleanup" }
-            VaultSection("By console · indexed media")
-            val unique =
-                remember(rows) {
-                    rows.flatMap {
-                            row ->
-                        row.files.map { Triple(it.key, it.value, row.game.systemId) }
-                    }.groupBy { it.first }
-                }
-            unique.values.groupBy {
-                    list ->
-                list.map { it.third }.distinct().singleOrNull() ?: "Shared"
-            }.toSortedMap().forEach { (system, entries) ->
-                val bytes = entries.map { it.first().second }
+            TextButton(onClick = refresh, enabled = job == null && current) { Text("Refresh") }
+        }
+        if (notice.isNotBlank()) {
+            Text(notice)
+            if (job == null) {
                 TextButton(onClick = {
-                    detail = null
-                    filter = ""
-                    days = 0
-                    limit = 16
-                    console = if (system == "Shared") "" else system
-                    section = "Installed library"
-                }) {
-                    Text(
-                        consoleTitle(context, system) + " · " +
-                            (if (bytes.all { it == null }) "—" else size(bytes.filterNotNull().sum())) +
-                            if (null in bytes) " · some sizes unknown" else "",
-                    )
-                }
+                    notice = ""
+                    prefs.edit().remove("lastStorageOutcome").apply()
+                }) { Text("Dismiss result") }
             }
-            VaultSection("Managed files by category")
-            snapshot.categories.filter { it.bytes > 0 }.forEach { Text(it.category.title + " · " + size(it.bytes)) }
-            SystemToolRow(
-                "Files and recovery",
-                "File Manager, SafeSave and console tools",
-            ) { section = "Files and recovery" }
         }
-        "Files and recovery" -> tools()
-        "Policies" -> {
-            VaultSection("New archive installations")
-            OutlinedButton(onClick = { toggle("retain") }) {
-                Text(
-                    if (prefs.getBoolean(
-                            "retain",
-                            false,
-                        )
-                    ) {
-                        "Keep private installer copy · On"
-                    } else {
-                        "Keep private installer copy · Off"
-                    },
-                )
-            }
-            Text("Keep one recovery copy internally per archive. Turning this off affects future installs only.")
+        if (data != null && result?.isFailure == true) {
             Text(
-                "Internal by default. Keep selected removable storage connected.",
+                "Previous measurements only. Check folder access and refresh.",
             )
-            systems.forEach { system ->
-                val key = "location.$system"
-                val current = targets.firstOrNull { it.key == prefs.getString(key, "internal") }
-                if (targets.size > 1 || current == null) {
-                    StorageChoice(
-                        system.uppercase() + " · " + (current?.name ?: "Reconnect storage"),
-                        targets.map { it.name },
-                    ) { name ->
-                        execute {
-                            check(prefs.edit().putString(key, targets.single { it.name == name }.key).commit())
-                            notice = "Future installation location saved"
+        }
+        if (data == null) {
+            Text(
+                when (result?.exceptionOrNull()) {
+                    null -> "Reading games…"
+                    is SecurityException -> "Restore storage access in Game Library and refresh."
+                    is java.io.IOException -> "Storage read failed. Check the volume and refresh."
+                    is android.database.sqlite.SQLiteException -> "Library busy or unavailable. Retry."
+                    else -> "Inventory could not be completed. Refresh to retry. No files were removed."
+                },
+            )
+            return@Column
+        }
+        val systems = rows.map { it.game.systemId }.distinct().sorted()
+        val now = System.currentTimeMillis()
+        when (section) {
+            "Overview" -> {
+                StorageOverview(snapshot, data.first, policy.reserve, warn)
+                val linked = rows.filter { it.origin == StorageOrigin.LINK }
+                Text("${rows.size} cartridges · ${rows.count { it.ready }} available · ${linked.size} linked")
+                Text("Known linked media · ${size(mediaBytes(linked))} · shared files counted once")
+                SystemToolRow("Library health", LibraryHealth.latest(context)) { section = "Library health" }
+                val affected = rows.filter { it.recovery != null }
+                if (affected.isNotEmpty()) {
+                    VaultSection("Installation recovery · ${affected.size}")
+                    affected.take(5).forEach { row ->
+                        SystemToolRow(row.game.title, requireNotNull(row.recovery)) {
+                            section = "Installed library"
+                            detail = row.game.cartridgeId
                         }
                     }
-                }
-            }
-            Text("Original archives stay in place. Installed games and saves are never removed automatically.")
-            StorageChoice(
-                "Reserve · ${policy.reserve shr 20} MiB",
-                listOf("64", "256", "512", "1024", "2048", "4096"),
-            ) {
-                setting("reserve", it.toInt())
-            }
-            StorageChoice("ROM cache · $cache MiB", listOf("0", "256", "512", "1024", "2048", "4096")) {
-                setting("cache", it.toInt())
-            }
-            StorageChoice("Inactive · $age days", listOf("30", "60", "90", "180")) { setting("days", it.toInt()) }
-            OutlinedButton(onClick = { toggle("warn") }) { Text("Low storage warning · " + if (warn) "On" else "Off") }
-            Text(
-                "Confirm cleanup to apply cache limits. Protect games and folders in Installed library.",
-            )
-            VaultSection("Protect by console")
-            systems.forEach {
-                    sys ->
-                OutlinedButton(onClick = {
-                    toggle("system.$sys")
-                }) {
-                    Text(
-                        sys.uppercase() +
-                            if (prefs.getBoolean("system.$sys", false)) " · Protected" else " · Protect",
-                    )
-                }
-            }
-        }
-        "Cleanup" -> {
-            val inactive = rows.filter { it.inactive(age, now) && it.removable }.sortedByDescending { it.bytes }
-            VaultSection("Inactive for $age days")
-            Text(
-                "Up to ${size(
-                    inactive.sumOf{it.recoverable},
-                )} after archive verification. Keep original archives for recovery.",
-            )
-            inactive.take(8).forEach {
-                    item ->
-                SystemToolRow(item.game.displayName(), size(item.bytes) + " · Review installation") {
-                    detail = item.game.cartridgeId
-                    section = "Installed library"
-                }
-            }
-            if (inactive.isEmpty()) Text("No eligible inactive installations.")
-            val staged = snapshot.categories.first { it.category.name == "STAGED_ROM_COPIES" }.reclaimableBytes
-            if (scratch.isNotEmpty()) {
-                SystemToolRow("Abandoned archive staging", size(scratch.values.sum()) + " · Older than one day") {
-                    discardScratch = true
-                }
-            }
-            if (retained.isNotEmpty()) {
-                VaultSection("Retained installers")
-                Text("Only duplicate copies with an identical readable original can be removed.")
-                retained.forEach { copy ->
-                    val names = games.filter { it.cartridgeId in copy.ids }.joinToString { it.displayName() }
-                    SystemToolRow(
-                        names.ifBlank { "Retained installation" },
-                        size(copy.bytes) + " · Verify duplicate",
-                    ) { duplicate = copy }
-                }
-            }
-            VaultSection("Regenerable ROM copies · ${size(staged)}")
-            Text("Keep up to $cache MiB. Games may need to unpack again.")
-            OutlinedButton(
-                enabled = staged > (cache.toLong() shl 20),
-                onClick = { trim = true },
-            ) { Text("Trim staged copies") }
-            SystemToolRow("Inspect files", "Review shared data, temporary files and retained packages") {
-                section = "Files and recovery"
-            }
-        }
-        else -> {
-            val item = rows.find { it.game.cartridgeId == detail }
-            if (item != null) {
-                val game = item.game
-                val id = game.cartridgeId
-                TextButton(onClick = { detail = null }) { Text("‹ All cartridges") }
-                StorageGameCard(item, null, { detail = null }) { }
-                item.recovery?.let {
-                    Text(it)
                     OutlinedButton(onClick = refresh, enabled = job == null) { Text("Recheck original storage") }
                 }
-                Text("Installation date · " + date(item.installed))
-                if (item.managed) {
-                    Text("Recovery archive · " + (item.source ?: "No linked archive"))
-                    Text("Potential offload · " + size(item.recoverable))
-                }
-                val keys =
-                    listOf(
-                        "protect.$id" to "game",
-                        policy.folderKey(game) to "folder",
-                    )
-                keys.forEach {
-                        (key, label) ->
-                    OutlinedButton(onClick = {
-                        toggle(key)
-                    }) { Text((if (prefs.getBoolean(key, false)) "Unprotect " else "Protect ") + label) }
-                }
-                if (lifecycle != null) {
-                    StorageRemovalControls(
-                        item,
-                        visibility,
-                        ready && job == null,
-                        { action -> pending = action to listOf(item) },
-                        { block -> execute(protected = false) { notice = block() } },
-                    )
-                }
-                if (item.managed && lifecycle != null && (item.recovery == null || item.missingFolder)) {
-                    OutlinedButton(onClick = {
-                        picking = item
-                        picker.launch(arrayOf("*/*"))
+                Button(onClick = {
+                    section = "Installed library"
+                }, modifier = Modifier.fillMaxWidth()) { Text("Installed library · ${rows.size} cartridges") }
+                SystemToolRow("Cleanup", "Review large games and reusable cache") { section = "Cleanup" }
+                VaultSection("By console · indexed media")
+                val unique =
+                    remember(rows) {
+                        rows.flatMap {
+                                row ->
+                            row.files.map { Triple(storageIdentity(it.key), it.value, row.game.systemId) }
+                        }.groupBy { it.first }
+                    }
+                unique.values.groupBy {
+                        list ->
+                    list.map { it.third }.distinct().singleOrNull() ?: "Shared"
+                }.toSortedMap().forEach { (system, entries) ->
+                    val bytes = entries.map { it.first().second }
+                    TextButton(onClick = {
+                        detail = null
+                        kind = InventoryFilter.ALL
+                        filter = ""
+                        days = 0
+                        limit = 16
+                        console = if (system == "Shared") "" else system
+                        section = "Installed library"
                     }) {
                         Text(
-                            if (item.offline || item.missingFolder) {
-                                "Reinstall from archive…"
-                            } else {
-                                "Connect original archive"
-                            },
+                            consoleTitle(context, system) + " · " +
+                                (if (bytes.all { it == null }) "—" else size(bytes.filterNotNull().sum())) +
+                                if (null in bytes) " · some sizes unknown" else "",
                         )
                     }
-                    if (item.offline || item.removable) {
-                        for (action in if (item.offline) {
-                            listOf(
-                                StorageAction.RESTORE,
+                }
+                val history = prefs.getString("activity", "").orEmpty()
+                if (history.isNotBlank()) {
+                    VaultSection("Recent activity")
+                    Text(history, style = MaterialTheme.typography.bodyMedium)
+                }
+                VaultSection("Managed files by category")
+                snapshot.categories.filter { it.bytes > 0 }.forEach {
+                    Text(it.category.title + " · " + size(it.bytes))
+                }
+                SystemToolRow(
+                    "Files and recovery",
+                    "File Manager, SafeSave and console tools",
+                ) { section = "Files and recovery" }
+            }
+            // Aggregate history excludes file names and paths.
+            "Library health" ->
+                HealthReview(db, rows, ready && job == null, scan, choose, { row ->
+                    origin = section
+                    section = "Installed library"
+                    detail = row.game.cartridgeId
+                }) { plan ->
+                    execute {
+                        removeOrphan(context, db, plan)
+                        notice = "Descriptor removed. Refresh the library to update health. Saves kept."
+                    }
+                }
+            "Files and recovery" -> tools()
+            "Policies" -> {
+                VaultSection("New archive installations")
+                OutlinedButton(onClick = { toggle("retain") }) {
+                    Text(
+                        if (prefs.getBoolean(
+                                "retain",
+                                false,
                             )
+                        ) {
+                            "Keep private installer copy · On"
                         } else {
-                            listOf(StorageAction.OFFLOAD, StorageAction.REMOVE)
-                        }) {
-                            Button(
-                                enabled =
-                                    ready && job == null && (action == StorageAction.REMOVE || item.source != null),
-                                onClick = {
-                                    pending = action to listOf(item)
-                                },
-                            ) { Text(action.label) }
-                        }
-                    } else {
-                        Text("Check protection, shared files or missing media before removal.")
-                    }
-                } else if (item.origin == StorageOrigin.OTHER) {
-                    Text("Manage the installation through its console tools.")
-                }
-                if (browser != null && game.fileUri.startsWith("content://") && !item.protected) {
-                    SystemToolRow(
-                        "Inspect or relocate",
-                        "Select a matching single file in Storage Browser, then verify relocation.",
-                        browser,
+                            "Keep private installer copy · Off"
+                        },
                     )
                 }
-                VaultSection("Files")
-                item.files.forEach {
-                        (path, length) ->
-                    Text(
-                        (Uri.parse(path).lastPathSegment ?: "Game file") + " · " +
-                            (length?.let(::size) ?: "Unavailable"),
-                    )
-                }
-            } else {
-                OutlinedTextField(filter, {
-                    filter = it
-                    limit = 16
-                }, label = {
-                    Text(
-                        "Search games or consoles",
-                    )
-                }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                StorageChoice(
-                    if (console.isEmpty()) "All consoles" else consoleTitle(context, console),
-                    listOf("All consoles") + systems.map { consoleTitle(context, it) },
-                ) { label ->
-                    console = systems.firstOrNull { consoleTitle(context, it) == label }.orEmpty()
-                    limit = 16
-                }
-                StorageChoice(
-                    order.label,
-                    StorageOrder.entries.map {
-                        it.label
-                    },
-                ) { label -> order = StorageOrder.entries.first { it.label == label } }
-                StorageChoice(
-                    if (days == 0) "Any activity" else "Inactive · $days days",
-                    listOf("Any activity", "30", "60", "90", "180"),
-                ) {
-                    days = it.toIntOrNull() ?: 0
-                }
-                val visible =
-                    remember(
-                        rows,
-                        filter,
-                        console,
-                        order,
-                        days,
-                    ) { storageResults(rows, filter, console, order, days, now) }
-                val batch = rows.filter { it.game.cartridgeId in selected }
-                if (batch.isNotEmpty()) {
-                    Text("${batch.size} selected · ${size(batch.sumOf{it.bytes})} including filtered items")
-                    OutlinedButton(onClick = { selected = emptySet() }) { Text("Clear selection") }
-                    listOf(StorageAction.OFFLOAD, StorageAction.REMOVE).forEach { action ->
-                        val eligible =
-                            batch.all {
-                                it.removable && (action == StorageAction.REMOVE || it.source != null)
+                Text("Keep one recovery copy internally per archive. Turning this off affects future installs only.")
+                Text(
+                    "Internal by default. Keep selected removable storage connected.",
+                )
+                systems.forEach { system ->
+                    val key = "location.$system"
+                    val current = targets.firstOrNull { it.key == prefs.getString(key, "internal") }
+                    if (targets.size > 1 || current == null) {
+                        StorageChoice(
+                            system.uppercase() + " · " + (current?.name ?: "Reconnect storage"),
+                            targets.map { it.name },
+                        ) { name ->
+                            execute {
+                                check(prefs.edit().putString(key, targets.single { it.name == name }.key).commit())
+                                notice = "Future installation location saved"
                             }
-                        Button(
-                            enabled = ready && job == null && eligible,
-                            onClick = { pending = action to batch },
-                        ) { Text(action.label + " selected") }
+                        }
                     }
                 }
-                if (visible.isEmpty()) Text("No cartridges match these filters.")
-                visible.take(limit).forEach { row ->
-                    val id = row.game.cartridgeId
-                    StorageGameCard(row, if (row.removable && lifecycle != null) id in selected else null, {
-                        detail = id
-                    }) { selected = if (it) selected + id else selected - id }
+                Text("Original archives stay in place. Installed games and saves are never removed automatically.")
+                StorageChoice(
+                    "Reserve · ${policy.reserve shr 20} MiB",
+                    listOf("64", "256", "512", "1024", "2048", "4096"),
+                ) {
+                    setting("reserve", it.toInt())
                 }
-                if (limit < visible.size) OutlinedButton(onClick = { limit += 16 }) { Text("Show more") }
+                StorageChoice("ROM cache · $cache MiB", listOf("0", "256", "512", "1024", "2048", "4096")) {
+                    setting("cache", it.toInt())
+                }
+                StorageChoice("Inactive · $age days", listOf("30", "60", "90", "180")) { setting("days", it.toInt()) }
+                OutlinedButton(
+                    onClick = { toggle("warn") },
+                ) { Text("Low storage warning · " + if (warn) "On" else "Off") }
+                Text(
+                    "Confirm cleanup to apply cache limits. Protect games and folders in Installed library.",
+                )
+                VaultSection("Protect by console")
+                systems.forEach {
+                        sys ->
+                    OutlinedButton(onClick = {
+                        toggle("system.$sys")
+                    }) {
+                        Text(
+                            sys.uppercase() +
+                                if (prefs.getBoolean("system.$sys", false)) " · Protected" else " · Protect",
+                        )
+                    }
+                }
+            }
+            "Cleanup" -> {
+                VaultSection("Review your games")
+                listOf(
+                    InventoryFilter.LARGE,
+                    InventoryFilter.NEVER,
+                    InventoryFilter.LOST,
+                    InventoryFilter.ALL,
+                ).forEach {
+                        choice ->
+                    val found =
+                        rows.filter {
+                            choice.matches(it) && (choice != InventoryFilter.ALL || it.inactive(age, now))
+                        }
+                    if (found.isNotEmpty()) {
+                        SystemToolRow(
+                            if (choice == InventoryFilter.ALL) "Inactive for $age days" else choice.title,
+                            "${found.size} cartridges · ${size(mediaBytes(found))} known · inspect before removing",
+                        ) {
+                            kind = choice
+                            days = if (choice == InventoryFilter.ALL) age else 0
+                            filter = ""
+                            console = ""
+                            section = "Installed library"
+                        }
+                    }
+                }
+                val inactive = rows.filter { it.inactive(age, now) && it.removable }.sortedByDescending { it.bytes }
+                VaultSection("Inactive for $age days")
+                Text(
+                    "Up to ${size(
+                        inactive.sumOf{it.recoverable},
+                    )} after archive verification. Keep original archives for recovery.",
+                )
+                inactive.take(8).forEach {
+                        item ->
+                    SystemToolRow(item.game.displayName(), size(item.bytes) + " · Review installation") {
+                        detail = item.game.cartridgeId
+                        section = "Installed library"
+                    }
+                }
+                if (inactive.isEmpty()) Text("No eligible inactive installations.")
+                val staged = snapshot.categories.first { it.category.name == "STAGED_ROM_COPIES" }.reclaimableBytes
+                if (scratch.isNotEmpty()) {
+                    SystemToolRow("Abandoned archive staging", size(scratch.values.sum()) + " · Older than one day") {
+                        discardScratch = true
+                    }
+                }
+                if (retained.isNotEmpty()) {
+                    VaultSection("Retained installers")
+                    Text("Only duplicate copies with an identical readable original can be removed.")
+                    retained.forEach { copy ->
+                        val names = games.filter { it.cartridgeId in copy.ids }.joinToString { it.displayName() }
+                        SystemToolRow(
+                            names.ifBlank { "Retained installation" },
+                            size(copy.bytes) + " · Verify duplicate",
+                        ) { duplicate = copy }
+                    }
+                }
+                VaultSection("Regenerable ROM copies · ${size(staged)}")
+                Text("Keep up to $cache MiB. Games may need to unpack again.")
+                OutlinedButton(
+                    enabled = staged > (cache.toLong() shl 20),
+                    onClick = { trim = true },
+                ) { Text("Trim staged copies") }
+                SystemToolRow("Inspect files", "Review shared data, temporary files and retained packages") {
+                    section = "Files and recovery"
+                }
+            }
+            else -> {
+                val item = rows.find { it.game.cartridgeId == detail }
+                if (item != null) {
+                    val game = item.game
+                    val id = game.cartridgeId
+                    TextButton(onClick = { leaveDetail() }) { Text("‹ $origin") }
+                    StorageGameCard(item, null, { detail = null }) { }
+                    item.recovery?.let {
+                        Text(it)
+                        OutlinedButton(onClick = refresh, enabled = job == null) { Text("Recheck original storage") }
+                    }
+                    Text("Installation date · " + date(item.installed))
+                    if (item.managed) {
+                        Text("Recovery archive · " + (item.source ?: "No linked archive"))
+                        Text("Potential offload · " + size(item.recoverable))
+                    }
+                    val keys =
+                        listOf(
+                            "protect.$id" to "game",
+                            policy.folderKey(game) to "folder",
+                        )
+                    keys.forEach {
+                            (key, label) ->
+                        OutlinedButton(onClick = {
+                            toggle(key)
+                        }) { Text((if (prefs.getBoolean(key, false)) "Unprotect " else "Protect ") + label) }
+                    }
+                    if (lifecycle != null) {
+                        StorageRemovalControls(
+                            item,
+                            visibility,
+                            ready && job == null,
+                            { action -> pending = action to listOf(item) },
+                            { block -> execute(protected = false) { notice = block() } },
+                        )
+                    }
+                    if (item.managed && lifecycle != null && (item.recovery == null || item.missingFolder)) {
+                        OutlinedButton(onClick = {
+                            picking = item
+                            picker.launch(arrayOf("*/*"))
+                        }) {
+                            Text(
+                                if (item.offline || item.missingFolder) {
+                                    "Reinstall from archive…"
+                                } else {
+                                    "Connect original archive"
+                                },
+                            )
+                        }
+                        if (item.offline || item.removable) {
+                            for (action in if (item.offline) {
+                                listOf(
+                                    StorageAction.RESTORE,
+                                )
+                            } else {
+                                listOf(StorageAction.OFFLOAD, StorageAction.REMOVE)
+                            }) {
+                                Button(
+                                    enabled =
+                                        ready && job == null && (action == StorageAction.REMOVE || item.source != null),
+                                    onClick = {
+                                        pending = action to listOf(item)
+                                    },
+                                ) { Text(action.label) }
+                            }
+                        } else {
+                            Text("Check protection, shared files or missing media before removal.")
+                        }
+                    } else if (item.origin == StorageOrigin.OTHER) {
+                        Text("Manage the installation through its console tools.")
+                    }
+                    if (browser != null && game.fileUri.startsWith("content://") && !item.protected) {
+                        SystemToolRow(
+                            "Inspect or relocate",
+                            "Select a matching single file in Storage Browser, then verify relocation.",
+                            browser,
+                        )
+                    }
+                    VaultSection("Files")
+                    item.files.forEach {
+                            (path, length) ->
+                        Text(
+                            fileLabel(path) + " · " +
+                                (length?.let(::size) ?: "Unavailable"),
+                        )
+                    }
+                } else {
+                    OutlinedTextField(filter, {
+                        filter = it
+                        limit = 16
+                    }, label = {
+                        Text(
+                            "Search games or consoles",
+                        )
+                    }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    StorageChoice(
+                        if (console.isEmpty()) "All consoles" else consoleTitle(context, console),
+                        listOf("All consoles") + systems.map { consoleTitle(context, it) },
+                    ) { label ->
+                        console = systems.firstOrNull { consoleTitle(context, it) == label }.orEmpty()
+                        limit = 16
+                    }
+                    StorageChoice(
+                        order.label,
+                        StorageOrder.entries.map {
+                            it.label
+                        },
+                    ) { label -> order = StorageOrder.entries.first { it.label == label } }
+                    StorageChoice(
+                        if (days == 0) "Any activity" else "Inactive · $days days",
+                        listOf("Any activity", "30", "60", "90", "180"),
+                    ) {
+                        days = it.toIntOrNull() ?: 0
+                    }
+                    StorageChoice(kind.title, InventoryFilter.entries.map { it.title }) { title ->
+                        kind = InventoryFilter.entries.first { it.title == title }
+                        limit = 16
+                    }
+                    val visible =
+                        remember(
+                            rows,
+                            filter,
+                            console,
+                            order,
+                            days,
+                            kind,
+                        ) { storageResults(rows, filter, console, order, days, now, kind) }
+                    if (visible.isEmpty()) Text("No cartridges match these filters.")
+                    visible.take(limit).forEach { row ->
+                        val id = row.game.cartridgeId
+                        StorageGameCard(row, if (!row.protected && lifecycle != null) id in selected else null, {
+                            origin = section
+                            detail = id
+                        }) { selected = if (it) selected + id else selected - id }
+                    }
+                    if (limit < visible.size) OutlinedButton(onClick = { limit += 16 }) { Text("Show more") }
+                }
             }
         }
     }
@@ -733,11 +824,19 @@ internal fun StorageManagerPanel(
     pending?.let { (action, batch) ->
         AlertDialog(onDismissRequest = {
             pending = null
-        }, title = { Text(action.label + " · " + size(batch.sumOf { it.bytes })) }, text = {
-            Text(
-                batch.take(3).joinToString {
-                    it.game.displayName()
-                } + (if (batch.size > 3) " and ${batch.size - 3} more" else "") + "\n" +
+        }, title = { Text(action.label) }, text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                batch.forEach { row ->
+                    Text(row.game.displayName(), style = MaterialTheme.typography.titleMedium)
+                    if (action == StorageAction.DELETE_SOURCE) {
+                        row.files.forEach { (path, bytes) ->
+                            Text(fileLabel(path) + " · " + (bytes?.let(::size) ?: "Check folder"))
+                        }
+                    }
+                }
+                Text("Estimated recovery · " + size(recoveryEstimate(batch, action)))
+                Text("Applies to all players. Saves, settings and history stay. Keep original media for reinstall.")
+                Text(
                     when (action) {
                         StorageAction.DETACH -> "Remove for all players. Keep files and saves. Restore in Game Library."
                         StorageAction.DELETE_SOURCE ->
@@ -748,7 +847,8 @@ internal fun StorageManagerPanel(
                             "Remove game files for all players. Keep archives to restore. Saves and Shelf entries stay."
                         else -> "Reinstall from the linked archive. Leave saves in place."
                     },
-            )
+                )
+            }
         }, confirmButton = {
             Button(enabled = ready && job == null && batch.all { it in rows }, onClick = {
                 pending = null
@@ -873,11 +973,11 @@ private fun StorageRemovalControls(
         }
         OutlinedButton(enabled = writable, onClick = {
             confirm(StorageAction.DELETE_SOURCE)
-        }) { Text("Delete source file") }
+        }) { Text("Delete game files") }
     } else if (item.origin in setOf(StorageOrigin.PATCH, StorageOrigin.RII, StorageOrigin.VITA)) {
         OutlinedButton(enabled = writable && item.recovery == null, onClick = {
             confirm(StorageAction.UNINSTALL)
-        }) { Text("Uninstall game") }
+        }) { Text("Uninstall") }
     }
     if (item.shared) Text("Shared files are protected. Remove the library entry to keep them.")
 }
@@ -904,5 +1004,59 @@ internal fun restoreFolderAccess(
         "Folder access restored. Review the file before deleting it."
     } else {
         "Access restored. The file is missing or cannot be deleted. Refresh or remove the library entry."
+    }
+}
+
+private fun fileLabel(path: String) =
+    Uri.parse(path).lastPathSegment?.substringAfterLast('/')?.substringAfterLast(':') ?: "Game file"
+
+internal fun recoveryEstimate(
+    batch: List<StorageGame>,
+    action: StorageAction,
+): Long =
+    when (action) {
+        StorageAction.DELETE_SOURCE, StorageAction.REMOVE, StorageAction.UNINSTALL, StorageAction.OFFLOAD ->
+            mediaBytes(batch.filter { it.ready && !it.protected && !it.shared })
+        else -> 0L
+    }
+
+@Composable
+private fun SelectionBar(
+    batch: List<StorageGame>,
+    ready: Boolean,
+    clear: () -> Unit,
+    select: (StorageAction) -> Unit,
+) {
+    val actions =
+        buildList {
+            if (batch.none { it.protected }) add(StorageAction.DETACH)
+            if (batch.all { it.removable }) {
+                if (batch.all { it.source != null }) add(StorageAction.OFFLOAD)
+                add(StorageAction.REMOVE)
+            }
+            if (batch.none { it.protected || it.shared }) {
+                if (batch.all { it.origin == StorageOrigin.LINK }) add(StorageAction.DELETE_SOURCE)
+                val native = setOf(StorageOrigin.PATCH, StorageOrigin.RII, StorageOrigin.VITA)
+                if (batch.all { it.ready && it.origin in native }) {
+                    add(StorageAction.UNINSTALL)
+                }
+            }
+        }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        val possible = actions.maxOfOrNull { recoveryEstimate(batch, it) } ?: 0L
+        Column(Modifier.weight(1f)) {
+            Text(
+                "${batch.size} selected · ${size(mediaBytes(batch))} known",
+                style = MaterialTheme.typography.labelLarge,
+            )
+            Text("Up to ${size(possible)} recoverable", style = MaterialTheme.typography.bodySmall)
+        }
+        if (ready && actions.isNotEmpty()) {
+            StorageChoice(
+                "Actions",
+                actions.map { it.label },
+            ) { choice -> select(actions.first { it.label == choice }) }
+        }
+        TextButton(onClick = clear) { Text("Clear") }
     }
 }

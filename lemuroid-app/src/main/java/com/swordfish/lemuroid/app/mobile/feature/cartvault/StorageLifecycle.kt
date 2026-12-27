@@ -30,8 +30,10 @@ internal class StoragePolicy(val context: Context) {
 
     fun offline(id: String) = prefs.getBoolean("offline.$id", false)
 
-    fun folderKey(game: Game): String {
-        val uri = Uri.parse(game.fileUri)
+    fun folderKey(game: Game) = folderKey(game.fileUri)
+
+    fun folderKey(source: String): String {
+        val uri = Uri.parse(source)
         val path =
             if (uri.scheme == "content") {
                 runCatching {
@@ -172,8 +174,8 @@ internal enum class StorageAction(val label: String) {
     RESTORE("Reinstall"),
     REMOVE("Uninstall"),
     DETACH("Remove from library"),
-    DELETE_SOURCE("Delete source file"),
-    UNINSTALL("Uninstall game"),
+    DELETE_SOURCE("Delete game files"),
+    UNINSTALL("Uninstall"),
 }
 
 internal class StorageLifecycle(

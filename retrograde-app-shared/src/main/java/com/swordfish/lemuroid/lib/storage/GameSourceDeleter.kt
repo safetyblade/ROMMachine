@@ -149,7 +149,7 @@ private fun membership(
         }
     }.getOrNull()
 
-private fun verifiedParent(
+fun verifiedParent(
     resolver: ContentResolver,
     uri: Uri,
     id: String,

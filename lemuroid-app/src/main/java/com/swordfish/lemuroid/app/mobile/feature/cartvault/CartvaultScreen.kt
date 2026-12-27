@@ -111,6 +111,22 @@ internal fun CartvaultScreen(
             color = MaterialTheme.colorScheme.background,
             contentColor = MaterialTheme.colorScheme.onBackground,
         ) {
+            if (page == "managed" || page == "health") {
+                Column(Modifier.fillMaxSize().padding(horizontal = 14.dp)) {
+                    ManagedStorage(
+                        games,
+                        titleDatabase,
+                        storageDeleter,
+                        requestedGame,
+                        onOpenSafeSave,
+                        onOpenStorageBrowser,
+                        onOpenConsoleManager,
+                        visibility,
+                        authoriseVita, page == "health", onChooseSource, onRefreshSources, librarySyncInProgress,
+                    ) { page = it }
+                }
+                return@Surface
+            }
             if (page == "controllers") {
                 ControllerLibrary { page = "home" }
                 return@Surface
@@ -293,18 +309,6 @@ internal fun CartvaultScreen(
                                 )
                             }
                         }
-                        "managed" ->
-                            ManagedStorage(
-                                games,
-                                titleDatabase,
-                                storageDeleter,
-                                requestedGame,
-                                onOpenSafeSave,
-                                onOpenStorageBrowser,
-                                onOpenConsoleManager,
-                                visibility,
-                                authoriseVita,
-                            ) { page = it }
                         "checksum" ->
                             DiscVerification(
                                 {
@@ -529,6 +533,10 @@ private fun ManagedStorage(
     consoles: (() -> Unit)?,
     visibility: VaultVisibility?,
     authorise: suspend () -> Boolean,
+    startHealth: Boolean,
+    choose: () -> Unit,
+    scan: () -> Unit,
+    scanning: Boolean,
     navigate: (String) -> Unit,
 ) {
     val context = LocalContext.current
@@ -543,7 +551,16 @@ private fun ManagedStorage(
         value?.getOrNull()?.let { last = it }
         measured = true
     }
-    Text("Storage Manager", style = MaterialTheme.typography.titleLarge)
+    androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+        androidx.compose.material3.TextButton(onClick = { navigate("home") }) { Text("‹ Vault") }
+        Text("Storage Manager", style = MaterialTheme.typography.titleLarge)
+    }
+    var waiting by androidx.compose.runtime.remember { mutableStateOf(false) }
+    LaunchedEffect(scanning) {
+        if (!scanning && waiting) revision++
+        waiting = scanning
+    }
+    if (scanning) Text("Refreshing library…")
     if (last != null && !measured) Text("Updating storage…")
     if (last != null && measured && result?.isFailure == true) {
         Text("Showing previous totals. Check your drives and retry before making changes.")
@@ -573,7 +590,8 @@ private fun ManagedStorage(
             { revision++ },
             browser,
             visibility = visibility,
-            measured = measured && result?.isSuccess == true,
+            measured = measured && result?.isSuccess == true && !scanning,
+            fixedViewport = true, startHealth = startHealth, choose = choose, scan = scan,
         ) {
             saves?.let { SystemToolRow("SafeSave", "Back up progress before removing installations", it) }
             StorageTools(browser, consoles, authorise, navigate, snapshot) { revision++ }

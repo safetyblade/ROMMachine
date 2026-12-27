@@ -818,15 +818,15 @@ class Stage3BTo3DVerificationTest {
         assertTrue(action == "hide")
         compose.onNodeWithText("Remove from library").performClick()
         assertTrue(action == "remove")
-        compose.onNodeWithText("Uninstall game").assertDoesNotExist()
-        compose.onNodeWithText("Delete source file").performClick()
+        compose.onNodeWithText("Uninstall").assertDoesNotExist()
+        compose.onNodeWithText("Delete game files").performClick()
         assertTrue(action == "uninstall")
         compose.runOnIdle {
             action = ""
             game.value = game.value.copy(fileUri = "file:///private/cartvault-installed/edition/game.chd")
         }
-        compose.onNodeWithText("Delete source file").assertDoesNotExist()
-        compose.onNodeWithText("Uninstall game").performClick()
+        compose.onNodeWithText("Delete game files").assertDoesNotExist()
+        compose.onNodeWithText("Uninstall").performClick()
         assertTrue(action == "uninstall")
     }
 

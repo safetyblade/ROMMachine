@@ -105,6 +105,8 @@ class LibraryIndexWork(context: Context, workerParams: WorkerParameters) :
                         retrogradeDb.replayRefreshJournal(journal, shelf)
                         // Names stay in this process, never in diagnostics, logs or WorkManager Data.
                         lastReview = report.localReview
+                        lastDiscs = report.incompleteSources
+                        LibraryHealth.record(applicationContext, report.localReview, report.added, report.removed)
                         report
                     }
                 }
@@ -118,6 +120,8 @@ class LibraryIndexWork(context: Context, workerParams: WorkerParameters) :
                     "added" to summary.added,
                     "removed" to summary.removed,
                     "skipped" to summary.skipped,
+                    "ignored" to summary.localReview.count { LibraryHealth.ignored(it) },
+                    "attention" to summary.localReview.count { LibraryHealth.needsAttention(it) },
                     "unclassified" to summary.unclassified,
                     "discProblems" to summary.discProblems,
                     "unrecognizedSevenZip" to summary.unrecognizedSevenZip,
@@ -140,6 +144,9 @@ class LibraryIndexWork(context: Context, workerParams: WorkerParameters) :
             }
             throw cancelled
         } catch (error: Exception) {
+            lastReview = emptyList()
+            lastDiscs = emptyMap()
+            LibraryHealth.failed(applicationContext, LibraryRefreshFailure.code(error, phase))
             Timber.e(error, "ROM folder refresh failed during %s; recovery journal retained if pending", phase)
             // Preserve the full exception in private debug logs, but return
             // only a sanitized category/message to the player.
@@ -156,6 +163,10 @@ class LibraryIndexWork(context: Context, workerParams: WorkerParameters) :
     companion object {
         @Volatile
         internal var lastReview: List<Pair<String, String>> = emptyList()
+            private set
+
+        @Volatile
+        internal var lastDiscs: Map<String, String> = emptyMap()
             private set
 
         internal val refreshLock = Mutex()

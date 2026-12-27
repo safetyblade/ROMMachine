@@ -688,34 +688,22 @@ class MainActivity :
                                         .setPrimaryClip(ClipData.newPlainText("CARTDECK refresh", report))
                                 }
                             } else {
-                                refreshMessages.showSnackbar(
-                                    getString(
-                                        R.string.cartdeck_refresh_result,
-                                        outcome.outputData.getInt("added", 0),
-                                        outcome.outputData.getInt("removed", 0),
-                                        outcome.outputData.getInt("skipped", 0),
-                                    ) +
-                                        buildString {
-                                            outcome.outputData.getString("deferredArchives")?.let {
-                                                if (it.isNotBlank()) {
-                                                    append(" Deferred · $it. Games from unreadable archives kept.")
-                                                }
-                                            }
-                                            val data = outcome.outputData
-                                            for ((key, label) in listOf(
-                                                "unclassified" to "other files",
-                                                "unrecognizedSevenZip" to "unrecognised 7z",
-                                                "excludedByPolicy" to "excluded by import settings",
-                                                "discProblems" to "unresolved disc descriptors",
-                                            )) {
-                                                val count = data.getInt(key, 0)
-                                                if (count > 0) append(" · $count $label")
-                                            }
-                                            if (data.getInt("discProblems", 0) > 0) {
-                                                append(" · Keep disc descriptors with their tracks.")
-                                            }
-                                        },
-                                )
+                                val data = outcome.outputData
+                                val ignored = data.getInt("ignored", 0)
+                                val attention = data.getInt("attention", 0)
+                                val result =
+                                    refreshMessages.showSnackbar(
+                                        com.swordfish.lemuroid.app.shared.library.LibraryHealth.summary(
+                                            ignored,
+                                            attention,
+                                        ),
+                                        actionLabel = if (attention > 0) "Review" else null,
+                                    )
+                                if (result == SnackbarResult.ActionPerformed) {
+                                    patchBaseId.value = null
+                                    cartvaultInitialPage.value = "health"
+                                    navController.navigateToRoute(MainRoute.CARTVAULT)
+                                }
                             }
                         } else {
                             val result =
@@ -1789,16 +1777,44 @@ class MainActivity :
                 val action =
                     when {
                         detach -> "Remove from library"
-                        managed -> "Uninstall game"
-                        else -> "Delete source file"
+                        managed -> "Uninstall"
+                        else -> "Delete game files"
+                    }
+                val disc =
+                    !detach && !managed && '#' !in game.fileUri &&
+                        game.fileName.substringAfterLast('.').lowercase() in setOf("cue", "gdi")
+                val media =
+                    androidx.compose.runtime.produceState<List<String>?>(null, game, disc) {
+                        if (disc) {
+                            value =
+                                withContext(Dispatchers.IO) {
+                                    runCatching {
+                                        val parts = retrogradeDb.dataFileDao().selectDataFilesForGame(game.id)
+                                        (parts.map { it.fileName } + game.fileName).distinct()
+                                    }.getOrDefault(emptyList())
+                                }
+                        }
                     }
                 val deleteProgress = remember(game.cartridgeId) { mutableStateOf(false) }
                 AlertDialog(
                     onDismissRequest = { deleteCandidate.value = null },
                     title = { Text("$action?") },
                     text = {
-                        androidx.compose.foundation.layout.Column {
+                        androidx.compose.foundation.layout.Column(
+                            Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState()),
+                        ) {
                             Text(game.displayName())
+                            if (disc) {
+                                Text("Disc files for all players · shared files are protected")
+                                val files = media.value
+                                if (files == null) {
+                                    Text("Checking tracks…")
+                                } else if (files.isEmpty()) {
+                                    Text("Cannot verify tracks. Refresh your library.")
+                                } else {
+                                    files.forEach { Text(it) }
+                                }
+                            }
                             Text(
                                 when {
                                     detach -> "Remove for all players. Files stay. Restore in Game Library."
@@ -1834,7 +1850,7 @@ class MainActivity :
                         }
                     },
                     confirmButton = {
-                        TextButton(onClick = {
+                        TextButton(enabled = !disc || !media.value.isNullOrEmpty(), onClick = {
                             val removeProgress = deleteProgress.value
                             deleteCandidate.value = null
                             refreshScope.launch {

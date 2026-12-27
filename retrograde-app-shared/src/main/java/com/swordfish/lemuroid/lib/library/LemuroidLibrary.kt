@@ -66,6 +66,7 @@ class LemuroidLibrary(
         val deferredArchives: String = "",
         val unclassified: Int = 0,
         val localReview: List<Pair<String, String>> = emptyList(),
+        val incompleteSources: Map<String, String> = emptyMap(),
     )
 
     /**
@@ -92,6 +93,9 @@ class LemuroidLibrary(
         val before = previousGames.map { it.systemId to it.fileUri }.toSet()
         val knownByUri = previousGames.associateBy { it.fileUri }
         val review = mutableListOf<Pair<String, String>>()
+        val incompleteSources = mutableMapOf<String, String>()
+        val oldParts = retrogradedb.dataFileDao().selectAll().groupBy { it.gameId }
+        val incompleteOwners = mutableSetOf<Int>()
         val staged = mutableListOf<Pair<StorageProvider, ScanEntry>>()
         val deferred = mutableMapOf<String, Int>()
         val deferredSources = mutableSetOf<String>()
@@ -144,6 +148,22 @@ class LemuroidLibrary(
                         } else {
                             existing
                         }
+                    val primary = file.primaryFile
+                    val uri = primary.uri.toString()
+                    val old = knownByUri[uri]
+                    if (primary.extension.lowercase() in setOf("cue", "gdi")) {
+                        // Keep the last complete track identities across a retry, even after a refresh.
+                        if (old != null && entry is ScanEntry.GameFile) {
+                            val present = file.dataFiles.map { it.uri.toString() }.toSet()
+                            if (oldParts[old.id].orEmpty().any { it.fileUri !in present && it.fileUri != uri }) {
+                                incompleteOwners += old.id
+                                incompleteSources[uri] = primary.name
+                                review += primary.name to "Incomplete disc · restore tracks or review removal"
+                            }
+                        } else if (entry is ScanEntry.File && entry.incomplete) {
+                            incompleteSources[uri] = primary.name
+                        }
+                    }
                     staged += provider to entry
                     onProgress(staged.size)
                 }
@@ -240,11 +260,11 @@ class LemuroidLibrary(
                         it.game.fileUri !in explicitUris && it.game.cartridgeId !in knownIds &&
                             !automaticImportAllowed(it.game.systemId)
                     }.map { it.game.cartridgeId }.toSet()
-                handleExistingEntries(existing, startedAtMs)
+                handleExistingEntries(existing.filterNot { it.game.id in incompleteOwners }, startedAtMs)
                 handleNewGames(added, startedAtMs)
                 // Enumeration succeeded. Only the failed containers are opaque. Exclude their
                 // prior owners from both relocation and retirement without marking them as scanned.
-                val protectedIds = deferredOwners(deferredSources, current) + frozen.map { it.id }
+                val protectedIds = deferredOwners(deferredSources, current) + frozen.map { it.id } + incompleteOwners
                 val moves = reconcileVerifiedSourceChanges(current, startedAtMs, protectedIds)
                 onPhase("retired_identity_recovery")
                 val recovered = reconcileVerifiedRetiredCartridges(current, startedAtMs)
@@ -276,10 +296,10 @@ class LemuroidLibrary(
             added = (after - before).size,
             removed = (before - after).size,
             skipped = skipped + excludedDiscoveries + deferred.values.sum(),
-            localReview = review,
+            localReview = review, incompleteSources = incompleteSources,
             unclassified = skipped - discProblems - unrecognizedSevenZip,
             deferredArchives = deferred.entries.joinToString { "${it.value} × ${it.key}" },
-            discProblems = discProblems,
+            discProblems = discProblems + incompleteOwners.size,
             unrecognizedSevenZip = unrecognizedSevenZip,
             excludedByPolicy = excludedDiscoveries,
             relocations = relocations,
@@ -485,7 +505,7 @@ class LemuroidLibrary(
         // New imports must retain the full GDI family. Existing entries use the
         // existing-record branch and survive a temporarily missing companion.
         val names = groupedStorageFile.allFiles().map { it.name }.toSet()
-        for (cue in groupedStorageFile.allFiles().filter { it.extension == "cue" }) {
+        for (cue in groupedStorageFile.allFiles().filter { it.extension.equals("cue", true) }) {
             val requested = StorageFilesMerger.cueFileNames(provider, cue)
             if (requested == null ||
                 requested.any {

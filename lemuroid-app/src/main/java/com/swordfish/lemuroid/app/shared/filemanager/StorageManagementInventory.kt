@@ -122,6 +122,7 @@ internal data class StorageManagementSnapshot(
     val inaccessibleCount: Int,
     val interruptedOperationCount: Int,
     val titleBytes: Map<String, Long> = emptyMap(),
+    val separateManagedBytes: Long = 0L,
 )
 
 /**
@@ -225,6 +226,8 @@ internal object StorageManagementInventory {
             return total
         }
 
+        var separate = 0L
+
         fun record(
             category: StorageCategoryId,
             label: String,
@@ -240,6 +243,11 @@ internal object StorageManagementInventory {
             }
             if (!canonical.exists()) return
             val bytes = measureDir(canonical)
+            if (listOfNotNull(externalFilesRoot, externalCacheRoot).any { canonical.startsWith(it) } &&
+                !runCatching { android.os.Environment.isExternalStorageEmulated(canonical) }.getOrDefault(false)
+            ) {
+                separate += bytes
+            }
             if (bytes > 0L) {
                 val safeReclaim = (reclaimable ?: if (category.safeCleanupEligible) bytes else 0L).coerceIn(0L, bytes)
                 entriesByCategory.getValue(category) +=
@@ -484,6 +492,7 @@ internal object StorageManagementInventory {
             }
         return StorageManagementSnapshot(
             totalManagedBytes = summaries.sumOf { it.bytes },
+            separateManagedBytes = separate,
             totalReclaimableBytes = summaries.sumOf { it.reclaimableBytes },
             freeDeviceBytes = freeBytes.coerceAtLeast(0L),
             totalDeviceBytes = totalBytes.coerceAtLeast(0L),
