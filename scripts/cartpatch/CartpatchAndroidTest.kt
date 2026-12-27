@@ -48,6 +48,46 @@ class CartpatchAndroidTest {
         }
     }
 
+    @Test fun upsAcrossBuffersOnArt() {
+        val folder = File(context.cacheDir, UUID.randomUUID().toString())
+        check(folder.mkdir())
+        try {
+            val base = File(folder, "base")
+            val patch = File(folder, "delta")
+            val result = File(folder, "edition")
+            val original = ByteArray(1 shl 20)
+            val target = ByteArray(original.size) { 42 }
+            base.writeBytes(original)
+            val payload = java.io.ByteArrayOutputStream()
+
+            fun appendCrc(bytes: ByteArray) {
+                val crc = java.util.zip.CRC32().apply { update(bytes) }.value
+                repeat(4) { payload.write((crc ushr (8 * it)).toInt()) }
+            }
+            payload.write("UPS1".toByteArray())
+            // 1 MiB biased base-128 sizes, then a zero offset and a run to EOF.
+            repeat(2) { payload.write(byteArrayOf(0, 127, -66)) }
+            payload.write(128)
+            payload.write(target)
+            payload.write(0)
+            appendCrc(original)
+            appendCrc(target)
+            appendCrc(payload.toByteArray())
+            patch.writeBytes(payload.toByteArray())
+            val failure = runCatching {
+                UpsDecoder.decode(base, patch, result, MB) { stage, done ->
+                    if (stage == "Applying UPS" && done >= MB / 2) throw CancellationException()
+                }
+            }
+            check(failure.exceptionOrNull() is CancellationException && !result.exists())
+            PatchDecoder().decode(base, patch, result) { true }
+            check(result.readBytes().contentEquals(target))
+            check(base.readBytes().contentEquals(original))
+        } finally {
+            folder.deleteRecursively()
+        }
+    }
+
     @Test fun providerRemovalCancellationAndNativeRetry() =
         runBlocking {
             val id = UUID.randomUUID().toString()
