@@ -297,7 +297,8 @@ class GameDeleter(
                 "Another cartridge uses this file. Hide from Shelf to keep the shared media."
             }
             check(deleteProbe.canDelete(uri)) {
-                "Check write access in Storage Manager. Read-only providers support Remove from library."
+                "In Storage Manager, choose Restore original folder access to grant write access. " +
+                    "For read-only files, choose Remove from library."
             }
         }
         targets.forEachIndexed { i, uri ->
