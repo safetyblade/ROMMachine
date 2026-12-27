@@ -1,0 +1,620 @@
+{
+  "schema": "cartdeck.carty.expansion.v1",
+  "coordinateSystem": "100x100 body/face canvas, 24x24 icon and decal; decal anchor 65,69",
+  "layerOrder": "background",
+  "colourRoles": {
+    "shell": "#B7A2DC",
+    "accent": "#6D568E",
+    "ink": "#252138",
+    "light": "#E7FFE9"
+  },
+  "componentDependencies": {
+    "body": "../custom-06/carty-expansion.json",
+    "expression": "../custom-06/carty-expansion.json"
+  },
+  "components": {
+    "accessory": [
+      {
+        "id": "C08_PETAL_CIRCUIT_ACCESSORY",
+        "label": "Petal Circuit rear ornament",
+        "symbol": "accessory-petal-circuit",
+        "viewBox": "0 0 100 100",
+        "source": "accessories/petal-circuit.svg",
+        "plane": "rear"
+      },
+      {
+        "id": "C08_RIBBON_TEMPO_ACCESSORY",
+        "label": "Ribbon Tempo rear ornament",
+        "symbol": "accessory-ribbon-tempo",
+        "viewBox": "0 0 100 100",
+        "source": "accessories/ribbon-tempo.svg",
+        "plane": "rear"
+      },
+      {
+        "id": "C08_MOON_PRISM_ACCESSORY",
+        "label": "Moon Prism rear ornament",
+        "symbol": "accessory-moon-prism",
+        "viewBox": "0 0 100 100",
+        "source": "accessories/moon-prism.svg",
+        "plane": "rear"
+      },
+      {
+        "id": "C08_SWEET_QUEST_ACCESSORY",
+        "label": "Sweet Quest rear ornament",
+        "symbol": "accessory-sweet-quest",
+        "viewBox": "0 0 100 100",
+        "source": "accessories/sweet-quest.svg",
+        "plane": "rear"
+      },
+      {
+        "id": "C08_MERMAID_COVE_ACCESSORY",
+        "label": "Mermaid Cove rear ornament",
+        "symbol": "accessory-mermaid-cove",
+        "viewBox": "0 0 100 100",
+        "source": "accessories/mermaid-cove.svg",
+        "plane": "rear"
+      },
+      {
+        "id": "C08_PEACH_COURT_ACCESSORY",
+        "label": "Peach Court rear ornament",
+        "symbol": "accessory-peach-court",
+        "viewBox": "0 0 100 100",
+        "source": "accessories/peach-court.svg",
+        "plane": "rear"
+      },
+      {
+        "id": "C08_STRAWBERRY_SPRINT_ACCESSORY",
+        "label": "Strawberry Sprint rear ornament",
+        "symbol": "accessory-strawberry-sprint",
+        "viewBox": "0 0 100 100",
+        "source": "accessories/strawberry-sprint.svg",
+        "plane": "rear"
+      },
+      {
+        "id": "C08_GLITTER_ARENA_ACCESSORY",
+        "label": "Glitter Arena rear ornament",
+        "symbol": "accessory-glitter-arena",
+        "viewBox": "0 0 100 100",
+        "source": "accessories/glitter-arena.svg",
+        "plane": "rear"
+      },
+      {
+        "id": "C08_SUNBEAM_SOCIAL_ACCESSORY",
+        "label": "Sunbeam Social rear ornament",
+        "symbol": "accessory-sunbeam-social",
+        "viewBox": "0 0 100 100",
+        "source": "accessories/sunbeam-social.svg",
+        "plane": "rear"
+      },
+      {
+        "id": "C08_FAIRY_GARDEN_ACCESSORY",
+        "label": "Fairy Garden rear ornament",
+        "symbol": "accessory-fairy-garden",
+        "viewBox": "0 0 100 100",
+        "source": "accessories/fairy-garden.svg",
+        "plane": "rear"
+      },
+      {
+        "id": "C08_NEON_HEARTS_ACCESSORY",
+        "label": "Neon Hearts rear ornament",
+        "symbol": "accessory-neon-hearts",
+        "viewBox": "0 0 100 100",
+        "source": "accessories/neon-hearts.svg",
+        "plane": "rear"
+      },
+      {
+        "id": "C08_STARLIGHT_STAGE_ACCESSORY",
+        "label": "Starlight Stage rear ornament",
+        "symbol": "accessory-starlight-stage",
+        "viewBox": "0 0 100 100",
+        "source": "accessories/starlight-stage.svg",
+        "plane": "rear"
+      }
+    ],
+    "decal": [
+      {
+        "id": "C08_PETAL_CIRCUIT_DECAL",
+        "label": "Petal Circuit seal",
+        "symbol": "decal-petal-circuit",
+        "viewBox": "0 0 24 24",
+        "source": "decals/petal-circuit.svg"
+      },
+      {
+        "id": "C08_RIBBON_TEMPO_DECAL",
+        "label": "Ribbon Tempo seal",
+        "symbol": "decal-ribbon-tempo",
+        "viewBox": "0 0 24 24",
+        "source": "decals/ribbon-tempo.svg"
+      },
+      {
+        "id": "C08_MOON_PRISM_DECAL",
+        "label": "Moon Prism seal",
+        "symbol": "decal-moon-prism",
+        "viewBox": "0 0 24 24",
+        "source": "decals/moon-prism.svg"
+      },
+      {
+        "id": "C08_SWEET_QUEST_DECAL",
+        "label": "Sweet Quest seal",
+        "symbol": "decal-sweet-quest",
+        "viewBox": "0 0 24 24",
+        "source": "decals/sweet-quest.svg"
+      },
+      {
+        "id": "C08_MERMAID_COVE_DECAL",
+        "label": "Mermaid Cove seal",
+        "symbol": "decal-mermaid-cove",
+        "viewBox": "0 0 24 24",
+        "source": "decals/mermaid-cove.svg"
+      },
+      {
+        "id": "C08_PEACH_COURT_DECAL",
+        "label": "Peach Court seal",
+        "symbol": "decal-peach-court",
+        "viewBox": "0 0 24 24",
+        "source": "decals/peach-court.svg"
+      },
+      {
+        "id": "C08_STRAWBERRY_SPRINT_DECAL",
+        "label": "Strawberry Sprint seal",
+        "symbol": "decal-strawberry-sprint",
+        "viewBox": "0 0 24 24",
+        "source": "decals/strawberry-sprint.svg"
+      },
+      {
+        "id": "C08_GLITTER_ARENA_DECAL",
+        "label": "Glitter Arena seal",
+        "symbol": "decal-glitter-arena",
+        "viewBox": "0 0 24 24",
+        "source": "decals/glitter-arena.svg"
+      },
+      {
+        "id": "C08_SUNBEAM_SOCIAL_DECAL",
+        "label": "Sunbeam Social seal",
+        "symbol": "decal-sunbeam-social",
+        "viewBox": "0 0 24 24",
+        "source": "decals/sunbeam-social.svg"
+      },
+      {
+        "id": "C08_FAIRY_GARDEN_DECAL",
+        "label": "Fairy Garden seal",
+        "symbol": "decal-fairy-garden",
+        "viewBox": "0 0 24 24",
+        "source": "decals/fairy-garden.svg"
+      },
+      {
+        "id": "C08_NEON_HEARTS_DECAL",
+        "label": "Neon Hearts seal",
+        "symbol": "decal-neon-hearts",
+        "viewBox": "0 0 24 24",
+        "source": "decals/neon-hearts.svg"
+      },
+      {
+        "id": "C08_STARLIGHT_STAGE_DECAL",
+        "label": "Starlight Stage seal",
+        "symbol": "decal-starlight-stage",
+        "viewBox": "0 0 24 24",
+        "source": "decals/starlight-stage.svg"
+      }
+    ],
+    "background": [
+      {
+        "id": "C08_PETAL_CIRCUIT_SCENE",
+        "label": "Petal Circuit backdrop",
+        "symbol": "background-petal-circuit",
+        "viewBox": "0 0 100 100",
+        "source": "backgrounds/petal-circuit.svg"
+      },
+      {
+        "id": "C08_RIBBON_TEMPO_SCENE",
+        "label": "Ribbon Tempo backdrop",
+        "symbol": "background-ribbon-tempo",
+        "viewBox": "0 0 100 100",
+        "source": "backgrounds/ribbon-tempo.svg"
+      },
+      {
+        "id": "C08_MOON_PRISM_SCENE",
+        "label": "Moon Prism backdrop",
+        "symbol": "background-moon-prism",
+        "viewBox": "0 0 100 100",
+        "source": "backgrounds/moon-prism.svg"
+      },
+      {
+        "id": "C08_SWEET_QUEST_SCENE",
+        "label": "Sweet Quest backdrop",
+        "symbol": "background-sweet-quest",
+        "viewBox": "0 0 100 100",
+        "source": "backgrounds/sweet-quest.svg"
+      },
+      {
+        "id": "C08_MERMAID_COVE_SCENE",
+        "label": "Mermaid Cove backdrop",
+        "symbol": "background-mermaid-cove",
+        "viewBox": "0 0 100 100",
+        "source": "backgrounds/mermaid-cove.svg"
+      },
+      {
+        "id": "C08_PEACH_COURT_SCENE",
+        "label": "Peach Court backdrop",
+        "symbol": "background-peach-court",
+        "viewBox": "0 0 100 100",
+        "source": "backgrounds/peach-court.svg"
+      },
+      {
+        "id": "C08_STRAWBERRY_SPRINT_SCENE",
+        "label": "Strawberry Sprint backdrop",
+        "symbol": "background-strawberry-sprint",
+        "viewBox": "0 0 100 100",
+        "source": "backgrounds/strawberry-sprint.svg"
+      },
+      {
+        "id": "C08_GLITTER_ARENA_SCENE",
+        "label": "Glitter Arena backdrop",
+        "symbol": "background-glitter-arena",
+        "viewBox": "0 0 100 100",
+        "source": "backgrounds/glitter-arena.svg"
+      },
+      {
+        "id": "C08_SUNBEAM_SOCIAL_SCENE",
+        "label": "Sunbeam Social backdrop",
+        "symbol": "background-sunbeam-social",
+        "viewBox": "0 0 100 100",
+        "source": "backgrounds/sunbeam-social.svg"
+      },
+      {
+        "id": "C08_FAIRY_GARDEN_SCENE",
+        "label": "Fairy Garden backdrop",
+        "symbol": "background-fairy-garden",
+        "viewBox": "0 0 100 100",
+        "source": "backgrounds/fairy-garden.svg"
+      },
+      {
+        "id": "C08_NEON_HEARTS_SCENE",
+        "label": "Neon Hearts backdrop",
+        "symbol": "background-neon-hearts",
+        "viewBox": "0 0 100 100",
+        "source": "backgrounds/neon-hearts.svg"
+      },
+      {
+        "id": "C08_STARLIGHT_STAGE_SCENE",
+        "label": "Starlight Stage backdrop",
+        "symbol": "background-starlight-stage",
+        "viewBox": "0 0 100 100",
+        "source": "backgrounds/starlight-stage.svg"
+      }
+    ],
+    "icon": [
+      {
+        "id": "C08_PETAL_CIRCUIT_ICON",
+        "label": "Petal Circuit emblem",
+        "symbol": "icon-petal-circuit",
+        "viewBox": "0 0 24 24",
+        "source": "illustrated-icons/petal-circuit.svg"
+      },
+      {
+        "id": "C08_RIBBON_TEMPO_ICON",
+        "label": "Ribbon Tempo emblem",
+        "symbol": "icon-ribbon-tempo",
+        "viewBox": "0 0 24 24",
+        "source": "illustrated-icons/ribbon-tempo.svg"
+      },
+      {
+        "id": "C08_MOON_PRISM_ICON",
+        "label": "Moon Prism emblem",
+        "symbol": "icon-moon-prism",
+        "viewBox": "0 0 24 24",
+        "source": "illustrated-icons/moon-prism.svg"
+      },
+      {
+        "id": "C08_SWEET_QUEST_ICON",
+        "label": "Sweet Quest emblem",
+        "symbol": "icon-sweet-quest",
+        "viewBox": "0 0 24 24",
+        "source": "illustrated-icons/sweet-quest.svg"
+      },
+      {
+        "id": "C08_MERMAID_COVE_ICON",
+        "label": "Mermaid Cove emblem",
+        "symbol": "icon-mermaid-cove",
+        "viewBox": "0 0 24 24",
+        "source": "illustrated-icons/mermaid-cove.svg"
+      },
+      {
+        "id": "C08_PEACH_COURT_ICON",
+        "label": "Peach Court emblem",
+        "symbol": "icon-peach-court",
+        "viewBox": "0 0 24 24",
+        "source": "illustrated-icons/peach-court.svg"
+      },
+      {
+        "id": "C08_STRAWBERRY_SPRINT_ICON",
+        "label": "Strawberry Sprint emblem",
+        "symbol": "icon-strawberry-sprint",
+        "viewBox": "0 0 24 24",
+        "source": "illustrated-icons/strawberry-sprint.svg"
+      },
+      {
+        "id": "C08_GLITTER_ARENA_ICON",
+        "label": "Glitter Arena emblem",
+        "symbol": "icon-glitter-arena",
+        "viewBox": "0 0 24 24",
+        "source": "illustrated-icons/glitter-arena.svg"
+      },
+      {
+        "id": "C08_SUNBEAM_SOCIAL_ICON",
+        "label": "Sunbeam Social emblem",
+        "symbol": "icon-sunbeam-social",
+        "viewBox": "0 0 24 24",
+        "source": "illustrated-icons/sunbeam-social.svg"
+      },
+      {
+        "id": "C08_FAIRY_GARDEN_ICON",
+        "label": "Fairy Garden emblem",
+        "symbol": "icon-fairy-garden",
+        "viewBox": "0 0 24 24",
+        "source": "illustrated-icons/fairy-garden.svg"
+      },
+      {
+        "id": "C08_NEON_HEARTS_ICON",
+        "label": "Neon Hearts emblem",
+        "symbol": "icon-neon-hearts",
+        "viewBox": "0 0 24 24",
+        "source": "illustrated-icons/neon-hearts.svg"
+      },
+      {
+        "id": "C08_STARLIGHT_STAGE_ICON",
+        "label": "Starlight Stage emblem",
+        "symbol": "icon-starlight-stage",
+        "viewBox": "0 0 24 24",
+        "source": "illustrated-icons/starlight-stage.svg"
+      }
+    ],
+    "colourway": [
+      {
+        "id": "C08_PETAL_CIRCUIT_PALETTE",
+        "label": "Petal Circuit",
+        "shell": "#F9CEE4",
+        "accent": "#B64E7F"
+      },
+      {
+        "id": "C08_RIBBON_TEMPO_PALETTE",
+        "label": "Ribbon Tempo",
+        "shell": "#E1D2FF",
+        "accent": "#8764CB"
+      },
+      {
+        "id": "C08_MOON_PRISM_PALETTE",
+        "label": "Moon Prism",
+        "shell": "#E7E8FF",
+        "accent": "#845BB7"
+      },
+      {
+        "id": "C08_SWEET_QUEST_PALETTE",
+        "label": "Sweet Quest",
+        "shell": "#FFE3EA",
+        "accent": "#D85589"
+      },
+      {
+        "id": "C08_MERMAID_COVE_PALETTE",
+        "label": "Mermaid Cove",
+        "shell": "#BDEFE9",
+        "accent": "#4B95A3"
+      },
+      {
+        "id": "C08_PEACH_COURT_PALETTE",
+        "label": "Peach Court",
+        "shell": "#FFDAB9",
+        "accent": "#DD786D"
+      },
+      {
+        "id": "C08_STRAWBERRY_SPRINT_PALETTE",
+        "label": "Strawberry Sprint",
+        "shell": "#FF789B",
+        "accent": "#FEE5EE"
+      },
+      {
+        "id": "C08_GLITTER_ARENA_PALETTE",
+        "label": "Glitter Arena",
+        "shell": "#F3A5D3",
+        "accent": "#922D7C"
+      },
+      {
+        "id": "C08_SUNBEAM_SOCIAL_PALETTE",
+        "label": "Sunbeam Social",
+        "shell": "#FFF0A5",
+        "accent": "#F7A75C"
+      },
+      {
+        "id": "C08_FAIRY_GARDEN_PALETTE",
+        "label": "Fairy Garden",
+        "shell": "#D2F5D4",
+        "accent": "#79B69D"
+      },
+      {
+        "id": "C08_NEON_HEARTS_PALETTE",
+        "label": "Neon Hearts",
+        "shell": "#FF8CCD",
+        "accent": "#6843A7"
+      },
+      {
+        "id": "C08_STARLIGHT_STAGE_PALETTE",
+        "label": "Starlight Stage",
+        "shell": "#C9B9FF",
+        "accent": "#EA61AF"
+      }
+    ]
+  },
+  "presets": {
+    "standard": [
+      {
+        "id": "C08_PETAL_CIRCUIT_CARTY",
+        "label": "Petal Circuit CARTY",
+        "personality": "Cozy life sims, gardens and farming",
+        "body": "C06_WISP_CART",
+        "expression": "C06_COOL_SMILE",
+        "colourway": "C08_PETAL_CIRCUIT_PALETTE",
+        "accessory": "C08_PETAL_CIRCUIT_ACCESSORY",
+        "decal": "C08_PETAL_CIRCUIT_DECAL",
+        "background": "C08_PETAL_CIRCUIT_SCENE",
+        "icon": "C08_PETAL_CIRCUIT_ICON",
+        "family": "Bright Editions",
+        "collectionId": "c08-petal-circuit"
+      },
+      {
+        "id": "C08_RIBBON_TEMPO_CARTY",
+        "label": "Ribbon Tempo CARTY",
+        "personality": "Rhythm games, dancing and musical stages",
+        "body": "C06_JUKEBOX_CART",
+        "expression": "C06_TEAM_CHEER",
+        "colourway": "C08_RIBBON_TEMPO_PALETTE",
+        "accessory": "C08_RIBBON_TEMPO_ACCESSORY",
+        "decal": "C08_RIBBON_TEMPO_DECAL",
+        "background": "C08_RIBBON_TEMPO_SCENE",
+        "icon": "C08_RIBBON_TEMPO_ICON",
+        "family": "Bright Editions",
+        "collectionId": "c08-ribbon-tempo"
+      },
+      {
+        "id": "C08_MOON_PRISM_CARTY",
+        "label": "Moon Prism CARTY",
+        "personality": "Magical adventure RPGs and heroine quests",
+        "body": "C06_WISP_CART",
+        "expression": "C06_COOL_SMILE",
+        "colourway": "C08_MOON_PRISM_PALETTE",
+        "accessory": "C08_MOON_PRISM_ACCESSORY",
+        "decal": "C08_MOON_PRISM_DECAL",
+        "background": "C08_MOON_PRISM_SCENE",
+        "icon": "C08_MOON_PRISM_ICON",
+        "family": "Bright Editions",
+        "collectionId": "c08-moon-prism"
+      },
+      {
+        "id": "C08_SWEET_QUEST_CARTY",
+        "label": "Sweet Quest CARTY",
+        "personality": "Puzzle games, platformers and cheerful collectibles",
+        "body": "C06_ARCHIVE_CART",
+        "expression": "C06_HYPER",
+        "colourway": "C08_SWEET_QUEST_PALETTE",
+        "accessory": "C08_SWEET_QUEST_ACCESSORY",
+        "decal": "C08_SWEET_QUEST_DECAL",
+        "background": "C08_SWEET_QUEST_SCENE",
+        "icon": "C08_SWEET_QUEST_ICON",
+        "family": "Bright Editions",
+        "collectionId": "c08-sweet-quest"
+      },
+      {
+        "id": "C08_MERMAID_COVE_CARTY",
+        "label": "Mermaid Cove CARTY",
+        "personality": "Ocean exploration, diving and island adventure",
+        "body": "C06_WISP_CART",
+        "expression": "C06_COOL_SMILE",
+        "colourway": "C08_MERMAID_COVE_PALETTE",
+        "accessory": "C08_MERMAID_COVE_ACCESSORY",
+        "decal": "C08_MERMAID_COVE_DECAL",
+        "background": "C08_MERMAID_COVE_SCENE",
+        "icon": "C08_MERMAID_COVE_ICON",
+        "family": "Bright Editions",
+        "collectionId": "c08-mermaid-cove"
+      },
+      {
+        "id": "C08_PEACH_COURT_CARTY",
+        "label": "Peach Court CARTY",
+        "personality": "Arcade tennis, volleyball and sunny sports",
+        "body": "C06_FIELD_CART",
+        "expression": "C06_TEAM_CHEER",
+        "colourway": "C08_PEACH_COURT_PALETTE",
+        "accessory": "C08_PEACH_COURT_ACCESSORY",
+        "decal": "C08_PEACH_COURT_DECAL",
+        "background": "C08_PEACH_COURT_SCENE",
+        "icon": "C08_PEACH_COURT_ICON",
+        "family": "Bright Editions",
+        "collectionId": "c08-peach-court"
+      },
+      {
+        "id": "C08_STRAWBERRY_SPRINT_CARTY",
+        "label": "Strawberry Sprint CARTY",
+        "personality": "Kart racing and bright arcade competition",
+        "body": "C06_SPEED_CAB",
+        "expression": "C06_GAME_FACE",
+        "colourway": "C08_STRAWBERRY_SPRINT_PALETTE",
+        "accessory": "C08_STRAWBERRY_SPRINT_ACCESSORY",
+        "decal": "C08_STRAWBERRY_SPRINT_DECAL",
+        "background": "C08_STRAWBERRY_SPRINT_SCENE",
+        "icon": "C08_STRAWBERRY_SPRINT_ICON",
+        "family": "Bright Editions",
+        "collectionId": "c08-strawberry-sprint"
+      },
+      {
+        "id": "C08_GLITTER_ARENA_CARTY",
+        "label": "Glitter Arena CARTY",
+        "personality": "Women's wrestling, fighting and showmanship",
+        "body": "C06_BELT_CART",
+        "expression": "C06_TITLE_SHOUT",
+        "colourway": "C08_GLITTER_ARENA_PALETTE",
+        "accessory": "C08_GLITTER_ARENA_ACCESSORY",
+        "decal": "C08_GLITTER_ARENA_DECAL",
+        "background": "C08_GLITTER_ARENA_SCENE",
+        "icon": "C08_GLITTER_ARENA_ICON",
+        "family": "Bright Editions",
+        "collectionId": "c08-glitter-arena"
+      },
+      {
+        "id": "C08_SUNBEAM_SOCIAL_CARTY",
+        "label": "Sunbeam Social CARTY",
+        "personality": "Party games, family play and sunny afternoons",
+        "body": "C06_TRAINING_CART",
+        "expression": "C06_HYPER",
+        "colourway": "C08_SUNBEAM_SOCIAL_PALETTE",
+        "accessory": "C08_SUNBEAM_SOCIAL_ACCESSORY",
+        "decal": "C08_SUNBEAM_SOCIAL_DECAL",
+        "background": "C08_SUNBEAM_SOCIAL_SCENE",
+        "icon": "C08_SUNBEAM_SOCIAL_ICON",
+        "family": "Bright Editions",
+        "collectionId": "c08-sunbeam-social"
+      },
+      {
+        "id": "C08_FAIRY_GARDEN_CARTY",
+        "label": "Fairy Garden CARTY",
+        "personality": "Creature collecting, fairy tales and woodland discovery",
+        "body": "C06_WISP_CART",
+        "expression": "C06_SPECTRAL_GRIN",
+        "colourway": "C08_FAIRY_GARDEN_PALETTE",
+        "accessory": "C08_FAIRY_GARDEN_ACCESSORY",
+        "decal": "C08_FAIRY_GARDEN_DECAL",
+        "background": "C08_FAIRY_GARDEN_SCENE",
+        "icon": "C08_FAIRY_GARDEN_ICON",
+        "family": "Bright Editions",
+        "collectionId": "c08-fairy-garden"
+      },
+      {
+        "id": "C08_NEON_HEARTS_CARTY",
+        "label": "Neon Hearts CARTY",
+        "personality": "Social arcade, stylish street games and high-score nights",
+        "body": "C06_JUKEBOX_CART",
+        "expression": "C06_COOL_SMILE",
+        "colourway": "C08_NEON_HEARTS_PALETTE",
+        "accessory": "C08_NEON_HEARTS_ACCESSORY",
+        "decal": "C08_NEON_HEARTS_DECAL",
+        "background": "C08_NEON_HEARTS_SCENE",
+        "icon": "C08_NEON_HEARTS_ICON",
+        "family": "Bright Editions",
+        "collectionId": "c08-neon-hearts"
+      },
+      {
+        "id": "C08_STARLIGHT_STAGE_CARTY",
+        "label": "Starlight Stage CARTY",
+        "personality": "Pop performances, music games and stage creativity",
+        "body": "C06_JUKEBOX_CART",
+        "expression": "C06_TEAM_CHEER",
+        "colourway": "C08_STARLIGHT_STAGE_PALETTE",
+        "accessory": "C08_STARLIGHT_STAGE_ACCESSORY",
+        "decal": "C08_STARLIGHT_STAGE_DECAL",
+        "background": "C08_STARLIGHT_STAGE_SCENE",
+        "icon": "C08_STARLIGHT_STAGE_ICON",
+        "family": "Bright Editions",
+        "collectionId": "c08-starlight-stage"
+      }
+    ],
+    "junior": []
+  }
+}

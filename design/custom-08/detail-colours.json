@@ -1,0 +1,172 @@
+{
+  "schemaVersion": 1,
+  "default": "inherit",
+  "collections": [
+    {
+      "collectionId": "c08-petal-circuit",
+      "colours": {
+        "hardwareInlay": "#9D3969",
+        "brandSurround": "#9D3969",
+        "brandLettering": "#FFFFFF",
+        "engravingInk": "#9D3969",
+        "patternInk": "#B14D79",
+        "screenTrim": "#9D3969",
+        "controlOutline": "#D395B2",
+        "cartDetailInk": "#9D3969"
+      }
+    },
+    {
+      "collectionId": "c08-ribbon-tempo",
+      "colours": {
+        "hardwareInlay": "#6941A7",
+        "brandSurround": "#6941A7",
+        "brandLettering": "#000000",
+        "engravingInk": "#6941A7",
+        "patternInk": "#8862B8",
+        "screenTrim": "#6941A7",
+        "controlOutline": "#B7A2E0",
+        "cartDetailInk": "#6941A7"
+      }
+    },
+    {
+      "collectionId": "c08-moon-prism",
+      "colours": {
+        "hardwareInlay": "#60439F",
+        "brandSurround": "#60439F",
+        "brandLettering": "#FFFFFF",
+        "engravingInk": "#60439F",
+        "patternInk": "#8C79B0",
+        "screenTrim": "#60439F",
+        "controlOutline": "#B59DD4",
+        "cartDetailInk": "#60439F"
+      }
+    },
+    {
+      "collectionId": "c08-sweet-quest",
+      "colours": {
+        "hardwareInlay": "#9E3865",
+        "brandSurround": "#9E3865",
+        "brandLettering": "#000000",
+        "engravingInk": "#9E3865",
+        "patternInk": "#BF5484",
+        "screenTrim": "#9E3865",
+        "controlOutline": "#E899B8",
+        "cartDetailInk": "#9E3865"
+      }
+    },
+    {
+      "collectionId": "c08-mermaid-cove",
+      "colours": {
+        "hardwareInlay": "#256C7C",
+        "brandSurround": "#256C7C",
+        "brandLettering": "#000000",
+        "engravingInk": "#256C7C",
+        "patternInk": "#368799",
+        "screenTrim": "#256C7C",
+        "controlOutline": "#93BFC8",
+        "cartDetailInk": "#256C7C"
+      }
+    },
+    {
+      "collectionId": "c08-peach-court",
+      "colours": {
+        "hardwareInlay": "#9D4A45",
+        "brandSurround": "#9D4A45",
+        "brandLettering": "#000000",
+        "engravingInk": "#9D4A45",
+        "patternInk": "#B56852",
+        "screenTrim": "#9D4A45",
+        "controlOutline": "#EBAEA7",
+        "cartDetailInk": "#9D4A45"
+      }
+    },
+    {
+      "collectionId": "c08-strawberry-sprint",
+      "colours": {
+        "hardwareInlay": "#891F48",
+        "brandSurround": "#891F48",
+        "brandLettering": "#000000",
+        "engravingInk": "#891F48",
+        "patternInk": "#A52B56",
+        "screenTrim": "#891F48",
+        "controlOutline": "#FEEFF5",
+        "cartDetailInk": "#891F48"
+      }
+    },
+    {
+      "collectionId": "c08-glitter-arena",
+      "colours": {
+        "hardwareInlay": "#7C2366",
+        "brandSurround": "#7C2366",
+        "brandLettering": "#FFFFFF",
+        "engravingInk": "#7C2366",
+        "patternInk": "#A24C87",
+        "screenTrim": "#7C2366",
+        "controlOutline": "#BE81B0",
+        "cartDetailInk": "#7C2366"
+      }
+    },
+    {
+      "collectionId": "c08-sunbeam-social",
+      "colours": {
+        "hardwareInlay": "#78541A",
+        "brandSurround": "#78541A",
+        "brandLettering": "#000000",
+        "engravingInk": "#78541A",
+        "patternInk": "#AE7933",
+        "screenTrim": "#78541A",
+        "controlOutline": "#FACA9D",
+        "cartDetailInk": "#78541A"
+      }
+    },
+    {
+      "collectionId": "c08-fairy-garden",
+      "colours": {
+        "hardwareInlay": "#346D56",
+        "brandSurround": "#346D56",
+        "brandLettering": "#000000",
+        "engravingInk": "#346D56",
+        "patternInk": "#5B9F78",
+        "screenTrim": "#346D56",
+        "controlOutline": "#AFD3C4",
+        "cartDetailInk": "#346D56"
+      }
+    },
+    {
+      "collectionId": "c08-neon-hearts",
+      "colours": {
+        "hardwareInlay": "#74268D",
+        "brandSurround": "#74268D",
+        "brandLettering": "#FFFFFF",
+        "engravingInk": "#74268D",
+        "patternInk": "#A73591",
+        "screenTrim": "#74268D",
+        "controlOutline": "#A48ECA",
+        "cartDetailInk": "#74268D"
+      }
+    },
+    {
+      "collectionId": "c08-starlight-stage",
+      "colours": {
+        "hardwareInlay": "#6343A5",
+        "brandSurround": "#6343A5",
+        "brandLettering": "#000000",
+        "engravingInk": "#6343A5",
+        "patternInk": "#8261AD",
+        "screenTrim": "#6343A5",
+        "controlOutline": "#F2A0CF",
+        "cartDetailInk": "#6343A5"
+      }
+    }
+  ],
+  "roleNames": {
+    "hardwareInlay": "Inlay colour",
+    "brandSurround": "Logo surround",
+    "brandLettering": "Logo lettering",
+    "engravingInk": "Engraving colour",
+    "patternInk": "Pattern colour",
+    "screenTrim": "Screen trim",
+    "controlOutline": "Control outline",
+    "cartDetailInk": "Cartridge detailing"
+  }
+}

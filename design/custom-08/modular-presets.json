@@ -1,0 +1,1917 @@
+{
+  "schemaVersion": 1,
+  "recipes": [
+    {
+      "id": "c08-petal-circuit",
+      "title": "Petal Circuit",
+      "category": "Bright Editions",
+      "lighting": {
+        "id": "c08-petal-circuit-light",
+        "title": "Petal Circuit lighting",
+        "mode": "static",
+        "colour": "#FF72BA",
+        "intensity": 33,
+        "finish": "glow",
+        "zones": [
+          "shelf-rail",
+          "ambient",
+          "cartridge-edge",
+          "screen",
+          "side-rails",
+          "control-wells"
+        ],
+        "zoneOverrides": {
+          "shelf-rail": {
+            "colour": "#FF72BA",
+            "finish": "glow",
+            "intensity": 33,
+            "layout": "uniform"
+          },
+          "ambient": {
+            "colour": "#FFC36D",
+            "finish": "glow",
+            "intensity": 18
+          },
+          "cartridge-edge": {
+            "colour": "#FFB8DB",
+            "finish": "solid",
+            "intensity": 21
+          },
+          "screen": {
+            "colour": "#FFC36D",
+            "finish": "glow",
+            "intensity": 28
+          },
+          "side-rails": {
+            "colour": "#FF72BA",
+            "finish": "glow",
+            "intensity": 33
+          },
+          "control-wells": {
+            "colour": "#FFB8DB",
+            "finish": "glow",
+            "intensity": 21
+          }
+        },
+        "defaultEnabled": false,
+        "reducedMotion": "static",
+        "scope": "all",
+        "colourBinding": "fixed",
+        "noRuntimeAnimation": true
+      },
+      "handheld": {
+        "id": "c08-petal-circuit-handheld",
+        "chassis": "#F9CEE4",
+        "secondary": "#B64E7F",
+        "bezel": "#421E36",
+        "glass": "#191924",
+        "button": "#421E36",
+        "accent": "#FCE4BD",
+        "onChassis": "#000000",
+        "onButton": "#FFFFFF",
+        "focus": "#9D3969",
+        "patternId": "c08-petal-circuit-pattern",
+        "stampId": "c08-petal-circuit-stamp",
+        "finishId": "c08-petal-circuit-finish",
+        "overlay": {
+          "shellPatternInk": "#B14D79",
+          "secondaryPatternInk": "#FCE4BD",
+          "shellStampInk": "#9D3969",
+          "patternAlpha": 0.2,
+          "stampAlpha": 0.86,
+          "authoredRepeatDp": 68,
+          "patternId": "c08-petal-circuit-pattern",
+          "stampId": "c08-petal-circuit-stamp",
+          "surfaceZones": [
+            "unobstructed hardware chassis",
+            "existing cartridge shell",
+            "optional banner trim"
+          ],
+          "preserveOriginalCartGeometry": true
+        },
+        "detailColours": {
+          "hardwareInlay": "#9D3969",
+          "brandSurround": "#9D3969",
+          "brandLettering": "#FFFFFF",
+          "engravingInk": "#9D3969",
+          "patternInk": "#B14D79",
+          "screenTrim": "#9D3969",
+          "controlOutline": "#D395B2",
+          "cartDetailInk": "#9D3969"
+        }
+      },
+      "cartridge": {
+        "id": "c08-petal-circuit-cartridge",
+        "shell": "#F9CEE4",
+        "spine": "#B64E7F",
+        "labelField": "#FFF1F6",
+        "titleText": "#000000",
+        "accent": "#FCE4BD",
+        "patternId": "c08-petal-circuit-pattern",
+        "stampId": "c08-petal-circuit-stamp",
+        "finishId": "c08-petal-circuit-finish",
+        "overlay": {
+          "shellPatternInk": "#B14D79",
+          "secondaryPatternInk": "#FCE4BD",
+          "shellStampInk": "#9D3969",
+          "patternAlpha": 0.2,
+          "stampAlpha": 0.86,
+          "authoredRepeatDp": 68,
+          "patternId": "c08-petal-circuit-pattern",
+          "stampId": "c08-petal-circuit-stamp",
+          "surfaceZones": [
+            "unobstructed hardware chassis",
+            "existing cartridge shell",
+            "optional banner trim"
+          ],
+          "preserveOriginalCartGeometry": true
+        },
+        "detailColours": {
+          "cartDetailInk": "#9D3969",
+          "engravingInk": "#9D3969",
+          "patternInk": "#B14D79"
+        }
+      },
+      "shelf": {
+        "id": "c08-petal-circuit-shelf-recipe",
+        "roomBackdrop": "#FFF1F6",
+        "shelfBackboard": "#F5D5E4",
+        "shelfDeck": "#F7D2E4",
+        "shelfLip": "#B64E7F",
+        "shelfGroove": "#592845",
+        "edgeHighlight": "#9D3969",
+        "shelfShadow": "#AA889B",
+        "sectionDivider": "#9D3969",
+        "vacantCell": "#F5D5E4",
+        "sectionText": "#000000",
+        "focusOutline": "#9D3969",
+        "interactionAccent": "#9D3969",
+        "bannerId": "c08-petal-circuit-shelf"
+      },
+      "application": {
+        "id": "c08-petal-circuit-application",
+        "background": "#FFF1F6",
+        "surface": "#F5D5E4",
+        "surfaceVariant": "#F6D2E4",
+        "onBackground": "#000000",
+        "onSurface": "#000000",
+        "primary": "#9D3969",
+        "onPrimary": "#FFFFFF",
+        "outline": "#9D3969"
+      }
+    },
+    {
+      "id": "c08-ribbon-tempo",
+      "title": "Ribbon Tempo",
+      "category": "Bright Editions",
+      "lighting": {
+        "id": "c08-ribbon-tempo-light",
+        "title": "Ribbon Tempo lighting",
+        "mode": "static",
+        "colour": "#CB79FF",
+        "intensity": 42,
+        "finish": "neon",
+        "zones": [
+          "shelf-rail",
+          "ambient",
+          "cartridge-edge",
+          "screen",
+          "side-rails",
+          "control-wells"
+        ],
+        "zoneOverrides": {
+          "shelf-rail": {
+            "colour": "#CB79FF",
+            "finish": "neon",
+            "intensity": 42,
+            "layout": "alternating-rows",
+            "secondaryColour": "#FF9CD6"
+          },
+          "ambient": {
+            "colour": "#FF9CD6",
+            "finish": "glow",
+            "intensity": 23
+          },
+          "cartridge-edge": {
+            "colour": "#A6D5FF",
+            "finish": "solid",
+            "intensity": 26
+          },
+          "screen": {
+            "colour": "#FF9CD6",
+            "finish": "neon",
+            "intensity": 36
+          },
+          "side-rails": {
+            "colour": "#CB79FF",
+            "finish": "neon",
+            "intensity": 42
+          },
+          "control-wells": {
+            "colour": "#A6D5FF",
+            "finish": "glow",
+            "intensity": 27
+          }
+        },
+        "defaultEnabled": false,
+        "reducedMotion": "static",
+        "scope": "all",
+        "colourBinding": "fixed",
+        "noRuntimeAnimation": true
+      },
+      "handheld": {
+        "id": "c08-ribbon-tempo-handheld",
+        "chassis": "#E1D2FF",
+        "secondary": "#8764CB",
+        "bezel": "#35225B",
+        "glass": "#191924",
+        "button": "#35225B",
+        "accent": "#FBB3EC",
+        "onChassis": "#000000",
+        "onButton": "#FFFFFF",
+        "focus": "#6941A7",
+        "patternId": "c08-ribbon-tempo-pattern",
+        "stampId": "c08-ribbon-tempo-stamp",
+        "finishId": "c08-ribbon-tempo-finish",
+        "overlay": {
+          "shellPatternInk": "#8862B8",
+          "secondaryPatternInk": "#FBB3EC",
+          "shellStampInk": "#6941A7",
+          "patternAlpha": 0.2,
+          "stampAlpha": 0.86,
+          "authoredRepeatDp": 68,
+          "patternId": "c08-ribbon-tempo-pattern",
+          "stampId": "c08-ribbon-tempo-stamp",
+          "surfaceZones": [
+            "unobstructed hardware chassis",
+            "existing cartridge shell",
+            "optional banner trim"
+          ],
+          "preserveOriginalCartGeometry": true
+        },
+        "detailColours": {
+          "hardwareInlay": "#6941A7",
+          "brandSurround": "#6941A7",
+          "brandLettering": "#000000",
+          "engravingInk": "#6941A7",
+          "patternInk": "#8862B8",
+          "screenTrim": "#6941A7",
+          "controlOutline": "#B7A2E0",
+          "cartDetailInk": "#6941A7"
+        }
+      },
+      "cartridge": {
+        "id": "c08-ribbon-tempo-cartridge",
+        "shell": "#E1D2FF",
+        "spine": "#8764CB",
+        "labelField": "#F7F0FF",
+        "titleText": "#000000",
+        "accent": "#FBB3EC",
+        "patternId": "c08-ribbon-tempo-pattern",
+        "stampId": "c08-ribbon-tempo-stamp",
+        "finishId": "c08-ribbon-tempo-finish",
+        "overlay": {
+          "shellPatternInk": "#8862B8",
+          "secondaryPatternInk": "#FBB3EC",
+          "shellStampInk": "#6941A7",
+          "patternAlpha": 0.2,
+          "stampAlpha": 0.86,
+          "authoredRepeatDp": 68,
+          "patternId": "c08-ribbon-tempo-pattern",
+          "stampId": "c08-ribbon-tempo-stamp",
+          "surfaceZones": [
+            "unobstructed hardware chassis",
+            "existing cartridge shell",
+            "optional banner trim"
+          ],
+          "preserveOriginalCartGeometry": true
+        },
+        "detailColours": {
+          "cartDetailInk": "#6941A7",
+          "engravingInk": "#6941A7",
+          "patternInk": "#8862B8"
+        }
+      },
+      "shelf": {
+        "id": "c08-ribbon-tempo-shelf-recipe",
+        "roomBackdrop": "#F7F0FF",
+        "shelfBackboard": "#E8DDF8",
+        "shelfDeck": "#E4D8FC",
+        "shelfLip": "#8764CB",
+        "shelfGroove": "#452F71",
+        "edgeHighlight": "#6941A7",
+        "shelfShadow": "#9D8EB6",
+        "sectionDivider": "#6941A7",
+        "vacantCell": "#E8DDF8",
+        "sectionText": "#000000",
+        "focusOutline": "#6941A7",
+        "interactionAccent": "#6941A7",
+        "bannerId": "c08-ribbon-tempo-shelf"
+      },
+      "application": {
+        "id": "c08-ribbon-tempo-application",
+        "background": "#F7F0FF",
+        "surface": "#E8DDF8",
+        "surfaceVariant": "#E5D9FB",
+        "onBackground": "#000000",
+        "onSurface": "#000000",
+        "primary": "#6941A7",
+        "onPrimary": "#FFFFFF",
+        "outline": "#6941A7"
+      }
+    },
+    {
+      "id": "c08-moon-prism",
+      "title": "Moon Prism",
+      "category": "Bright Editions",
+      "lighting": {
+        "id": "c08-moon-prism-light",
+        "title": "Moon Prism lighting",
+        "mode": "static",
+        "colour": "#AE85FF",
+        "intensity": 33,
+        "finish": "glow",
+        "zones": [
+          "shelf-rail",
+          "ambient",
+          "cartridge-edge",
+          "screen",
+          "side-rails",
+          "control-wells"
+        ],
+        "zoneOverrides": {
+          "shelf-rail": {
+            "colour": "#AE85FF",
+            "finish": "glow",
+            "intensity": 33,
+            "layout": "uniform"
+          },
+          "ambient": {
+            "colour": "#6AE1FF",
+            "finish": "glow",
+            "intensity": 18
+          },
+          "cartridge-edge": {
+            "colour": "#FFB3EA",
+            "finish": "solid",
+            "intensity": 21
+          },
+          "screen": {
+            "colour": "#6AE1FF",
+            "finish": "glow",
+            "intensity": 28
+          },
+          "side-rails": {
+            "colour": "#AE85FF",
+            "finish": "glow",
+            "intensity": 33
+          },
+          "control-wells": {
+            "colour": "#FFB3EA",
+            "finish": "glow",
+            "intensity": 21
+          }
+        },
+        "defaultEnabled": false,
+        "reducedMotion": "static",
+        "scope": "all",
+        "colourBinding": "fixed",
+        "noRuntimeAnimation": true
+      },
+      "handheld": {
+        "id": "c08-moon-prism-handheld",
+        "chassis": "#E7E8FF",
+        "secondary": "#845BB7",
+        "bezel": "#241B4D",
+        "glass": "#191924",
+        "button": "#241B4D",
+        "accent": "#FFD27C",
+        "onChassis": "#000000",
+        "onButton": "#FFFFFF",
+        "focus": "#60439F",
+        "patternId": "c08-moon-prism-pattern",
+        "stampId": "c08-moon-prism-stamp",
+        "finishId": "c08-moon-prism-finish",
+        "overlay": {
+          "shellPatternInk": "#8C79B0",
+          "secondaryPatternInk": "#FFD27C",
+          "shellStampInk": "#60439F",
+          "patternAlpha": 0.2,
+          "stampAlpha": 0.86,
+          "authoredRepeatDp": 68,
+          "patternId": "c08-moon-prism-pattern",
+          "stampId": "c08-moon-prism-stamp",
+          "surfaceZones": [
+            "unobstructed hardware chassis",
+            "existing cartridge shell",
+            "optional banner trim"
+          ],
+          "preserveOriginalCartGeometry": true
+        },
+        "detailColours": {
+          "hardwareInlay": "#60439F",
+          "brandSurround": "#60439F",
+          "brandLettering": "#FFFFFF",
+          "engravingInk": "#60439F",
+          "patternInk": "#8C79B0",
+          "screenTrim": "#60439F",
+          "controlOutline": "#B59DD4",
+          "cartDetailInk": "#60439F"
+        }
+      },
+      "cartridge": {
+        "id": "c08-moon-prism-cartridge",
+        "shell": "#E7E8FF",
+        "spine": "#845BB7",
+        "labelField": "#F3F1FF",
+        "titleText": "#000000",
+        "accent": "#FFD27C",
+        "patternId": "c08-moon-prism-pattern",
+        "stampId": "c08-moon-prism-stamp",
+        "finishId": "c08-moon-prism-finish",
+        "overlay": {
+          "shellPatternInk": "#8C79B0",
+          "secondaryPatternInk": "#FFD27C",
+          "shellStampInk": "#60439F",
+          "patternAlpha": 0.2,
+          "stampAlpha": 0.86,
+          "authoredRepeatDp": 68,
+          "patternId": "c08-moon-prism-pattern",
+          "stampId": "c08-moon-prism-stamp",
+          "surfaceZones": [
+            "unobstructed hardware chassis",
+            "existing cartridge shell",
+            "optional banner trim"
+          ],
+          "preserveOriginalCartGeometry": true
+        },
+        "detailColours": {
+          "cartDetailInk": "#60439F",
+          "engravingInk": "#60439F",
+          "patternInk": "#8C79B0"
+        }
+      },
+      "shelf": {
+        "id": "c08-moon-prism-shelf-recipe",
+        "roomBackdrop": "#F3F1FF",
+        "shelfBackboard": "#E0DAFA",
+        "shelfDeck": "#E4E1FC",
+        "shelfLip": "#845BB7",
+        "shelfGroove": "#372862",
+        "edgeHighlight": "#60439F",
+        "shelfShadow": "#918AB1",
+        "sectionDivider": "#60439F",
+        "vacantCell": "#E0DAFA",
+        "sectionText": "#000000",
+        "focusOutline": "#60439F",
+        "interactionAccent": "#60439F",
+        "bannerId": "c08-moon-prism-shelf"
+      },
+      "application": {
+        "id": "c08-moon-prism-application",
+        "background": "#F3F1FF",
+        "surface": "#E0DAFA",
+        "surfaceVariant": "#E3DFFC",
+        "onBackground": "#000000",
+        "onSurface": "#000000",
+        "primary": "#60439F",
+        "onPrimary": "#FFFFFF",
+        "outline": "#60439F"
+      }
+    },
+    {
+      "id": "c08-sweet-quest",
+      "title": "Sweet Quest",
+      "category": "Bright Editions",
+      "lighting": {
+        "id": "c08-sweet-quest-light",
+        "title": "Sweet Quest lighting",
+        "mode": "static",
+        "colour": "#FF8FB4",
+        "intensity": 33,
+        "finish": "glow",
+        "zones": [
+          "shelf-rail",
+          "ambient",
+          "cartridge-edge",
+          "screen",
+          "side-rails",
+          "control-wells"
+        ],
+        "zoneOverrides": {
+          "shelf-rail": {
+            "colour": "#FF8FB4",
+            "finish": "glow",
+            "intensity": 33,
+            "layout": "uniform"
+          },
+          "ambient": {
+            "colour": "#FFE092",
+            "finish": "glow",
+            "intensity": 18
+          },
+          "cartridge-edge": {
+            "colour": "#B3FFDB",
+            "finish": "solid",
+            "intensity": 21
+          },
+          "screen": {
+            "colour": "#FFE092",
+            "finish": "glow",
+            "intensity": 28
+          },
+          "side-rails": {
+            "colour": "#FF8FB4",
+            "finish": "glow",
+            "intensity": 33
+          },
+          "control-wells": {
+            "colour": "#B3FFDB",
+            "finish": "glow",
+            "intensity": 21
+          }
+        },
+        "defaultEnabled": false,
+        "reducedMotion": "static",
+        "scope": "all",
+        "colourBinding": "fixed",
+        "noRuntimeAnimation": true
+      },
+      "handheld": {
+        "id": "c08-sweet-quest-handheld",
+        "chassis": "#FFE3EA",
+        "secondary": "#D85589",
+        "bezel": "#5E2745",
+        "glass": "#191924",
+        "button": "#5E2745",
+        "accent": "#F4A9D1",
+        "onChassis": "#000000",
+        "onButton": "#FFFFFF",
+        "focus": "#9E3865",
+        "patternId": "c08-sweet-quest-pattern",
+        "stampId": "c08-sweet-quest-stamp",
+        "finishId": "c08-sweet-quest-finish",
+        "overlay": {
+          "shellPatternInk": "#BF5484",
+          "secondaryPatternInk": "#F4A9D1",
+          "shellStampInk": "#9E3865",
+          "patternAlpha": 0.2,
+          "stampAlpha": 0.86,
+          "authoredRepeatDp": 68,
+          "patternId": "c08-sweet-quest-pattern",
+          "stampId": "c08-sweet-quest-stamp",
+          "surfaceZones": [
+            "unobstructed hardware chassis",
+            "existing cartridge shell",
+            "optional banner trim"
+          ],
+          "preserveOriginalCartGeometry": true
+        },
+        "detailColours": {
+          "hardwareInlay": "#9E3865",
+          "brandSurround": "#9E3865",
+          "brandLettering": "#000000",
+          "engravingInk": "#9E3865",
+          "patternInk": "#BF5484",
+          "screenTrim": "#9E3865",
+          "controlOutline": "#E899B8",
+          "cartDetailInk": "#9E3865"
+        }
+      },
+      "cartridge": {
+        "id": "c08-sweet-quest-cartridge",
+        "shell": "#FFE3EA",
+        "spine": "#D85589",
+        "labelField": "#FFF4EF",
+        "titleText": "#000000",
+        "accent": "#F4A9D1",
+        "patternId": "c08-sweet-quest-pattern",
+        "stampId": "c08-sweet-quest-stamp",
+        "finishId": "c08-sweet-quest-finish",
+        "overlay": {
+          "shellPatternInk": "#BF5484",
+          "secondaryPatternInk": "#F4A9D1",
+          "shellStampInk": "#9E3865",
+          "patternAlpha": 0.2,
+          "stampAlpha": 0.86,
+          "authoredRepeatDp": 68,
+          "patternId": "c08-sweet-quest-pattern",
+          "stampId": "c08-sweet-quest-stamp",
+          "surfaceZones": [
+            "unobstructed hardware chassis",
+            "existing cartridge shell",
+            "optional banner trim"
+          ],
+          "preserveOriginalCartGeometry": true
+        },
+        "detailColours": {
+          "cartDetailInk": "#9E3865",
+          "engravingInk": "#9E3865",
+          "patternInk": "#BF5484"
+        }
+      },
+      "shelf": {
+        "id": "c08-sweet-quest-shelf-recipe",
+        "roomBackdrop": "#FFF4EF",
+        "shelfBackboard": "#FDE0DD",
+        "shelfDeck": "#FEE2E4",
+        "shelfLip": "#D85589",
+        "shelfGroove": "#763053",
+        "edgeHighlight": "#9E3865",
+        "shelfShadow": "#BA929D",
+        "sectionDivider": "#9E3865",
+        "vacantCell": "#FDE0DD",
+        "sectionText": "#000000",
+        "focusOutline": "#9E3865",
+        "interactionAccent": "#9E3865",
+        "bannerId": "c08-sweet-quest-shelf"
+      },
+      "application": {
+        "id": "c08-sweet-quest-application",
+        "background": "#FFF4EF",
+        "surface": "#FDE0DD",
+        "surfaceVariant": "#FEE1E2",
+        "onBackground": "#000000",
+        "onSurface": "#000000",
+        "primary": "#9E3865",
+        "onPrimary": "#FFFFFF",
+        "outline": "#9E3865"
+      }
+    },
+    {
+      "id": "c08-mermaid-cove",
+      "title": "Mermaid Cove",
+      "category": "Bright Editions",
+      "lighting": {
+        "id": "c08-mermaid-cove-light",
+        "title": "Mermaid Cove lighting",
+        "mode": "static",
+        "colour": "#71FDE2",
+        "intensity": 33,
+        "finish": "glow",
+        "zones": [
+          "shelf-rail",
+          "ambient",
+          "cartridge-edge",
+          "screen",
+          "side-rails",
+          "control-wells"
+        ],
+        "zoneOverrides": {
+          "shelf-rail": {
+            "colour": "#71FDE2",
+            "finish": "glow",
+            "intensity": 33,
+            "layout": "uniform"
+          },
+          "ambient": {
+            "colour": "#85C4FF",
+            "finish": "glow",
+            "intensity": 18
+          },
+          "cartridge-edge": {
+            "colour": "#FFB8D9",
+            "finish": "solid",
+            "intensity": 21
+          },
+          "screen": {
+            "colour": "#85C4FF",
+            "finish": "glow",
+            "intensity": 28
+          },
+          "side-rails": {
+            "colour": "#71FDE2",
+            "finish": "glow",
+            "intensity": 33
+          },
+          "control-wells": {
+            "colour": "#FFB8D9",
+            "finish": "glow",
+            "intensity": 21
+          }
+        },
+        "defaultEnabled": false,
+        "reducedMotion": "static",
+        "scope": "all",
+        "colourBinding": "fixed",
+        "noRuntimeAnimation": true
+      },
+      "handheld": {
+        "id": "c08-mermaid-cove-handheld",
+        "chassis": "#BDEFE9",
+        "secondary": "#4B95A3",
+        "bezel": "#164B58",
+        "glass": "#191924",
+        "button": "#164B58",
+        "accent": "#FBD6E5",
+        "onChassis": "#000000",
+        "onButton": "#FFFFFF",
+        "focus": "#256C7C",
+        "patternId": "c08-mermaid-cove-pattern",
+        "stampId": "c08-mermaid-cove-stamp",
+        "finishId": "c08-mermaid-cove-finish",
+        "overlay": {
+          "shellPatternInk": "#368799",
+          "secondaryPatternInk": "#FBD6E5",
+          "shellStampInk": "#256C7C",
+          "patternAlpha": 0.2,
+          "stampAlpha": 0.86,
+          "authoredRepeatDp": 68,
+          "patternId": "c08-mermaid-cove-pattern",
+          "stampId": "c08-mermaid-cove-stamp",
+          "surfaceZones": [
+            "unobstructed hardware chassis",
+            "existing cartridge shell",
+            "optional banner trim"
+          ],
+          "preserveOriginalCartGeometry": true
+        },
+        "detailColours": {
+          "hardwareInlay": "#256C7C",
+          "brandSurround": "#256C7C",
+          "brandLettering": "#000000",
+          "engravingInk": "#256C7C",
+          "patternInk": "#368799",
+          "screenTrim": "#256C7C",
+          "controlOutline": "#93BFC8",
+          "cartDetailInk": "#256C7C"
+        }
+      },
+      "cartridge": {
+        "id": "c08-mermaid-cove-cartridge",
+        "shell": "#BDEFE9",
+        "spine": "#4B95A3",
+        "labelField": "#F0FFFD",
+        "titleText": "#000000",
+        "accent": "#FBD6E5",
+        "patternId": "c08-mermaid-cove-pattern",
+        "stampId": "c08-mermaid-cove-stamp",
+        "finishId": "c08-mermaid-cove-finish",
+        "overlay": {
+          "shellPatternInk": "#368799",
+          "secondaryPatternInk": "#FBD6E5",
+          "shellStampInk": "#256C7C",
+          "patternAlpha": 0.2,
+          "stampAlpha": 0.86,
+          "authoredRepeatDp": 68,
+          "patternId": "c08-mermaid-cove-pattern",
+          "stampId": "c08-mermaid-cove-stamp",
+          "surfaceZones": [
+            "unobstructed hardware chassis",
+            "existing cartridge shell",
+            "optional banner trim"
+          ],
+          "preserveOriginalCartGeometry": true
+        },
+        "detailColours": {
+          "cartDetailInk": "#256C7C",
+          "engravingInk": "#256C7C",
+          "patternInk": "#368799"
+        }
+      },
+      "shelf": {
+        "id": "c08-mermaid-cove-shelf-recipe",
+        "roomBackdrop": "#F0FFFD",
+        "shelfBackboard": "#D3F3F1",
+        "shelfDeck": "#C8F1ED",
+        "shelfLip": "#4B95A3",
+        "shelfGroove": "#215A67",
+        "edgeHighlight": "#256C7C",
+        "shelfShadow": "#84ACB1",
+        "sectionDivider": "#256C7C",
+        "vacantCell": "#D3F3F1",
+        "sectionText": "#000000",
+        "focusOutline": "#256C7C",
+        "interactionAccent": "#256C7C",
+        "bannerId": "c08-mermaid-cove-shelf"
+      },
+      "application": {
+        "id": "c08-mermaid-cove-application",
+        "background": "#F0FFFD",
+        "surface": "#D3F3F1",
+        "surfaceVariant": "#CBF2EE",
+        "onBackground": "#000000",
+        "onSurface": "#000000",
+        "primary": "#256C7C",
+        "onPrimary": "#FFFFFF",
+        "outline": "#256C7C"
+      }
+    },
+    {
+      "id": "c08-peach-court",
+      "title": "Peach Court",
+      "category": "Bright Editions",
+      "lighting": {
+        "id": "c08-peach-court-light",
+        "title": "Peach Court lighting",
+        "mode": "static",
+        "colour": "#FFB578",
+        "intensity": 33,
+        "finish": "glow",
+        "zones": [
+          "shelf-rail",
+          "ambient",
+          "cartridge-edge",
+          "screen",
+          "side-rails",
+          "control-wells"
+        ],
+        "zoneOverrides": {
+          "shelf-rail": {
+            "colour": "#FFB578",
+            "finish": "glow",
+            "intensity": 33,
+            "layout": "split",
+            "secondaryColour": "#FF86AE"
+          },
+          "ambient": {
+            "colour": "#FF86AE",
+            "finish": "glow",
+            "intensity": 18
+          },
+          "cartridge-edge": {
+            "colour": "#FFF1A1",
+            "finish": "solid",
+            "intensity": 21
+          },
+          "screen": {
+            "colour": "#FF86AE",
+            "finish": "glow",
+            "intensity": 28
+          },
+          "side-rails": {
+            "colour": "#FFB578",
+            "finish": "glow",
+            "intensity": 33
+          },
+          "control-wells": {
+            "colour": "#FFF1A1",
+            "finish": "glow",
+            "intensity": 21
+          }
+        },
+        "defaultEnabled": false,
+        "reducedMotion": "static",
+        "scope": "all",
+        "colourBinding": "fixed",
+        "noRuntimeAnimation": true
+      },
+      "handheld": {
+        "id": "c08-peach-court-handheld",
+        "chassis": "#FFDAB9",
+        "secondary": "#DD786D",
+        "bezel": "#5B302A",
+        "glass": "#191924",
+        "button": "#5B302A",
+        "accent": "#FFE68D",
+        "onChassis": "#000000",
+        "onButton": "#FFFFFF",
+        "focus": "#9D4A45",
+        "patternId": "c08-peach-court-pattern",
+        "stampId": "c08-peach-court-stamp",
+        "finishId": "c08-peach-court-finish",
+        "overlay": {
+          "shellPatternInk": "#B56852",
+          "secondaryPatternInk": "#FFE68D",
+          "shellStampInk": "#9D4A45",
+          "patternAlpha": 0.2,
+          "stampAlpha": 0.86,
+          "authoredRepeatDp": 68,
+          "patternId": "c08-peach-court-pattern",
+          "stampId": "c08-peach-court-stamp",
+          "surfaceZones": [
+            "unobstructed hardware chassis",
+            "existing cartridge shell",
+            "optional banner trim"
+          ],
+          "preserveOriginalCartGeometry": true
+        },
+        "detailColours": {
+          "hardwareInlay": "#9D4A45",
+          "brandSurround": "#9D4A45",
+          "brandLettering": "#000000",
+          "engravingInk": "#9D4A45",
+          "patternInk": "#B56852",
+          "screenTrim": "#9D4A45",
+          "controlOutline": "#EBAEA7",
+          "cartDetailInk": "#9D4A45"
+        }
+      },
+      "cartridge": {
+        "id": "c08-peach-court-cartridge",
+        "shell": "#FFDAB9",
+        "spine": "#DD786D",
+        "labelField": "#FFF5E9",
+        "titleText": "#000000",
+        "accent": "#FFE68D",
+        "patternId": "c08-peach-court-pattern",
+        "stampId": "c08-peach-court-stamp",
+        "finishId": "c08-peach-court-finish",
+        "overlay": {
+          "shellPatternInk": "#B56852",
+          "secondaryPatternInk": "#FFE68D",
+          "shellStampInk": "#9D4A45",
+          "patternAlpha": 0.2,
+          "stampAlpha": 0.86,
+          "authoredRepeatDp": 68,
+          "patternId": "c08-peach-court-pattern",
+          "stampId": "c08-peach-court-stamp",
+          "surfaceZones": [
+            "unobstructed hardware chassis",
+            "existing cartridge shell",
+            "optional banner trim"
+          ],
+          "preserveOriginalCartGeometry": true
+        },
+        "detailColours": {
+          "cartDetailInk": "#9D4A45",
+          "engravingInk": "#9D4A45",
+          "patternInk": "#B56852"
+        }
+      },
+      "shelf": {
+        "id": "c08-peach-court-shelf-recipe",
+        "roomBackdrop": "#FFF5E9",
+        "shelfBackboard": "#FADFCC",
+        "shelfDeck": "#FCDCC2",
+        "shelfLip": "#DD786D",
+        "shelfGroove": "#753E37",
+        "edgeHighlight": "#9D4A45",
+        "shelfShadow": "#B79688",
+        "sectionDivider": "#9D4A45",
+        "vacantCell": "#FADFCC",
+        "sectionText": "#000000",
+        "focusOutline": "#9D4A45",
+        "interactionAccent": "#9D4A45",
+        "bannerId": "c08-peach-court-shelf"
+      },
+      "application": {
+        "id": "c08-peach-court-application",
+        "background": "#FFF5E9",
+        "surface": "#FADFCC",
+        "surfaceVariant": "#FCDDC5",
+        "onBackground": "#000000",
+        "onSurface": "#000000",
+        "primary": "#9D4A45",
+        "onPrimary": "#FFFFFF",
+        "outline": "#9D4A45"
+      }
+    },
+    {
+      "id": "c08-strawberry-sprint",
+      "title": "Strawberry Sprint",
+      "category": "Bright Editions",
+      "lighting": {
+        "id": "c08-strawberry-sprint-light",
+        "title": "Strawberry Sprint lighting",
+        "mode": "static",
+        "colour": "#FF398B",
+        "intensity": 42,
+        "finish": "neon",
+        "zones": [
+          "shelf-rail",
+          "ambient",
+          "cartridge-edge",
+          "screen",
+          "side-rails",
+          "control-wells"
+        ],
+        "zoneOverrides": {
+          "shelf-rail": {
+            "colour": "#FF398B",
+            "finish": "neon",
+            "intensity": 42,
+            "layout": "uniform"
+          },
+          "ambient": {
+            "colour": "#FFAEDE",
+            "finish": "glow",
+            "intensity": 23
+          },
+          "cartridge-edge": {
+            "colour": "#FFE274",
+            "finish": "solid",
+            "intensity": 26
+          },
+          "screen": {
+            "colour": "#FFAEDE",
+            "finish": "neon",
+            "intensity": 36
+          },
+          "side-rails": {
+            "colour": "#FF398B",
+            "finish": "neon",
+            "intensity": 42
+          },
+          "control-wells": {
+            "colour": "#FFE274",
+            "finish": "glow",
+            "intensity": 27
+          }
+        },
+        "defaultEnabled": false,
+        "reducedMotion": "static",
+        "scope": "all",
+        "colourBinding": "fixed",
+        "noRuntimeAnimation": true
+      },
+      "handheld": {
+        "id": "c08-strawberry-sprint-handheld",
+        "chassis": "#FF789B",
+        "secondary": "#FEE5EE",
+        "bezel": "#591C37",
+        "glass": "#191924",
+        "button": "#591C37",
+        "accent": "#FFF0A2",
+        "onChassis": "#000000",
+        "onButton": "#FFFFFF",
+        "focus": "#891F48",
+        "patternId": "c08-strawberry-sprint-pattern",
+        "stampId": "c08-strawberry-sprint-stamp",
+        "finishId": "c08-strawberry-sprint-finish",
+        "overlay": {
+          "shellPatternInk": "#A52B56",
+          "secondaryPatternInk": "#FFF0A2",
+          "shellStampInk": "#891F48",
+          "patternAlpha": 0.2,
+          "stampAlpha": 0.86,
+          "authoredRepeatDp": 68,
+          "patternId": "c08-strawberry-sprint-pattern",
+          "stampId": "c08-strawberry-sprint-stamp",
+          "surfaceZones": [
+            "unobstructed hardware chassis",
+            "existing cartridge shell",
+            "optional banner trim"
+          ],
+          "preserveOriginalCartGeometry": true
+        },
+        "detailColours": {
+          "hardwareInlay": "#891F48",
+          "brandSurround": "#891F48",
+          "brandLettering": "#000000",
+          "engravingInk": "#891F48",
+          "patternInk": "#A52B56",
+          "screenTrim": "#891F48",
+          "controlOutline": "#FEEFF5",
+          "cartDetailInk": "#891F48"
+        }
+      },
+      "cartridge": {
+        "id": "c08-strawberry-sprint-cartridge",
+        "shell": "#FF789B",
+        "spine": "#FEE5EE",
+        "labelField": "#FFF0F6",
+        "titleText": "#000000",
+        "accent": "#FFF0A2",
+        "patternId": "c08-strawberry-sprint-pattern",
+        "stampId": "c08-strawberry-sprint-stamp",
+        "finishId": "c08-strawberry-sprint-finish",
+        "overlay": {
+          "shellPatternInk": "#A52B56",
+          "secondaryPatternInk": "#FFF0A2",
+          "shellStampInk": "#891F48",
+          "patternAlpha": 0.2,
+          "stampAlpha": 0.86,
+          "authoredRepeatDp": 68,
+          "patternId": "c08-strawberry-sprint-pattern",
+          "stampId": "c08-strawberry-sprint-stamp",
+          "surfaceZones": [
+            "unobstructed hardware chassis",
+            "existing cartridge shell",
+            "optional banner trim"
+          ],
+          "preserveOriginalCartGeometry": true
+        },
+        "detailColours": {
+          "cartDetailInk": "#891F48",
+          "engravingInk": "#891F48",
+          "patternInk": "#A52B56"
+        }
+      },
+      "shelf": {
+        "id": "c08-strawberry-sprint-shelf-recipe",
+        "roomBackdrop": "#FFF0F6",
+        "shelfBackboard": "#F9C9DB",
+        "shelfDeck": "#FCA0BB",
+        "shelfLip": "#FEE5EE",
+        "shelfGroove": "#7A445C",
+        "edgeHighlight": "#891F48",
+        "shelfShadow": "#B68096",
+        "sectionDivider": "#891F48",
+        "vacantCell": "#F9C9DB",
+        "sectionText": "#000000",
+        "focusOutline": "#891F48",
+        "interactionAccent": "#891F48",
+        "bannerId": "c08-strawberry-sprint-shelf"
+      },
+      "application": {
+        "id": "c08-strawberry-sprint-application",
+        "background": "#FFF0F6",
+        "surface": "#F9C9DB",
+        "surfaceVariant": "#FBACC4",
+        "onBackground": "#000000",
+        "onSurface": "#000000",
+        "primary": "#891F48",
+        "onPrimary": "#FFFFFF",
+        "outline": "#891F48"
+      }
+    },
+    {
+      "id": "c08-glitter-arena",
+      "title": "Glitter Arena",
+      "category": "Bright Editions",
+      "lighting": {
+        "id": "c08-glitter-arena-light",
+        "title": "Glitter Arena lighting",
+        "mode": "static",
+        "colour": "#FF55C6",
+        "intensity": 42,
+        "finish": "neon",
+        "zones": [
+          "shelf-rail",
+          "ambient",
+          "cartridge-edge",
+          "screen",
+          "side-rails",
+          "control-wells"
+        ],
+        "zoneOverrides": {
+          "shelf-rail": {
+            "colour": "#FF55C6",
+            "finish": "neon",
+            "intensity": 42,
+            "layout": "uniform"
+          },
+          "ambient": {
+            "colour": "#FFD37D",
+            "finish": "glow",
+            "intensity": 23
+          },
+          "cartridge-edge": {
+            "colour": "#C27BFF",
+            "finish": "solid",
+            "intensity": 26
+          },
+          "screen": {
+            "colour": "#FFD37D",
+            "finish": "neon",
+            "intensity": 36
+          },
+          "side-rails": {
+            "colour": "#FF55C6",
+            "finish": "neon",
+            "intensity": 42
+          },
+          "control-wells": {
+            "colour": "#C27BFF",
+            "finish": "glow",
+            "intensity": 27
+          }
+        },
+        "defaultEnabled": false,
+        "reducedMotion": "static",
+        "scope": "all",
+        "colourBinding": "fixed",
+        "noRuntimeAnimation": true
+      },
+      "handheld": {
+        "id": "c08-glitter-arena-handheld",
+        "chassis": "#F3A5D3",
+        "secondary": "#922D7C",
+        "bezel": "#3F1742",
+        "glass": "#191924",
+        "button": "#3F1742",
+        "accent": "#FFDA85",
+        "onChassis": "#000000",
+        "onButton": "#FFFFFF",
+        "focus": "#7C2366",
+        "patternId": "c08-glitter-arena-pattern",
+        "stampId": "c08-glitter-arena-stamp",
+        "finishId": "c08-glitter-arena-finish",
+        "overlay": {
+          "shellPatternInk": "#A24C87",
+          "secondaryPatternInk": "#FFDA85",
+          "shellStampInk": "#7C2366",
+          "patternAlpha": 0.2,
+          "stampAlpha": 0.86,
+          "authoredRepeatDp": 68,
+          "patternId": "c08-glitter-arena-pattern",
+          "stampId": "c08-glitter-arena-stamp",
+          "surfaceZones": [
+            "unobstructed hardware chassis",
+            "existing cartridge shell",
+            "optional banner trim"
+          ],
+          "preserveOriginalCartGeometry": true
+        },
+        "detailColours": {
+          "hardwareInlay": "#7C2366",
+          "brandSurround": "#7C2366",
+          "brandLettering": "#FFFFFF",
+          "engravingInk": "#7C2366",
+          "patternInk": "#A24C87",
+          "screenTrim": "#7C2366",
+          "controlOutline": "#BE81B0",
+          "cartDetailInk": "#7C2366"
+        }
+      },
+      "cartridge": {
+        "id": "c08-glitter-arena-cartridge",
+        "shell": "#F3A5D3",
+        "spine": "#922D7C",
+        "labelField": "#FFF0F8",
+        "titleText": "#000000",
+        "accent": "#FFDA85",
+        "patternId": "c08-glitter-arena-pattern",
+        "stampId": "c08-glitter-arena-stamp",
+        "finishId": "c08-glitter-arena-finish",
+        "overlay": {
+          "shellPatternInk": "#A24C87",
+          "secondaryPatternInk": "#FFDA85",
+          "shellStampInk": "#7C2366",
+          "patternAlpha": 0.2,
+          "stampAlpha": 0.86,
+          "authoredRepeatDp": 68,
+          "patternId": "c08-glitter-arena-pattern",
+          "stampId": "c08-glitter-arena-stamp",
+          "surfaceZones": [
+            "unobstructed hardware chassis",
+            "existing cartridge shell",
+            "optional banner trim"
+          ],
+          "preserveOriginalCartGeometry": true
+        },
+        "detailColours": {
+          "cartDetailInk": "#7C2366",
+          "engravingInk": "#7C2366",
+          "patternInk": "#A24C87"
+        }
+      },
+      "shelf": {
+        "id": "c08-glitter-arena-shelf-recipe",
+        "roomBackdrop": "#FFF0F8",
+        "shelfBackboard": "#F1C8E5",
+        "shelfDeck": "#F2B6DC",
+        "shelfLip": "#922D7C",
+        "shelfGroove": "#501B4E",
+        "edgeHighlight": "#7C2366",
+        "shelfShadow": "#A67EA1",
+        "sectionDivider": "#7C2366",
+        "vacantCell": "#F1C8E5",
+        "sectionText": "#000000",
+        "focusOutline": "#7C2366",
+        "interactionAccent": "#7C2366",
+        "bannerId": "c08-glitter-arena-shelf"
+      },
+      "application": {
+        "id": "c08-glitter-arena-application",
+        "background": "#FFF0F8",
+        "surface": "#F1C8E5",
+        "surfaceVariant": "#F2BBDF",
+        "onBackground": "#000000",
+        "onSurface": "#000000",
+        "primary": "#7C2366",
+        "onPrimary": "#FFFFFF",
+        "outline": "#7C2366"
+      }
+    },
+    {
+      "id": "c08-sunbeam-social",
+      "title": "Sunbeam Social",
+      "category": "Bright Editions",
+      "lighting": {
+        "id": "c08-sunbeam-social-light",
+        "title": "Sunbeam Social lighting",
+        "mode": "static",
+        "colour": "#FFE768",
+        "intensity": 33,
+        "finish": "glow",
+        "zones": [
+          "shelf-rail",
+          "ambient",
+          "cartridge-edge",
+          "screen",
+          "side-rails",
+          "control-wells"
+        ],
+        "zoneOverrides": {
+          "shelf-rail": {
+            "colour": "#FFE768",
+            "finish": "glow",
+            "intensity": 33,
+            "layout": "uniform"
+          },
+          "ambient": {
+            "colour": "#FFAF73",
+            "finish": "glow",
+            "intensity": 18
+          },
+          "cartridge-edge": {
+            "colour": "#A7F7D8",
+            "finish": "solid",
+            "intensity": 21
+          },
+          "screen": {
+            "colour": "#FFAF73",
+            "finish": "glow",
+            "intensity": 28
+          },
+          "side-rails": {
+            "colour": "#FFE768",
+            "finish": "glow",
+            "intensity": 33
+          },
+          "control-wells": {
+            "colour": "#A7F7D8",
+            "finish": "glow",
+            "intensity": 21
+          }
+        },
+        "defaultEnabled": false,
+        "reducedMotion": "static",
+        "scope": "all",
+        "colourBinding": "fixed",
+        "noRuntimeAnimation": true
+      },
+      "handheld": {
+        "id": "c08-sunbeam-social-handheld",
+        "chassis": "#FFF0A5",
+        "secondary": "#F7A75C",
+        "bezel": "#51401C",
+        "glass": "#191924",
+        "button": "#51401C",
+        "accent": "#FFE2A4",
+        "onChassis": "#000000",
+        "onButton": "#FFFFFF",
+        "focus": "#78541A",
+        "patternId": "c08-sunbeam-social-pattern",
+        "stampId": "c08-sunbeam-social-stamp",
+        "finishId": "c08-sunbeam-social-finish",
+        "overlay": {
+          "shellPatternInk": "#AE7933",
+          "secondaryPatternInk": "#FFE2A4",
+          "shellStampInk": "#78541A",
+          "patternAlpha": 0.2,
+          "stampAlpha": 0.86,
+          "authoredRepeatDp": 68,
+          "patternId": "c08-sunbeam-social-pattern",
+          "stampId": "c08-sunbeam-social-stamp",
+          "surfaceZones": [
+            "unobstructed hardware chassis",
+            "existing cartridge shell",
+            "optional banner trim"
+          ],
+          "preserveOriginalCartGeometry": true
+        },
+        "detailColours": {
+          "hardwareInlay": "#78541A",
+          "brandSurround": "#78541A",
+          "brandLettering": "#000000",
+          "engravingInk": "#78541A",
+          "patternInk": "#AE7933",
+          "screenTrim": "#78541A",
+          "controlOutline": "#FACA9D",
+          "cartDetailInk": "#78541A"
+        }
+      },
+      "cartridge": {
+        "id": "c08-sunbeam-social-cartridge",
+        "shell": "#FFF0A5",
+        "spine": "#F7A75C",
+        "labelField": "#FFFBEA",
+        "titleText": "#000000",
+        "accent": "#FFE2A4",
+        "patternId": "c08-sunbeam-social-pattern",
+        "stampId": "c08-sunbeam-social-stamp",
+        "finishId": "c08-sunbeam-social-finish",
+        "overlay": {
+          "shellPatternInk": "#AE7933",
+          "secondaryPatternInk": "#FFE2A4",
+          "shellStampInk": "#78541A",
+          "patternAlpha": 0.2,
+          "stampAlpha": 0.86,
+          "authoredRepeatDp": 68,
+          "patternId": "c08-sunbeam-social-pattern",
+          "stampId": "c08-sunbeam-social-stamp",
+          "surfaceZones": [
+            "unobstructed hardware chassis",
+            "existing cartridge shell",
+            "optional banner trim"
+          ],
+          "preserveOriginalCartGeometry": true
+        },
+        "detailColours": {
+          "cartDetailInk": "#78541A",
+          "engravingInk": "#78541A",
+          "patternInk": "#AE7933"
+        }
+      },
+      "shelf": {
+        "id": "c08-sunbeam-social-shelf-recipe",
+        "roomBackdrop": "#FFFBEA",
+        "shelfBackboard": "#F8EDC3",
+        "shelfDeck": "#FCEEB4",
+        "shelfLip": "#F7A75C",
+        "shelfGroove": "#725529",
+        "edgeHighlight": "#78541A",
+        "shelfShadow": "#B2A47D",
+        "sectionDivider": "#78541A",
+        "vacantCell": "#F8EDC3",
+        "sectionText": "#000000",
+        "focusOutline": "#78541A",
+        "interactionAccent": "#78541A",
+        "bannerId": "c08-sunbeam-social-shelf"
+      },
+      "application": {
+        "id": "c08-sunbeam-social-application",
+        "background": "#FFFBEA",
+        "surface": "#F8EDC3",
+        "surfaceVariant": "#FBEEB8",
+        "onBackground": "#000000",
+        "onSurface": "#000000",
+        "primary": "#78541A",
+        "onPrimary": "#FFFFFF",
+        "outline": "#78541A"
+      }
+    },
+    {
+      "id": "c08-fairy-garden",
+      "title": "Fairy Garden",
+      "category": "Bright Editions",
+      "lighting": {
+        "id": "c08-fairy-garden-light",
+        "title": "Fairy Garden lighting",
+        "mode": "static",
+        "colour": "#A5FFBB",
+        "intensity": 33,
+        "finish": "glow",
+        "zones": [
+          "shelf-rail",
+          "ambient",
+          "cartridge-edge",
+          "screen",
+          "side-rails",
+          "control-wells"
+        ],
+        "zoneOverrides": {
+          "shelf-rail": {
+            "colour": "#A5FFBB",
+            "finish": "glow",
+            "intensity": 33,
+            "layout": "uniform"
+          },
+          "ambient": {
+            "colour": "#FCA9DE",
+            "finish": "glow",
+            "intensity": 18
+          },
+          "cartridge-edge": {
+            "colour": "#FFF3A9",
+            "finish": "solid",
+            "intensity": 21
+          },
+          "screen": {
+            "colour": "#FCA9DE",
+            "finish": "glow",
+            "intensity": 28
+          },
+          "side-rails": {
+            "colour": "#A5FFBB",
+            "finish": "glow",
+            "intensity": 33
+          },
+          "control-wells": {
+            "colour": "#FFF3A9",
+            "finish": "glow",
+            "intensity": 21
+          }
+        },
+        "defaultEnabled": false,
+        "reducedMotion": "static",
+        "scope": "all",
+        "colourBinding": "fixed",
+        "noRuntimeAnimation": true
+      },
+      "handheld": {
+        "id": "c08-fairy-garden-handheld",
+        "chassis": "#D2F5D4",
+        "secondary": "#79B69D",
+        "bezel": "#234B3E",
+        "glass": "#191924",
+        "button": "#234B3E",
+        "accent": "#F8C6E7",
+        "onChassis": "#000000",
+        "onButton": "#FFFFFF",
+        "focus": "#346D56",
+        "patternId": "c08-fairy-garden-pattern",
+        "stampId": "c08-fairy-garden-stamp",
+        "finishId": "c08-fairy-garden-finish",
+        "overlay": {
+          "shellPatternInk": "#5B9F78",
+          "secondaryPatternInk": "#F8C6E7",
+          "shellStampInk": "#346D56",
+          "patternAlpha": 0.2,
+          "stampAlpha": 0.86,
+          "authoredRepeatDp": 68,
+          "patternId": "c08-fairy-garden-pattern",
+          "stampId": "c08-fairy-garden-stamp",
+          "surfaceZones": [
+            "unobstructed hardware chassis",
+            "existing cartridge shell",
+            "optional banner trim"
+          ],
+          "preserveOriginalCartGeometry": true
+        },
+        "detailColours": {
+          "hardwareInlay": "#346D56",
+          "brandSurround": "#346D56",
+          "brandLettering": "#000000",
+          "engravingInk": "#346D56",
+          "patternInk": "#5B9F78",
+          "screenTrim": "#346D56",
+          "controlOutline": "#AFD3C4",
+          "cartDetailInk": "#346D56"
+        }
+      },
+      "cartridge": {
+        "id": "c08-fairy-garden-cartridge",
+        "shell": "#D2F5D4",
+        "spine": "#79B69D",
+        "labelField": "#F2FFF2",
+        "titleText": "#000000",
+        "accent": "#F8C6E7",
+        "patternId": "c08-fairy-garden-pattern",
+        "stampId": "c08-fairy-garden-stamp",
+        "finishId": "c08-fairy-garden-finish",
+        "overlay": {
+          "shellPatternInk": "#5B9F78",
+          "secondaryPatternInk": "#F8C6E7",
+          "shellStampInk": "#346D56",
+          "patternAlpha": 0.2,
+          "stampAlpha": 0.86,
+          "authoredRepeatDp": 68,
+          "patternId": "c08-fairy-garden-pattern",
+          "stampId": "c08-fairy-garden-stamp",
+          "surfaceZones": [
+            "unobstructed hardware chassis",
+            "existing cartridge shell",
+            "optional banner trim"
+          ],
+          "preserveOriginalCartGeometry": true
+        },
+        "detailColours": {
+          "cartDetailInk": "#346D56",
+          "engravingInk": "#346D56",
+          "patternInk": "#5B9F78"
+        }
+      },
+      "shelf": {
+        "id": "c08-fairy-garden-shelf-recipe",
+        "roomBackdrop": "#F2FFF2",
+        "shelfBackboard": "#E0F1D8",
+        "shelfDeck": "#D9F3D6",
+        "shelfLip": "#79B69D",
+        "shelfGroove": "#346051",
+        "edgeHighlight": "#346D56",
+        "shelfShadow": "#91AB97",
+        "sectionDivider": "#346D56",
+        "vacantCell": "#E0F1D8",
+        "sectionText": "#000000",
+        "focusOutline": "#346D56",
+        "interactionAccent": "#346D56",
+        "bannerId": "c08-fairy-garden-shelf"
+      },
+      "application": {
+        "id": "c08-fairy-garden-application",
+        "background": "#F2FFF2",
+        "surface": "#E0F1D8",
+        "surfaceVariant": "#DBF2D7",
+        "onBackground": "#000000",
+        "onSurface": "#000000",
+        "primary": "#346D56",
+        "onPrimary": "#FFFFFF",
+        "outline": "#346D56"
+      }
+    },
+    {
+      "id": "c08-neon-hearts",
+      "title": "Neon Hearts",
+      "category": "Bright Editions",
+      "lighting": {
+        "id": "c08-neon-hearts-light",
+        "title": "Neon Hearts lighting",
+        "mode": "static",
+        "colour": "#FF37B8",
+        "intensity": 42,
+        "finish": "neon",
+        "zones": [
+          "shelf-rail",
+          "ambient",
+          "cartridge-edge",
+          "screen",
+          "side-rails",
+          "control-wells"
+        ],
+        "zoneOverrides": {
+          "shelf-rail": {
+            "colour": "#FF37B8",
+            "finish": "neon",
+            "intensity": 42,
+            "layout": "split",
+            "secondaryColour": "#6AFEE9"
+          },
+          "ambient": {
+            "colour": "#6AFEE9",
+            "finish": "glow",
+            "intensity": 23
+          },
+          "cartridge-edge": {
+            "colour": "#B482FF",
+            "finish": "solid",
+            "intensity": 26
+          },
+          "screen": {
+            "colour": "#6AFEE9",
+            "finish": "neon",
+            "intensity": 36
+          },
+          "side-rails": {
+            "colour": "#FF37B8",
+            "finish": "neon",
+            "intensity": 42
+          },
+          "control-wells": {
+            "colour": "#B482FF",
+            "finish": "glow",
+            "intensity": 27
+          }
+        },
+        "defaultEnabled": false,
+        "reducedMotion": "static",
+        "scope": "all",
+        "colourBinding": "fixed",
+        "noRuntimeAnimation": true
+      },
+      "handheld": {
+        "id": "c08-neon-hearts-handheld",
+        "chassis": "#FF8CCD",
+        "secondary": "#6843A7",
+        "bezel": "#2C184F",
+        "glass": "#191924",
+        "button": "#2C184F",
+        "accent": "#A5FFE9",
+        "onChassis": "#000000",
+        "onButton": "#FFFFFF",
+        "focus": "#74268D",
+        "patternId": "c08-neon-hearts-pattern",
+        "stampId": "c08-neon-hearts-stamp",
+        "finishId": "c08-neon-hearts-finish",
+        "overlay": {
+          "shellPatternInk": "#A73591",
+          "secondaryPatternInk": "#A5FFE9",
+          "shellStampInk": "#74268D",
+          "patternAlpha": 0.2,
+          "stampAlpha": 0.86,
+          "authoredRepeatDp": 68,
+          "patternId": "c08-neon-hearts-pattern",
+          "stampId": "c08-neon-hearts-stamp",
+          "surfaceZones": [
+            "unobstructed hardware chassis",
+            "existing cartridge shell",
+            "optional banner trim"
+          ],
+          "preserveOriginalCartGeometry": true
+        },
+        "detailColours": {
+          "hardwareInlay": "#74268D",
+          "brandSurround": "#74268D",
+          "brandLettering": "#FFFFFF",
+          "engravingInk": "#74268D",
+          "patternInk": "#A73591",
+          "screenTrim": "#74268D",
+          "controlOutline": "#A48ECA",
+          "cartDetailInk": "#74268D"
+        }
+      },
+      "cartridge": {
+        "id": "c08-neon-hearts-cartridge",
+        "shell": "#FF8CCD",
+        "spine": "#6843A7",
+        "labelField": "#FFF0FA",
+        "titleText": "#000000",
+        "accent": "#A5FFE9",
+        "patternId": "c08-neon-hearts-pattern",
+        "stampId": "c08-neon-hearts-stamp",
+        "finishId": "c08-neon-hearts-finish",
+        "overlay": {
+          "shellPatternInk": "#A73591",
+          "secondaryPatternInk": "#A5FFE9",
+          "shellStampInk": "#74268D",
+          "patternAlpha": 0.2,
+          "stampAlpha": 0.86,
+          "authoredRepeatDp": 68,
+          "patternId": "c08-neon-hearts-pattern",
+          "stampId": "c08-neon-hearts-stamp",
+          "surfaceZones": [
+            "unobstructed hardware chassis",
+            "existing cartridge shell",
+            "optional banner trim"
+          ],
+          "preserveOriginalCartGeometry": true
+        },
+        "detailColours": {
+          "cartDetailInk": "#74268D",
+          "engravingInk": "#74268D",
+          "patternInk": "#A73591"
+        }
+      },
+      "shelf": {
+        "id": "c08-neon-hearts-shelf-recipe",
+        "roomBackdrop": "#FFF0FA",
+        "shelfBackboard": "#F2C9EC",
+        "shelfDeck": "#F8AADC",
+        "shelfLip": "#6843A7",
+        "shelfGroove": "#382161",
+        "edgeHighlight": "#74268D",
+        "shelfShadow": "#9F7FAA",
+        "sectionDivider": "#74268D",
+        "vacantCell": "#F2C9EC",
+        "sectionText": "#000000",
+        "focusOutline": "#74268D",
+        "interactionAccent": "#74268D",
+        "bannerId": "c08-neon-hearts-shelf"
+      },
+      "application": {
+        "id": "c08-neon-hearts-application",
+        "background": "#FFF0FA",
+        "surface": "#F2C9EC",
+        "surfaceVariant": "#F7B3E1",
+        "onBackground": "#000000",
+        "onSurface": "#000000",
+        "primary": "#74268D",
+        "onPrimary": "#FFFFFF",
+        "outline": "#74268D"
+      }
+    },
+    {
+      "id": "c08-starlight-stage",
+      "title": "Starlight Stage",
+      "category": "Bright Editions",
+      "lighting": {
+        "id": "c08-starlight-stage-light",
+        "title": "Starlight Stage lighting",
+        "mode": "static",
+        "colour": "#A775FF",
+        "intensity": 42,
+        "finish": "neon",
+        "zones": [
+          "shelf-rail",
+          "ambient",
+          "cartridge-edge",
+          "screen",
+          "side-rails",
+          "control-wells"
+        ],
+        "zoneOverrides": {
+          "shelf-rail": {
+            "colour": "#A775FF",
+            "finish": "neon",
+            "intensity": 42,
+            "layout": "alternating-rows",
+            "secondaryColour": "#FF77CC"
+          },
+          "ambient": {
+            "colour": "#FF77CC",
+            "finish": "glow",
+            "intensity": 23
+          },
+          "cartridge-edge": {
+            "colour": "#75E8FF",
+            "finish": "solid",
+            "intensity": 26
+          },
+          "screen": {
+            "colour": "#FF77CC",
+            "finish": "neon",
+            "intensity": 36
+          },
+          "side-rails": {
+            "colour": "#A775FF",
+            "finish": "neon",
+            "intensity": 42
+          },
+          "control-wells": {
+            "colour": "#75E8FF",
+            "finish": "glow",
+            "intensity": 27
+          }
+        },
+        "defaultEnabled": false,
+        "reducedMotion": "static",
+        "scope": "all",
+        "colourBinding": "fixed",
+        "noRuntimeAnimation": true
+      },
+      "handheld": {
+        "id": "c08-starlight-stage-handheld",
+        "chassis": "#C9B9FF",
+        "secondary": "#EA61AF",
+        "bezel": "#311D60",
+        "glass": "#191924",
+        "button": "#311D60",
+        "accent": "#FDF0AD",
+        "onChassis": "#000000",
+        "onButton": "#FFFFFF",
+        "focus": "#6343A5",
+        "patternId": "c08-starlight-stage-pattern",
+        "stampId": "c08-starlight-stage-stamp",
+        "finishId": "c08-starlight-stage-finish",
+        "overlay": {
+          "shellPatternInk": "#8261AD",
+          "secondaryPatternInk": "#FDF0AD",
+          "shellStampInk": "#6343A5",
+          "patternAlpha": 0.2,
+          "stampAlpha": 0.86,
+          "authoredRepeatDp": 68,
+          "patternId": "c08-starlight-stage-pattern",
+          "stampId": "c08-starlight-stage-stamp",
+          "surfaceZones": [
+            "unobstructed hardware chassis",
+            "existing cartridge shell",
+            "optional banner trim"
+          ],
+          "preserveOriginalCartGeometry": true
+        },
+        "detailColours": {
+          "hardwareInlay": "#6343A5",
+          "brandSurround": "#6343A5",
+          "brandLettering": "#000000",
+          "engravingInk": "#6343A5",
+          "patternInk": "#8261AD",
+          "screenTrim": "#6343A5",
+          "controlOutline": "#F2A0CF",
+          "cartDetailInk": "#6343A5"
+        }
+      },
+      "cartridge": {
+        "id": "c08-starlight-stage-cartridge",
+        "shell": "#C9B9FF",
+        "spine": "#EA61AF",
+        "labelField": "#F5F0FF",
+        "titleText": "#000000",
+        "accent": "#FDF0AD",
+        "patternId": "c08-starlight-stage-pattern",
+        "stampId": "c08-starlight-stage-stamp",
+        "finishId": "c08-starlight-stage-finish",
+        "overlay": {
+          "shellPatternInk": "#8261AD",
+          "secondaryPatternInk": "#FDF0AD",
+          "shellStampInk": "#6343A5",
+          "patternAlpha": 0.2,
+          "stampAlpha": 0.86,
+          "authoredRepeatDp": 68,
+          "patternId": "c08-starlight-stage-pattern",
+          "stampId": "c08-starlight-stage-stamp",
+          "surfaceZones": [
+            "unobstructed hardware chassis",
+            "existing cartridge shell",
+            "optional banner trim"
+          ],
+          "preserveOriginalCartGeometry": true
+        },
+        "detailColours": {
+          "cartDetailInk": "#6343A5",
+          "engravingInk": "#6343A5",
+          "patternInk": "#8261AD"
+        }
+      },
+      "shelf": {
+        "id": "c08-starlight-stage-shelf-recipe",
+        "roomBackdrop": "#F5F0FF",
+        "shelfBackboard": "#E7D7FA",
+        "shelfDeck": "#D8C8FC",
+        "shelfLip": "#EA61AF",
+        "shelfGroove": "#562B70",
+        "edgeHighlight": "#6343A5",
+        "shelfShadow": "#9B89B9",
+        "sectionDivider": "#6343A5",
+        "vacantCell": "#E7D7FA",
+        "sectionText": "#000000",
+        "focusOutline": "#6343A5",
+        "interactionAccent": "#6343A5",
+        "bannerId": "c08-starlight-stage-shelf"
+      },
+      "application": {
+        "id": "c08-starlight-stage-application",
+        "background": "#F5F0FF",
+        "surface": "#E7D7FA",
+        "surfaceVariant": "#DCCCFC",
+        "onBackground": "#000000",
+        "onSurface": "#000000",
+        "primary": "#6343A5",
+        "onPrimary": "#FFFFFF",
+        "outline": "#6343A5"
+      }
+    }
+  ]
+}

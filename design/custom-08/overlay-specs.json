@@ -1,0 +1,210 @@
+{
+  "schemaVersion": 1,
+  "scope": "Collection-specific overlays; original geometry preserved",
+  "overlays": [
+    {
+      "collectionId": "c08-petal-circuit",
+      "shellPatternInk": "#B14D79",
+      "secondaryPatternInk": "#FCE4BD",
+      "shellStampInk": "#9D3969",
+      "patternAlpha": 0.2,
+      "stampAlpha": 0.86,
+      "authoredRepeatDp": 68,
+      "patternId": "c08-petal-circuit-pattern",
+      "stampId": "c08-petal-circuit-stamp",
+      "surfaceZones": [
+        "unobstructed hardware chassis",
+        "existing cartridge shell",
+        "optional banner trim"
+      ],
+      "preserveOriginalCartGeometry": true
+    },
+    {
+      "collectionId": "c08-ribbon-tempo",
+      "shellPatternInk": "#8862B8",
+      "secondaryPatternInk": "#FBB3EC",
+      "shellStampInk": "#6941A7",
+      "patternAlpha": 0.2,
+      "stampAlpha": 0.86,
+      "authoredRepeatDp": 68,
+      "patternId": "c08-ribbon-tempo-pattern",
+      "stampId": "c08-ribbon-tempo-stamp",
+      "surfaceZones": [
+        "unobstructed hardware chassis",
+        "existing cartridge shell",
+        "optional banner trim"
+      ],
+      "preserveOriginalCartGeometry": true
+    },
+    {
+      "collectionId": "c08-moon-prism",
+      "shellPatternInk": "#8C79B0",
+      "secondaryPatternInk": "#FFD27C",
+      "shellStampInk": "#60439F",
+      "patternAlpha": 0.2,
+      "stampAlpha": 0.86,
+      "authoredRepeatDp": 68,
+      "patternId": "c08-moon-prism-pattern",
+      "stampId": "c08-moon-prism-stamp",
+      "surfaceZones": [
+        "unobstructed hardware chassis",
+        "existing cartridge shell",
+        "optional banner trim"
+      ],
+      "preserveOriginalCartGeometry": true
+    },
+    {
+      "collectionId": "c08-sweet-quest",
+      "shellPatternInk": "#BF5484",
+      "secondaryPatternInk": "#F4A9D1",
+      "shellStampInk": "#9E3865",
+      "patternAlpha": 0.2,
+      "stampAlpha": 0.86,
+      "authoredRepeatDp": 68,
+      "patternId": "c08-sweet-quest-pattern",
+      "stampId": "c08-sweet-quest-stamp",
+      "surfaceZones": [
+        "unobstructed hardware chassis",
+        "existing cartridge shell",
+        "optional banner trim"
+      ],
+      "preserveOriginalCartGeometry": true
+    },
+    {
+      "collectionId": "c08-mermaid-cove",
+      "shellPatternInk": "#368799",
+      "secondaryPatternInk": "#FBD6E5",
+      "shellStampInk": "#256C7C",
+      "patternAlpha": 0.2,
+      "stampAlpha": 0.86,
+      "authoredRepeatDp": 68,
+      "patternId": "c08-mermaid-cove-pattern",
+      "stampId": "c08-mermaid-cove-stamp",
+      "surfaceZones": [
+        "unobstructed hardware chassis",
+        "existing cartridge shell",
+        "optional banner trim"
+      ],
+      "preserveOriginalCartGeometry": true
+    },
+    {
+      "collectionId": "c08-peach-court",
+      "shellPatternInk": "#B56852",
+      "secondaryPatternInk": "#FFE68D",
+      "shellStampInk": "#9D4A45",
+      "patternAlpha": 0.2,
+      "stampAlpha": 0.86,
+      "authoredRepeatDp": 68,
+      "patternId": "c08-peach-court-pattern",
+      "stampId": "c08-peach-court-stamp",
+      "surfaceZones": [
+        "unobstructed hardware chassis",
+        "existing cartridge shell",
+        "optional banner trim"
+      ],
+      "preserveOriginalCartGeometry": true
+    },
+    {
+      "collectionId": "c08-strawberry-sprint",
+      "shellPatternInk": "#A52B56",
+      "secondaryPatternInk": "#FFF0A2",
+      "shellStampInk": "#891F48",
+      "patternAlpha": 0.2,
+      "stampAlpha": 0.86,
+      "authoredRepeatDp": 68,
+      "patternId": "c08-strawberry-sprint-pattern",
+      "stampId": "c08-strawberry-sprint-stamp",
+      "surfaceZones": [
+        "unobstructed hardware chassis",
+        "existing cartridge shell",
+        "optional banner trim"
+      ],
+      "preserveOriginalCartGeometry": true
+    },
+    {
+      "collectionId": "c08-glitter-arena",
+      "shellPatternInk": "#A24C87",
+      "secondaryPatternInk": "#FFDA85",
+      "shellStampInk": "#7C2366",
+      "patternAlpha": 0.2,
+      "stampAlpha": 0.86,
+      "authoredRepeatDp": 68,
+      "patternId": "c08-glitter-arena-pattern",
+      "stampId": "c08-glitter-arena-stamp",
+      "surfaceZones": [
+        "unobstructed hardware chassis",
+        "existing cartridge shell",
+        "optional banner trim"
+      ],
+      "preserveOriginalCartGeometry": true
+    },
+    {
+      "collectionId": "c08-sunbeam-social",
+      "shellPatternInk": "#AE7933",
+      "secondaryPatternInk": "#FFE2A4",
+      "shellStampInk": "#78541A",
+      "patternAlpha": 0.2,
+      "stampAlpha": 0.86,
+      "authoredRepeatDp": 68,
+      "patternId": "c08-sunbeam-social-pattern",
+      "stampId": "c08-sunbeam-social-stamp",
+      "surfaceZones": [
+        "unobstructed hardware chassis",
+        "existing cartridge shell",
+        "optional banner trim"
+      ],
+      "preserveOriginalCartGeometry": true
+    },
+    {
+      "collectionId": "c08-fairy-garden",
+      "shellPatternInk": "#5B9F78",
+      "secondaryPatternInk": "#F8C6E7",
+      "shellStampInk": "#346D56",
+      "patternAlpha": 0.2,
+      "stampAlpha": 0.86,
+      "authoredRepeatDp": 68,
+      "patternId": "c08-fairy-garden-pattern",
+      "stampId": "c08-fairy-garden-stamp",
+      "surfaceZones": [
+        "unobstructed hardware chassis",
+        "existing cartridge shell",
+        "optional banner trim"
+      ],
+      "preserveOriginalCartGeometry": true
+    },
+    {
+      "collectionId": "c08-neon-hearts",
+      "shellPatternInk": "#A73591",
+      "secondaryPatternInk": "#A5FFE9",
+      "shellStampInk": "#74268D",
+      "patternAlpha": 0.2,
+      "stampAlpha": 0.86,
+      "authoredRepeatDp": 68,
+      "patternId": "c08-neon-hearts-pattern",
+      "stampId": "c08-neon-hearts-stamp",
+      "surfaceZones": [
+        "unobstructed hardware chassis",
+        "existing cartridge shell",
+        "optional banner trim"
+      ],
+      "preserveOriginalCartGeometry": true
+    },
+    {
+      "collectionId": "c08-starlight-stage",
+      "shellPatternInk": "#8261AD",
+      "secondaryPatternInk": "#FDF0AD",
+      "shellStampInk": "#6343A5",
+      "patternAlpha": 0.2,
+      "stampAlpha": 0.86,
+      "authoredRepeatDp": 68,
+      "patternId": "c08-starlight-stage-pattern",
+      "stampId": "c08-starlight-stage-stamp",
+      "surfaceZones": [
+        "unobstructed hardware chassis",
+        "existing cartridge shell",
+        "optional banner trim"
+      ],
+      "preserveOriginalCartGeometry": true
+    }
+  ]
+}
