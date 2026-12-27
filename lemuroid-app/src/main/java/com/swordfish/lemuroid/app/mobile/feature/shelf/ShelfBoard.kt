@@ -80,6 +80,7 @@ import com.swordfish.lemuroid.app.gemrating.GemShelfPresentation
 import com.swordfish.lemuroid.app.mobile.feature.game.rememberShelfGripArcBadges
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.CartridgeViewport
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.LocalCartridgeGeometry
+import com.swordfish.lemuroid.app.mobile.shared.compose.ui.ProductType
 import com.swordfish.lemuroid.app.shared.input.PhysicalControllerInput.Control
 import com.swordfish.lemuroid.lib.library.db.entity.Game
 import kotlinx.coroutines.Dispatchers
@@ -563,9 +564,7 @@ fun ShelfBoard(
                                         Modifier.weight(1f),
                                         color = readableColor(colors.sectionText, listOf(colors.roomBackdrop), 4.5f),
                                         style =
-                                            layout.appearance.lettering[TypeArea.Sections].style(
-                                                MaterialTheme.typography.titleMedium,
-                                            ),
+                                            ProductType(layout.appearance.lettering).nameplate,
                                     )
                                 }
                                 if (arrange && layout.sections.size > 1) {

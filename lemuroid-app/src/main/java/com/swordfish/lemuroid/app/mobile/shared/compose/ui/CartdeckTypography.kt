@@ -1,6 +1,7 @@
 package com.swordfish.lemuroid.app.mobile.shared.compose.ui
 
 import androidx.compose.material3.Typography
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
@@ -8,6 +9,8 @@ import androidx.compose.ui.text.font.FontSynthesis
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import com.swordfish.lemuroid.R
+import com.swordfish.lemuroid.app.mobile.feature.shelf.TypeArea
+import com.swordfish.lemuroid.app.mobile.feature.shelf.WorkshopType
 
 // Adobe Source Sans 3, unmodified static faces under SIL OFL 1.1.
 internal val CartdeckFontFamily =
@@ -64,3 +67,40 @@ internal val CartdeckTypography =
             labelSmall = base.labelSmall.copy(fontFamily = CartdeckFontFamily, fontSize = 12.sp, lineHeight = 16.sp),
         )
     }
+
+// Resolve each editable role from the original font, never from a style that
+// already inherited another role. The same mapping drives drafts and saved designs.
+internal class ProductType(private val settings: WorkshopType) {
+    private val original = CartdeckTypography
+    private val heading = settings[TypeArea.Headings]
+    val theme get() =
+        original.copy(
+            displayLarge = heading.style(original.displayLarge),
+            displayMedium = heading.style(original.displayMedium),
+            displaySmall = heading.style(original.displaySmall),
+            headlineLarge = heading.style(original.headlineLarge),
+            headlineMedium = heading.style(original.headlineMedium),
+            headlineSmall = heading.style(original.headlineSmall),
+            titleLarge = heading.style(original.titleLarge),
+            titleMedium = heading.style(original.titleMedium),
+            titleSmall = heading.style(original.titleSmall),
+            labelLarge = heading.style(original.labelLarge),
+            labelMedium = heading.style(original.labelMedium),
+            labelSmall = heading.style(original.labelSmall),
+        )
+    val section get() = settings[TypeArea.Sections].style(original.labelLarge)
+    val nameplate get() = settings[TypeArea.Sections].style(original.titleMedium)
+    val player get() = settings[TypeArea.Player].style(original.titleLarge)
+    val profileControl get() = settings[TypeArea.Player].style(original.labelLarge)
+    val spine get() = settings[TypeArea.Labels].style(original.labelLarge.copy(fontWeight = FontWeight.SemiBold))
+    val face get() = settings[TypeArea.Labels].style(original.labelSmall.copy(fontWeight = FontWeight.SemiBold))
+
+    companion object {
+        fun product(
+            theme: Typography,
+            compact: Boolean,
+        ): TextStyle = if (compact) theme.titleLarge.copy(fontSize = 20.sp, lineHeight = 24.sp) else theme.titleLarge
+
+        fun navigation(theme: Typography) = theme.labelSmall.copy(fontSize = 10.sp, lineHeight = 12.sp)
+    }
+}

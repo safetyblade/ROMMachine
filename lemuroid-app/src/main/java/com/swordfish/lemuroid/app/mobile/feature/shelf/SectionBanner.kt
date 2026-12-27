@@ -38,6 +38,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import com.swordfish.lemuroid.app.mobile.shared.compose.ui.ProductType
 
 private val accents =
     mapOf(
@@ -142,9 +143,7 @@ internal fun SectionBanner(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             style =
-                LocalShelfAppearance.current.lettering[TypeArea.Sections].style(
-                    MaterialTheme.typography.labelLarge,
-                ),
+                ProductType(LocalShelfAppearance.current.lettering).section,
         )
         if (selected) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(3.dp).background(scheme.primary))
     }

@@ -5,7 +5,9 @@ import android.content.SharedPreferences
 import android.net.Uri
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -14,6 +16,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -27,6 +33,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -37,6 +45,11 @@ import com.swordfish.lemuroid.app.gemrating.GemRatingLocalStore
 import com.swordfish.lemuroid.app.gemrating.PlayerActivityService
 import com.swordfish.lemuroid.app.mobile.feature.cartvault.VaultVisibility
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.DisplaySettingsScreen
+import com.swordfish.lemuroid.app.mobile.feature.shelf.CartdeckBannerCatalogue
+import com.swordfish.lemuroid.app.mobile.feature.shelf.LocalShelfAppearance
+import com.swordfish.lemuroid.app.mobile.feature.shelf.PlayerBannerCard
+import com.swordfish.lemuroid.app.mobile.feature.shelf.StudioDestination
+import com.swordfish.lemuroid.app.mobile.shared.compose.ui.ProductType
 import com.swordfish.lemuroid.app.shared.cartvault.CartVaultConsoleScreen
 import com.swordfish.lemuroid.app.shared.cartvault.CartVaultConsoleScreenCore
 import com.swordfish.lemuroid.app.shared.cartvault.CartVaultManager
@@ -990,7 +1003,7 @@ internal fun ProfileManagerDestination(
                             val current = selectedTab == tab
                             val palette = androidx.compose.material3.MaterialTheme.colorScheme
                             androidx.compose.material3.OutlinedButton(
-                                modifier = Modifier.weight(1f),
+                                modifier = Modifier.weight(1f).semantics { selected = current },
                                 onClick = {
                                     editProfileName = false
                                     showMyProfile = false
@@ -1219,47 +1232,81 @@ internal fun ProfileManagerDestination(
                         },
                     ) { Text("Back") }
                 } else if (selectedTab == ProfileSurfaceTab.PLAYERS) {
-                    // DEDICATED PLAYER SELECTION SURFACE (B1)
-                    val currentDisplayName = activeProfile?.displayName ?: "Owner"
                     val currentKind = activeProfile?.kind ?: ProfileKind.MANAGER
-                    val activeAppearance = com.swordfish.lemuroid.app.mobile.feature.shelf.LocalShelfAppearance.current
+                    val activeAppearance = LocalShelfAppearance.current
+                    val palette = MaterialTheme.colorScheme
                     val role =
                         when (currentKind) {
-                            ProfileKind.MANAGER -> "Owner · Manager · Original saves"
+                            ProfileKind.MANAGER -> "Owner · Original saves"
                             ProfileKind.JUNIOR -> "JUNIOR Playroom · Approved games"
                             ProfileKind.STANDARD -> "Standard player · Separate saves where supported"
                         }
-                    Text("Current player", style = androidx.compose.material3.MaterialTheme.typography.titleMedium)
-                    com.swordfish.lemuroid.app.mobile.feature.shelf.PlayerBannerCard(
-                        banner =
-                            com.swordfish.lemuroid.app.mobile.feature.shelf.CartdeckBannerCatalogue.byId(
-                                activeAppearance.bannerId,
-                            ),
-                        playerName = currentDisplayName,
-                        identity = CartProfileIdentity.forProfile(activeProfile),
-                        subtitle = role,
-                        highContrast = activeAppearance.highContrast,
-                    )
-                    if (!inJuniorSession) {
-                        androidx.compose.material3.OutlinedButton(
-                            modifier = Modifier.fillMaxWidth(),
-                            onClick = { showMyProfile = true },
-                        ) { Text("My profile") }
+                    val identity: @Composable () -> Unit = {
+                        PlayerBannerCard(
+                            banner = CartdeckBannerCatalogue.byId(activeAppearance.bannerId),
+                            playerName = activeProfile?.displayName ?: "Owner",
+                            identity = CartProfileIdentity.forProfile(activeProfile),
+                            subtitle = role,
+                            highContrast = activeAppearance.highContrast,
+                        )
                     }
-                    if (!inJuniorSession) {
-                        androidx.compose.material3.Button(
-                            enabled = !busy,
-                            onClick = {
-                                if (mayAddIdentity) {
-                                    addingIdentity = true
-                                    colourOnly = false
-                                    showIdentityJourney = true
+                    val actions: @Composable () -> Unit = {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            if (onOpenStudio != null || onAppearance != null) {
+                                Button(
+                                    enabled = !busy,
+                                    onClick = {
+                                        onOpenStudio?.invoke(StudioDestination.HOME) ?: onAppearance?.invoke()
+                                    },
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) { Text("Customisation Studio") }
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(
+                                    modifier = Modifier.weight(1f),
+                                    enabled = !busy,
+                                    onClick = { showMyProfile = true },
+                                ) { Text("My profile") }
+                                OutlinedButton(
+                                    modifier = Modifier.weight(1f),
+                                    enabled = !busy,
+                                    onClick = {
+                                        if (mayAddIdentity) {
+                                            addingIdentity = true
+                                            colourOnly = false
+                                            showIdentityJourney = true
+                                        } else {
+                                            selectedTab = ProfileSurfaceTab.MANAGE
+                                        }
+                                    },
+                                ) { Text("Add player") }
+                            }
+                        }
+                    }
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(20.dp),
+                        color = palette.surfaceContainer,
+                    ) {
+                        Column(Modifier.padding(gap), verticalArrangement = Arrangement.spacedBy(gap)) {
+                            Text("Current player", style = MaterialTheme.typography.titleMedium)
+                            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                                if (!inJuniorSession && maxWidth >= 560.dp) {
+                                    Row(
+                                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                                    ) {
+                                        Column(Modifier.weight(1.1f)) { identity() }
+                                        Column(Modifier.weight(1f)) { actions() }
+                                    }
                                 } else {
-                                    selectedTab = ProfileSurfaceTab.MANAGE
+                                    Column(verticalArrangement = Arrangement.spacedBy(gap)) {
+                                        identity()
+                                        if (!inJuniorSession) actions()
+                                    }
                                 }
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                        ) { Text("Add player") }
+                            }
+                        }
                     }
                     if (activeProfiles.isEmpty()) {
                         androidx.compose.material3.Surface(
@@ -1273,8 +1320,7 @@ internal fun ProfileManagerDestination(
                                     style = androidx.compose.material3.MaterialTheme.typography.titleMedium,
                                 )
                                 Text(
-                                    "You are playing as Owner. Create a JUNIOR or Standard player in " +
-                                        "Manage profiles to keep separate progress or set up a kid-safe Playroom.",
+                                    "Add a player or set up a JUNIOR Playroom with approved games.",
                                     style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
                                 )
                                 androidx.compose.material3.Button(
@@ -1287,7 +1333,13 @@ internal fun ProfileManagerDestination(
                         }
                     } else {
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            activeProfiles.forEach { profile ->
+                            if (activeProfiles.any { it.profileId != currentState.activeProfileId }) {
+                                Text("Switch player", style = MaterialTheme.typography.titleMedium)
+                            }
+                            activeProfiles.filter {
+                                it.profileId != currentState.activeProfileId ||
+                                    it.kind == ProfileKind.JUNIOR
+                            }.forEach { profile ->
                                 val isCurrent = profile.profileId == currentState.activeProfileId
                                 val approvedCount = allowlists[profile.profileId]?.size ?: 0
                                 val mutedInk =
@@ -1296,80 +1348,100 @@ internal fun ProfileManagerDestination(
                                     modifier = Modifier.fillMaxWidth(),
                                     shape = RoundedCornerShape(16.dp),
                                 ) {
-                                    androidx.compose.foundation.layout.Row(
-                                        modifier = Modifier.fillMaxWidth().padding(14.dp),
-                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                        verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
-                                    ) {
-                                        ProfileIdentityArtwork(
-                                            CartProfileIdentity.forProfile(profile),
-                                            "CARTY for ${profile.displayName}",
-                                            Modifier.size(72.dp),
-                                        )
-                                        Column(Modifier.weight(1f)) {
-                                            Text(
-                                                profile.displayName,
-                                                style = androidx.compose.material3.MaterialTheme.typography.titleMedium,
-                                            )
-                                            Text(
-                                                when (profile.kind) {
-                                                    ProfileKind.MANAGER -> "Owner · Manager"
-                                                    ProfileKind.JUNIOR -> "JUNIOR · $approvedCount approved"
-                                                    ProfileKind.STANDARD -> "Standard Player · Isolated saves"
-                                                },
-                                                style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
-                                                color = mutedInk,
-                                            )
-                                        }
-                                        when {
-                                            profile.kind == ProfileKind.JUNIOR -> {
-                                                androidx.compose.material3.Button(
-                                                    enabled = !busy,
-                                                    onClick = {
-                                                        if (isCurrent) {
-                                                            onEnterJuniorSession?.invoke()
-                                                            onOpenPlayroom()
-                                                        } else {
-                                                            applySwitch(profile.profileId, openPlayroomOnSuccess = true)
-                                                        }
-                                                    },
-                                                ) {
-                                                    Text(if (isCurrent) "Playroom" else "Enter JUNIOR")
+                                    BoxWithConstraints(Modifier.fillMaxWidth().padding(12.dp)) {
+                                        val stacked =
+                                            maxWidth < 420.dp ||
+                                                androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.3f
+                                        val switch: @Composable () -> Unit = {
+                                            when {
+                                                profile.kind == ProfileKind.JUNIOR -> {
+                                                    Button(
+                                                        modifier = if (stacked) Modifier.fillMaxWidth() else Modifier,
+                                                        enabled = !busy,
+                                                        onClick = {
+                                                            if (isCurrent) {
+                                                                onEnterJuniorSession?.invoke()
+                                                                onOpenPlayroom()
+                                                            } else {
+                                                                applySwitch(
+                                                                    profile.profileId,
+                                                                    openPlayroomOnSuccess = true,
+                                                                )
+                                                            }
+                                                        },
+                                                    ) {
+                                                        Text(if (isCurrent) "Playroom" else "Enter JUNIOR")
+                                                    }
+                                                }
+                                                !isCurrent -> {
+                                                    Button(
+                                                        modifier = if (stacked) Modifier.fillMaxWidth() else Modifier,
+                                                        enabled = !busy,
+                                                        onClick = {
+                                                            if (inJuniorSession && !managerVerified &&
+                                                                onAuthenticateJuniorExit == null
+                                                            ) {
+                                                                onVerifyManager()
+                                                            } else {
+                                                                applySwitch(
+                                                                    profile.profileId,
+                                                                    returnToShelfOnSuccess =
+                                                                        profile.kind == ProfileKind.MANAGER,
+                                                                )
+                                                            }
+                                                        },
+                                                    ) {
+                                                        Text(
+                                                            if (profile.kind == ProfileKind.MANAGER) {
+                                                                "Return to Owner"
+                                                            } else {
+                                                                "Switch"
+                                                            },
+                                                        )
+                                                    }
+                                                }
+                                                else -> {
+                                                    val primaryColor =
+                                                        androidx.compose.material3.MaterialTheme.colorScheme.primary
+                                                    val labelStyle =
+                                                        androidx.compose.material3.MaterialTheme.typography.labelLarge
+                                                    Text("Active", style = labelStyle, color = primaryColor)
                                                 }
                                             }
-                                            !isCurrent -> {
-                                                androidx.compose.material3.Button(
-                                                    enabled = !busy,
-                                                    onClick = {
-                                                        if (inJuniorSession && !managerVerified &&
-                                                            onAuthenticateJuniorExit == null
-                                                        ) {
-                                                            onVerifyManager()
-                                                        } else {
-                                                            applySwitch(
-                                                                profile.profileId,
-                                                                returnToShelfOnSuccess =
-                                                                    profile.kind == ProfileKind.MANAGER,
-                                                            )
-                                                        }
-                                                    },
-                                                ) {
+                                        }
+                                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                                            ) {
+                                                ProfileIdentityArtwork(
+                                                    CartProfileIdentity.forProfile(profile),
+                                                    "CARTY for ${profile.displayName}",
+                                                    Modifier.size(52.dp),
+                                                )
+                                                Column(Modifier.weight(1f)) {
                                                     Text(
-                                                        if (profile.kind == ProfileKind.MANAGER) {
-                                                            "Return to Owner"
-                                                        } else {
-                                                            "Switch"
+                                                        profile.displayName,
+                                                        style =
+                                                            ProductType(
+                                                                activeAppearance.lettering,
+                                                            ).profileControl,
+                                                    )
+                                                    Text(
+                                                        when (profile.kind) {
+                                                            ProfileKind.MANAGER -> "Owner · Manager"
+                                                            ProfileKind.JUNIOR -> "JUNIOR · $approvedCount approved"
+                                                            ProfileKind.STANDARD -> "Standard Player · Isolated saves"
                                                         },
+                                                        style = MaterialTheme.typography.bodySmall,
+                                                        color = mutedInk,
                                                     )
                                                 }
+
+                                                if (!stacked) switch()
                                             }
-                                            else -> {
-                                                val primaryColor =
-                                                    androidx.compose.material3.MaterialTheme.colorScheme.primary
-                                                val labelStyle =
-                                                    androidx.compose.material3.MaterialTheme.typography.labelLarge
-                                                Text("Active", style = labelStyle, color = primaryColor)
-                                            }
+                                            if (stacked) switch()
                                         }
                                     }
                                 }
@@ -1390,18 +1462,15 @@ internal fun ProfileManagerDestination(
                                 color = androidx.compose.material3.MaterialTheme.colorScheme.primary,
                             )
                             Text(
-                                "• Owner (Manager): Full console library, original saves, SafeSave, " +
-                                    "Storage Health, and JUNIOR setup.",
+                                "Owner manages the library, original saves, SafeSave, storage and JUNIOR access.",
                                 style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
                             )
                             Text(
-                                "• Standard Player: Independent saves on supported cartridge consoles " +
-                                    "(GB/GBC/GBA/NES/SNES/MD/N64/PS1/NDS). Cannot change Manager settings.",
+                                "Standard players have separate saves where supported and no manager access.",
                                 style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
                             )
                             Text(
-                                "• JUNIOR: Dedicated Playroom showing only approved cartridges with " +
-                                    "isolated saves and Manager-locked exit.",
+                                "JUNIOR shows approved cartridges with separate saves. A manager must approve exit.",
                                 style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
                             )
                         }
@@ -1415,13 +1484,13 @@ internal fun ProfileManagerDestination(
                     ) {
                         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Text(
-                                "Profile administration & JUNIOR setup",
+                                "Players and JUNIOR Playroom",
                                 style = androidx.compose.material3.MaterialTheme.typography.titleMedium,
                                 color = androidx.compose.material3.MaterialTheme.colorScheme.primary,
                             )
                             if (!managerVerified) {
                                 Text(
-                                    "Grown-Ups",
+                                    "Manager access",
                                     style = androidx.compose.material3.MaterialTheme.typography.titleLarge,
                                 )
                                 Text(

@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -35,6 +36,7 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import com.swordfish.lemuroid.app.mobile.feature.game.CartdeckConsoleShell
+import com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameMenuLink
 import com.swordfish.lemuroid.app.mobile.feature.main.LemuroidTopAppBar
 import com.swordfish.lemuroid.app.mobile.feature.main.MainNavigationBar
 import com.swordfish.lemuroid.app.mobile.feature.main.MainRoute
@@ -43,6 +45,7 @@ import com.swordfish.lemuroid.app.mobile.feature.product.CartdeckSafeSaveTheme
 import com.swordfish.lemuroid.app.mobile.feature.product.LocalSafeSavePalette
 import com.swordfish.lemuroid.app.mobile.feature.product.resolveSafeSavePalette
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.CartridgeLibraryTheme
+import com.swordfish.lemuroid.app.mobile.shared.compose.ui.ProductType
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.cartdeckEditionPreset
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.resolveCartdeckAppearance
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.resolveCartdeckEdition
@@ -576,6 +579,104 @@ class CustomisationStudioVerificationTest {
                 compose.onNodeWithText("Help").assertIsDisplayed()
             }
             capture("landscape-" + target.name).recycle()
+        }
+    }
+
+    @Test
+    fun independentTypeRoles() {
+        for (letter in Lettering.entries) {
+            val settings = WorkshopType(mapOf(TypeArea.Headings to letter))
+            val type = ProductType(settings)
+            val original = ProductType(WorkshopType())
+            check(type.theme.titleMedium == letter.style(original.theme.titleMedium))
+            check(type.theme.labelSmall == letter.style(original.theme.labelSmall))
+            check(type.face == original.face && type.spine == original.spine)
+            check(type.player == original.player && type.profileControl == original.profileControl)
+            check(type.section == original.section && type.nameplate == original.nameplate)
+            check(WorkshopType.read(org.json.JSONObject().put("typography", settings.json())) == settings)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w393dp-h852dp-port-xhdpi")
+    fun typePortrait() = typeMatrix("portrait", false)
+
+    @Test
+    @Config(qualifiers = "w852dp-h393dp-land-xhdpi")
+    fun typeLandscape() = typeMatrix("landscape", true)
+
+    private fun typeMatrix(
+        mode: String,
+        wide: Boolean,
+    ) {
+        val routes =
+            listOf(
+                MainRoute.HOME,
+                MainRoute.GEM,
+                MainRoute.CARTVAULT,
+                MainRoute.CARTLINK,
+                MainRoute.SAFESAVE,
+                MainRoute.SETTINGS,
+            )
+        val route = androidx.compose.runtime.mutableStateOf(routes.first())
+        val face = androidx.compose.runtime.mutableStateOf(Lettering.Original)
+        compose.setContent {
+            val look = ShelfAppearance(lettering = WorkshopType(TypeArea.entries.associateWith { face.value }))
+            CartridgeLibraryTheme(look) {
+                val nav = androidx.navigation.compose.rememberNavController()
+                androidx.compose.material3.Scaffold(
+                    topBar = { LemuroidTopAppBar(route.value, nav, MainViewModel.UiState(), {}, onOpenProfiles = {}) },
+                    bottomBar = { MainNavigationBar(route.value, nav) },
+                ) { inset ->
+                    val labels: @androidx.compose.runtime.Composable () -> Unit = {
+                        Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp)) {
+                            PlayerBannerCard(
+                                Studio06.players[1],
+                                "Taylor",
+                                CartProfileIdentity(StandardCartPreset.entries.last().identity),
+                                "Current player",
+                            )
+                            SectionBanner("Racing", Studio06.sections[0].third)
+                            GameMenuLink("Appearance") {}
+                        }
+                    }
+                    val workshop: @androidx.compose.runtime.Composable () -> Unit = {
+                        Column {
+                            Text("Creator workshop", style = MaterialTheme.typography.titleLarge)
+                            CoordinatedLivePreview(
+                                look,
+                                StudioPreviewMode.SHELF,
+                                {},
+                                compactHeight = if (wide) 134.dp else 184.dp,
+                            )
+                        }
+                    }
+                    Column(Modifier.padding(inset).padding(10.dp)) {
+                        if (wide) {
+                            Row(
+                                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp),
+                            ) {
+                                Column(Modifier.weight(1f)) { labels() }
+                                Column(Modifier.weight(1f)) { workshop() }
+                            }
+                        } else {
+                            labels()
+                            workshop()
+                        }
+                    }
+                }
+            }
+        }
+        for (target in routes) {
+            for (letter in listOf(Lettering.Original, Lettering.Classic)) {
+                compose.runOnIdle {
+                    route.value = target
+                    face.value = letter
+                }
+                compose.waitForIdle()
+                compose.onNodeWithText("Creator workshop").assertIsDisplayed()
+                capture("type-$mode-${target.name}-$letter").recycle()
+            }
         }
     }
 

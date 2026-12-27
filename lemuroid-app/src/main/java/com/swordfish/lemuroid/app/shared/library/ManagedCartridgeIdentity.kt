@@ -5,9 +5,29 @@ import androidx.room.withTransaction
 import com.swordfish.lemuroid.app.mobile.feature.cartvault.Editions
 import com.swordfish.lemuroid.app.mobile.feature.cartvault.archiveDirectory
 import com.swordfish.lemuroid.lib.library.db.RetrogradeDatabase
+import com.swordfish.lemuroid.lib.library.db.entity.Game
+import com.swordfish.lemuroid.lib.library.db.entity.RetiredCartridge
 import kotlinx.coroutines.flow.first
 
-/** Older builds could republish an exact owned URI without consuming its ordinary retirement. */
+// Archive registration hashes console + ordered member digests. The enclosing
+// directory is that content UUID. A rename or volume change does not change it.
+private fun ownedReinstall(
+    context: Context,
+    editions: Editions,
+    live: Game,
+    old: RetiredCartridge,
+): Boolean {
+    if (old.removedFiles != null || old.systemId != live.systemId || old.cartridgeId != live.cartridgeId) return false
+    val former = live.copy(fileUri = old.fileUri, fileName = old.fileName)
+    if (editions.owns(live)) return editions.owns(former)
+    if (archiveDirectory(context, live) == null || archiveDirectory(context, former) == null) return false
+    if (old.fileUri == live.fileUri && old.fileName == live.fileName) return true
+
+    fun alias(name: String) = "installed-${live.cartridgeId}." + name.substringAfterLast('.')
+    return old.legacyFileName == alias(old.fileName) && live.legacyFileName == alias(live.fileName)
+}
+
+/** Older installs could republish a managed ID without consuming its ordinary retirement. */
 internal suspend fun RetrogradeDatabase.repairManagedIdentities(context: Context) {
     val retired = retiredCartridgeDao()
     val old = retired.selectAll().filter { it.removedFiles == null }.associateBy { it.cartridgeId }
@@ -18,9 +38,7 @@ internal suspend fun RetrogradeDatabase.repairManagedIdentities(context: Context
     withTransaction {
         for (row in games) {
             val prior = old.getValue(row.cartridgeId)
-            if (prior.systemId != row.systemId || prior.fileUri != row.fileUri) continue
-            if (prior.fileName != row.fileName) continue
-            if (archiveDirectory(context, row) == null && !editions.owns(row)) continue
+            if (!ownedReinstall(context, editions, row, prior)) continue
             if (gameDao().selectByCartridgeId(row.cartridgeId) != row) continue
             if (prior != retired.selectAll().singleOrNull { it.cartridgeId == row.cartridgeId }) continue
             gameDao().update(
@@ -36,4 +54,22 @@ internal suspend fun RetrogradeDatabase.repairManagedIdentities(context: Context
             retired.delete(listOf(prior))
         }
     }
+}
+
+// Registration can commit between two standalone reads. Snapshot both tables at
+// one Room revision, including suspended games and deliberate removals.
+internal suspend fun RetrogradeDatabase.prepareRefreshJournal(
+    context: Context,
+    journal: LibraryRefreshJournal,
+    stage: (String) -> Unit = {},
+) {
+    stage("managed_identity_repair")
+    repairManagedIdentities(context)
+    stage("journal_snapshot")
+    val (games, retired) =
+        withTransaction {
+            gameDao().selectShelfGames().first() to retiredCartridgeDao().selectAll()
+        }
+    stage("journal_prepare")
+    journal.prepare(games, retired)
 }

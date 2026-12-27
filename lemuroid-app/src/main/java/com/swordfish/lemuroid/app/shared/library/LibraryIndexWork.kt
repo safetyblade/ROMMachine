@@ -83,12 +83,8 @@ class LibraryIndexWork(context: Context, workerParams: WorkerParameters) :
                         if (inputData.getBoolean("recoverOnly", false)) {
                             return@withLock LemuroidLibrary.IndexSummary(0, 0, 0)
                         }
-                        publish("journal_prepare")
-                        retrogradeDb.repairManagedIdentities(applicationContext)
-                        journal.prepare(
-                            retrogradeDb.gameDao().selectShelfGames().first(),
-                            retrogradeDb.retiredCartridgeDao().selectAll(),
-                        )
+                        retrogradeDb.prepareRefreshJournal(applicationContext, journal, ::publish)
+                        publish("console_admission")
                         val admission = SystemExclusionStore.open(applicationContext).load()
                         val report =
                             lemuroidLibrary.indexLibraryWithAdmission(

@@ -6,10 +6,13 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.swordfish.lemuroid.app.gemrating.GemLocalCorrections
 import com.swordfish.lemuroid.app.mobile.feature.cartvault.VaultVisibility
+import com.swordfish.lemuroid.app.mobile.feature.cartvault.storageLibrary
+import com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfStore
 import com.swordfish.lemuroid.lib.bios.BiosManager
 import com.swordfish.lemuroid.lib.library.LemuroidLibrary
 import com.swordfish.lemuroid.lib.library.covers.CustomCoverManager
 import com.swordfish.lemuroid.lib.library.db.RetrogradeDatabase
+import com.swordfish.lemuroid.lib.library.db.dao.Migrations
 import com.swordfish.lemuroid.lib.library.db.entity.DataFile
 import com.swordfish.lemuroid.lib.library.db.entity.Game
 import com.swordfish.lemuroid.lib.library.db.entity.RetiredCartridge
@@ -40,6 +43,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.ByteArrayInputStream
 import java.io.File
+import java.security.MessageDigest
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
@@ -551,6 +555,123 @@ class GameDeleterTest {
         )
     }
 
+    @Test
+    fun populatedUpgradeWithRenamedManagedReinstall() =
+        runBlocking {
+            val name = UUID.randomUUID().toString()
+
+            fun open() =
+                Room.databaseBuilder(context, RetrogradeDatabase::class.java, name)
+                    .addMigrations(Migrations.VERSION_14_15).allowMainThreadQueries().build()
+            val bytes = "owned fixture".toByteArray()
+            val hash = MessageDigest.getInstance("SHA-256")
+            val id = UUID.nameUUIDFromBytes(hash.digest("gba".toByteArray() + hash.digest(bytes))).toString()
+            val folder = File(context.filesDir, "cartvault-installed/$id").apply { mkdirs() }
+
+            fun entry(leaf: String) =
+                Game(
+                    fileName = leaf, fileUri = Uri.fromFile(File(folder, leaf)).toString(), title = "Game",
+                    systemId = "gba", developer = null, coverFrontUrl = null, lastIndexedAt = 10,
+                    legacyFileName = "installed-$id.gba", cartridgeId = id,
+                )
+            val previous = entry("old.gba")
+            val current = entry("new.gba")
+            File(folder, current.fileName).writeBytes(bytes)
+            // Construct the pre-removedFiles schema on this new, private fixture before adding records.
+            var db = open()
+            try {
+                val sql = db.openHelper.writableDatabase
+                sql.execSQL("DROP TABLE retired_cartridges")
+                Migrations.VERSION_12_13.migrate(sql)
+                sql.execSQL(
+                    "INSERT INTO retired_cartridges(cartridgeId,formerGameId,fileName,fileUri,title,systemId," +
+                        "isFavorite,customName,retiredAt,legacyFileName) " +
+                        "VALUES (?,17,?,?,?, 'gba',1,'Player title',11,?)",
+                    arrayOf(id, previous.fileName, previous.fileUri, previous.title, previous.legacyFileName),
+                )
+                db.gameDao().insert(listOf(current))
+                sql.version = 14
+            } finally {
+                db.close()
+            }
+            db = open()
+            try {
+                val journal = LibraryRefreshJournal(context)
+                val shelf = ShelfStore(context)
+                val existing = db.gameDao().selectShelfGames().first()
+                val prior = db.retiredCartridgeDao().selectAll()
+                val conflict = runCatching { journal.prepare(existing, prior) }.exceptionOrNull()
+                assertEquals(JournalProblem.RETIRED_CONFLICT, (conflict as JournalFailure).problem)
+                assertFalse(journal.pending())
+                db.prepareRefreshJournal(context, journal)
+                assertTrue(journal.pending())
+                val provider = FakeProvider()
+                provider.files = listOf(file("other.gba", "other"))
+                createLibrary(db, provider).indexLibrary()
+                // Kill the DB connection after the index commit. A fresh opener must
+                // finish replay without issuing a second install or losing progress.
+                db.close()
+                db = open()
+                val after = db.gameDao().selectShelfGames().first()
+                LibraryRefreshJournal(context).reconcile(after, shelf, db.retiredCartridgeDao().selectAll())
+                assertFalse(journal.pending())
+                val recovered = after.single { it.cartridgeId == id }
+                assertEquals("Player title", recovered.customName)
+                assertTrue(recovered.isFavorite)
+                assertTrue(after.size >= 2)
+                val inventory = storageLibrary(context, db, after)
+                val installed = inventory.single { it.game.cartridgeId == id }
+                assertTrue(installed.managed)
+                assertEquals(bytes.size.toLong(), installed.bytes)
+                db.prepareRefreshJournal(context, journal)
+                journal.reconcile(after, shelf, db.retiredCartridgeDao().selectAll())
+                assertFalse(journal.pending())
+                assertTrue(File(folder, current.fileName).readBytes().contentEquals(bytes))
+            } finally {
+                db.close()
+            }
+        }
+
+    @Test
+    fun detachedAndUnverifiedCollisionsStayProtected() =
+        runBlocking {
+            withLibrary { _, db, _ ->
+                val id = UUID.randomUUID().toString()
+                val base = File(context.filesDir, "cartvault-installed/$id")
+                val live =
+                    Game(
+                        fileName = "private.gba",
+                        fileUri = Uri.fromFile(File(base, "private.gba")).toString(),
+                        title = "Secret",
+                        systemId = "gba",
+                        developer = null,
+                        coverFrontUrl = null,
+                        lastIndexedAt = 1,
+                        cartridgeId = id,
+                    )
+                db.gameDao().insert(listOf(live))
+                val previous =
+                    live.copy(
+                        fileName = "prior.gba",
+                        fileUri = Uri.fromFile(File(base, "prior.gba")).toString(),
+                    )
+                val ordinary = RetiredCartridge.fromGame(previous, 2)
+                for (record in listOf(ordinary, ordinary.copy(removedFiles = "[]"))) {
+                    db.retiredCartridgeDao().insert(listOf(record))
+                    val journal = LibraryRefreshJournal(context)
+                    val error = runCatching { db.prepareRefreshJournal(context, journal) }.exceptionOrNull()
+                    val report = LibraryRefreshFailure.report("run", "journal_prepare", requireNotNull(error))
+                    val category = if (record.removedFiles == null) "retired" else "detached"
+                    assertTrue(report.contains("journal_${category}_conflict"))
+                    assertFalse(report.contains("Secret") || report.contains("private") || report.contains(id))
+                    assertFalse(journal.pending())
+                    assertEquals(record, db.retiredCartridgeDao().selectAll().single())
+                    assertEquals(live.title, db.gameDao().selectByCartridgeId(id)?.title)
+                    db.retiredCartridgeDao().delete(listOf(record))
+                }
+            }
+        }
+
     private suspend fun withLibrary(block: suspend (LemuroidLibrary, RetrogradeDatabase, FakeProvider) -> Unit) {
         val db =
             Room
@@ -558,24 +679,30 @@ class GameDeleterTest {
                 .allowMainThreadQueries()
                 .build()
         val provider = FakeProvider()
-        val metadata =
-            object : GameMetadataProvider {
-                override suspend fun retrieveMetadata(storageFile: StorageFile) =
-                    GameMetadata(storageFile.extensionlessName, "gba", storageFile.name, null, null)
-            }
-        val library =
-            LemuroidLibrary(
-                db,
-                Lazy { StorageProviderRegistry(context, setOf(provider)) },
-                Lazy { metadata },
-                BiosManager(DirectoriesManager(context)),
-                CustomCoverManager(context),
-            )
+        val library = createLibrary(db, provider)
         try {
             block(library, db, provider)
         } finally {
             db.close()
         }
+    }
+
+    private fun createLibrary(
+        db: RetrogradeDatabase,
+        provider: FakeProvider,
+    ): LemuroidLibrary {
+        val metadata =
+            object : GameMetadataProvider {
+                override suspend fun retrieveMetadata(storageFile: StorageFile) =
+                    GameMetadata(storageFile.extensionlessName, "gba", storageFile.name, null, null)
+            }
+        return LemuroidLibrary(
+            db,
+            Lazy { StorageProviderRegistry(context, setOf(provider)) },
+            Lazy { metadata },
+            BiosManager(DirectoriesManager(context)),
+            CustomCoverManager(context),
+        )
     }
 
     private fun file(

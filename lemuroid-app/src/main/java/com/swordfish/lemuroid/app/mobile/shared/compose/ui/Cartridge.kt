@@ -78,7 +78,6 @@ import com.swordfish.lemuroid.app.mobile.feature.shelf.LocalShelfAppearance
 import com.swordfish.lemuroid.app.mobile.feature.shelf.LocalShelfMaterials
 import com.swordfish.lemuroid.app.mobile.feature.shelf.OverlayRecipe
 import com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfAppearance
-import com.swordfish.lemuroid.app.mobile.feature.shelf.TypeArea
 import com.swordfish.lemuroid.app.mobile.feature.shelf.colorContrast
 import com.swordfish.lemuroid.app.mobile.feature.shelf.drawCartdeckSurfaceDesign
 import com.swordfish.lemuroid.app.mobile.feature.shelf.drawLightingFinish
@@ -206,19 +205,7 @@ fun CartridgeLibraryTheme(
                     outline = appOutline,
                     outlineVariant = appOutline.copy(alpha = 0.65f),
                 ),
-            typography =
-                effective.lettering[TypeArea.Headings].let { type ->
-                    CartdeckTypography.copy(
-                        titleLarge = type.style(CartdeckTypography.titleLarge),
-                        titleMedium = type.style(CartdeckTypography.titleMedium),
-                        titleSmall = type.style(CartdeckTypography.titleSmall),
-                        headlineMedium = type.style(CartdeckTypography.headlineMedium),
-                        headlineSmall = type.style(CartdeckTypography.headlineSmall),
-                        headlineLarge = type.style(CartdeckTypography.headlineLarge),
-                        labelLarge = type.style(CartdeckTypography.labelLarge),
-                        labelMedium = type.style(CartdeckTypography.labelMedium),
-                    )
-                },
+            typography = remember(effective.lettering) { ProductType(effective.lettering).theme },
             content = content,
         )
     }
@@ -807,12 +794,9 @@ private fun CartridgeSpineVisual(
                         color = palette.spineTitleInk,
                         textAlign = TextAlign.Center,
                         style =
-                            LocalShelfAppearance.current.lettering[TypeArea.Labels].style(
-                                MaterialTheme.typography.labelLarge,
-                            ).copy(
+                            ProductType(LocalShelfAppearance.current.lettering).spine.copy(
                                 fontSize = (13.5f * scale / textScale).coerceIn(7f, 16f).sp,
                                 lineHeight = (16f * scale / textScale).coerceIn(8.5f, 19f).sp,
-                                fontWeight = FontWeight.SemiBold,
                             ),
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
@@ -1253,10 +1237,9 @@ private fun CartridgeFrontArtwork(
         // Dedicated, cleanly aligned Title + Console Information Plate
         val pl = CartridgeFrontSpec.infoPlate
         val plateTitleStyle =
-            effectiveAppearance.lettering[TypeArea.Labels].style(MaterialTheme.typography.labelSmall).copy(
+            ProductType(effectiveAppearance.lettering).face.copy(
                 fontSize = (unit.value * 13.5f / textScale).coerceAtLeast(6.5f).sp,
                 lineHeight = (unit.value * 16.5f / textScale).coerceAtLeast(7.5f).sp,
-                fontWeight = FontWeight.SemiBold,
             )
         val badgeStyle =
             MaterialTheme.typography.labelSmall.copy(

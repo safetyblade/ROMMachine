@@ -34,10 +34,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.navigation.NavHostController
 import com.swordfish.lemuroid.R
 import com.swordfish.lemuroid.app.mobile.feature.shelf.LocalShelfMaterials
+import com.swordfish.lemuroid.app.mobile.shared.compose.ui.ProductType
 
 /** Editing replaces the library's navigation dock; non-Home routes never inherit it. */
 internal fun showShelfEditDock(
@@ -180,7 +180,12 @@ private fun ProductDock(
                             modifier = Modifier.size(20.dp).testTag("product-dock-mark-${route.route}"),
                         )
                     }
-                    Text(title, Modifier.padding(start = if (labelOnly) 0.dp else 8.dp), color = color)
+                    Text(
+                        title,
+                        Modifier.padding(start = if (labelOnly) 0.dp else 8.dp),
+                        style = androidx.compose.material3.MaterialTheme.typography.labelLarge,
+                        color = color,
+                    )
                 }
             }
         }
@@ -199,7 +204,14 @@ private fun ProductDock(
                         modifier = Modifier.size(24.dp).testTag("product-dock-mark-${route.route}"),
                     )
                 },
-                label = { Text(title, fontSize = 10.sp, maxLines = 1, softWrap = false) },
+                label = {
+                    Text(
+                        title,
+                        style = ProductType.navigation(androidx.compose.material3.MaterialTheme.typography),
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                },
                 colors =
                     NavigationBarItemDefaults.colors(
                         selectedIconColor = materials.interactionAccent,

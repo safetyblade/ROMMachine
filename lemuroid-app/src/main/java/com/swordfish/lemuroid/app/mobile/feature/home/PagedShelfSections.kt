@@ -14,7 +14,6 @@ import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -37,8 +36,8 @@ import com.swordfish.lemuroid.app.mobile.feature.shelf.LocalOrganisation
 import com.swordfish.lemuroid.app.mobile.feature.shelf.LocalShelfSections
 import com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfLayout
 import com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfOrganisation
-import com.swordfish.lemuroid.app.mobile.feature.shelf.TypeArea
 import com.swordfish.lemuroid.app.mobile.feature.shelf.shelfControl
+import com.swordfish.lemuroid.app.mobile.shared.compose.ui.ProductType
 import com.swordfish.lemuroid.app.shared.input.PhysicalControllerInput.Control
 import kotlinx.coroutines.launch
 
@@ -151,8 +150,8 @@ internal fun PagedShelfSections(
                                 },
                             onClick = { go(section.id) },
                             label = {
-                                val face = layout.appearance.lettering[TypeArea.Sections]
-                                Text(section.title, maxLines = 1, style = face.style(LocalTextStyle.current))
+                                val face = ProductType(layout.appearance.lettering).section
+                                Text(section.title, maxLines = 1, style = face)
                             },
                             border =
                                 if (session.tabHover == section.id) {

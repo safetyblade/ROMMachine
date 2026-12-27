@@ -10,6 +10,19 @@ import com.swordfish.lemuroid.lib.library.db.entity.RetiredCartridge
 import org.json.JSONObject
 import java.io.File
 
+internal enum class JournalProblem {
+    PENDING_REPLAY,
+    LIVE_DUPLICATE,
+    RETIRED_CONFLICT,
+    DETACHED_CONFLICT,
+    DIRECTORY,
+    WRITE,
+    COMMIT,
+}
+
+internal class JournalFailure(val problem: JournalProblem, cause: Exception? = null) :
+    IllegalStateException(problem.name, cause)
+
 /** Write-ahead identity map. Room is atomic; shelf replay derives truth from committed Room. */
 internal class LibraryRefreshJournal(context: Context) {
     private val file = File(context.filesDir, "cartdeck/library-refresh-v1.json")
@@ -21,15 +34,35 @@ internal class LibraryRefreshJournal(context: Context) {
         games: List<Game>,
         retired: List<RetiredCartridge> = emptyList(),
     ) {
-        check(!pending()) { "Previous refresh requires recovery" }
-        file.parentFile!!.mkdirs()
+        if (pending()) throw JournalFailure(JournalProblem.PENDING_REPLAY)
+        val folder = requireNotNull(file.parentFile)
+        if (!folder.isDirectory && !folder.mkdirs() && !folder.isDirectory) {
+            throw JournalFailure(
+                JournalProblem.DIRECTORY,
+            )
+        }
         val identities = JSONObject()
+        val ledger = retired.associateBy { it.cartridgeId }
         retired.forEach { identities.put(it.cartridgeId, retiredShelfKey(it.cartridgeId)) }
         games.forEach {
-            check(!identities.has(it.cartridgeId)) { "Live cartridge conflicts with retired identity" }
+            if (identities.has(it.cartridgeId)) {
+                val previous = ledger[it.cartridgeId]
+                throw JournalFailure(
+                    when {
+                        previous == null -> JournalProblem.LIVE_DUPLICATE
+                        previous.removedFiles != null -> JournalProblem.DETACHED_CONFLICT
+                        else -> JournalProblem.RETIRED_CONFLICT
+                    },
+                )
+            }
             identities.put(it.cartridgeId, shelfGameKey(it.systemId, it.fileUri))
         }
-        val stream = atomic.startWrite()
+        val stream =
+            try {
+                atomic.startWrite()
+            } catch (error: java.io.IOException) {
+                throw JournalFailure(JournalProblem.WRITE, error)
+            }
         try {
             stream.write(
                 JSONObject().put("version", 1).put("identities", identities).toString().toByteArray(Charsets.UTF_8),
@@ -37,8 +70,10 @@ internal class LibraryRefreshJournal(context: Context) {
             atomic.finishWrite(stream)
         } catch (error: Throwable) {
             atomic.failWrite(stream)
+            if (error is java.io.IOException) throw JournalFailure(JournalProblem.WRITE, error)
             throw error
         }
+        if (!file.isFile || file.length() == 0L) throw JournalFailure(JournalProblem.COMMIT)
     }
 
     /**

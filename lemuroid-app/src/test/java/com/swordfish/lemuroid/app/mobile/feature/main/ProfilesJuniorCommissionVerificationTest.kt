@@ -804,6 +804,37 @@ class ProfilesJuniorCommissionVerificationTest {
         assertEquals(initial, Wave3ProfileHost(context).state)
     }
 
+    @Test
+    fun profileStudioShortcutPortrait() = profileStudioShortcut("portrait")
+
+    @Test
+    @Config(qualifiers = "w852dp-h393dp-land")
+    fun profileStudioShortcutLandscape() = profileStudioShortcut("landscape")
+
+    private fun profileStudioShortcut(mode: String) {
+        val host = Wave3ProfileHost(compose.activity.applicationContext)
+        val player = ManagedProfile(UUID.randomUUID().toString(), "Taylor", ProfileKind.STANDARD)
+        val owner = ManagedProfile(PlayerProfile.LEGACY_OWNER_ID, "Owner", ProfileKind.MANAGER)
+        val initial = ProfileRegistryState(listOf(owner, player), player.profileId)
+        assertTrue(host.persist(initial))
+        var opened = ""
+        compose.setContent {
+            CartridgeLibraryTheme {
+                ProfileManagerDestination(
+                    profileHost = host,
+                    managerVerified = false,
+                    onVerifyManager = {},
+                    onOpenPlayroom = {},
+                    onOpenStudio = { opened = it.name },
+                )
+            }
+        }
+        captureScreen("profile-studio-$mode.png")
+        compose.onNodeWithText("Customisation Studio").performScrollTo().performClick()
+        assertEquals("HOME", opened)
+        assertEquals(initial, host.state)
+    }
+
     private fun openBuilderForResponsiveTest(
         fontScale: Float = 1f,
         landscape: Boolean = false,

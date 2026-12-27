@@ -29,6 +29,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.swordfish.lemuroid.app.mobile.shared.compose.ui.ProductType
 
 /** All actions are supplied by the existing authorised host; no session or storage mutation here. */
 @Composable
@@ -136,7 +137,10 @@ internal fun ActivePlayerIdentityPill(
             ProfileIdentityArtwork(identity, "Active player identity", Modifier.size(40.dp))
             Text(
                 name,
-                style = MaterialTheme.typography.labelLarge,
+                style =
+                    ProductType(
+                        com.swordfish.lemuroid.app.mobile.feature.shelf.LocalShelfAppearance.current.lettering,
+                    ).profileControl,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.widthIn(max = 112.dp),

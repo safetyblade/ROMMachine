@@ -51,12 +51,12 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.navigation.NavController
 import androidx.navigation.NavHostController
 import com.swordfish.lemuroid.R
 import com.swordfish.lemuroid.app.mobile.feature.shelf.LocalShelfMaterials
 import com.swordfish.lemuroid.app.mobile.feature.shelf.readableColor
+import com.swordfish.lemuroid.app.mobile.shared.compose.ui.ProductType
 import com.swordfish.lemuroid.app.shared.profile.ActivePlayerIdentityPill
 import com.swordfish.lemuroid.app.shared.profile.CartProfileIdentity
 import com.swordfish.lemuroid.app.shared.savesync.SaveSyncWork
@@ -138,7 +138,12 @@ fun LemuroidTopAppBar(
             MainRoute.CARTVAULT -> BrandHeader("CARTVAULT", R.drawable.cartdeck_brand_cartvault)
             MainRoute.CARTLINK -> BrandHeader("CARTLINK", R.drawable.cartdeck_brand_cartlink)
             MainRoute.SETTINGS -> BrandHeader("Settings", R.drawable.cartdeck_brand_settings)
-            else -> Text(text = stringResource(route.titleId))
+            else ->
+                Text(
+                    text = stringResource(route.titleId),
+                    style = ProductType.product(MaterialTheme.typography, compact),
+                    maxLines = 1,
+                )
         }
     }
     val navigation: @Composable () -> Unit = {
@@ -163,6 +168,7 @@ fun LemuroidTopAppBar(
             ) {
                 Text(
                     text = "Help",
+                    style = MaterialTheme.typography.labelLarge,
                     color = topBarInk,
                     maxLines = 1,
                     softWrap = false,
@@ -283,12 +289,7 @@ private fun BrandHeader(
         } else {
             Text(
                 text = title,
-                style =
-                    if (compactProductHeight()) {
-                        MaterialTheme.typography.titleLarge.copy(fontSize = 20.sp, lineHeight = 24.sp)
-                    } else {
-                        MaterialTheme.typography.titleLarge
-                    },
+                style = ProductType.product(MaterialTheme.typography, compactProductHeight()),
                 color = ink,
                 maxLines = 1,
             )

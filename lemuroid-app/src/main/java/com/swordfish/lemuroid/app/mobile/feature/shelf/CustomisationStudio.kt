@@ -69,6 +69,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.CartdeckAppearancePreview
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.CartridgeLibraryTheme
+import com.swordfish.lemuroid.app.mobile.shared.compose.ui.ProductType
 import com.swordfish.lemuroid.app.shared.profile.CartBuilderCategory
 import com.swordfish.lemuroid.app.shared.profile.CartIconPicker
 import com.swordfish.lemuroid.app.shared.profile.CartOptionPicker
@@ -295,9 +296,7 @@ internal fun PlayerBannerCard(
                 Text(
                     playerName,
                     style =
-                        LocalShelfAppearance.current.lettering[TypeArea.Player].style(
-                            MaterialTheme.typography.titleLarge,
-                        ),
+                        ProductType(LocalShelfAppearance.current.lettering).player,
                     color = ink,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -1417,7 +1416,6 @@ internal fun CustomisationStudioScreen(
                             Text(
                                 destination.title,
                                 style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -1871,7 +1869,7 @@ private fun StudioHomeContent(
             onFullPreview = onFullPreview,
         )
     }
-    Text("Your workshop", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+    Text("Your workshop", style = MaterialTheme.typography.titleMedium)
     val cards =
         listOf(
             Triple(StudioDestination.QUICK, "Quick", "12 factory colour editions"),
@@ -2325,7 +2323,7 @@ private fun StudioDesignDetailsContent(
     onApplyNow: () -> Unit,
 ) {
     val preview = CartdeckCuratedDesigns.apply(ShelfAppearance(), design.id)
-    Text(design.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+    Text(design.title, style = MaterialTheme.typography.headlineSmall)
     Text(design.description, style = MaterialTheme.typography.bodyMedium)
     match?.let {
         val preset = com.swordfish.lemuroid.app.shared.profile.StandardCartPreset.valueOf(it)
@@ -2652,7 +2650,13 @@ private fun StudioCreatorWorkshopContent(
                     val rest = draft.lettering.choices - area
                     onType(WorkshopType(if (letter == Lettering.Original) rest else rest + (area to letter)))
                 }) {
-                    Text("Aa 08", style = letter.style(MaterialTheme.typography.titleLarge))
+                    Text(
+                        "Aa 08",
+                        style =
+                            letter.style(
+                                com.swordfish.lemuroid.app.mobile.shared.compose.ui.CartdeckTypography.titleLarge,
+                            ),
+                    )
                 }
             }
         }
@@ -2971,7 +2975,7 @@ private fun StudioMyCartyContent(
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         ProfileIdentityArtwork(identity, "Live CARTY preview for $playerName", Modifier.size(168.dp))
-        Text(playerName, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Text(playerName, style = ProductType(LocalShelfAppearance.current.lettering).player)
         if (!canEdit) {
             Text(
                 "Manager verification is required to edit this profile's CARTY.",
@@ -3342,7 +3346,6 @@ private fun <T> WorkshopTabs(
                 Text(
                     title(item),
                     style = MaterialTheme.typography.labelLarge,
-                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
                 )
             }
         }
