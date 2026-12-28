@@ -33,7 +33,7 @@ internal data class CartyMotion(
 
     fun permits(event: CartEvent) = active(2) && (reactions and (1 shl event.ordinal)) != 0
 
-    fun encode() = "$personality,$speed,$intensity,$parts" + if (reactions == 511)"" else ",$reactions"
+    fun encode() = "$personality,$speed,$intensity,$parts" + if (reactions == 511) "" else ",r$reactions"
 
     companion object {
         val names =
@@ -44,7 +44,7 @@ internal data class CartyMotion(
             )
 
         fun decode(s: String): CartyMotion {
-            val v = s.split(',').map { it.toInt() }
+            val v = s.replace(",r", ",").split(',').map { it.toInt() }
             require(v.size in 4..5)
             return CartyMotion(v[0], v[1], v[2], v[3], v.getOrElse(4) { 511 }).also { require(it.encode() == s) }
         }

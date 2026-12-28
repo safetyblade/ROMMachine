@@ -3123,7 +3123,7 @@ private fun StudioMyDesignsContent(
             Text("Reset to Signature")
         }
     }
-    if (targets.isEmpty() && selectedProfileId != null && modified) {
+    if (selectedProfileId != null && modified) {
         OutlinedButton(onClick = onUpdateSelected, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
             Text("Save changes to selected design")
         }

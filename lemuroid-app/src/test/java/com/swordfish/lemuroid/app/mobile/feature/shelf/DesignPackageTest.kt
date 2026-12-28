@@ -67,7 +67,7 @@ class DesignPackageTest {
         val pack = sample().copy(identity = a)
         assertEquals(a, DesignPackage.read(DesignPackage.write(pack).inputStream()).identity)
         assertTrue(!a.motion.permits(CartEvent.PROFILE) && a.motion.permits(CartEvent.OUTFIT))
-        assertEquals(null, CartProfileIdentity.decode(a.encode().substringBeforeLast(",") + ",512"))
+        assertEquals(null, CartProfileIdentity.decode(a.encode().substringBeforeLast(",") + ",r512"))
     }
 
     @Test fun backTracksTheActualEntryAndOverviewClearsTheTrail() {
