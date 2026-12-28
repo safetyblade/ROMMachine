@@ -142,6 +142,17 @@ internal fun encode(layout: ShelfLayout): String =
                 put("reducedMotion", layout.appearance.reducedMotion)
                 put("custom", JSONObject(layout.appearance.custom))
                 put("appearanceVersion", 2)
+                if (layout.appearance.sectionLooks.isNotEmpty()) {
+                    val looks = JSONObject()
+                    layout.appearance.sectionLooks.forEach { (id, look) ->
+                        require(look.sectionLooks.isEmpty() && look.profiles.isEmpty())
+                        looks.put(
+                            id,
+                            JSONObject(encode(ShelfLayout(appearance = look))).getJSONObject("appearance"),
+                        )
+                    }
+                    put("sectionLooks", looks)
+                }
                 put("activeProfileId", layout.appearance.activeProfileId ?: JSONObject.NULL)
                 put("curatedDesignId", layout.appearance.curatedDesignId ?: JSONObject.NULL)
                 put("patternId", layout.appearance.patternId)
@@ -244,6 +255,14 @@ internal fun decode(json: String): ShelfLayout {
         appearance =
             ShelfAppearance(
                 edition = appearance.getString("edition"),
+                sectionLooks =
+                    appearance.optJSONObject("sectionLooks")?.let { looks ->
+                        looks.keys().asSequence().associateWith { id ->
+                            val record = looks.getJSONObject(id)
+                            require(!record.has("sectionLooks"))
+                            decode(JSONObject(encode(ShelfLayout())).put("appearance", record).toString()).appearance
+                        }
+                    }.orEmpty(),
                 highContrast = appearance.optBoolean("highContrast"),
                 reducedMotion = appearance.optBoolean("reducedMotion"),
                 custom = custom.keys().asSequence().associateWith { custom.getLong(it) },

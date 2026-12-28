@@ -83,6 +83,7 @@ data class ShelfAppearance(
     val handheldStyle: String? = null,
     val cartridgeStyle: String? = null,
     val bannerId: String = "signature",
+    val sectionLooks: Map<String, ShelfAppearance> = emptyMap(),
 ) {
     fun choosePreset(id: String): ShelfAppearance {
         if (id in listOf("original", "pink", "green")) {
@@ -203,6 +204,10 @@ data class ShelfLayout(
         require(CartdeckSurfaceDesign.validPattern(appearance.patternId))
         require(CartdeckSurfaceDesign.validStamp(appearance.stampId))
         require(CartdeckSurfaceDesign.validFinish(appearance.finishId))
+        appearance.sectionLooks.forEach { (id, look) ->
+            require(id.isNotBlank() && look.sectionLooks.isEmpty() && look.profiles.isEmpty())
+            ShelfLayout(appearance = look).validate()
+        }
         appearance.decal?.validate()
         appearance.lighting.validate()
         require(

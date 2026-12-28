@@ -22,6 +22,65 @@ import java.util.UUID
 class DesignPackageTest {
     private val identity = CartProfileIdentity()
 
+    @Test fun shelfLooksRoundTripWithoutChangingCellsOrOtherPlayers() {
+        val base = ShelfAppearance().saveNewProfile("Retain")
+        val authored = CartdeckCuratedDesigns.apply(base, "c06-ascension")
+        val modified =
+            authored.copy(
+                curatedDesignId = null,
+                custom =
+                    authored.custom +
+                        mapOf(Adjustment.Layer.key to 7L, Adjustment.Lower.key to 4L),
+            )
+        val motion = MotionStyle(modified)
+        assertTrue(motion.ascension && motion.rail == 5 && motion.finish == 8 && motion.second == 7)
+        val targets = setOf("a", "b")
+        val sections =
+            ShelfLayout().sections +
+                targets.map {
+                    ShelfSection(it, "Room $it", listOf(ShelfCell(gameKey = it)))
+                }
+        val layout = ShelfLayout(sections = sections, appearance = base.scoped(targets, modified))
+        val stored = decode(encode(layout))
+        assertEquals(layout, stored)
+        val different = stored.appearance.choosePreset("pink")
+        assertTrue(MotionStyle(different.forSection("b")).ascension)
+        val inherit = different.scoped(setOf("b"), null)
+        assertEquals(inherit, inherit.forSection("b"))
+        assertEquals(different.forSection("a"), inherit.forSection("a"))
+        assertEquals(base.profiles, inherit.profiles)
+        assertTrue(inherit.copy(reducedMotion = true).forSection("a").reducedMotion)
+        val owner = encode(layout.copy(appearance = base))
+        val players = persistPlayerShelf(owner, layout, "second")
+        assertTrue(decode(players).appearance.sectionLooks.isEmpty())
+        assertEquals(layout, resolvePlayerShelf(players, "second"))
+    }
+
+    @Test fun posesAndCuesAreIndependentAndPortable() {
+        val tracks = CharacterCues.personalities
+        assertEquals(16, tracks.size)
+
+        fun signature(p: PoseTrack) = (0..30).map { i -> (0..3).map { p.sample(i / 30f, it) } }
+        assertEquals(16, tracks.values.map(::signature).distinct().size)
+        assertEquals(9, CharacterCues.events.values.map(::signature).distinct().size)
+        val a = identity.copy(motion = identity.motion.copy(personality = 9, reactions = 45))
+        val pack = sample().copy(identity = a)
+        assertEquals(a, DesignPackage.read(DesignPackage.write(pack).inputStream()).identity)
+        assertTrue(!a.motion.permits(CartEvent.PROFILE) && a.motion.permits(CartEvent.OUTFIT))
+        assertEquals(null, CartProfileIdentity.decode(a.encode().substringBeforeLast(",") + ",512"))
+    }
+
+    @Test fun backTracksTheActualEntryAndOverviewClearsTheTrail() {
+        val h = StudioHistory()
+        h.visit(StudioDestination.DESIGNER, StudioDestination.DESIGN_DETAILS)
+        h.visit(StudioDestination.DESIGN_DETAILS, StudioDestination.CREATOR)
+        h.visit(StudioDestination.CREATOR, StudioDestination.FULL_PREVIEW)
+        assertEquals(StudioDestination.CREATOR, h.back())
+        assertEquals(StudioDestination.DESIGN_DETAILS, h.back())
+        h.visit(StudioDestination.DESIGN_DETAILS, StudioDestination.HOME)
+        assertEquals(null, h.back())
+    }
+
     private fun sample() =
         PortableDesign(
             "Ocean Arcade",

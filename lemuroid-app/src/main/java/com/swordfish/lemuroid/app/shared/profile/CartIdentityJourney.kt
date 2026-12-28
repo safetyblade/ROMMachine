@@ -116,6 +116,16 @@ internal fun CartIdentityJourney(
     var confirmDiscard by rememberSaveable { mutableStateOf(false) }
     val baseline =
         if (adding && kind == ProfileKind.STANDARD) CartProfileIdentity() else initial
+    val cueClock = com.swordfish.lemuroid.app.mobile.feature.shelf.LocalStudioClock.current
+    val lastCart = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(identity.cart) }
+    androidx.compose.runtime.LaunchedEffect(identity.cart) {
+        if (lastCart.value != identity.cart) {
+            cueClock?.signal(
+                com.swordfish.lemuroid.app.mobile.feature.shelf.CartEvent.OUTFIT,
+            )
+        }
+        lastCart.value = identity.cart
+    }
     val dirty = identity != baseline || (adding && name.isNotBlank())
     val scroll = rememberScrollState()
 

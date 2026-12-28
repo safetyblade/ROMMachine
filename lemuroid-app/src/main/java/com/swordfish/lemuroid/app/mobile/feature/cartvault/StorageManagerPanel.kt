@@ -345,7 +345,15 @@ internal fun StorageManagerPanel(
             summary,
         ).putString("activity", history.take(5).joinToString("\n")).apply()
         notice = summary + error
-        if (count == batch.size) withContext(Dispatchers.Main) { celebration?.react() }
+        if (count > 0 && count == batch.size && action in
+            setOf(
+                StorageAction.REMOVE, StorageAction.UNINSTALL, StorageAction.DELETE_SOURCE, StorageAction.OFFLOAD,
+            )
+        ) {
+            withContext(Dispatchers.Main) {
+                celebration?.signal(com.swordfish.lemuroid.app.mobile.feature.shelf.CartEvent.CLEAN)
+            }
+        }
         selected = selected - completed
         if (action != StorageAction.RESTORE && action != StorageAction.LINK && action != StorageAction.OFFLOAD) {
             if (detail?.let { it in completed } == true) detail = null

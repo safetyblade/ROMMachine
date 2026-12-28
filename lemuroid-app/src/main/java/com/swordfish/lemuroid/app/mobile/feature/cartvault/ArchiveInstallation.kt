@@ -54,7 +54,10 @@ internal fun ArchiveInstallation(
     var options by remember { mutableStateOf(emptyList<ArchiveGame>()) }
     var chosen by remember { mutableStateOf(emptyMap<ArchiveGame, String>()) }
     var installed by remember { mutableStateOf(emptyList<Game>()) }
-    com.swordfish.lemuroid.app.mobile.feature.shelf.Celebration(installed.isNotEmpty())
+    com.swordfish.lemuroid.app.mobile.feature.shelf.Celebration(
+        installed.isNotEmpty() && installed.size == chosen.size,
+        com.swordfish.lemuroid.app.mobile.feature.shelf.CartEvent.INSTALL,
+    )
     var review by remember { mutableStateOf(false) }
     var document by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("") }

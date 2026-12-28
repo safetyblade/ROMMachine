@@ -623,6 +623,10 @@ internal fun ProfileManagerDestination(
     onAuthenticateJuniorExit: (suspend () -> Boolean)? = null,
     modifier: Modifier = Modifier,
 ) {
+    com.swordfish.lemuroid.app.mobile.feature.shelf.Celebration(
+        true,
+        com.swordfish.lemuroid.app.mobile.feature.shelf.CartEvent.PROFILE,
+    )
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val switchFence =

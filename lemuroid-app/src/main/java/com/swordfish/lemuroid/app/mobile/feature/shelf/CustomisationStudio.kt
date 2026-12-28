@@ -635,6 +635,7 @@ internal fun CustomisationStudioDialog(
     canEditIdentity: Boolean = true,
     onSaveIdentity: ((CartProfileIdentity) -> Unit)? = null,
     onSwitchPlayer: (() -> Unit)? = null,
+    sections: List<ShelfSection> = emptyList(),
 ) {
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         CustomisationStudioScreen(
@@ -649,6 +650,7 @@ internal fun CustomisationStudioDialog(
             canEditIdentity = canEditIdentity,
             onSaveIdentity = onSaveIdentity,
             onSwitchPlayer = onSwitchPlayer,
+            sections = sections,
         )
     }
 }
@@ -667,10 +669,22 @@ internal fun CustomisationStudioScreen(
     canEditIdentity: Boolean = true,
     onSaveIdentity: ((CartProfileIdentity) -> Unit)? = null,
     onSwitchPlayer: (() -> Unit)? = null,
+    sections: List<ShelfSection> = emptyList(),
     modifier: Modifier = Modifier,
 ) {
     var destination by remember(initialDestination) { mutableStateOf(initialDestination) }
-    var previousBeforeFullPreview by remember { mutableStateOf(initialDestination) }
+    val history = remember(initialDestination) { StudioHistory() }
+
+    fun visit(next: StudioDestination) {
+        history.visit(destination, next)
+        destination = next
+    }
+    var showScope by remember { mutableStateOf(false) }
+    var targets by remember { mutableStateOf(emptySet<String>()) }
+    var inherit by remember { mutableStateOf(false) }
+    var navigate by remember { mutableStateOf(false) }
+    var retain by remember { mutableStateOf(false) }
+    val clock = LocalStudioClock.current
     var previewMode by remember {
         mutableStateOf(
             if (initialDestination == StudioDestination.CREATOR) {
@@ -763,10 +777,20 @@ internal fun CustomisationStudioScreen(
     val pinkRoles = studioPresetRoles("pink")
     val greenRoles = studioPresetRoles("green")
 
+    fun draftPalette(): Map<String, Long> {
+        val id = originalDesignId
+        return if (modified && id != null) {
+            overrides.toMap() + (Adjustment.Origin.key to id.motionKey().toLong())
+        } else {
+            overrides.toMap()
+        }
+    }
+
     fun currentDraft() =
         ShelfAppearance(
             edition = edition,
-            custom = overrides.toMap(),
+            custom = draftPalette(),
+            sectionLooks = appliedBaseline.sectionLooks,
             highContrast = highContrast,
             reducedMotion = reducedMotion,
             profiles = named.toList(),
@@ -781,7 +805,7 @@ internal fun CustomisationStudioScreen(
             bannerId = bannerId,
         )
     val draft = currentDraft()
-    val isDirty = draft != appliedBaseline || cartyDraft != appliedIdentityBaseline
+    val isDirty = targets.isNotEmpty() || draft != appliedBaseline || cartyDraft != appliedIdentityBaseline
 
     fun detachHardware() {
         if (handheldStyle == null)return
@@ -793,6 +817,8 @@ internal fun CustomisationStudioScreen(
     }
 
     fun discardUnapplied() {
+        targets = emptySet()
+        inherit = false
         edition = appliedBaseline.edition
         highContrast = appliedBaseline.highContrast
         reducedMotion = appliedBaseline.reducedMotion
@@ -858,7 +884,29 @@ internal fun CustomisationStudioScreen(
     }
 
     fun selectCuratedDesign(design: CartdeckCuratedDesign) {
+        val before = currentDraft()
+        val authored =
+            CartdeckCuratedDesigns.byId(
+                originalDesignId,
+            )?.let { CartdeckCuratedDesigns.apply(before, it.id) }
         selectFactoryQuick(design.id)
+        clock?.signal(CartEvent.COLLECTION)
+        if (retain) {
+            overrides.putAll(
+                before.custom.filter { (key, value) ->
+                    key != Adjustment.Source.key && key != Adjustment.Origin.key &&
+                        authored?.custom?.get(key) != value
+                },
+            )
+            if (before.lighting != authored?.lighting)lighting = before.lighting
+            if (before.patternId != authored?.patternId)patternId = before.patternId
+            if (before.stampId != authored?.stampId)stampId = before.stampId
+            if (before.finishId != authored?.finishId)finishId = before.finishId
+            if (before.cartridgeStyle != authored?.cartridgeStyle)cartridgeStyle = before.cartridgeStyle
+            if (before.handheldStyle != authored?.handheldStyle)handheldStyle = before.handheldStyle
+            decal = before.decal
+            modified = true
+        }
     }
 
     fun selectPersonalDesign(item: NamedAppearance) {
@@ -927,14 +975,14 @@ internal fun CustomisationStudioScreen(
     fun commitDraft(closeAfter: Boolean = false): Boolean {
         val draft = currentDraft()
         val saved =
-            if (selectedProfileId != null && modified) {
+            if (targets.isEmpty() && selectedProfileId != null && modified) {
                 val selected = selectedProfileId
                 val updated =
                     named.map { item ->
                         if (item.id == selected) {
                             item.copy(
                                 baseEdition = edition,
-                                custom = overrides.toMap(),
+                                custom = draftPalette(),
                                 patternId = patternId,
                                 stampId = stampId,
                                 handheldStyle = handheldStyle,
@@ -965,7 +1013,21 @@ internal fun CustomisationStudioScreen(
             warning = promoted.exceptionOrNull()?.message ?: "Could not save artwork"
             return false
         }
+        if (targets.isNotEmpty()) {
+            appliedAssets = appliedAssets + toKeep
+            val updated = appliedBaseline.scoped(targets, if (inherit)null else saved)
+            onSave(updated)
+            val count = targets.size
+            appliedBaseline = updated
+            discardUnapplied()
+            statusMessage = "Updated $count Shelves. Global design unchanged."
+            if (closeAfter)onDismiss()
+            return true
+        }
         onSave(saved)
+        selectedDesignId = saved.curatedDesignId
+        selectedProfileId = saved.activeProfileId
+        overrides.putAll(saved.custom)
         appliedBaseline = saved
         if (cartyDraft != appliedIdentityBaseline && canEditIdentity) {
             onSaveIdentity?.invoke(cartyDraft)
@@ -988,23 +1050,60 @@ internal fun CustomisationStudioScreen(
     }
 
     fun requestBack() {
-        if (destination == StudioDestination.FULL_PREVIEW) {
-            destination = previousBeforeFullPreview
-            return
-        }
-        if (destination == StudioDestination.DESIGN_DETAILS) {
-            destination = StudioDestination.DESIGNER
-            return
-        }
-        if (destination != StudioDestination.HOME && initialDestination == StudioDestination.HOME) {
-            destination = StudioDestination.HOME
-            return
-        }
-        requestClose()
+        val previous = history.back()
+        if (previous == null)requestClose() else destination = previous
     }
 
     BackHandler { requestBack() }
+    if (navigate) {
+        AlertDialog(onDismissRequest = { navigate = false }, title = { Text("Studio menu") }, text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                StudioDestination.entries.filter {
+                    it != StudioDestination.DESIGN_DETAILS && it != StudioDestination.FULL_PREVIEW
+                }.forEach { next ->
+                    TextButton(onClick = {
+                        navigate = false
+                        visit(next)
+                    }) { Text(next.title) }
+                }
+            }
+        }, confirmButton = { TextButton(onClick = { navigate = false }) { Text("Cancel") } })
+    }
+    if (showScope) {
+        ShelfScopeDialog(sections, appliedBaseline, draft, targets, { showScope = false }, { ids, look ->
+            if (look != null) {
+                edition = look.edition
+                selectedProfileId = null
+                selectedDesignId = look.curatedDesignId
+                originalDesignId = selectedDesignId
+                overrides.clear()
+                overrides.putAll(look.custom)
+                patternId = look.patternId
+                stampId = look.stampId
+                cartridgeStyle = look.cartridgeStyle
+                handheldStyle = look.handheldStyle
+                finishId = look.finishId
+                decal = look.decal
+                lettering = look.lettering
+                lighting = look.lighting
+                modified = false
+            }
+            targets = ids
+            inherit = false
+            showScope = false
+            previewMode = StudioPreviewMode.SHELF
+        }, { ids ->
+            targets = ids
+            inherit = true
+            showScope = false
+        })
+    }
 
+    val sectionAction =
+        targets.isNotEmpty() && destination != StudioDestination.FULL_PREVIEW &&
+            destination != StudioDestination.MY_CARTY
+    val scopeTitle = if (targets.isEmpty()) "Scope · Global" else "Shelves · ${targets.size}"
+    val mixTitle = if (retain) "Keep personal adjustments" else "Use collection defaults"
     val primaryActionLabel =
         when (destination) {
             StudioDestination.HOME -> "Apply"
@@ -1070,12 +1169,11 @@ internal fun CustomisationStudioScreen(
                                 previewMode = previewMode,
                                 onPreviewMode = { previewMode = it },
                                 onFullPreview = {
-                                    previousBeforeFullPreview = destination
-                                    destination = StudioDestination.FULL_PREVIEW
+                                    visit(StudioDestination.FULL_PREVIEW)
                                 },
                                 onOpen = {
                                     if (it == StudioDestination.CREATOR) previewMode = creatorDomain.preview()
-                                    destination = it
+                                    visit(it)
                                 },
                                 onSwitchPlayer =
                                     onSwitchPlayer?.let {
@@ -1094,8 +1192,7 @@ internal fun CustomisationStudioScreen(
                                 previewMode = previewMode,
                                 onPreviewMode = { previewMode = it },
                                 onFullPreview = {
-                                    previousBeforeFullPreview = destination
-                                    destination = StudioDestination.FULL_PREVIEW
+                                    visit(StudioDestination.FULL_PREVIEW)
                                 },
                                 onSelectQuick = ::selectFactoryQuick,
                             )
@@ -1112,7 +1209,7 @@ internal fun CustomisationStudioScreen(
                                 onInspect = { design ->
                                     inspectedDesignId = design.id
                                     selectCuratedDesign(design)
-                                    destination = StudioDestination.DESIGN_DETAILS
+                                    visit(StudioDestination.DESIGN_DETAILS)
                                 },
                                 onQuickApply = ::selectCuratedDesign,
                             )
@@ -1130,25 +1227,19 @@ internal fun CustomisationStudioScreen(
                                 previewMode = previewMode,
                                 onPreviewMode = { previewMode = it },
                                 onFullPreview = {
-                                    previousBeforeFullPreview = destination
-                                    destination = StudioDestination.FULL_PREVIEW
+                                    visit(StudioDestination.FULL_PREVIEW)
                                 },
                                 onPersonaliseInCreator = {
-                                    selectCuratedDesign(design)
                                     modified = true
                                     creatorDomain = CreatorDomain.HARDWARE
                                     previewMode = StudioPreviewMode.HANDHELD
-                                    destination = StudioDestination.CREATOR
+                                    visit(StudioDestination.CREATOR)
                                 },
                                 match = if (canEditIdentity) Studio06.matches[design.id] else null,
                                 onMatch = { identity ->
                                     cartyDraft = identity.copy(motion = cartyDraft.motion)
                                     modified = true
                                     statusMessage = "Matching CARTY selected. Apply to keep."
-                                },
-                                onApplyNow = {
-                                    selectCuratedDesign(design)
-                                    commitDraft(closeAfter = false)
                                 },
                             )
                         }
@@ -1168,8 +1259,7 @@ internal fun CustomisationStudioScreen(
                                 previewMode = previewMode,
                                 onPreviewMode = { previewMode = it },
                                 onFullPreview = {
-                                    previousBeforeFullPreview = destination
-                                    destination = StudioDestination.FULL_PREVIEW
+                                    visit(StudioDestination.FULL_PREVIEW)
                                 },
                                 onRecipe = { recipe, colours ->
                                     if (recipe.endsWith("-cartridge")) cartridgeStyle = recipe
@@ -1207,13 +1297,13 @@ internal fun CustomisationStudioScreen(
                                 },
                                 original = CartdeckCuratedDesigns.byId(originalDesignId),
                                 onRestoreOriginal = { design ->
-                                    selectCuratedDesign(design)
+                                    selectFactoryQuick(design.id)
                                     statusMessage = "Restored ${design.title} in preview. Apply to keep."
                                 },
                                 onResetCategory = {
                                     val baseline = appliedBaseline
                                     Adjustment.entries.filter {
-                                        it.group == creatorDomain && it != Adjustment.Source
+                                        it.group == creatorDomain && it !in setOf(Adjustment.Source, Adjustment.Origin)
                                     }.forEach {
                                         overrides.remove(it.key)
                                         baseline.custom[it.key]?.let { value -> overrides[it.key] = value }
@@ -1334,7 +1424,7 @@ internal fun CustomisationStudioScreen(
                                 },
                                 onEditInCreator = { item ->
                                     selectPersonalDesign(item)
-                                    destination = StudioDestination.CREATOR
+                                    visit(StudioDestination.CREATOR)
                                 },
                                 onDuplicate = { item ->
                                     val copy =
@@ -1359,7 +1449,7 @@ internal fun CustomisationStudioScreen(
                                         named[index] =
                                             named[index].copy(
                                                 baseEdition = edition,
-                                                custom = overrides.toMap(),
+                                                custom = draftPalette(),
                                                 patternId = patternId,
                                                 stampId = stampId,
                                                 handheldStyle = handheldStyle,
@@ -1388,6 +1478,7 @@ internal fun CustomisationStudioScreen(
                                 onCategory = { cartyCategory = it },
                                 notice = cartySavedNotice,
                                 onUpdate = {
+                                    if (cartyDraft.cart != it.cart)clock?.signal(CartEvent.OUTFIT)
                                     cartyDraft = it
                                     cartySavedNotice = null
                                     statusMessage = null
@@ -1499,8 +1590,7 @@ internal fun CustomisationStudioScreen(
                             previewMode,
                             { previewMode = it },
                             {
-                                previousBeforeFullPreview = destination
-                                destination = StudioDestination.FULL_PREVIEW
+                                visit(StudioDestination.FULL_PREVIEW)
                             },
                             compactHeight = if (this@BoxWithConstraints.maxHeight >= 800.dp) 194.dp else 144.dp,
                             modifier =
@@ -1550,7 +1640,7 @@ internal fun CustomisationStudioScreen(
                                                 if (nav == StudioDestination.CREATOR) {
                                                     previewMode = creatorDomain.preview()
                                                 }
-                                                destination = nav
+                                                visit(nav)
                                             },
                                             label = { Text(nav.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                                             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
@@ -1594,6 +1684,31 @@ internal fun CustomisationStudioScreen(
                                         )
                                     }
                                 }
+                                if (destination != StudioDestination.FULL_PREVIEW) {
+                                    Row {
+                                        TextButton(onClick = { navigate = true }) { Text("Studio menu") }
+                                        if (sections.isNotEmpty() && playerKind != ProfileKind.JUNIOR) {
+                                            TextButton(onClick = { showScope = true }) {
+                                                Text(
+                                                    scopeTitle,
+                                                )
+                                            }
+                                        }
+                                    }
+                                    if (targets.isNotEmpty()) {
+                                        Text(
+                                            (if (inherit)"Inherit global · " else "Apply only to · ") +
+                                                sections.filter { it.id in targets }.joinToString { it.title },
+                                        )
+                                    }
+                                    if (destination == StudioDestination.DESIGNER) {
+                                        FilterChip(retain, { retain = !retain }, {
+                                            Text(
+                                                mixTitle,
+                                            )
+                                        })
+                                    }
+                                }
                                 workspaceContent()
                                 warning?.let {
                                     Text(
@@ -1634,8 +1749,7 @@ internal fun CustomisationStudioScreen(
                                         mode = previewMode,
                                         onModeChange = { previewMode = it },
                                         onFullPreview = {
-                                            previousBeforeFullPreview = destination
-                                            destination = StudioDestination.FULL_PREVIEW
+                                            visit(StudioDestination.FULL_PREVIEW)
                                         },
                                         compactHeight =
                                             if (isShortLandscape) {
@@ -1669,7 +1783,7 @@ internal fun CustomisationStudioScreen(
                             onClick = {
                                 when {
                                     destination == StudioDestination.FULL_PREVIEW ->
-                                        destination = previousBeforeFullPreview
+                                        requestBack()
                                     isDirty -> discardUnapplied()
                                     else -> onDismiss()
                                 }
@@ -1680,14 +1794,13 @@ internal fun CustomisationStudioScreen(
                         Button(
                             onClick = {
                                 when (destination) {
-                                    StudioDestination.FULL_PREVIEW -> destination = previousBeforeFullPreview
+                                    StudioDestination.FULL_PREVIEW -> requestBack()
                                     StudioDestination.MY_CARTY -> {
                                         if (canEditIdentity) {
                                             onSaveIdentity?.invoke(cartyDraft)
                                             appliedIdentityBaseline = cartyDraft
                                             cartySavedNotice = "CARTY identity saved for $playerName."
                                             statusMessage = "Saved CARTY identity for $playerName."
-                                            if (draft != appliedBaseline) commitDraft(closeAfter = false)
                                         }
                                     }
                                     else -> commitDraft(closeAfter = false)
@@ -1695,7 +1808,13 @@ internal fun CustomisationStudioScreen(
                             },
                             enabled = destination != StudioDestination.MY_CARTY || canEditIdentity,
                             modifier = Modifier.heightIn(min = 48.dp),
-                        ) { Text(primaryActionLabel, maxLines = 1, softWrap = false) }
+                        ) {
+                            Text(
+                                if (sectionAction) "Apply · ${targets.size}" else primaryActionLabel,
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                        }
                     }
                 }
             }
@@ -1792,7 +1911,7 @@ internal fun CustomisationStudioScreen(
                                     NamedAppearance(
                                         name = typedName.trim(), playerBanner = bannerId, carty = cartyDraft.encode(),
                                         baseEdition = edition,
-                                        custom = overrides.toMap(),
+                                        custom = draftPalette(),
                                         patternId = patternId,
                                         stampId = stampId,
                                         handheldStyle = handheldStyle,
@@ -2375,7 +2494,6 @@ private fun StudioDesignDetailsContent(
     onPersonaliseInCreator: () -> Unit,
     match: String?,
     onMatch: (CartProfileIdentity) -> Unit,
-    onApplyNow: () -> Unit,
 ) {
     val preview = CartdeckCuratedDesigns.apply(ShelfAppearance(), design.id)
     Text(design.title, style = MaterialTheme.typography.headlineSmall)
@@ -2455,10 +2573,6 @@ private fun StudioDesignDetailsContent(
             onClick = onPersonaliseInCreator,
             modifier = Modifier.weight(1f).heightIn(min = 48.dp),
         ) { Text("Personalise in Creator") }
-        Button(
-            onClick = onApplyNow,
-            modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-        ) { Text("Apply design") }
     }
 }
 
@@ -3009,7 +3123,7 @@ private fun StudioMyDesignsContent(
             Text("Reset to Signature")
         }
     }
-    if (selectedProfileId != null && modified) {
+    if (targets.isEmpty() && selectedProfileId != null && modified) {
         OutlinedButton(onClick = onUpdateSelected, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
             Text("Save changes to selected design")
         }

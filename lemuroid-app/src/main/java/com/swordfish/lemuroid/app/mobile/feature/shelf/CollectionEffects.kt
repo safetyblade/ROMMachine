@@ -31,7 +31,7 @@ internal class CollectionEffects(
     private val h = bounds.height
     private val u = bounds.minDimension
     private val particles =
-        List(if (mode in 6..14) (density * 36).toInt() else 0) { i ->
+        List(if (mode in 2..14) (density * 36).toInt() else 0) { i ->
             Offset(((i * 37 + 13) % 101) / 101f, ((i * 53 + 5) % 97) / 97f)
         }
     private val frame = Stroke((u * .048f).coerceAtLeast(1f))
@@ -114,6 +114,10 @@ internal class CollectionEffects(
             val point = Offset(x, fall)
             val alpha = amount * flicker
             when (mode) {
+                2 -> if (i < 3)drawCircle(ink, u * .35f, Offset(x, h * p.y), alpha * .12f)
+                3 -> drawCircle(ink, r, Offset(x, h * p.y), alpha)
+                4 -> if (i == 0)drawRect(ink, Offset(t * w, 0f), Size(w * .06f, h), alpha * .22f)
+                5 -> if (i == 0)drawRect(ink, Offset(0f, t * h), Size(w, 2f), alpha * .45f)
                 6 -> {
                     val light = Offset(x, h * (p.y + .04f * cos(phase + i)))
                     drawCircle(ink, r * 3, light, alpha * .22f)
@@ -245,6 +249,7 @@ internal fun DrawScope.illuminate(
         val tint =
             when (mode) {
                 7, 8 -> lerp(ink, Color(0xFFFFA4D8), wave)
+                5 -> lerp(ink, Color.White, wave * .55f)
                 else -> Color.White
             }
         val value =
@@ -275,14 +280,14 @@ internal fun DrawScope.railCadence(
         val time = pulse.time.longValue
         val zone = lighting.zone(CartdeckLighting.SHELF_RAIL, rowIndex)
         val level = zone.intensity * .004f * style.amount
-        val tint = zone.colour?.let { Color(it) } ?: accent
+        val tint = zone.colour?.let { Color(it) } ?: if (style.ascension)Color(0xFFFF932B) else accent
         val reaction = (1f - (time - pulse.reaction) / 800f).coerceIn(0f, 1f)
 
         fun phase(mode: Int) =
             style.cycle(
                 time,
                 when (mode) {
-                    3, 5, 6, 7 -> rowIndex * .15f
+                    3, 5, 6, 7 -> rowIndex * (if (style.direction == 3)-.15f else .15f)
                     4 -> (rowIndex % 2) * .5f
                     else -> 0f
                 },

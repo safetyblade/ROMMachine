@@ -19,6 +19,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import com.swordfish.lemuroid.R
+import com.swordfish.lemuroid.app.mobile.feature.shelf.CartEvent
+import com.swordfish.lemuroid.app.mobile.feature.shelf.CharacterCues
 import com.swordfish.lemuroid.app.mobile.feature.shelf.LocalShelfAppearance
 import com.swordfish.lemuroid.app.mobile.feature.shelf.MotionStyle
 import com.swordfish.lemuroid.app.mobile.feature.shelf.studioClock
@@ -47,7 +49,7 @@ internal fun MiniatureCartAvatar(
             else -> personal.personality
         }
     val clock = if (character == 7 || personal.intensity == 0 || personal.parts == 0) null else studioClock(appearance)
-    val changed = remember(identity, personal, clock) { clock?.time?.longValue ?: 0L }
+
     val layers =
         remember(identity) {
             val accent = Color(identity.colours.accent)
@@ -88,8 +90,23 @@ internal fun MiniatureCartAvatar(
         val now = clock?.time?.longValue ?: 0L
         val strength = if (clock == null) 0f else (motion.amount * personal.intensity * .01f).coerceAtMost(1f)
         val time = now * motion.speed * personal.speed * .01f
-        val elapsed = (now - maxOf(changed, clock?.reaction ?: 0L))
-        val greeting = if (!personal.active(2)) 0f else (1f - elapsed / 920f).coerceIn(0f, 1f) * sin(elapsed * .014f)
+        val elapsed = (now - (clock?.cueTime ?: 0L)).coerceAtLeast(0L)
+        val cue = clock?.cue ?: CartEvent.HELLO
+        val demo = cue == CartEvent.DEMO && elapsed < 2600L
+        val reacting = elapsed < 1600L && personal.permits(cue)
+        val track =
+            when {
+                reacting -> CharacterCues.events[cue]
+                demo || personal.active(0) -> CharacterCues.personalities[character]
+                else -> null
+            }
+        val phase =
+            when {
+                reacting -> elapsed / 1600f
+                demo -> elapsed / 2600f
+                else -> (time % 7600f / 3900f).coerceAtMost(1f)
+            }
+        val greeting = if (reacting)sin(phase * 3.14159f) else 0f
         val beat =
             time *
                 when (character) {
@@ -100,57 +117,10 @@ internal fun MiniatureCartAvatar(
                 }
         val idle = personal.active(0)
         val wave = if (idle) sin(beat) else 0f
-        val sway = if (idle) sin(beat * .5f) else 0f
         val leap = wave.coerceAtLeast(0f)
-        val lean =
-            when (character) {
-                9 -> 2f * leap
-                10 -> 2f * wave * sway
-                12 -> 2.4f * sway
-                13 -> 2f * wave
-                14 -> 2f * wave
-                15 -> 2.5f * sway
-                17 -> 2f * wave * wave
-                else -> 0f
-            }
-        val bounce =
-            when (character) {
-                2 -> wave * wave * 4f
-                3 -> wave * .7f
-                4 -> kotlin.math.round(wave * 2f)
-                5 -> wave * wave * wave
-                6 -> wave * 4f
-                8 -> 2f * wave * wave
-                9 -> -2f * leap
-                10 -> 3f * wave * sway
-                11 -> 5f * leap * leap
-                12 -> kotlin.math.abs(wave) * 2f
-                13 -> 3f * sway - wave
-                14 -> kotlin.math.abs(wave) * 4f
-                15 -> sway * sway * 2f
-                16 -> 2f * leap
-                17 -> 4f * leap - 1.5f * wave
-                else -> wave * 1.5f
-            }
-        val tilt =
-            (
-                when (character) {
-                    2 -> wave * 4f
-                    5 -> kotlin.math.round(wave) * 1.2f
-                    6 -> sway * 3f
-                    8 -> -3f * leap
-                    9 -> leap * 7f
-                    10 -> 6f * wave * wave * sway
-                    11 -> -4f * leap
-                    12 -> 3f * sway
-                    13 -> -2f * wave
-                    14 -> 5f * wave
-                    15 -> 2f * wave * sway
-                    16 -> 4f * wave + greeting * 6f
-                    17 -> -4f * wave * wave
-                    else -> if (idle) sin(beat * .4f) else 0f
-                } + greeting * 9f
-            ) * strength
+        val lean = track?.sample(phase, 0) ?: 0f
+        val bounce = (track?.sample(phase, 1) ?: 0f) + if (reacting || demo)0f else wave * .6f
+        val tilt = (track?.sample(phase, 2) ?: 0f) * strength
         val blink =
             if (!personal.active(
                     1,
@@ -195,7 +165,7 @@ internal fun MiniatureCartAvatar(
             }
         }
         withTransform({
-            translate(lean * unit * strength, -(bounce + greeting*5f) * unit * strength)
+            translate(lean * unit * strength, -bounce * unit * strength)
             rotate(tilt, center)
             scale(
                 1f + (if (character == 11 || character == 8) .045f * leap * strength else 0f),
@@ -230,28 +200,14 @@ internal fun MiniatureCartAvatar(
                 } else {
                     emptyList()
                 }
-            val salute =
-                if (!personal.active(2)) {
-                    0f
-                } else {
-                    (1f - elapsed / 1100f).coerceIn(0f, 1f) * kotlin.math.abs(sin(elapsed * .009f))
-                }
-            val armPose =
-                (
-                    salute * 110f +
-                        when (character) {
-                            11 -> leap * 80f
-                            14 -> leap * 40f
-                            16 -> leap * 54f
-                            else -> 0f
-                        }
-                ) * strength
+            val armPose = (track?.sample(phase, 3) ?: 0f) * strength
             val usedLegacyBodyBitmap =
                 when {
                     bodyBitmap.isEmpty() -> false
                     armPose < .1f -> drawApprovedCartArtwork(resources, bodyBitmap)
                     else -> {
-                        val leftArm = if (character == 11) armPose else -wave * strength * 6f
+                        val cheering = character == 11 || (reacting && cue == CartEvent.ACHIEVEMENT)
+                        val leftArm = if (cheering) armPose else -wave * strength * 6f
                         withTransform({
                             rotate(leftArm, Offset(left + unit * 25f, top + unit * 48f))
                             clipRect(0f, 0f, center.x, size.height)

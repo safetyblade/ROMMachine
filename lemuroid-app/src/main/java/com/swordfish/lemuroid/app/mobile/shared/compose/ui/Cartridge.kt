@@ -81,6 +81,7 @@ import com.swordfish.lemuroid.app.mobile.feature.shelf.MotionStyle
 import com.swordfish.lemuroid.app.mobile.feature.shelf.OverlayRecipe
 import com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfAppearance
 import com.swordfish.lemuroid.app.mobile.feature.shelf.ambientTint
+import com.swordfish.lemuroid.app.mobile.feature.shelf.cartridgeOutline
 import com.swordfish.lemuroid.app.mobile.feature.shelf.colorContrast
 import com.swordfish.lemuroid.app.mobile.feature.shelf.detailInk
 import com.swordfish.lemuroid.app.mobile.feature.shelf.drawCartdeckSurfaceDesign
@@ -606,7 +607,7 @@ fun CartdeckAppearancePreview(
                         title = "Atlas Edition",
                         systemId = "md",
                         artwork = null,
-                        modifier = Modifier.size(frontW, frontH).livingFinish(appearance, false, 0),
+                        modifier = Modifier.size(frontW, frontH).livingFinish(appearance, false, 0, front = true),
                         pink = appearance.edition == "pink",
                         cataloguePreview = false,
                         showWordmark = true,
@@ -659,17 +660,7 @@ private fun CartridgeSpineVisual(
         Canvas(Modifier.fillMaxSize()) {
             val u = size.width / CartridgeSpineSpec.WIDTH
             val shellPath =
-                Path().apply {
-                    moveTo(20f * u, 4f * u)
-                    lineTo(74f * u, 4f * u)
-                    lineTo(90f * u, 20f * u)
-                    lineTo(90f * u, 320f * u)
-                    lineTo(74f * u, 336f * u)
-                    lineTo(20f * u, 336f * u)
-                    lineTo(4f * u, 320f * u)
-                    lineTo(4f * u, 20f * u)
-                    close()
-                }
+                cartridgeOutline(u, false)
             drawPath(shellPath, color = palette.shellFill)
             if (palette.finishSheenAlpha > 0f) {
                 drawPath(
@@ -1016,17 +1007,7 @@ private fun CartridgeFrontArtwork(
             val u = size.width / CartridgeFrontSpec.WIDTH
             // Canonical Arc-Rail chamfered outer housing
             val shellPath =
-                Path().apply {
-                    moveTo(46f * u, 6f * u)
-                    lineTo(274f * u, 6f * u)
-                    lineTo(314f * u, 46f * u)
-                    lineTo(314f * u, 354f * u)
-                    quadraticTo(314f * u, 384f * u, 284f * u, 384f * u)
-                    lineTo(36f * u, 384f * u)
-                    quadraticTo(6f * u, 384f * u, 6f * u, 354f * u)
-                    lineTo(6f * u, 46f * u)
-                    close()
-                }
+                cartridgeOutline(u, true)
             drawPath(shellPath, color = palette.shellFill)
             if (palette.finishSheenAlpha > 0f) {
                 drawPath(

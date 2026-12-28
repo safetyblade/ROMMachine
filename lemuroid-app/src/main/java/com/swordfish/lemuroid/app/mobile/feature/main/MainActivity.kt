@@ -587,6 +587,14 @@ class MainActivity :
                     .value
 
             val returnRevision = achievementReturn.collectAsState().value
+            val reactionClock = com.swordfish.lemuroid.app.mobile.feature.shelf.LocalStudioClock.current
+            LaunchedEffect(returnRevision) {
+                if (returnRevision > 0) {
+                    reactionClock?.signal(
+                        com.swordfish.lemuroid.app.mobile.feature.shelf.CartEvent.RETURN,
+                    )
+                }
+            }
             val gemRevision =
                 com.swordfish.lemuroid.app.gemrating.GemShelfPresentation.revision
                     .collectAsState()
@@ -1601,6 +1609,7 @@ class MainActivity :
                     activeKind != com.swordfish.lemuroid.app.shared.profile.ProfileKind.JUNIOR &&
                         (activeProfile != null || profileHost.state.profiles.isEmpty())
                 ShelfAppearanceEditor(
+                    sections = shelfState.layout.sections,
                     appearance = shelfState.layout.appearance,
                     exchange =
                         com.swordfish.lemuroid.app.mobile.feature.shelf.DesignExchange(

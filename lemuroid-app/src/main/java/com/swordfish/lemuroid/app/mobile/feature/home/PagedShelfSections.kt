@@ -33,7 +33,9 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.dp
 import com.swordfish.lemuroid.app.mobile.feature.shelf.LocalGoToSection
 import com.swordfish.lemuroid.app.mobile.feature.shelf.LocalOrganisation
+import com.swordfish.lemuroid.app.mobile.feature.shelf.LocalSectionFocus
 import com.swordfish.lemuroid.app.mobile.feature.shelf.LocalShelfSections
+import com.swordfish.lemuroid.app.mobile.feature.shelf.SectionSurface
 import com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfLayout
 import com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfOrganisation
 import com.swordfish.lemuroid.app.mobile.feature.shelf.shelfControl
@@ -68,6 +70,10 @@ internal fun PagedShelfSections(
         session.tabHover = null
     }
     val multiple = enabled && sections.size > 1
+    val focus = LocalSectionFocus.current
+    LaunchedEffect(enabled, ids, pager.settledPage) {
+        if (enabled) focus?.value = ids.getOrNull(pager.settledPage)
+    }
     if (multiple) {
         LaunchedEffect(pager, ids) {
             selectedId?.let { id -> ids.indexOf(id).takeIf { it >= 0 }?.let { pager.scrollToPage(it) } }
@@ -98,7 +104,16 @@ internal fun PagedShelfSections(
         ) {
             if (!multiple) {
                 subHeader()
-                content(layout, Modifier.weight(1f).fillMaxWidth(), "all")
+                val only = sections.singleOrNull()
+                if (only == null) {
+                    content(layout, Modifier.weight(1f).fillMaxWidth(), "all")
+                } else {
+                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                        SectionSurface(layout.appearance, only.id) { look ->
+                            content(layout.copy(appearance = look), Modifier.fillMaxSize(), "all")
+                        }
+                    }
+                }
                 return@Column
             }
             Row(
@@ -177,7 +192,13 @@ internal fun PagedShelfSections(
                 key = { sections[it].id },
             ) { index ->
                 val section = sections[index]
-                content(layout.copy(sections = listOf(section)), Modifier.fillMaxSize(), "section:${section.id}")
+                SectionSurface(layout.appearance, section.id) { look ->
+                    content(
+                        layout.copy(sections = listOf(section), appearance = look),
+                        Modifier.fillMaxSize(),
+                        "section:${section.id}",
+                    )
+                }
             }
         }
     }

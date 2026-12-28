@@ -594,6 +594,7 @@ internal fun CartdeckConsoleHardwarePreview(
 /** Unified Studio entry point replacing the legacy appearance sheet without duplicating persistence. */
 @Composable
 internal fun ShelfAppearanceEditor(
+    sections: List<ShelfSection> = emptyList(),
     appearance: ShelfAppearance,
     onDismiss: () -> Unit,
     onSave: (ShelfAppearance) -> Unit,
@@ -608,6 +609,7 @@ internal fun ShelfAppearanceEditor(
     onSwitchPlayer: (() -> Unit)? = null,
 ) {
     CustomisationStudioDialog(
+        sections = sections,
         appearance = appearance,
         onDismiss = onDismiss,
         onSave = onSave,

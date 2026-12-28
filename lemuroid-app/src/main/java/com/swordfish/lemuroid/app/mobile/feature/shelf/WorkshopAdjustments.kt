@@ -192,6 +192,20 @@ internal enum class Adjustment(
             "Coral",
         ),
     ),
+    Trace(CreatorDomain.LIGHTING, "Contour light", 0, 0..100),
+    Origin(CreatorDomain.LIGHTING, "Motion source", 0, 0..Int.MAX_VALUE),
+    Layer(
+        CreatorDomain.LIGHTING,
+        "Second atmosphere",
+        0,
+        0..14,
+        Atmosphere.options.mapIndexed {
+                i,
+                n,
+            ->
+            if (i == 0)"None" else n
+        },
+    ),
     Source(CreatorDomain.LIGHTING, "Edition origin", 0, 0..5),
     Density(CreatorDomain.LIGHTING, "Particle density", 65, 0..100),
     Depth(CreatorDomain.LIGHTING, "Layer depth", 55, 0..100),

@@ -11,7 +11,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.swordfish.lemuroid.app.mobile.feature.shelf.Adjustment
+import com.swordfish.lemuroid.app.mobile.feature.shelf.CartEvent
 import com.swordfish.lemuroid.app.mobile.feature.shelf.LocalShelfAppearance
+import com.swordfish.lemuroid.app.mobile.feature.shelf.LocalStudioClock
 
 // -1 reads a pre-CUSTOM-11 design override. Zero explicitly follows the collection.
 internal data class CartyMotion(
@@ -19,14 +21,19 @@ internal data class CartyMotion(
     val speed: Int = 100,
     val intensity: Int = 100,
     val parts: Int = 63,
+    val reactions: Int = 511,
 ) {
     init {
-        require(personality in -1..17 && speed in 25..175 && intensity in 0..125 && parts in 0..63)
+        require(
+            personality in -1..17 && speed in 25..175 && intensity in 0..125 && parts in 0..63 && reactions in 0..511,
+        )
     }
 
     fun active(bit: Int) = parts and (1 shl bit) != 0
 
-    fun encode() = "$personality,$speed,$intensity,$parts"
+    fun permits(event: CartEvent) = active(2) && (reactions and (1 shl event.ordinal)) != 0
+
+    fun encode() = "$personality,$speed,$intensity,$parts" + if (reactions == 511)"" else ",$reactions"
 
     companion object {
         val names =
@@ -38,8 +45,8 @@ internal data class CartyMotion(
 
         fun decode(s: String): CartyMotion {
             val v = s.split(',').map { it.toInt() }
-            require(v.size == 4)
-            return CartyMotion(v[0], v[1], v[2], v[3]).also { require(it.encode() == s) }
+            require(v.size in 4..5)
+            return CartyMotion(v[0], v[1], v[2], v[3], v.getOrElse(4) { 511 }).also { require(it.encode() == s) }
         }
     }
 }
@@ -50,6 +57,7 @@ internal fun CartyMotionEditor(
     enabled: Boolean,
     update: (CartProfileIdentity) -> Unit,
 ) {
+    val clock = LocalStudioClock.current
     val motion = identity.motion
     val selected = motion.personality.takeIf { it >= 0 } ?: Adjustment.Character.read(LocalShelfAppearance.current)
 
@@ -57,6 +65,11 @@ internal fun CartyMotionEditor(
         if (enabled) update(identity.copy(motion = next, icon = null))
     }
     Text("Personality · " + CartyMotion.names[selected])
+    if (selected != 7) {
+        TextButton(onClick = { clock?.signal(CartEvent.DEMO) }, enabled = clock != null && motion.intensity > 0) {
+            Text("Demonstrate personality")
+        }
+    }
     Text("Collection follows your design. A personal choice follows this player.")
     val columns = if (androidx.compose.ui.platform.LocalDensity.current.fontScale > 1.25f) 1 else 2
     CartyMotion.names.indices.toList().chunked(columns).forEach { group ->
@@ -97,6 +110,20 @@ internal fun CartyMotionEditor(
                     enabled = enabled,
                 )
             }
+    }
+    if (selected != 7 && motion.active(2)) {
+        Text("Contextual reactions")
+        CartEvent.entries.filter { it != CartEvent.DEMO }.forEach { event ->
+            Row(Modifier.fillMaxWidth()) {
+                FilterChip(motion.permits(event), {
+                    change(motion.copy(reactions = motion.reactions xor (1 shl event.ordinal)))
+                }, { Text(event.label) }, modifier = Modifier.weight(1f), enabled = enabled)
+                TextButton(
+                    onClick = { clock?.signal(event) },
+                    enabled = clock != null && motion.permits(event),
+                ) { Text("Preview") }
+            }
+        }
     }
     TextButton(onClick = { change(CartyMotion(0)) }, enabled = enabled) { Text("Reset character motion") }
 }

@@ -41,9 +41,12 @@ internal val LocalDraftCart =
     }
 
 @Composable
-internal fun Celebration(success: Boolean) {
+internal fun Celebration(
+    success: Boolean,
+    event: CartEvent = CartEvent.ACHIEVEMENT,
+) {
     val clock = LocalStudioClock.current
-    LaunchedEffect(success) { if (success) clock?.react() }
+    LaunchedEffect(success) { if (success) clock?.signal(event) }
 }
 
 @Composable
@@ -62,6 +65,15 @@ internal class StudioClock {
     val time = mutableLongStateOf(0L)
     var users by mutableIntStateOf(0)
     var reaction by mutableLongStateOf(0L)
+
+    var cue by mutableStateOf(CartEvent.HELLO)
+    var cueTime by mutableLongStateOf(0L)
+
+    fun signal(event: CartEvent) {
+        cue = event
+        cueTime = time.longValue
+        react()
+    }
 
     fun react() {
         reaction = time.longValue
@@ -103,7 +115,11 @@ internal fun LivingCollection(
             }
         }
     }
-    CompositionLocalProvider(LocalStudioClock provides if (enabled && allowed) clock else null) {
+    val currentSection = remember { mutableStateOf<String?>(null) }
+    CompositionLocalProvider(
+        LocalSectionFocus provides currentSection,
+        LocalStudioClock provides if (enabled && allowed) clock else null,
+    ) {
         com.swordfish.lemuroid.app.mobile.shared.compose.ui.CartridgeLibraryTheme(appearance, content)
     }
 }
@@ -189,17 +205,38 @@ internal object MotionLibrary {
         ]
 }
 
+internal fun String.motionKey(): Int = hashCode() and Int.MAX_VALUE
+
+private val motionSources by lazy {
+    CartdeckCuratedDesigns.designs.associate { it.id.motionKey() to it.id }
+}
+
+private val overlaySources by lazy {
+    OverlayRecipe.collections.entries.associate { it.value.pattern to it.key }
+}
+
 internal class MotionStyle(a: ShelfAppearance) {
     // Named variants preserve artwork IDs even when the curated collection ID is cleared.
     private val collection =
-        a.curatedDesignId ?: StudioEleven.designs.getOrNull(Adjustment.Source.read(a) - 1)?.id
-            ?: a.patternId.removeSuffix("-pattern").takeIf {
-                it.startsWith("c06-") || it.startsWith("c07-") || it.startsWith("c08-")
-            }
+        a.curatedDesignId ?: motionSources[Adjustment.Origin.read(a)]
+            ?: StudioEleven.designs.getOrNull(Adjustment.Source.read(a) - 1)?.id
+            ?: overlaySources[a.patternId] ?: a.patternId.removeSuffix("-pattern").takeIf {
+            it.startsWith("c06-") || it.startsWith("c07-") || it.startsWith("c08-")
+        }
     private val edition = StudioEleven.designs.firstOrNull { it.id == collection }
     val world = Adjustment.World.read(a).takeIf { it != 0 } ?: edition?.colours?.get("studio.Source")?.toInt() ?: 0
     private val recipe = MotionLibrary.find(collection)
+    val ascension = collection == "c06-ascension"
+    val trace =
+        if (Adjustment.Trace.key in a.custom) {
+            Adjustment.Trace.factor(a)
+        } else if (ascension) {
+            .78f
+        } else {
+            0f
+        }
     val sky = Adjustment.Atmosphere.read(a).takeIf { it != 0 } ?: recipe?.sky ?: 1
+    val second = Adjustment.Layer.read(a).takeIf { it in 2..14 && it != sky }
     val finish = Adjustment.Sheen.read(a).takeIf { it != 0 } ?: recipe?.finish ?: 1
     val collectionCharacter = recipe?.character ?: 1
     val character = Adjustment.Character.read(a).takeIf { it != 0 } ?: collectionCharacter
@@ -235,6 +272,7 @@ internal fun Modifier.livingFinish(
     active: Boolean,
     seed: Int,
     layer: Int = 0,
+    front: Boolean = false,
 ): Modifier {
     val style = remember(a) { MotionStyle(a) }
     val mode =
@@ -249,9 +287,9 @@ internal fun Modifier.livingFinish(
             else -> style.finish
         }
     val wide = layer == 1
-    val scenery = wide && style.world in 1..5
-    if (a.highContrast || (mode == 1 && !active && !scenery))return this
-    val clock = if (mode == 1 && !active) null else studioClock(a)
+    val scenery = wide && (style.world in 1..5 || style.second != null)
+    if (a.highContrast || (mode == 1 && !active && !scenery && (layer != 0 || style.trace == 0f)))return this
+    val clock = if (mode == 1 && !active && style.trace == 0f && style.second == null) null else studioClock(a)
     val expanded = if (wide)mode >= 6 else mode >= 8
     if (clock == null && !expanded && !scenery)return this
     val ink =
@@ -270,8 +308,25 @@ internal fun Modifier.livingFinish(
             translationY = -lift
         }
     }.clipToBounds().drawWithCache {
+        val extra =
+            if (wide) {
+                style.second?.let {
+                    CollectionEffects(
+                        size,
+                        it,
+                        ink,
+                        0,
+                        Adjustment.Density.factor(a) * .7f,
+                        Adjustment.Depth.factor(a),
+                        false,
+                    )
+                }
+            } else {
+                null
+            }
+        val contour = if (layer == 0)ShellLight(size, front, mode, ink, style) else null
         val fx =
-            if (expanded || scenery) {
+            if (layer != 0 && (expanded || scenery)) {
                 CollectionEffects(
                     size,
                     mode,
@@ -312,6 +367,11 @@ internal fun Modifier.livingFinish(
         onDrawWithContent {
             drawContent()
             val t = if (clock == null) .25f else style.cycle(clock.time.longValue, (seed and 15) / 16f)
+            if (contour != null) {
+                with(contour) { paint(if (drift)t else .25f, if (clock == null).43f else style.amount, active) }
+                return@onDrawWithContent
+            }
+            if (extra != null)with(extra) { room((t + .37f) % 1f, if (clock == null).28f else style.amount * .68f) }
             if (fx != null) {
                 val power = (if (clock == null) .43f else style.amount).coerceAtMost(1f)
                 with(fx) {
@@ -421,10 +481,10 @@ internal fun MotionControls(
                 "Rhythm" to listOf(Adjustment.Motion, Adjustment.Energy, Adjustment.Tempo, Adjustment.Direction),
                 "Environment" to
                     listOf(
-                        Adjustment.World, Adjustment.Atmosphere, Adjustment.Tint,
+                        Adjustment.World, Adjustment.Atmosphere, Adjustment.Layer, Adjustment.Tint,
                         Adjustment.Density, Adjustment.Depth,
                     ),
-                "Materials" to listOf(Adjustment.Sheen, Adjustment.Drift),
+                "Materials" to listOf(Adjustment.Sheen, Adjustment.Trace, Adjustment.Drift),
                 "Rails" to listOf(Adjustment.Pulse, Adjustment.Lower),
                 "Hardware" to listOf(Adjustment.Hardware, Adjustment.HardwareFinish),
                 "Navigation" to listOf(Adjustment.Interface),
