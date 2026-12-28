@@ -296,6 +296,49 @@ internal object StorageManagementInventory {
             for (kind in listOf("data", "patch", "addcont", "appmeta")) {
                 record(native, "Vita · supplementary data ($kind)", File(vita, "ux0/$kind"))
             }
+            // ux0/data is already included in the device total. Attribute only exclusive receipt files.
+            val owners = File(files, "cartdeck/vita-assets")
+            if (owners.absoluteFile == owners.canonicalFile) {
+                for (owner in owners.listFiles().orEmpty()) {
+                    checkCancelled()
+                    val id = owner.name
+                    if ("vita/$id/app" !in titleBytes) continue
+                    val dir = File(owner, "data")
+                    if (dir.absoluteFile != dir.canonicalFile) continue
+                    for (index in dir.listFiles().orEmpty()) {
+                        if (!index.isFile || index.absoluteFile != index.canonicalFile) continue
+                        if (index.length() > 67108864L) continue
+                        val data = File(vita, "ux0/data/" + index.name)
+                        if (data.absoluteFile != data.canonicalFile || !data.isDirectory) continue
+                        val bytes =
+                            runCatching {
+                                if (!com.swordfish.lemuroid.app.shared.game.vita.VitaPort.exclusive(
+                                        files,
+                                        id,
+                                        index.name,
+                                    )
+                                ) {
+                                    return@runCatching 0L
+                                }
+                                var amount = 0L
+                                index.forEachLine { row ->
+                                    checkCancelled()
+                                    val file = File(data, row.substringAfter('\t'))
+                                    if (file.isFile && file.path in visited) {
+                                        if (file.absoluteFile == file.canonicalFile) amount += file.length()
+                                    }
+                                }
+                                amount
+                            }.getOrElse {
+                                checkCancelled()
+                                0L
+                            }
+                        val key = "vita/$id/resources"
+                        if (bytes > 0) titleBytes[key] = (titleBytes[key] ?: 0L) + bytes
+                    }
+                }
+            }
+            record(saves, "Vita · retained port files", File(files, "cartdeck/vita-retained"))
             record(saves, "Vita · profiles and saves", File(vita, "ux0/user"))
             for (partition in listOf("vs0", "sa0", "os0", "pd0")) {
                 record(firmware, "Vita · firmware ($partition)", File(vita, partition))

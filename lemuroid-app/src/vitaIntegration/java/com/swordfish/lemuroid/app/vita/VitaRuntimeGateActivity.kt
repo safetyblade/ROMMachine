@@ -261,8 +261,23 @@ class VitaRuntimeGateActivity : ComponentActivity() {
                         }
                         val nativeRoot = File(NativeLib.getCurrentEmulatorPath()).canonicalFile
                         diagnosticStage = "GUEST_DEPENDENCIES"
-                        GameSessionCheckpoint(this@VitaRuntimeGateActivity).observe("VITA_GUEST_DEPENDENCIES")
+                        val checkpoint = GameSessionCheckpoint(this@VitaRuntimeGateActivity)
+                        val name = titles.first { it.id == titleId }.name
+                        val health = VitaGameData.setupStatus(nativeRoot, titleId, name)
+                        val data =
+                            when {
+                                health.dataReadable -> "readable"
+                                health.dataRequired -> "missing_or_invalid"
+                                else -> "undeclared"
+                            }
+                        val missing = health.requirements.count { !it.available }
+                        val tail = "title=$titleId app=${health.installed} ux0=resolved data=$data missing=$missing"
+                        checkpoint.observe("VITA_GUEST_DEPENDENCIES", mapOf("diagnosticTail" to tail))
                         VitaDependencies.prepare(nativeRoot, titleId)
+                        checkpoint.observe(
+                            "VITA_PORT_PREFLIGHT",
+                            mapOf("diagnosticTail" to "$tail preflight=completed"),
+                        )
                         if (titleId == VitaGameData.DOUBLE_DRAGON) {
                             VitaGameData.verify(nativeRoot, titleId)
                         }
@@ -453,8 +468,10 @@ class VitaRuntimeGateActivity : ComponentActivity() {
                                                 )
                                         installedId = title.id
                                         val nativeRoot = File(NativeLib.getCurrentEmulatorPath()).canonicalFile
+                                        val conflicts = VitaGameData.restoreLocal(filesDir.canonicalFile, title.id)
                                         val status = VitaGameData.verify(nativeRoot, title.id)
                                         receipt = "${title.name} · $status"
+                                        if (conflicts > 0) receipt += " $conflicts local files retained separately."
                                     }
                                 } else {
                                     val suffix =

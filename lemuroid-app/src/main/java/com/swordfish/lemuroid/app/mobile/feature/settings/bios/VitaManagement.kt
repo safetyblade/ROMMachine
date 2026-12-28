@@ -149,6 +149,7 @@ internal fun VitaManagement(
     var activeDetail by rememberSaveable {
         mutableStateOf(previewState?.activeProgressDetail ?: "")
     }
+    var setJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     var siblings by remember { mutableStateOf(emptyList<VitaDocument>()) }
     var completedPackage by remember { mutableStateOf(false) }
     var selectedTitle by remember { mutableStateOf<String?>(null) }
@@ -424,30 +425,38 @@ internal fun VitaManagement(
             if (files.isEmpty()) {
                 reviewSelection(null)
             } else {
-                scope.launch {
-                    runCatching {
-                        withContext(Dispatchers.IO) {
-                            require(files.size <= 32) { "Select one game and up to 31 data archives." }
-                            selectInstallSet(
-                                files.map { uri ->
-                                    val name =
-                                        androidx.documentfile.provider.DocumentFile.fromSingleUri(
-                                            context,
-                                            uri,
-                                        )?.name
-                                    VitaDocument(requireNotNull(name) { "Cannot read filename." }, uri)
-                                },
-                            )
+                setJob =
+                    scope.launch {
+                        runCatching {
+                            withContext(Dispatchers.IO) {
+                                require(files.size <= 32) { "Select one game and up to 31 data archives." }
+                                inspectInstallSet(
+                                    context,
+                                    files.map { uri ->
+                                        val name =
+                                            androidx.documentfile.provider.DocumentFile.fromSingleUri(
+                                                context,
+                                                uri,
+                                            )?.name
+                                        VitaDocument(requireNotNull(name) { "Cannot read filename." }, uri)
+                                    },
+                                ) { activeDetail = it }
+                            }
+                        }.onSuccess { (game, archives) ->
+                            siblings = archives
+                            reviewSelection(game.uri)
+                        }.onFailure {
+                            folderError =
+                                when (it) {
+                                    is kotlinx.coroutines.CancellationException -> "Inspection cancelled."
+                                    is java.io.IOException -> "Check archive integrity, free space and file access."
+                                    is SecurityException -> "Select the package again to restore access."
+                                    else -> it.message ?: "Select one Vita package."
+                                }
+                            busy = false
+                            activeTarget = null
                         }
-                    }.onSuccess { (game, archives) ->
-                        siblings = archives
-                        reviewSelection(game.uri)
-                    }.onFailure {
-                        folderError = it.message ?: "Select one Vita package."
-                        busy = false
-                        activeTarget = null
                     }
-                }
             }
         }
     val folderPicker =
@@ -681,6 +690,11 @@ internal fun VitaManagement(
         )
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (busy && setJob?.isActive == true) {
+            TextButton(
+                onClick = { setJob?.cancel() },
+            ) { Text("Cancel package inspection") }
+        }
         ConsoleManagementHeader(
             consoleName = "PlayStation Vita",
             subtitle =
@@ -1367,7 +1381,9 @@ private fun VitaGamesSection(
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     if (setupReady) {
-                        Text("Select a VPK, PKG or game ZIP. Include related ZIP or 7z data in the same selection.")
+                        Text(
+                            "Select a VPK, PKG, game ZIP or ZIP/7z bundle with one VPK and related data.",
+                        )
                         Button(
                             onClick = onInstallGame,
                             enabled = !busy,

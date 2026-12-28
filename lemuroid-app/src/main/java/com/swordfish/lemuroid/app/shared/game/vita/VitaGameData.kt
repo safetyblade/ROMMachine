@@ -5,14 +5,42 @@ import java.nio.file.Files
 import java.util.zip.CRC32
 import java.util.zip.ZipFile
 
-/** Only title-scoped assets and registered port directories. Never unpack over the VPK or savedata. */
+/** Title-bound application assets and reviewed port directories. Never unpack over the VPK or savedata. */
 internal object VitaGameData {
     private const val LIMIT = 8L * 1024 * 1024 * 1024
     const val RESERVE = 256L * 1024 * 1024
     private val reserved = setOf("sce_sys", "sce_module", "sce_pfs", "eboot.bin", "savedata", "license", "ux0")
-    private val executable = setOf("self", "suprx", "skprx", "vpk", "elf", "velf", "exe", "so")
+    private val executable =
+        setOf(
+            "self",
+            "suprx",
+            "skprx",
+            "vpk",
+            "elf",
+            "velf",
+            "exe",
+            "so",
+            "sh",
+            "bat",
+            "cmd",
+            "apk",
+            "dex",
+            "dll",
+            "msi",
+            "ps1",
+            "pkg",
+            "prx",
+            "rif",
+            "pup",
+        )
 
-    data class Plan(val count: Int, val bytes: Long, val wrapper: String?, val folder: String)
+    data class Plan(
+        val count: Int,
+        val bytes: Long,
+        val wrapper: String?,
+        val folder: String,
+        val shared: Boolean = false,
+    )
 
     fun mania(name: String) = Regex("sonic[ _-]*mania", RegexOption.IGNORE_CASE).containsMatchIn(name)
 
@@ -133,6 +161,15 @@ internal object VitaGameData {
         vita: File,
         id: String,
     ): String? {
+        VitaPort.recipe(id)?.let { r ->
+            if (!VitaPort.valid(
+                    File(vita, "ux0/data/"+r.folder),
+                    r,
+                )
+            ) {
+                return "Add the outer ZIP in Game setup for ux0:/data/" + r.folder + "/" + r.archive
+            }
+        }
         if (id != GTA) return null
         val missing =
             requirements(vita, id).filterNot {
@@ -196,22 +233,49 @@ internal object VitaGameData {
     ): SetupStatus {
         requireNotNull(VitaLaunchContract.installedTitleUri(id))
         val game = File(vita, "ux0/app/$id")
+        val recipe = VitaPort.recipe(id)
+        val receipts = receipts(vita, id)
         val assets =
             when {
+                recipe != null -> File(vita, "ux0/data/" + recipe.folder)
                 mania(nativeName) ->
                     maniaFolders.map {
                         File(vita, "ux0/data/$it")
                     }.firstOrNull { mediaReady(vita, id, it) } ?: File(vita, "ux0/data/SonicMania")
                 id == GTA -> File(vita, "ux0/data/gtasa")
                 isDoom(nativeName) -> File(vita, "ux0/data/dhewm3")
-                else -> File(game, "Media")
+                id == DOUBLE_DRAGON -> File(game, "Media")
+                else -> receipts.firstOrNull() ?: File(game, "Media")
             }
         return SetupStatus(
             readable(File(game, "eboot.bin")),
-            mediaReady(vita, id, assets),
-            mania(nativeName) || id == GTA || id == DOUBLE_DRAGON || isDoom(nativeName),
+            if (recipe != null) {
+                VitaPort.valid(assets, recipe)
+            } else if (receipts.isNotEmpty() && id != GTA && id != DOUBLE_DRAGON &&
+                !mania(nativeName) && !isDoom(nativeName)
+            ) {
+                receipts.all { mediaReady(vita, id, it) }
+            } else {
+                mediaReady(vita, id, assets)
+            },
+            recipe != null || mania(nativeName) || id == GTA || id == DOUBLE_DRAGON || isDoom(nativeName),
             requirements(vita, id, nativeName),
         )
+    }
+
+    fun receipts(
+        vita: File,
+        id: String,
+    ): List<File> {
+        requireNotNull(VitaLaunchContract.installedTitleUri(id))
+        val root = vita.parentFile?.parentFile?.parentFile ?: return emptyList()
+        return listOf("app", "data").flatMap { kind ->
+            val dir = File(root, "cartdeck/vita-assets/$id/$kind")
+            require(dir.absoluteFile == dir.canonicalFile)
+            dir.listFiles().orEmpty().filter { it.isFile && it.absoluteFile == it.canonicalFile }.map {
+                File(vita, (if (kind == "data") "ux0/data/" else "ux0/app/$id/") + folder(it.name))
+            }
+        }
     }
 
     fun verify(
@@ -256,9 +320,7 @@ internal object VitaGameData {
         id: String,
         name: String,
     ): File {
-        require(name in maniaFolders || name == id || name == "dhewm3" || (id == GTA && name == "gtasa")) {
-            "Choose the title ID or a registered Vita data folder."
-        }
+        VitaPort.destination(id, name)
         val root = File(app.parentFile!!.parentFile, "data")
         require(root.canonicalFile == root.absoluteFile && (root.isDirectory || root.mkdir()))
         return root
@@ -354,6 +416,18 @@ internal object VitaGameData {
                     when {
                         id == GTA && entry.name.startsWith("ux0/data/gtasa/") -> path.drop(3)
                         id == DOUBLE_DRAGON && entry.name.startsWith("ux0/app/$id/Media/") -> path.drop(4)
+                        "ux0" in path -> {
+                            val offset = path.indexOf("ux0")
+                            require(path.take(offset).none { it.lowercase() in reserved })
+                            val volume = path.drop(offset + 1)
+                            require(
+                                volume.firstOrNull() == "data" ||
+                                    (volume.firstOrNull() == "app" && volume.getOrNull(1) == id),
+                            ) {
+                                "Protected Vita destination."
+                            }
+                            volume.drop(if (volume.first() == "data")1 else 2)
+                        }
                         else -> path
                     }
                 require(scoped.none { it.lowercase() in reserved }) { "Protected Vita files cannot be replaced." }
@@ -409,6 +483,7 @@ internal object VitaGameData {
                 val prefix = "$id/".takeIf { paths.all { it.size > 1 && it.first() == id } }
                 return@use Plan(paths.size, bytes, prefix, "Media")
             }
+            VitaPort.resolve(paths, id, bytes)?.let { return@use it }
             val titlePrefix = if (paths.all { it.size > 1 && it.first() == id }) "$id/" else ""
             val base = if (titlePrefix.isEmpty()) 0 else 1
             val first = paths.first()[base]
@@ -471,6 +546,17 @@ internal object VitaGameData {
             }
             check(target.isDirectory || backup.renameTo(target)) { "Recovery pending. Free storage and retry." }
         }
+        val receipt = File(dir, "assets")
+        if (receipt.isFile && !File(dir, "incoming").exists() && File(dir, "publish").isFile) {
+            val name = folder(File(dir, "destination").readText())
+            val shared = File(dir, "shared").exists()
+            val game = app(root, id)
+            val target = File(if (shared) dataRoot(game, id, name) else game, name)
+            check(target.isDirectory && target.absoluteFile == target.canonicalFile)
+            check(
+                receipt.renameTo(inventory(root, id, name, shared)),
+            ) { "Vita resource receipt pending. Retry recovery." }
+        }
         check(dir.deleteRecursively()) { "Cannot clear the previous staging area. Free storage and retry." }
     }
 
@@ -487,27 +573,22 @@ internal object VitaGameData {
     ): Plan {
         recover(root, id)
         val application = app(root, id)
+        if (shared) require(destination.lowercase() != "data") { "Choose the port folder inside data." }
         if (id == GTA) require(shared && destination == "gtasa") { "Use ux0:data/gtasa for this port." }
         val title =
             if (shared) {
+                VitaPort.allowedShared(id, destination, nativeName)
                 require(
-                    (
-                        mania(nativeName) &&
-                            destination in maniaFolders
-                    ) ||
-                        destination == id ||
-                        (
-                            id == GTA &&
-                                destination == "gtasa"
-                        ) ||
-                        (destination == "dhewm3" && isDoom(nativeName)),
-                ) {
-                    "This data folder is not registered to the selected title."
-                }
+                    VitaPort.exclusive(root, id, destination),
+                ) { "Another title owns this directory. Choose another folder." }
                 dataRoot(application, id, destination)
             } else {
                 application
             }
+        VitaPort.recipe(id)?.let {
+            require(shared && destination == it.folder) { "Use ux0:/data/" + it.folder + " for these resources." }
+        }
+        if (!shared && id != DOUBLE_DRAGON) VitaPort.destination(id, destination)
         val plan = inspect(source, name, id, nativeName)
         if (mania(nativeName)) require(shared && destination == plan.folder)
         if (id == GTA && name.endsWith(".obb", true)) {
@@ -551,10 +632,36 @@ internal object VitaGameData {
                     val mapped = assetPath(name, entry.name) ?: continue
                     val contents = mapped.removePrefix(plan.wrapper.orEmpty())
                     val relative = if (skipRoot) contents.substringAfter('/') else contents
+                    require(relative.isNotBlank() && relative.split('/').none { it.lowercase() in reserved })
+                    if (shared) {
+                        require(
+                            relative.substringBefore('/').lowercase() !in
+                                setOf(
+                                    "user",
+                                    "users",
+                                    "savedata",
+                                    "saves",
+                                    "progress",
+                                    "screenshots",
+                                    "profiles",
+                                ),
+                        ) {
+                            "Exclude player folders from the data package."
+                        }
+                    }
                     val file = File(stage, relative)
                     require(file.canonicalFile.toPath().startsWith(stage.toPath()))
                     file.parentFile?.mkdirs()
                     require(file.createNewFile()) { "Conflicting paths in ZIP." }
+                    val recipe = VitaPort.recipe(id)
+                    val digest =
+                        if (recipe != null && relative == recipe.archive && entry.size == recipe.releaseBytes) {
+                            java.security.MessageDigest.getInstance(
+                                "SHA-256",
+                            )
+                        } else {
+                            null
+                        }
                     val crc = CRC32()
                     var written = 0L
                     zip.getInputStream(entry).use { input ->
@@ -565,6 +672,7 @@ internal object VitaGameData {
                                 written += size
                                 require(written <= entry.size) { "Invalid expanded size. Choose a clean ZIP." }
                                 output.write(buffer, 0, size)
+                                digest?.update(buffer, 0, size)
                                 crc.update(buffer, 0, size)
                                 done += size
                                 progress(done, plan.bytes)
@@ -572,24 +680,44 @@ internal object VitaGameData {
                         }
                     }
                     require(written == entry.size && crc.value == entry.crc) { "Damaged ZIP. Download it again." }
+                    if (digest != null) {
+                        require(
+                            digest.digest().joinToString("") {
+                                "%02x".format(it)
+                            } == recipe?.releaseDigest,
+                        ) { "Resource checksum differs from the published release." }
+                    }
                     installed[relative] = written to crc.value
                     // Record newly published assets, including unfamiliar port data, but never
                     // claim configuration files: even an unchanged config remains owner data.
-                    if (file.extension.lowercase() !in setOf("cfg", "ini", "sav") &&
-                        file.name != "controls.txt"
-                    ) {
+                    if (!VitaPort.personal(relative)) {
                         introduced[relative] = crc.value
                     }
                     count++
                 }
             }
             require(count == plan.count && done == plan.bytes)
+            VitaPort.recipe(id)?.let { r ->
+                require(
+                    VitaPort.valid(stage, r, true) {
+                        progress(done, plan.bytes)
+                    },
+                ) { "Missing or damaged " + r.archive + ". Select the original outer resource archive." }
+            }
             val index = inventory(root, id, destination, shared)
             if (target.exists()) {
                 require(target.isDirectory) { "A file already occupies this destination." }
                 val owned = mutableMapOf<String, Long>()
                 if (replaceMedia && index.isFile) {
-                    index.forEachLine { row -> owned[row.substringAfter('\t')] = row.substringBefore('\t').toLong() }
+                    index.forEachLine {
+                            row ->
+                        if (!VitaPort.personal(
+                                row.substringAfter('\t'),
+                            )
+                        ) {
+                            owned[row.substringAfter('\t')] = row.substringBefore('\t').toLong()
+                        }
+                    }
                 }
                 preserve(target, stage, target, owned)
                 introduced.keys.removeAll { File(target, it).exists() && it !in owned }
@@ -610,6 +738,11 @@ internal object VitaGameData {
             pendingIndex.bufferedWriter().use { out ->
                 introduced.forEach { (key, crc) -> out.appendLine("$crc\t$key") }
             }
+            if (!target.exists() && !File(dir, "destination").exists()) {
+                if (shared) check(File(dir, "shared").createNewFile())
+                File(dir, "destination").writeText(destination)
+            }
+            check(File(dir, "publish").createNewFile())
             check(stage.renameTo(target)) { "Could not publish game data. Check storage and retry." }
             try {
                 check(target.isDirectory && File(application, "eboot.bin").isFile) {
@@ -623,7 +756,7 @@ internal object VitaGameData {
                         asset.canonicalFile == asset &&
                             asset.isFile &&
                             asset.length() == expected.first &&
-                            checksum(asset) == expected.second,
+                            checksum(asset) { progress(done, plan.bytes) } == expected.second,
                     ) {
                         "Cannot read installed Vita data. Check storage and repair the installation."
                     }
@@ -640,6 +773,72 @@ internal object VitaGameData {
         }
     }
 
+    // A port can write progress alongside imported assets, outside ux0/user. Keep unknown,
+    // personal and edited files in title-private storage before committing an uninstall.
+    internal fun retainLocal(
+        root: File,
+        id: String,
+        previous: File,
+    ) {
+        requireNotNull(VitaLaunchContract.installedTitleUri(id))
+        val records = File(root, "cartdeck/vita-assets/$id/app")
+        require(records.absoluteFile == records.canonicalFile)
+        if (!records.exists()) return
+        for (index in requireNotNull(records.listFiles())) {
+            val dir = File(previous, folder(index.name))
+            require(index.isFile && index.absoluteFile == index.canonicalFile)
+            if (!dir.exists()) continue
+            val known = mutableMapOf<String, Long>()
+            index.forEachLine { row -> known[row.substringAfter('\t')] = row.substringBefore('\t').toLong() }
+            dir.walkTopDown().onFail { _, e -> throw e }.filter { it.isFile }.forEach { file ->
+                val key = file.relativeTo(dir).path
+                val crc = known[key]
+                if (!VitaPort.personal(key) && crc != null && checksum(file) == crc) return@forEach
+                val kept = File(root, "cartdeck/vita-retained/$id/" + file.relativeTo(previous).path)
+                require(kept.canonicalFile == kept.absoluteFile)
+                if (kept.exists()) {
+                    check(Files.isSameFile(file.toPath(), kept.toPath()) || identical(file, kept)) {
+                        "Retained port data conflicts with this copy. Both copies kept."
+                    }
+                } else {
+                    val parent = requireNotNull(kept.parentFile)
+                    check(parent.isDirectory || parent.mkdirs())
+                    Files.createLink(kept.toPath(), file.toPath())
+                }
+            }
+        }
+    }
+
+    fun restoreLocal(
+        root: File,
+        id: String,
+    ): Int {
+        val application = app(root, id)
+        val kept = File(root, "cartdeck/vita-retained/$id")
+        require(kept.canonicalFile == kept.absoluteFile)
+        if (!kept.exists()) return 0
+        var conflicts = 0
+        kept.walkTopDown().onEnter {
+            require(it.absoluteFile == it.canonicalFile)
+            true
+        }
+            .onFail { _, e -> throw e }.filter { it.isFile }.forEach { file ->
+                val relative = file.relativeTo(kept).path
+                val target = File(application, relative)
+                require(target.absoluteFile == target.canonicalFile && file.absoluteFile == file.canonicalFile)
+                folder(relative.substringBefore('/'))
+                if (file.extension.lowercase() in executable || target.exists() && !identical(file, target)) {
+                    conflicts++
+                } else {
+                    val parent = requireNotNull(target.parentFile)
+                    check(parent.isDirectory || parent.mkdirs())
+                    if (!target.exists()) Files.createLink(target.toPath(), file.toPath())
+                    check(file.delete())
+                }
+            }
+        return conflicts
+    }
+
     // Only assets introduced by this installation are removable. Keep existing, changed and user files.
     private fun inventory(
         root: File,
@@ -652,13 +851,17 @@ internal object VitaGameData {
         return File(base, folder(name)).also { require(it.absoluteFile == it.canonicalFile) }
     }
 
-    private fun checksum(file: File): Long {
+    private fun checksum(
+        file: File,
+        tick: () -> Unit = {},
+    ): Long {
         val crc = CRC32()
         val buffer = ByteArray(128 * 1024)
         file.inputStream().use { input ->
             while (true) {
                 val count = input.read(buffer)
                 if (count < 0) break
+                tick()
                 crc.update(buffer, 0, count)
             }
         }
@@ -674,6 +877,7 @@ internal object VitaGameData {
         val names =
             buildList {
                 add(id)
+                addAll(File(root, "cartdeck/vita-assets/$id/data").list().orEmpty())
                 if (mania(nativeName)) addAll(maniaFolders)
                 if (id == GTA) add("gtasa")
                 if (isDoom(nativeName)) add("dhewm3")
@@ -681,7 +885,7 @@ internal object VitaGameData {
         val records = File(root, "cartdeck/vita-assets")
         require(records.absoluteFile == records.canonicalFile)
         var removed = 0
-        for (name in names) {
+        for (name in names.distinct()) {
             val index = inventory(root, id, name, true)
             if (!index.isFile) continue
             val otherOwner =
@@ -707,21 +911,8 @@ internal object VitaGameData {
         val game = app(root, id)
         val parent =
             if (shared) {
-                require(
-                    (
-                        mania(nativeName) &&
-                            name in maniaFolders
-                    ) ||
-                        name == id ||
-                        (
-                            id == GTA &&
-                                name == "gtasa"
-                        ) ||
-                        (
-                            name == "dhewm3" &&
-                                isDoom(nativeName)
-                        ),
-                )
+                VitaPort.allowedShared(id, name, nativeName)
+                require(VitaPort.exclusive(root, id, name)) { "Resources shared with another title are protected." }
                 dataRoot(game, id, name)
             } else {
                 game
@@ -742,7 +933,9 @@ internal object VitaGameData {
                 relative.split('/').forEach(::segment)
                 val asset = File(stage, relative)
                 require(asset.canonicalFile == asset.absoluteFile)
-                if (asset.isFile && checksum(asset) == row.substringBefore('\t').toLong()) {
+                if (!VitaPort.personal(relative) && asset.isFile &&
+                    checksum(asset) == row.substringBefore('\t').toLong()
+                ) {
                     check(asset.delete())
                     removed++
                 }
@@ -756,7 +949,7 @@ internal object VitaGameData {
                 check(target.renameTo(File(dir, "previous")))
                 check(stage.renameTo(target))
             }
-            index.delete()
+            if (shared) check(index.delete()) else index.writeText("")
             return removed
         } finally {
             recover(root, id)

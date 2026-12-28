@@ -517,4 +517,144 @@ class VitaGameDataTest {
         assertTrue(media.resolve("b").delete())
         assertTrue(VitaGameData.setupStatus(root.resolve("cartdeck/vita-owner/vita"), id).needsData)
     }
+
+    private fun bundle(vararg files: Pair<String, ByteArray>): File =
+        temp.newFile().also { file ->
+            ZipOutputStream(file.outputStream()).use { out ->
+                for ((name, bytes) in files) {
+                    out.putNextEntry(ZipEntry(name))
+                    out.write(bytes)
+                    out.closeEntry()
+                }
+            }
+        }
+
+    @Test fun portRecipePreservesNestedArchiveAndUserDirectory() {
+        val title = "STUX00001"
+        val vita = root.resolve("cartdeck/vita-owner/vita")
+        val application = vita.resolve("ux0/app/$title")
+        application.mkdirs()
+        application.resolve("eboot.bin").writeText("application")
+        val data = vita.resolve("ux0/data/supertux2")
+        data.resolve("user").mkdirs()
+        val progress = data.resolve("user/profile")
+        progress.writeText("progress")
+        assertTrue(VitaGameData.setupStatus(vita, title).needsData)
+        assertTrue(runCatching { VitaDependencies.prepare(vita, title) }.isFailure)
+        val inner = zip("levels/main", "images/character").readBytes()
+        val outer = bundle("release/supertux2/data.zip" to inner)
+        val plan = VitaGameData.inspect(outer, "release.zip", title)
+        assertEquals("supertux2", plan.folder)
+        assertTrue(plan.shared)
+
+        fun installSet(source: File) =
+            VitaGameData.install(
+                root,
+                title,
+                source,
+                "release.zip",
+                plan.folder,
+                true,
+                replaceMedia = true,
+            ) { _, _ -> }
+        assertTrue(runCatching { installSet(zip("data.zip")) }.isFailure)
+        assertTrue(runCatching { installSet(bundle("data.zip" to zip("other").readBytes())) }.isFailure)
+        repeat(2) {
+            installSet(outer)
+            VitaGameData.recover(root, title)
+            assertTrue(data.resolve("data.zip").readBytes().contentEquals(inner))
+            assertTrue(VitaGameData.setupStatus(vita, title).dataReadable)
+            VitaDependencies.prepare(vita, title)
+        }
+        assertTrue(runCatching { installSet(bundle("data.zip" to inner, "user/profile" to inner)) }.isFailure)
+        assertEquals(1, VitaGameData.removeSharedImports(root, title, ""))
+        assertTrue(VitaGameData.setupStatus(vita, title).needsData)
+        assertEquals("progress", progress.readText())
+    }
+
+    @Test fun arbitraryGuestRootsAreExclusiveAndRecoverable() {
+        val vita = root.resolve("cartdeck/vita-owner/vita")
+        val first = "TEST00001"
+        val second = "TEST00002"
+        for (title in listOf(first, second)) {
+            val application = vita.resolve("ux0/app/$title")
+            application.mkdirs()
+            application.resolve("eboot.bin").writeText("app")
+        }
+        val source = zip("bundle/ux0/data/MixedCase/files/level")
+        val plan = VitaGameData.inspect(source, "x.zip", first)
+        assertTrue(plan.shared)
+        assertEquals("MixedCase", plan.folder)
+
+        fun publish(title: String) = VitaGameData.install(root, title, source, "x.zip", plan.folder, true) { _, _ -> }
+        publish(first)
+        val dir = vita.resolve("ux0/data/MixedCase")
+        val file = dir.resolve("files/level")
+        assertEquals("data", file.readText())
+        assertTrue(runCatching { publish(second) }.isFailure)
+        assertTrue(runCatching { VitaGameData.removeAssets(root, second, plan.folder, true, "") }.isFailure)
+        val pending = root.resolve("cartdeck/vita-data-install/$first")
+        pending.mkdirs()
+        pending.resolve("destination").writeText(plan.folder)
+        pending.resolve("shared").createNewFile()
+        pending.resolve("publish").createNewFile()
+        val index = root.resolve("cartdeck/vita-assets/$first/data/MixedCase")
+        assertTrue(index.renameTo(pending.resolve("assets")))
+        VitaGameData.recover(root, first)
+        assertTrue(index.isFile)
+        file.writeText("personal")
+        assertEquals(0, VitaGameData.removeSharedImports(root, first, ""))
+        assertEquals("personal", file.readText())
+        val appData = zip("release/ux0/app/$first/Textures/pack/a.png")
+        val mapped = VitaGameData.inspect(appData, "a.zip", first)
+        assertFalse(mapped.shared)
+        VitaGameData.install(root, first, appData, "a.zip", mapped.folder) { _, _ -> }
+        assertTrue(vita.resolve("ux0/app/$first/Textures/pack/a.png").isFile)
+        for (path in listOf(
+            "ux0/user/00/save",
+            "ux0/app/$second/textures/img",
+            "ux0/data/../app/x",
+            "ux0/data/tai/a",
+            "ux0/data/ok/a.self",
+        )) {
+            assertTrue(runCatching { VitaGameData.inspect(zip(path), "a.zip", first) }.isFailure)
+        }
+    }
+
+    @Test fun bundleRefusesAmbiguousApplicationsAndDoesNotExpandData() {
+        val bytes = java.nio.ByteBuffer.allocate(80).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        bytes.putInt(0, 0x46535000)
+        bytes.putInt(8, 36)
+        bytes.putInt(12, 52)
+        bytes.putInt(16, 1)
+        bytes.putInt(24, 10)
+        bytes.position(36)
+        bytes.put("TITLE_ID".toByteArray())
+        bytes.position(52)
+        bytes.put("STUX00001".toByteArray())
+        val vpk = bundle("sce_sys/param.sfo" to bytes.array(), "eboot.bin" to byteArrayOf(1))
+        assertEquals(null, VitaPortBundle.split(vpk, temp.newFolder()) {})
+        val inner = zip("levels/test", "images/test")
+        val combined = bundle("set/test.vpk" to vpk.readBytes(), "set/supertux2/data.zip" to inner.readBytes())
+        val pair = requireNotNull(VitaPortBundle.split(combined, temp.newFolder()) {})
+        assertEquals("STUX00001", VitaTitleFiles.packageId(pair.first, false))
+        assertTrue(VitaGameData.inspect(pair.second.single(), "bundle.zip", "STUX00001").shared)
+        for (bad in listOf(zip("one.vpk", "two.vpk"), zip("broken.vpk"), zip("../one.vpk"), zip("one.zip"))) {
+            assertTrue(runCatching { VitaPortBundle.split(bad, temp.newFolder()) {} }.isFailure)
+        }
+    }
+
+    @Test fun privateProgressBesideImportedMediaSurvivesRemoval() =
+        kotlinx.coroutines.runBlocking {
+            prepare()
+            install(zip("Media/assets", "Media/options.ini"))
+            media.resolve("unusual").writeText("my save")
+            VitaTitleFiles.remove(root, id) {}
+            prepare()
+            assertEquals(0, VitaGameData.restoreLocal(root, id))
+            assertFalse(media.resolve("assets").exists())
+            assertEquals("my save", media.resolve("unusual").readText())
+            assertTrue(media.resolve("options.ini").isFile)
+            assertEquals(0, VitaGameData.restoreLocal(root, id))
+        }
 }

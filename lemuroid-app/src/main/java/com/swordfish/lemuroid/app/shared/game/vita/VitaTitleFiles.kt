@@ -111,6 +111,7 @@ internal object VitaTitleFiles {
     ) {
         val stage = begin(root, id)
         try {
+            VitaGameData.retainLocal(root, id, File(stage, "previous"))
             if (removeSaveFor != null) {
                 val source = save(root, id, removeSaveFor)
                 check(source.isDirectory) { "Vita save no longer available. Review the selected user." }
