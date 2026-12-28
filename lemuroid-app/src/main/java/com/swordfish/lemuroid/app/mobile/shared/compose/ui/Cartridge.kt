@@ -528,7 +528,6 @@ fun CartdeckAppearancePreview(
         Box(
             modifier =
                 modifier.fillMaxWidth().height(height)
-                    .livingFinish(appearance, false, 0, 1)
                     .clip(RoundedCornerShape(10.dp))
                     .background(materials.shelfBackboard),
         ) {
@@ -574,6 +573,7 @@ fun CartdeckAppearancePreview(
                     modifier = Modifier.fillMaxSize(),
                 )
             }
+            Box(Modifier.matchParentSize().livingFinish(appearance, false, 0, 1))
             val showFrontShowcase =
                 height >= 180.dp ||
                     appearance.lighting.active("cartridge-edge", appearance.highContrast)

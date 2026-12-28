@@ -59,6 +59,9 @@ internal fun MiniatureCartAvatar(
                 approvedDecalLayer(identity.decal),
             )
         }
+    // The approved legacy stack starts with four shared arm planes, then feet and shell.
+    val arms = remember(layers) { layers[2].take(4) }
+    val shellLayers = remember(layers) { layers[2].drop(4) }
     Canvas(modifier.semantics { contentDescription = description }) {
         if (clock == null && legacyLayers.isNotEmpty() &&
             drawApprovedCartArtwork(resources, legacyLayers)
@@ -227,7 +230,39 @@ internal fun MiniatureCartAvatar(
                 } else {
                     emptyList()
                 }
-            val usedLegacyBodyBitmap = bodyBitmap.isNotEmpty() && drawApprovedCartArtwork(resources, bodyBitmap)
+            val salute =
+                if (!personal.active(2)) {
+                    0f
+                } else {
+                    (1f - elapsed / 1100f).coerceIn(0f, 1f) * kotlin.math.abs(sin(elapsed * .009f))
+                }
+            val armPose =
+                (
+                    salute * 110f +
+                        when (character) {
+                            11 -> leap * 80f
+                            14 -> leap * 40f
+                            16 -> leap * 54f
+                            else -> 0f
+                        }
+                ) * strength
+            val usedLegacyBodyBitmap =
+                when {
+                    bodyBitmap.isEmpty() -> false
+                    armPose < .1f -> drawApprovedCartArtwork(resources, bodyBitmap)
+                    else -> {
+                        val leftArm = if (character == 11) armPose else -wave * strength * 6f
+                        withTransform({
+                            rotate(leftArm, Offset(left + unit * 25f, top + unit * 48f))
+                            clipRect(0f, 0f, center.x, size.height)
+                        }) { drawApprovedCartArtwork(resources, arms) }
+                        withTransform({
+                            rotate(-armPose, Offset(left + unit * 75f, top + unit * 48f))
+                            clipRect(center.x, 0f, size.width, size.height)
+                        }) { drawApprovedCartArtwork(resources, arms) }
+                        drawApprovedCartArtwork(resources, shellLayers)
+                    }
+                }
             if (!usedLegacyBodyBitmap) {
                 inUnitSpace {
                     val vectorBody = CartyExpansionVectors.bodies[identity.body.name]
