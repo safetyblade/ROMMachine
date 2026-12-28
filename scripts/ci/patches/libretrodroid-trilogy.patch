@@ -65,16 +65,17 @@ index e1fe726..ac5995f 100644
 +        cartdeck::trilogy.lastCallback = 0;
 +    }
      audio->start();
-@@ -483,4 +493,7 @@ void LibretroDroid::step() {
+@@ -483,4 +493,8 @@ void LibretroDroid::step() {
 
 -    for (size_t i = 0; i < frames * frameSpeed; i++)
 +    for (size_t i = 0; i < frames * frameSpeed; i++) {
 +        const auto before = cartdeck::trilogy.active ? cartdeck::Trilogy::now() : 0;
++        const auto cpu = before ? cartdeck::Trilogy::threadTime() : 0;
          core->retro_run();
-+        if (before) cartdeck::trilogy.run(cartdeck::Trilogy::now() - before);
++        if (before) cartdeck::trilogy.run(cartdeck::Trilogy::now() - before, cpu);
 +    }
 
-@@ -634,2 +647,3 @@ std::string LibretroDroid::dolphinPresentation() {
+@@ -634,2 +648,3 @@ std::string LibretroDroid::dolphinPresentation() {
      auto result = policy.snapshot();
 +    if (cartdeck::trilogy.active) return result + cartdeck::trilogy.report();
      std::unique_lock<std::mutex> guard(coreLock, std::try_to_lock);
@@ -83,12 +84,13 @@ new file mode 100644
 index 0000000..7a52c81
 --- /dev/null
 +++ b/libretrodroid/src/main/cpp/trilogy.h
-@@ -0,0 +1,65 @@
+@@ -0,0 +1,82 @@
 +#pragma once
 +#include <algorithm>
 +#include <array>
 +#include <atomic>
 +#include <chrono>
++#include <time.h>
 +#include <cmath>
 +#include <string>
 +
@@ -110,10 +112,19 @@ index 0000000..7a52c81
 +        for (auto& v : runs) v = 0;
 +        lastCallback = 0;
 +        callbackMaxUs = runMaxUs = holds = 0;
++        threadUsAtPeak = shortCallbacks = longestShort = currentShort = 0;
 +        priming = true;
 +        active = enabled;
 +    }
-+    void run(long long us) {
++    std::atomic<unsigned> threadUsAtPeak{0}, shortCallbacks{0}, currentShort{0}, longestShort{0};
++    static long long threadTime() {
++        timespec ts{};
++        if (clock_gettime(CLOCK_THREAD_CPUTIME_ID, &ts) != 0) return 0;
++        return ts.tv_sec * 1000000LL + ts.tv_nsec / 1000;
++    }
++    void run(long long us, long long cpu = 0) {
++        const auto end = cpu ? threadTime() : 0;
++        if (us > runMaxUs) threadUsAtPeak = end >= cpu ? static_cast<unsigned>(end - cpu) : 0;
 +        ++runs[us <= 8334 ? 0 : us <= 16684 ? 1 : us <= 25000 ? 2 : us <= 33368 ? 3 : 4];
 +        if (us > runMaxUs) runMaxUs = us;
 +    }
@@ -127,6 +138,11 @@ index 0000000..7a52c81
 +            ++holds;
 +            return true;
 +        }
++        if (available < request) {
++            ++shortCallbacks;
++            unsigned streak = ++currentShort;
++            if (streak > longestShort) longestShort = streak;
++        } else currentShort = 0;
 +        priming = false;
 +        return false;
 +    }
@@ -136,6 +152,8 @@ index 0000000..7a52c81
 +        std::string s = "|retro_run_us bins_le_8334_16684_25000_33368_over=";
 +        for (auto& v : runs) s += n(v) + ",";
 +        s += " max=" + n(runMaxUs) + " callback_gap_max_us=" + n(callbackMaxUs) + " prime_callbacks=" + n(holds);
++        s += " run_thread_cpu_at_peak_us=" + n(threadUsAtPeak) + " fifo_short_callbacks=" +
++            n(shortCallbacks) + " max_consecutive_short=" + n(longestShort);
 +        if (!guest[0]) return s + "|guest=warming";
 +        return s + "|guest_speed_permille=" + n(guest[1]) + " dual=" + n(guest[2]) +
 +            " shader=" + n(guest[3]) + " wait=" + n(guest[4]) + " compiler_threads_config=" + n(guest[5]) +

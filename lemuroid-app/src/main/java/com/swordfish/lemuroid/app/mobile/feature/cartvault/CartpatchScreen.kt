@@ -320,6 +320,7 @@ internal fun Cartpatch(
     val original = info
     val selected = choice
     val done = result
+    com.swordfish.lemuroid.app.mobile.feature.shelf.Celebration(done != null)
     val console = systems(ext).find { it.id.dbname == system }
     val busy = job != null
     val warning = if (selected != null && original != null) selected.mismatch(original) else null

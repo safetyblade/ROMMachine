@@ -26,7 +26,8 @@ internal object LibraryHealth {
 
     fun needsAttention(item: Pair<String, String>) =
         !ignored(item) && !item.second.startsWith("Automatic import disabled") &&
-            !item.second.startsWith("Firmware candidate")
+            !item.second.startsWith("Firmware candidate") &&
+            !item.second.contains(" candidate ·")
 
     fun group(item: Pair<String, String>): String =
         when {
@@ -34,7 +35,10 @@ internal object LibraryHealth {
             item.second.startsWith("Disc family") || item.second.startsWith("Incomplete disc") -> "Incomplete discs"
             item.second.startsWith("Protected") -> "Protected records"
             item.second.startsWith("Automatic") -> "Excluded by settings"
-            item.second.startsWith("Firmware") -> "Firmware"
+            item.second.startsWith("Firmware") || item.second.startsWith("Dependency") -> "System dependencies"
+            item.second.startsWith("Save candidate") -> "Save files and backups"
+            item.second.startsWith("Modification") -> "Modifications"
+            item.second.startsWith("Installation package") -> "Installation packages"
             "document access" in item.second -> "Folder access needed"
             "source unavailable" in item.second -> "Storage unavailable"
             item.second.startsWith("Archive") -> "Deferred archives"
@@ -57,14 +61,56 @@ internal object LibraryHealth {
 
     private fun prefs(context: Context) = context.getSharedPreferences("library-health-v1", Context.MODE_PRIVATE)
 
+    @Volatile
+    private var keys: Map<Pair<String, String>, String> = emptyMap()
+
+    private fun approved(context: Context) = prefs(context).getStringSet("ack", emptySet()).orEmpty()
+
+    fun canReview(item: Pair<String, String>) = item in keys
+
+    fun reviewed(
+        context: Context,
+        item: Pair<String, String>,
+    ) = keys[item]?.let { it in approved(context) } == true
+
+    fun attention(
+        context: Context,
+        items: List<Pair<String, String>>,
+    ) = items.count { needsAttention(it) && !reviewed(context, it) }
+
+    @Synchronized
+    fun toggle(
+        context: Context,
+        item: Pair<String, String>,
+        items: List<Pair<String, String>>,
+    ) {
+        val id = keys[item] ?: return
+        val next = approved(context).toMutableSet()
+        if (!next.add(id)) next.remove(id)
+        val count = items.count { needsAttention(it) && keys[it] !in next }
+        prefs(context).edit().putStringSet("ack", next)
+            .putString("status", summary(items.count(::ignored), count)).apply()
+    }
+
+    @Synchronized
     fun record(
         context: Context,
         items: List<Pair<String, String>>,
         added: Int,
         removed: Int,
+        evidence: Map<Pair<String, String>, List<String>>,
     ) {
-        prefs(context).edit().putLong("when", System.currentTimeMillis())
-            .putString("status", summary(items.count(::ignored), items.count(::needsAttention)))
+        val grants =
+            runCatching { context.contentResolver.persistedUriPermissions }.getOrNull().orEmpty().map {
+                "${it.uri}|${it.isReadPermission}|${it.isWritePermission}"
+            }.sorted()
+        keys =
+            evidence.filterValues { it.size == 1 }.mapValues {
+                java.util.UUID.nameUUIDFromBytes((it.value.single() + grants).toByteArray()).toString()
+            }
+        val valid = approved(context).intersect(keys.values.toSet())
+        prefs(context).edit().putStringSet("ack", valid).putLong("when", System.currentTimeMillis())
+            .putString("status", summary(items.count(::ignored), attention(context, items)))
             .putString("counts", "$added added · $removed removed").apply()
     }
 
@@ -72,6 +118,8 @@ internal object LibraryHealth {
         context: Context,
         code: String,
     ) {
+        keys = emptyMap()
+        prefs(context).edit().remove("ack").apply()
         val guidance =
             when (code) {
                 LibraryRefreshFailure.FOLDER_ACCESS -> "Reconnect the drive or choose the original folder."

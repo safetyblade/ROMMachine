@@ -67,6 +67,7 @@ class LemuroidLibrary(
         val unclassified: Int = 0,
         val localReview: List<Pair<String, String>> = emptyList(),
         val incompleteSources: Map<String, String> = emptyMap(),
+        val evidence: Map<Pair<String, String>, List<String>> = emptyMap(),
     )
 
     /**
@@ -96,6 +97,7 @@ class LemuroidLibrary(
         val incompleteSources = mutableMapOf<String, String>()
         val oldParts = retrogradedb.dataFileDao().selectAll().groupBy { it.gameId }
         val incompleteOwners = mutableSetOf<Int>()
+        val evidence = mutableMapOf<Pair<String, String>, MutableList<String>>()
         val staged = mutableListOf<Pair<StorageProvider, ScanEntry>>()
         val deferred = mutableMapOf<String, Int>()
         val deferredSources = mutableSetOf<String>()
@@ -200,12 +202,28 @@ class LemuroidLibrary(
                     when {
                         entry.incomplete -> "Disc family incomplete or invalid · check descriptor and tracks"
                         candidate -> "Firmware candidate · check console readiness"
-                        file.extension.equals("7z", true) -> "Unrecognised 7z · inspect in Game Library"
+                        file.extension in setOf("pup", "firm", "bios", "skprx", "suprx", "rco", "self") ->
+                            "Dependency candidate · check firmware or system modules"
+                        file.extension in setOf("srm", "sav", "vmu", "vms", "mcr", "ps2", "dsv", "state", "ss0") ->
+                            "Save candidate · inspect in SafeSave"
+                        file.extension in setOf("ips", "ups", "bps", "xdelta", "vcdiff", "ppf", "xdelta3", "xml") ->
+                            "Modification candidate · inspect with the installer"
+                        file.extension in setOf("zip", "7z", "rar", "vpk", "pkg", "cia") ->
+                            "Installation package candidate · inspect contents before use"
+                        file.extension in
+                            setOf("raw", "wav", "img", "ccd", "sub", "mds", "mdf", "nrg", "cso", "rvz", "gcz") ->
+                            "Unidentified disc · check tracks and console folder"
                         file.extension.lowercase() in setOf("iso", "bin", "chd", "cue", "gdi", "m3u") ->
                             "Unidentified disc · check console folder and format"
                         else -> "No supported cartridge match · check file type"
                     }
-                review += file.name to reason
+                val item = file.name to reason
+                review += item
+                val members = entry.file.allFiles().map { it.uri.toString() + "|" + it.size }.sorted()
+                val proof = listOf(item, members, knownByUri[file.uri.toString()]?.cartridgeId)
+                evidence.getOrPut(item) { mutableListOf() }.add(
+                    java.util.UUID.nameUUIDFromBytes(proof.toString().toByteArray()).toString(),
+                )
             }
         }
         currentCoroutineContext().ensureActive()
@@ -296,7 +314,7 @@ class LemuroidLibrary(
             added = (after - before).size,
             removed = (before - after).size,
             skipped = skipped + excludedDiscoveries + deferred.values.sum(),
-            localReview = review, incompleteSources = incompleteSources,
+            localReview = review, incompleteSources = incompleteSources, evidence = evidence,
             unclassified = skipped - discProblems - unrecognizedSevenZip,
             deferredArchives = deferred.entries.joinToString { "${it.value} × ${it.key}" },
             discProblems = discProblems + incompleteOwners.size,
@@ -598,6 +616,25 @@ class LemuroidLibrary(
                 }
                 else -> false
             }
+        if (primary.extension == "cci" && GameSystem.all().any { it.id == SystemID.NINTENDO_3DS }) {
+            val signature =
+                provider.getInputStream(primary.uri)?.use { stream ->
+                    val header = ByteArray(0x104)
+                    var offset = 0
+                    while (offset < header.size) {
+                        val n = stream.read(header, offset, header.size - offset)
+                        if (n <= 0) break
+                        offset += n
+                    }
+                    String(header, 0x100, 4, Charsets.US_ASCII)
+                } ?: throw java.io.IOException("Cannot inspect CCI header")
+            if (signature != "NCSD") return ScanEntry.File(groupedStorageFile)
+            val parsed = safeStorageFile(provider, primary) ?: return ScanEntry.File(groupedStorageFile)
+            val identified = parsed.copy(systemID = SystemID.NINTENDO_3DS)
+            val metadata = metadataProvider.retrieveMetadata(identified)
+            val game = convertGameMetadataToGame(groupedStorageFile, identified, metadata, startedAtMs)
+            return buildScanEntry(groupedStorageFile, game)
+        }
         if (dreamcast && GameSystem.all().any { it.id == SystemID.DREAMCAST }) {
             val parsed = safeStorageFile(provider, primary) ?: return ScanEntry.File(groupedStorageFile)
             val identified = parsed.copy(systemID = SystemID.DREAMCAST)

@@ -84,6 +84,7 @@ import com.swordfish.lemuroid.app.mobile.feature.shelf.colorContrast
 import com.swordfish.lemuroid.app.mobile.feature.shelf.detailInk
 import com.swordfish.lemuroid.app.mobile.feature.shelf.drawCartdeckSurfaceDesign
 import com.swordfish.lemuroid.app.mobile.feature.shelf.drawNeonRail
+import com.swordfish.lemuroid.app.mobile.feature.shelf.livingFinish
 import com.swordfish.lemuroid.app.mobile.feature.shelf.railMotion
 import com.swordfish.lemuroid.app.mobile.feature.shelf.railShine
 import com.swordfish.lemuroid.app.mobile.feature.shelf.readableColor
@@ -514,6 +515,7 @@ fun CartdeckAppearancePreview(
         Box(
             modifier =
                 modifier.fillMaxWidth().height(height)
+                    .livingFinish(appearance, false, 0, 1)
                     .clip(RoundedCornerShape(10.dp))
                     .background(materials.shelfBackboard),
         ) {
@@ -873,6 +875,7 @@ fun CartridgeSpine(
         modifier =
             modifier
                 .size((CartridgeSpineSpec.WIDTH * scale).dp, (CartridgeSpineSpec.HEIGHT * scale).dp)
+                .livingFinish(effectiveAppearance, focused, game.id)
                 .onGloballyPositioned {
                     if (registerGeometry) geometry.update(game.id, owner, Rect(it.positionInRoot(), it.size.toSize()))
                 }

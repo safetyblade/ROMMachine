@@ -1,11 +1,5 @@
 package com.swordfish.lemuroid.app.mobile.feature.shelf
 
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -37,6 +31,47 @@ internal enum class Adjustment(
     Pad(CreatorDomain.HARDWARE, "Control fill opacity", 100, 40..100),
     Sweep(CreatorDomain.LIGHTING, "Shelf rail motion", 0, 0..2, listOf("Still", "Right", "Left")),
     Speed(CreatorDomain.LIGHTING, "Sweep duration", 4, 2..8),
+    Motion(
+        CreatorDomain.LIGHTING,
+        "Motion preset",
+        0,
+        0..4,
+        listOf("Collection", "Still", "Subtle", "Ambient", "Showcase"),
+    ),
+    Character(
+        CreatorDomain.LIGHTING,
+        "CARTY",
+        0,
+        0..7,
+        listOf("Collection", "Classic", "Playful", "Relaxed", "Arcade", "Robot", "Floating", "Still"),
+    ),
+    Energy(CreatorDomain.LIGHTING, "Intensity", 75, 0..100),
+    Tempo(CreatorDomain.LIGHTING, "Speed", 100, 25..175),
+    Direction(CreatorDomain.LIGHTING, "Direction", 0, 0..3, listOf("Collection", "Right", "Left", "Up")),
+    Atmosphere(
+        CreatorDomain.LIGHTING,
+        "Backdrop",
+        0,
+        0..5,
+        listOf("Collection", "Still", "Aurora", "Stars", "Reflect", "Scan"),
+    ),
+    Sheen(
+        CreatorDomain.LIGHTING,
+        "Cartridge finish",
+        0,
+        0..7,
+        listOf("Collection", "Still", "Brushed", "Polished", "Prism", "Foil", "Frost", "Edge"),
+    ),
+    Pulse(
+        CreatorDomain.LIGHTING,
+        "Rail lighting",
+        0,
+        0..4,
+        listOf("Collection", "Still", "Breathe", "Sequence", "Alternate"),
+    ),
+    Drift(CreatorDomain.LIGHTING, "Moving colour", 1, 0..1, listOf("Off", "On")),
+    Interface(CreatorDomain.LIGHTING, "Navigation", 1, 0..1, listOf("Still", "Lift")),
+    Hardware(CreatorDomain.LIGHTING, "Hardware glint", 1, 0..1, listOf("Off", "On")),
     ;
 
     val key get() = "studio.$name"
@@ -61,7 +96,8 @@ internal fun WorkshopAdjustments(
     change: (Map<String, Long>) -> Unit,
     reset: (String) -> Unit,
 ) {
-    val items = Adjustment.entries.filter { it.group == domain }
+    val items = Adjustment.entries.filter { it.group == domain && it.ordinal < Adjustment.Motion.ordinal }
+    if (domain == CreatorDomain.LIGHTING) MotionControls(draft, change, reset)
     if (items.isEmpty()) return
     var expanded by remember(domain) { mutableStateOf(false) }
     TextButton(onClick = { expanded = !expanded }) {
@@ -105,16 +141,14 @@ internal fun railMotion(appearance: ShelfAppearance): androidx.compose.runtime.S
         return null
     }
     val reverse = Adjustment.Sweep.read(appearance) == 2
-    return rememberInfiniteTransition(label = "Shelf light").animateFloat(
-        initialValue = if (reverse) 1.2f else -0.2f,
-        targetValue = if (reverse) -0.2f else 1.2f,
-        animationSpec =
-            infiniteRepeatable(
-                animation = tween(durationMillis = Adjustment.Speed.read(appearance) * 1000, easing = LinearEasing),
-                repeatMode = RepeatMode.Restart,
-            ),
-        label = "Rail position",
-    )
+    val clock = studioClock(appearance) ?: return null
+    val period = Adjustment.Speed.read(appearance) * 1000L
+    return remember(clock, reverse, period) {
+        androidx.compose.runtime.derivedStateOf {
+            val t = clock.time.longValue % period / period.toFloat()
+            if (reverse) 1.2f - t * 1.4f else t * 1.4f - .2f
+        }
+    }
 }
 
 internal fun DrawScope.railShine(

@@ -36,6 +36,22 @@ class DesignPackageTest {
             SectionDesigns.styles.getValue("Arcade"),
         )
 
+    @Test fun livingCollectionRoundTripAndAccessibility() {
+        val settings =
+            Adjustment.entries.drop(
+                Adjustment.Motion.ordinal,
+            ).associate { it.key to it.bounds.last.toLong() }
+        val source = sample()
+        val draft = source.appearance.copy(custom = source.appearance.custom + settings)
+        val read = DesignPackage.read(DesignPackage.write(source.copy(appearance = draft)).inputStream())
+        assertEquals(draft.custom, read.appearance.custom)
+        assertEquals(0f, MotionStyle(draft.copy(reducedMotion = true)).amount)
+        assertEquals(0f, MotionStyle(draft.copy(highContrast = true)).amount)
+        assertEquals(12, CartdeckCuratedDesigns.quickEditionIds.size)
+        ProductionRecipes.designers.forEach { assertTrue(it.id, MotionLibrary.find(it.id) != null) }
+        assertTrue(MotionLibrary.find("c06-ascension") != MotionLibrary.find("c06-phantom-spirit"))
+    }
+
     @Test fun fineAdjustmentsAndIndependentTypeTravelWithVariants() {
         val design = sample()
         val type =

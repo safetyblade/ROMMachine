@@ -102,7 +102,14 @@ private data class ShelfItem(
 @Composable
 internal fun ShelfRoomBackdrop(appearance: ShelfAppearance) {
     val colors = LocalShelfMaterials.current
-    Box(Modifier.fillMaxSize().background(colors.roomBackdrop).testTag("cartdeck_stationary_room")) {
+    Box(
+        Modifier.fillMaxSize().livingFinish(
+            appearance,
+            false,
+            0,
+            1,
+        ).background(colors.roomBackdrop).testTag("cartdeck_stationary_room"),
+    ) {
         if (!appearance.highContrast) {
             if (appearance.lighting.active("ambient", appearance.highContrast)) {
                 Canvas(Modifier.fillMaxSize()) {
@@ -985,6 +992,13 @@ fun ShelfRail(
     val colors = LocalShelfMaterials.current
     val thickness = Adjustment.Rail.read(appearance).dp
     val motion = railMotion(appearance)
+    val style = remember(appearance) { MotionStyle(appearance) }
+    val pulse =
+        if (style.rail != 1 && lighting.active(CartdeckLighting.SHELF_RAIL, highContrast)) {
+            studioClock(appearance)
+        } else {
+            null
+        }
     Column(Modifier.fillMaxWidth().height(13.dp + thickness).graphicsLayer { shadowElevation = 6.dp.toPx() }) {
         Canvas(Modifier.fillMaxWidth().height(7.dp)) {
             drawRect(colors.shelfGroove)
@@ -994,6 +1008,22 @@ fun ShelfRail(
                 val halo = Rect(0f, 2.dp.toPx(), size.width, size.height)
                 drawNeonRail(track, halo, lighting, colors.interactionAccent, rowIndex)
                 railShine(track, motion?.value, lighting)
+                if (pulse != null) {
+                    val shift =
+                        when (style.rail) {
+                            3 -> rowIndex * .15f
+                            4 -> (rowIndex % 2) * .5f
+                            else -> 0f
+                        }
+                    val t = style.cycle(pulse.time.longValue, shift)
+                    val level = lighting.zone(CartdeckLighting.SHELF_RAIL).intensity * .004f * style.amount
+                    drawRect(
+                        Color.White,
+                        track.topLeft,
+                        track.size,
+                        alpha = level * (.5f - .5f * kotlin.math.cos(t * 6.283f)),
+                    )
+                }
             }
         }
         Box(

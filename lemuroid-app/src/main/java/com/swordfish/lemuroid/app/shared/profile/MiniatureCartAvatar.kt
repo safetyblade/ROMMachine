@@ -19,7 +19,11 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import com.swordfish.lemuroid.R
+import com.swordfish.lemuroid.app.mobile.feature.shelf.LocalShelfAppearance
+import com.swordfish.lemuroid.app.mobile.feature.shelf.MotionStyle
+import com.swordfish.lemuroid.app.mobile.feature.shelf.studioClock
 import com.swordfish.lemuroid.app.shared.profile.CartyExpansionVectors.drawPrimitives
+import kotlin.math.sin
 
 /**
  * Renders approved Commission 004 layers for purely legacy recipes, and composes
@@ -33,8 +37,27 @@ internal fun MiniatureCartAvatar(
 ) {
     val resources = LocalContext.current.resources
     val legacyLayers = remember(identity) { approvedCartLayers(identity) }
+    val appearance = LocalShelfAppearance.current
+    val motion = remember(appearance) { MotionStyle(appearance) }
+    val clock = if (motion.character == 7) null else studioClock(appearance)
+    val changed = remember(identity, clock) { clock?.time?.longValue ?: 0L }
+    val layers =
+        remember(identity) {
+            val accent = Color(identity.colours.accent)
+            listOf(
+                approvedBackgroundLayer(identity.background),
+                approvedAccessoryLayers(identity.accessory, accent),
+                approvedLegacyBodyLayers(identity.body, Color(identity.colours.shell), accent),
+                approvedExpressionLayers(identity.expression),
+                approvedDecalLayer(identity.decal),
+            )
+        }
     Canvas(modifier.semantics { contentDescription = description }) {
-        if (legacyLayers.isNotEmpty() && drawApprovedCartArtwork(resources, legacyLayers)) return@Canvas
+        if (clock == null && legacyLayers.isNotEmpty() &&
+            drawApprovedCartArtwork(resources, legacyLayers)
+        ) {
+            return@Canvas
+        }
         val side = minOf(size.width, size.height)
         if (side <= 0f) return@Canvas
         val unit = side / 100f
@@ -52,8 +75,42 @@ internal fun MiniatureCartAvatar(
             }, block)
         }
 
+        val now = clock?.time?.longValue ?: 0L
+        val strength = if (clock == null) 0f else motion.amount
+        val time = now * motion.speed
+        val elapsed = (now - maxOf(changed, clock?.reaction?.longValue ?: 0L))
+        val greeting = (1f - elapsed / 920f).coerceIn(0f, 1f) * sin(elapsed * .014f)
+        val beat =
+            time *
+                when (motion.character) {
+                    2 -> .0034f
+                    3 -> .0011f
+                    4 -> .0028f
+                    else -> .0019f
+                }
+        val wave = sin(beat)
+        val bounce =
+            when (motion.character) {
+                2 -> wave * wave * 4f
+                3 -> wave * .7f
+                4 -> kotlin.math.round(wave * 2f)
+                5 -> wave * wave * wave
+                6 -> wave * 4f
+                else -> wave * 1.5f
+            }
+        val tilt =
+            (
+                when (motion.character) {
+                    2 -> wave * 4f
+                    5 -> kotlin.math.round(wave) * 1.2f
+                    6 -> sin(beat * .5f) * 3f
+                    else -> sin(beat * .4f)
+                } + greeting * 9f
+            ) * strength
+        val blink = (1f - kotlin.math.abs(time % 4910f - 4700f) / 105f).coerceAtLeast(0f) * strength
+        val swing = (sin(beat + 1.2f) * 3f + greeting * 8f) * strength
         // 1. Background plane
-        val bgBitmap = approvedBackgroundLayer(identity.background)
+        val bgBitmap = layers[0]
         if (bgBitmap.isNotEmpty() && drawApprovedCartArtwork(resources, bgBitmap)) {
             // Approved legacy background rendered
         } else {
@@ -67,106 +124,118 @@ internal fun MiniatureCartAvatar(
             }
         }
 
-        // 2. Rear accessory plane
-        if (identity.accessory.rearPlane) {
-            val rearBitmap = approvedAccessoryLayers(identity.accessory, accent)
-            if (rearBitmap.isNotEmpty() && drawApprovedCartArtwork(resources, rearBitmap)) {
-                // Approved legacy rear accessory rendered
-            } else {
-                inUnitSpace {
-                    val vectorAcc = CartyExpansionVectors.accessories[identity.accessory.name]
-                    if (vectorAcc != null) {
-                        drawPrimitives(vectorAcc, shell, accent, ink, light)
+        withTransform({
+            translate(0f, -(bounce + greeting*5f) * unit * strength)
+            rotate(tilt, center)
+            scale(1f, 1f + wave * .017f * strength, center)
+        }) {
+            withTransform({ rotate(swing, center) }) {
+                // 2. Rear accessory plane
+                if (identity.accessory.rearPlane) {
+                    val rearBitmap = layers[1]
+                    if (rearBitmap.isNotEmpty() && drawApprovedCartArtwork(resources, rearBitmap)) {
+                        // Approved legacy rear accessory rendered
                     } else {
-                        drawLegacyCanvasRearAccessory(identity.accessory, accent)
-                    }
-                }
-            }
-        }
-
-        // 3. Body plane
-        val bodyBitmap =
-            if (identity.body.legacyApproved && identity.accessory != CartAccessory.WHEELS) {
-                approvedLegacyBodyLayers(identity.body, shell, accent)
-            } else {
-                emptyList()
-            }
-        val usedLegacyBodyBitmap = bodyBitmap.isNotEmpty() && drawApprovedCartArtwork(resources, bodyBitmap)
-        if (!usedLegacyBodyBitmap) {
-            inUnitSpace {
-                val vectorBody = CartyExpansionVectors.bodies[identity.body.name]
-                if (vectorBody != null) {
-                    drawPrimitives(vectorBody, shell, accent, ink, light)
-                } else {
-                    drawLegacyCanvasBody(identity.body, shell, accent, ink, light)
-                }
-            }
-        }
-
-        // 4. Expression plane
-        val exprBitmap =
-            if (usedLegacyBodyBitmap && identity.expression.legacyApproved) {
-                approvedExpressionLayers(identity.expression)
-            } else {
-                emptyList()
-            }
-        if (exprBitmap.isNotEmpty() && drawApprovedCartArtwork(resources, exprBitmap)) {
-            // Approved legacy expression rendered
-        } else {
-            inUnitSpace {
-                val vectorExpr = CartyExpansionVectors.expressions[identity.expression.name]
-                if (vectorExpr != null) {
-                    drawPrimitives(vectorExpr, shell, accent, ink, light)
-                } else {
-                    drawLegacyCanvasExpression(identity.expression, light)
-                }
-            }
-        }
-
-        // 5. Decal plane (anchor 65, 69)
-        if (identity.decal != CartDecal.NONE) {
-            val decalBitmap =
-                if (usedLegacyBodyBitmap && identity.decal.legacyApproved) {
-                    approvedDecalLayer(identity.decal)
-                } else {
-                    emptyList()
-                }
-            if (decalBitmap.isNotEmpty() && drawApprovedCartArtwork(resources, decalBitmap)) {
-                // Approved legacy decal rendered
-            } else {
-                inUnitSpace {
-                    val vectorDecal = CartyExpansionVectors.decals[identity.decal.name]
-                    if (vectorDecal != null) {
-                        withTransform({
-                            translate(57f, 61f)
-                            scale(16f / 24f, 16f / 24f, Offset.Zero)
-                        }) {
-                            drawPrimitives(vectorDecal, shell, accent, ink, light)
+                        inUnitSpace {
+                            val vectorAcc = CartyExpansionVectors.accessories[identity.accessory.name]
+                            if (vectorAcc != null) {
+                                drawPrimitives(vectorAcc, shell, accent, ink, light)
+                            } else {
+                                drawLegacyCanvasRearAccessory(identity.accessory, accent)
+                            }
                         }
-                    } else {
-                        drawCartSymbol(identity.decal.name, Offset(65f, 69f), 8f, light, ink)
                     }
                 }
             }
-        }
-
-        // 6. Front accessory plane
-        if (!identity.accessory.rearPlane && identity.accessory != CartAccessory.NONE) {
-            val frontBitmap =
-                if (usedLegacyBodyBitmap && identity.accessory.legacyApproved) {
-                    approvedAccessoryLayers(identity.accessory, accent)
+            // 3. Body plane
+            val bodyBitmap =
+                if (identity.body.legacyApproved &&
+                    (identity.accessory != CartAccessory.WHEELS || legacyLayers.isNotEmpty())
+                ) {
+                    layers[2]
                 } else {
                     emptyList()
                 }
-            if (frontBitmap.isNotEmpty() && drawApprovedCartArtwork(resources, frontBitmap)) {
-                // Approved legacy front accessory rendered
-            } else {
+            val usedLegacyBodyBitmap = bodyBitmap.isNotEmpty() && drawApprovedCartArtwork(resources, bodyBitmap)
+            if (!usedLegacyBodyBitmap) {
                 inUnitSpace {
-                    val vectorAcc = CartyExpansionVectors.accessories[identity.accessory.name]
-                    if (vectorAcc != null) {
-                        drawPrimitives(vectorAcc, shell, accent, ink, light)
+                    val vectorBody = CartyExpansionVectors.bodies[identity.body.name]
+                    if (vectorBody != null) {
+                        drawPrimitives(vectorBody, shell, accent, ink, light)
                     } else {
-                        drawLegacyCanvasFrontAccessory(identity.accessory, accent, ink, light)
+                        drawLegacyCanvasBody(identity.body, shell, accent, ink, light)
+                    }
+                }
+            }
+
+            withTransform({ scale(1f, 1f - blink * .92f, Offset(center.x, top + unit * 43f)) }) {
+                // 4. Expression plane
+                val exprBitmap =
+                    if (usedLegacyBodyBitmap && identity.expression.legacyApproved) {
+                        layers[3]
+                    } else {
+                        emptyList()
+                    }
+                if (exprBitmap.isNotEmpty() && drawApprovedCartArtwork(resources, exprBitmap)) {
+                    // Approved legacy expression rendered
+                } else {
+                    inUnitSpace {
+                        val vectorExpr = CartyExpansionVectors.expressions[identity.expression.name]
+                        if (vectorExpr != null) {
+                            drawPrimitives(vectorExpr, shell, accent, ink, light)
+                        } else {
+                            drawLegacyCanvasExpression(identity.expression, light)
+                        }
+                    }
+                }
+            }
+            // 5. Decal plane (anchor 65, 69)
+            if (identity.decal != CartDecal.NONE) {
+                val decalBitmap =
+                    if (usedLegacyBodyBitmap && identity.decal.legacyApproved) {
+                        layers[4]
+                    } else {
+                        emptyList()
+                    }
+                if (decalBitmap.isNotEmpty() && drawApprovedCartArtwork(resources, decalBitmap)) {
+                    // Approved legacy decal rendered
+                } else {
+                    inUnitSpace {
+                        val vectorDecal = CartyExpansionVectors.decals[identity.decal.name]
+                        if (vectorDecal != null) {
+                            withTransform({
+                                translate(57f, 61f)
+                                scale(16f / 24f, 16f / 24f, Offset.Zero)
+                            }) {
+                                drawPrimitives(vectorDecal, shell, accent, ink, light)
+                            }
+                        } else {
+                            drawCartSymbol(identity.decal.name, Offset(65f, 69f), 8f, light, ink)
+                        }
+                    }
+                }
+            }
+
+            withTransform({ rotate(-swing, center) }) {
+                // 6. Front accessory plane
+                if (!identity.accessory.rearPlane && identity.accessory != CartAccessory.NONE) {
+                    val frontBitmap =
+                        if (usedLegacyBodyBitmap && identity.accessory.legacyApproved) {
+                            layers[1]
+                        } else {
+                            emptyList()
+                        }
+                    if (frontBitmap.isNotEmpty() && drawApprovedCartArtwork(resources, frontBitmap)) {
+                        // Approved legacy front accessory rendered
+                    } else {
+                        inUnitSpace {
+                            val vectorAcc = CartyExpansionVectors.accessories[identity.accessory.name]
+                            if (vectorAcc != null) {
+                                drawPrimitives(vectorAcc, shell, accent, ink, light)
+                            } else {
+                                drawLegacyCanvasFrontAccessory(identity.accessory, accent, ink, light)
+                            }
+                        }
                     }
                 }
             }

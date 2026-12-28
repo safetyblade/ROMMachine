@@ -38,6 +38,7 @@ import androidx.navigation.NavHostController
 import com.swordfish.lemuroid.R
 import com.swordfish.lemuroid.app.mobile.feature.shelf.LocalShelfAppearance
 import com.swordfish.lemuroid.app.mobile.feature.shelf.LocalShelfMaterials
+import com.swordfish.lemuroid.app.mobile.feature.shelf.navigationLift
 import com.swordfish.lemuroid.app.mobile.feature.shelf.panelColour
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.ProductType
 import com.swordfish.lemuroid.app.shared.input.AdaptiveControllers
@@ -205,7 +206,9 @@ private fun ProductDock(
             destinations.forEach { (route, title, mark) ->
                 TextButton(
                     onClick = { navController.navigateToProduct(route) },
-                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                    modifier =
+                        Modifier.weight(1f).heightIn(min = 48.dp)
+                            .navigationLift(currentRoute == route && route != MainRoute.CARTLINK),
                 ) {
                     val color = if (currentRoute == route) materials.interactionAccent else materials.sectionText
                     if (clipped || !labelOnly) {

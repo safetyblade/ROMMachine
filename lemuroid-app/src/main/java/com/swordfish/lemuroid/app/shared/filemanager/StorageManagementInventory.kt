@@ -191,6 +191,7 @@ internal object StorageManagementInventory {
             }.getOrDefault(emptyList())
 
         val titleBytes = mutableMapOf<String, Long>()
+        val mods = noBackupRoot?.resolve("riivolution")
         val vitaRoot = filesRoot?.resolve("cartdeck/vita-owner/vita/ux0")
         val titleFolders = listOf("app", "patch", "addcont").map { File(vitaRoot, it) }.toSet()
 
@@ -211,6 +212,7 @@ internal object StorageManagementInventory {
             if (!visited.add(canonical.path)) return 0L
             if (canonical.isFile) return canonical.length().coerceAtLeast(0L)
             if (!canonical.isDirectory) return 0L
+            val failures = inaccessible
             val children = runCatching { canonical.listFiles() }.getOrNull()
             if (children == null) {
                 inaccessible++
@@ -219,6 +221,9 @@ internal object StorageManagementInventory {
             var total = 0L
             for (child in children) {
                 total += measureDir(child, depth + 1)
+            }
+            if (mods != null && canonical.parentFile == mods && failures == inaccessible) {
+                titleBytes["rii/" + canonical.name] = total
             }
             if (canonical.parentFile?.let { it in titleFolders } == true) {
                 titleBytes["vita/" + canonical.name + "/" + canonical.parentFile!!.name] = total

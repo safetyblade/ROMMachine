@@ -4,11 +4,11 @@ import android.content.Context
 import android.net.Uri
 import android.os.storage.StorageManager
 import android.provider.DocumentsContract
-import androidx.documentfile.provider.DocumentFile
 import com.swordfish.lemuroid.app.gemrating.GemActivityStats
 import com.swordfish.lemuroid.app.gemrating.GemRatingLocalStore
 import com.swordfish.lemuroid.app.shared.game.vita.VitaLaunchContract
 import com.swordfish.lemuroid.lib.game.rii.Riivolution
+import com.swordfish.lemuroid.lib.game.rii.WiiDisc
 import com.swordfish.lemuroid.lib.library.GameSystem
 import com.swordfish.lemuroid.lib.library.db.RetrogradeDatabase
 import com.swordfish.lemuroid.lib.library.db.entity.Game
@@ -64,6 +64,16 @@ private fun linkedLocation(
     }.getOrNull() ?: "Linked folder"
 }
 
+internal enum class MediaHealth(val label: String) {
+    AVAILABLE("Available"),
+    UNKNOWN("Available · size unknown"),
+    MISSING("Unavailable"),
+    OFFLOADED("Offloaded"),
+    DENIED("Restore folder permission"),
+    INCOMPLETE("Incomplete installation"),
+    CONFLICT("Ownership conflict"),
+}
+
 internal data class StorageGame(
     val game: Game,
     val files: Map<String, Long?>,
@@ -79,9 +89,23 @@ internal data class StorageGame(
     val recovery: String? = null,
     val missingFolder: Boolean = false,
     val origin: StorageOrigin = StorageOrigin.LINK,
+    val health: MediaHealth =
+        when {
+            offline -> MediaHealth.OFFLOADED
+            recovery != null || files.isEmpty() || null in files.values -> MediaHealth.MISSING
+            else -> MediaHealth.AVAILABLE
+        },
+    val evidence: String = "",
+    val reviewed: Boolean = false,
 ) {
     val bytes get() = files.values.filterNotNull().sum()
-    val ready get() = recovery == null && !offline && files.isNotEmpty() && files.values.all { it != null }
+    val available get() = health == MediaHealth.AVAILABLE || health == MediaHealth.UNKNOWN
+    val attention get() = !offline && !available && !reviewed
+    val ready get() =
+        health == MediaHealth.AVAILABLE && recovery == null && !offline && files.isNotEmpty() &&
+            files.values.all {
+                it != null
+            }
     val removable get() = managed && ready && !shared && !protected
     val recoverable get() = if (removable && source != null) bytes else 0L
 
@@ -105,7 +129,9 @@ internal enum class InventoryFilter(val title: String, val matches: (StorageGame
     ALL("All games", { true }),
     NEVER("Never played", { it.played == null && it.duration == 0L }),
     LARGE("Large · under 1 hour", { it.ready && it.bytes >= 512L * 1024 * 1024 && it.duration < 3600000L }),
-    LOST("Unavailable or unknown size", { !it.ready && !it.offline }),
+    LOST("Needs attention", { it.attention }),
+    UNKNOWN("Available · size unknown", { it.health == MediaHealth.UNKNOWN }),
+    REVIEWED("Reviewed", { it.reviewed }),
     LOCKED("Protected", { it.protected || it.shared }),
     OFFLINE("Offloaded", { it.offline }),
     INSTALLED("Archive installations", { it.origin == StorageOrigin.ARCHIVE && !it.offline }),
@@ -171,6 +197,11 @@ internal suspend fun storageLibrary(
     val volumes = installVolumes(context)
     val editions = Editions(context, db)
     val measured = mutableMapOf<String, Long?>()
+    val states = mutableMapOf<String, MediaHealth>()
+    val stamps = mutableMapOf<String, String>()
+    val conflicts = db.retiredCartridgeDao().selectAll().map { it.cartridgeId }.toSet()
+    val reviews = context.getSharedPreferences("storage-reviews", Context.MODE_PRIVATE)
+    val originals = games.associateBy { it.cartridgeId }
 
     fun key(value: String): String {
         val raw = value.substringBefore('#')
@@ -204,32 +235,126 @@ internal suspend fun storageLibrary(
         val offline = absent && policy.offline(id)
         val stats = receipts[id].orEmpty()
         val vita = VitaLaunchContract.titleId(game.systemId, game.fileUri)
-        val files =
-            if (vita != null && nativeSizes.containsKey("vita/$vita")) {
-                paths[index].associateWith { titleBytes.getValue(it) }
-            } else {
-                paths[index].associateWith { path ->
-                    currentCoroutineContext().ensureActive()
-                    if (path !in measured) {
-                        val uri = Uri.parse(path)
-                        measured[path] =
-                            runCatching {
-                                when (uri.scheme) {
-                                    "file" ->
-                                        File(requireNotNull(uri.path)).takeIf {
-                                            it.isFile && it.canRead()
-                                        }?.length()
-                                    "content" -> DocumentFile.fromSingleUri(context, uri)?.length()?.takeIf { it > 0 }
-                                    else -> null
-                                }
-                            }.getOrNull()
+        var proof = ""
+        var state = MediaHealth.AVAILABLE
+        val files: Map<String, Long?> =
+            when {
+                origin == StorageOrigin.RII -> {
+                    try {
+                        val dir = Riivolution.directory(context.noBackupFilesDir.canonicalFile, game)
+                        require(dir == dir.canonicalFile)
+                        val base = originals[Riivolution.baseId(dir)]
+                        require(base != null && base.systemId == "wii" && !Riivolution.installed(base))
+                        val uri = Uri.parse(base.fileUri)
+                        val input =
+                            if (uri.scheme == null) {
+                                File(base.fileUri).inputStream()
+                            } else {
+                                context.contentResolver.openInputStream(uri)
+                            }
+                        val disc = requireNotNull(input).use(WiiDisc::read)
+                        Riivolution.inspect(dir, disc)
+                        proof = base.fileUri + File(dir, "installation").lastModified()
+                        if (titleBytes["rii/$id"] == null) state = MediaHealth.UNKNOWN
+                    } catch (e: SecurityException) {
+                        state = MediaHealth.DENIED
+                    } catch (e: java.io.FileNotFoundException) {
+                        state = MediaHealth.MISSING
+                    } catch (e: Exception) {
+                        currentCoroutineContext().ensureActive()
+                        state = MediaHealth.INCOMPLETE
                     }
-                    measured[path]
+                    mapOf(game.fileUri to titleBytes["rii/$id"])
                 }
+                vita != null && nativeSizes.containsKey("vita/$vita") ->
+                    paths[index].associateWith { titleBytes.getValue(it) }
+                else ->
+                    paths[index].associateWith { path ->
+                        currentCoroutineContext().ensureActive()
+                        if (path !in measured) {
+                            val uri = Uri.parse(path)
+                            var length: Long? = null
+                            states[path] =
+                                try {
+                                    when (uri.scheme) {
+                                        "file", null -> {
+                                            val file = File(requireNotNull(uri.path))
+                                            if (file.isFile && file.canRead()) {
+                                                stamps[path] = file.lastModified().toString()
+                                                length = file.length()
+                                                MediaHealth.AVAILABLE
+                                            } else {
+                                                MediaHealth.MISSING
+                                            }
+                                        }
+                                        "content" -> {
+                                            val resolver = context.contentResolver
+                                            val columns = arrayOf(android.provider.OpenableColumns.SIZE)
+                                            length =
+                                                runCatching {
+                                                    resolver.query(uri, columns, null, null, null)?.use {
+                                                        if (it.moveToFirst() && !it.isNull(0)) {
+                                                            it.getLong(0).takeIf {
+                                                                    n ->
+                                                                n > 0
+                                                            }
+                                                        } else {
+                                                            null
+                                                        }
+                                                    }
+                                                }.getOrNull()
+                                            if (length != null) {
+                                                MediaHealth.AVAILABLE
+                                            } else if (resolver.openAssetFileDescriptor(uri, "r")?.use {
+                                                    length = it.length.takeIf { n -> n > 0 }
+                                                    true
+                                                } == true
+                                            ) {
+                                                if (length == null) MediaHealth.UNKNOWN else MediaHealth.AVAILABLE
+                                            } else {
+                                                MediaHealth.MISSING
+                                            }
+                                        }
+                                        else -> MediaHealth.MISSING
+                                    }
+                                } catch (e: SecurityException) {
+                                    MediaHealth.DENIED
+                                } catch (e: java.io.IOException) {
+                                    MediaHealth.MISSING
+                                } catch (e: RuntimeException) {
+                                    currentCoroutineContext().ensureActive()
+                                    MediaHealth.MISSING
+                                }
+                            measured[path] = length
+                        }
+                        if ((states[path]?.ordinal ?: 0) > state.ordinal) state = states.getValue(path)
+                        measured[path]
+                    }
             }
+        if (offline) {
+            state = MediaHealth.OFFLOADED
+        } else if (vita != null && "vita/$vita/app" !in titleBytes) {
+            state = MediaHealth.INCOMPLETE
+        } else if (origin == StorageOrigin.ARCHIVE && dir == null) {
+            state = MediaHealth.MISSING
+        } else if (files.size > 1 && state == MediaHealth.MISSING && files.values.any { it != null }) {
+            state = MediaHealth.INCOMPLETE
+        }
+        if (id in conflicts || (origin == StorageOrigin.OTHER && game.fileUri.contains("/cartpatch/"))) {
+            state = MediaHealth.CONFLICT
+        }
+        val shared = files.keys.any { (refs[storageIdentity(it)] ?: 0) > 1 }
+        val signature = listOf(game.fileUri, files, files.keys.map { stamps[it] }, origin, state, proof, shared)
+        val evidence = java.util.UUID.nameUUIDFromBytes(signature.toString().toByteArray()).toString()
+        val saved = reviews.getString(id, null)
+        if (saved != null && saved != evidence) reviews.edit().remove(id).apply()
         val source = policy.source(id) ?: RetainedInstallers(policy).source(id)
         val recovery =
             when {
+                state == MediaHealth.CONFLICT -> "Review cartridge ownership in Game Library before removal."
+                state == MediaHealth.DENIED -> "Restore permission to the original folder and refresh."
+                origin == StorageOrigin.RII && state !in setOf(MediaHealth.AVAILABLE, MediaHealth.UNKNOWN) ->
+                    "Check the original Wii disc and installation in Riivolution."
                 vita != null && "vita/$vita/app" !in titleBytes ->
                     "Vita application unavailable. Check installed titles in CARTVAULT. Updates and saves are kept."
                 access == null || offline -> null
@@ -258,7 +383,7 @@ internal suspend fun storageLibrary(
             policy.prefs.getLong("installed.$id", 0).takeIf { it > 0 }
                 ?: game.lastIndexedAt.takeIf { dir != null },
             stats.maxOfOrNull { it.lastPlayed }, stats.sumOf { it.millis },
-            files.keys.any { refs.getValue(storageIdentity(it)) > 1 }, location, recovery, absent && !offline, origin,
+            shared, location, recovery, absent && !offline, origin, state, evidence, saved == evidence,
         )
     }
 }

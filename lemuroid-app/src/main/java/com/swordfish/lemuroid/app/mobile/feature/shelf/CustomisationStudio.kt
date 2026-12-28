@@ -1502,134 +1502,147 @@ internal fun CustomisationStudioScreen(
                                 ),
                         )
                     }
-                    com.swordfish.lemuroid.app.shared.profile.IdentityWorkspace(
-                        cartyDraft.takeIf { destination == StudioDestination.MY_CARTY },
-                        "Live CARTY preview for $playerName",
-                        Modifier.weight(1f),
+                    androidx.compose.runtime.CompositionLocalProvider(
+                        LocalDraftCart provides cartyDraft.cart,
+                        LocalShelfAppearance provides draft,
                     ) {
-                        if (isExpanded && !isShortLandscape && destination != StudioDestination.FULL_PREVIEW) {
+                        com.swordfish.lemuroid.app.shared.profile.IdentityWorkspace(
+                            cartyDraft.takeIf { destination == StudioDestination.MY_CARTY },
+                            "Live CARTY preview for $playerName",
+                            Modifier.weight(1f),
+                        ) {
+                            if (isExpanded && !isShortLandscape && destination != StudioDestination.FULL_PREVIEW) {
+                                Column(
+                                    modifier =
+                                        Modifier
+                                            .width(204.dp)
+                                            .fillMaxHeight()
+                                            .verticalScroll(rememberScrollState())
+                                            .padding(10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    listOf(
+                                        StudioDestination.HOME,
+                                        StudioDestination.QUICK,
+                                        StudioDestination.DESIGNER,
+                                        StudioDestination.CREATOR,
+                                        StudioDestination.MY_CARTY,
+                                        StudioDestination.PLAYER_BANNERS,
+                                        StudioDestination.MY_DESIGNS,
+                                        StudioDestination.ACCESSIBILITY,
+                                    ).forEach { nav ->
+                                        val active =
+                                            destination == nav ||
+                                                (
+                                                    nav == StudioDestination.DESIGNER &&
+                                                        destination == StudioDestination.DESIGN_DETAILS
+                                                )
+                                        FilterChip(
+                                            selected = active,
+                                            onClick = {
+                                                if (nav == StudioDestination.CREATOR) {
+                                                    previewMode = creatorDomain.preview()
+                                                }
+                                                destination = nav
+                                            },
+                                            label = { Text(nav.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                                        )
+                                    }
+                                }
+                                Box(
+                                    Modifier.width(
+                                        1.dp,
+                                    ).fillMaxHeight().background(MaterialTheme.colorScheme.outlineVariant),
+                                )
+                            }
+
                             Column(
                                 modifier =
                                     Modifier
-                                        .width(204.dp)
+                                        .weight(1.25f)
                                         .fillMaxHeight()
-                                        .verticalScroll(rememberScrollState())
-                                        .padding(10.dp),
-                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                                        .verticalScroll(
+                                            androidx.compose.runtime.key(destination) { rememberScrollState() },
+                                        )
+                                        .padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
-                                listOf(
-                                    StudioDestination.HOME,
-                                    StudioDestination.QUICK,
-                                    StudioDestination.DESIGNER,
-                                    StudioDestination.CREATOR,
-                                    StudioDestination.MY_CARTY,
-                                    StudioDestination.PLAYER_BANNERS,
-                                    StudioDestination.MY_DESIGNS,
-                                    StudioDestination.ACCESSIBILITY,
-                                ).forEach { nav ->
-                                    val active =
-                                        destination == nav ||
-                                            (
-                                                nav == StudioDestination.DESIGNER &&
-                                                    destination == StudioDestination.DESIGN_DETAILS
-                                            )
-                                    FilterChip(
-                                        selected = active,
-                                        onClick = {
-                                            if (nav == StudioDestination.CREATOR) previewMode = creatorDomain.preview()
-                                            destination = nav
-                                        },
-                                        label = { Text(nav.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                                statusMessage?.let { msg ->
+                                    Surface(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = MaterialTheme.colorScheme.surfaceVariant,
+                                        border =
+                                            BorderStroke(
+                                                1.dp,
+                                                MaterialTheme.colorScheme.primary.copy(alpha = 0.6f),
+                                            ),
+                                    ) {
+                                        Text(
+                                            msg,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                        )
+                                    }
+                                }
+                                workspaceContent()
+                                warning?.let {
+                                    Text(
+                                        it,
+                                        color = MaterialTheme.colorScheme.error,
+                                        style = MaterialTheme.typography.bodySmall,
                                     )
                                 }
                             }
-                            Box(
-                                Modifier.width(
-                                    1.dp,
-                                ).fillMaxHeight().background(MaterialTheme.colorScheme.outlineVariant),
-                            )
-                        }
 
-                        Column(
-                            modifier =
-                                Modifier
-                                    .weight(1.25f)
-                                    .fillMaxHeight()
-                                    .verticalScroll(androidx.compose.runtime.key(destination) { rememberScrollState() })
-                                    .padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            statusMessage?.let { msg ->
-                                Surface(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = MaterialTheme.colorScheme.surfaceVariant,
-                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)),
+                            if (twoPane && destination != StudioDestination.FULL_PREVIEW &&
+                                destination != StudioDestination.MY_CARTY &&
+                                destination != StudioDestination.PLAYER_BANNERS
+                            ) {
+                                Box(
+                                    Modifier.width(
+                                        1.dp,
+                                    ).fillMaxHeight().background(MaterialTheme.colorScheme.outlineVariant),
+                                )
+                                Column(
+                                    modifier =
+                                        Modifier
+                                            .weight(0.85f)
+                                            .fillMaxHeight()
+                                            .verticalScroll(rememberScrollState())
+                                            .padding(14.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp),
                                 ) {
+                                    if (!isShortLandscape) {
+                                        Text(
+                                            "Live preview",
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                        )
+                                    }
+                                    CoordinatedLivePreview(
+                                        appearance = draft,
+                                        mode = previewMode,
+                                        onModeChange = { previewMode = it },
+                                        onFullPreview = {
+                                            previousBeforeFullPreview = destination
+                                            destination = StudioDestination.FULL_PREVIEW
+                                        },
+                                        compactHeight =
+                                            if (isShortLandscape) {
+                                                (this@BoxWithConstraints.maxHeight - 266.dp).coerceIn(96.dp, 170.dp)
+                                            } else {
+                                                230.dp
+                                            },
+                                    )
                                     Text(
-                                        msg,
+                                        "Apply to keep this draft. Shelf layout and saves stay unchanged.",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                                     )
                                 }
-                            }
-                            workspaceContent()
-                            warning?.let {
-                                Text(
-                                    it,
-                                    color = MaterialTheme.colorScheme.error,
-                                    style = MaterialTheme.typography.bodySmall,
-                                )
-                            }
-                        }
-
-                        if (twoPane && destination != StudioDestination.FULL_PREVIEW &&
-                            destination != StudioDestination.MY_CARTY &&
-                            destination != StudioDestination.PLAYER_BANNERS
-                        ) {
-                            Box(
-                                Modifier.width(
-                                    1.dp,
-                                ).fillMaxHeight().background(MaterialTheme.colorScheme.outlineVariant),
-                            )
-                            Column(
-                                modifier =
-                                    Modifier
-                                        .weight(0.85f)
-                                        .fillMaxHeight()
-                                        .verticalScroll(rememberScrollState())
-                                        .padding(14.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp),
-                            ) {
-                                if (!isShortLandscape) {
-                                    Text(
-                                        "Live preview",
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.SemiBold,
-                                    )
-                                }
-                                CoordinatedLivePreview(
-                                    appearance = draft,
-                                    mode = previewMode,
-                                    onModeChange = { previewMode = it },
-                                    onFullPreview = {
-                                        previousBeforeFullPreview = destination
-                                        destination = StudioDestination.FULL_PREVIEW
-                                    },
-                                    compactHeight =
-                                        if (isShortLandscape) {
-                                            (this@BoxWithConstraints.maxHeight - 266.dp).coerceIn(96.dp, 170.dp)
-                                        } else {
-                                            230.dp
-                                        },
-                                )
-                                Text(
-                                    "Draft preview stays local until Apply. Library layout and saves are untouched.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
                             }
                         }
                     }

@@ -106,7 +106,13 @@ class LibraryIndexWork(context: Context, workerParams: WorkerParameters) :
                         // Names stay in this process, never in diagnostics, logs or WorkManager Data.
                         lastReview = report.localReview
                         lastDiscs = report.incompleteSources
-                        LibraryHealth.record(applicationContext, report.localReview, report.added, report.removed)
+                        LibraryHealth.record(
+                            applicationContext,
+                            report.localReview,
+                            report.added,
+                            report.removed,
+                            report.evidence,
+                        )
                         report
                     }
                 }
@@ -121,7 +127,7 @@ class LibraryIndexWork(context: Context, workerParams: WorkerParameters) :
                     "removed" to summary.removed,
                     "skipped" to summary.skipped,
                     "ignored" to summary.localReview.count { LibraryHealth.ignored(it) },
-                    "attention" to summary.localReview.count { LibraryHealth.needsAttention(it) },
+                    "attention" to LibraryHealth.attention(applicationContext, summary.localReview),
                     "unclassified" to summary.unclassified,
                     "discProblems" to summary.discProblems,
                     "unrecognizedSevenZip" to summary.unrecognizedSevenZip,

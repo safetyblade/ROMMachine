@@ -90,7 +90,6 @@ import com.swordfish.lemuroid.app.mobile.feature.shelf.StudioDestination
 import com.swordfish.lemuroid.app.mobile.feature.shortcuts.ShortcutsGenerator
 import com.swordfish.lemuroid.app.mobile.feature.systems.MetaSystemsScreen
 import com.swordfish.lemuroid.app.mobile.feature.systems.MetaSystemsViewModel
-import com.swordfish.lemuroid.app.mobile.shared.compose.ui.CartridgeLibraryTheme
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.LocalCartridgeGeometry
 import com.swordfish.lemuroid.app.shared.GameInteractor
 import com.swordfish.lemuroid.app.shared.filemanager.FileManagerEntry
@@ -417,7 +416,19 @@ class MainActivity :
         // Keep the window launch background until the first atomic Shelf read completes.
         if (shelfState.layout == null && shelfState.error == null) return
         val shelfAppearance = shelfState.layout?.appearance ?: CartdeckCuratedDesigns.defaultAppearance()
-        CartridgeLibraryTheme(appearance = shelfAppearance) {
+        val navBackStackEntry = navController.currentBackStackEntryAsState()
+        val currentDestination = navBackStackEntry.value?.destination
+        val currentRoute =
+            currentDestination
+                ?.route
+                ?.let { MainRoute.findByRoute(it) }
+                ?: MainRoute.HOME
+
+        com.swordfish.lemuroid.app.mobile.feature.shelf.LivingCollection(
+            currentRoute != MainRoute.CARTLINK && !shelfAppearance.highContrast && !shelfAppearance.reducedMotion,
+            currentRoute to shelfAppearance,
+            shelfAppearance,
+        ) {
             val isLightChrome =
                 androidx.compose.material3.MaterialTheme.colorScheme.background.luminance() > 0.5f
             LaunchedEffect(isLightChrome) {
@@ -429,14 +440,6 @@ class MainActivity :
                     }
                 enableEdgeToEdge(style, style)
             }
-            val navBackStackEntry = navController.currentBackStackEntryAsState()
-            val currentDestination = navBackStackEntry.value?.destination
-            val currentRoute =
-                currentDestination
-                    ?.route
-                    ?.let { MainRoute.findByRoute(it) }
-                    ?: MainRoute.HOME
-
             val infoDialogDisplayed = remember { mutableStateOf(false) }
             // Shelf edit state belongs to the shared chrome, not to a scrolled
             // Home header. The existing ShelfViewModel owns all saved layout data.
@@ -850,6 +853,10 @@ class MainActivity :
                 snackbarHost = {
                     androidx.compose.foundation.layout.Column {
                         SnackbarHost(refreshMessages)
+                        com.swordfish.lemuroid.app.mobile.feature.shelf.Celebration(
+                            safeReveal && reveal.value?.pending.orEmpty().isNotEmpty() &&
+                                reveal.value?.snapshot?.reducedMotion != true,
+                        )
                         GemAchievementReveal(
                             pending = if (safeReveal) reveal.value?.pending.orEmpty() else emptyList(),
                             reducedMotion =

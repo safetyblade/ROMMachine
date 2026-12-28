@@ -1,0 +1,360 @@
+package com.swordfish.lemuroid.app.mobile.feature.shelf
+
+import android.provider.Settings
+import androidx.compose.animation.core.withInfiniteAnimationFrameNanos
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.isActive
+import kotlin.math.sin
+
+internal val LocalDraftCart =
+    staticCompositionLocalOf {
+        com.swordfish.lemuroid.app.shared.profile.CartProfileIdentity().cart
+    }
+
+@Composable
+internal fun Celebration(success: Boolean) {
+    val clock = LocalStudioClock.current
+    LaunchedEffect(success) { if (success) clock?.react() }
+}
+
+@Composable
+internal fun Modifier.navigationLift(selected: Boolean): Modifier {
+    val a = LocalShelfAppearance.current
+    if (!selected || Adjustment.Interface.read(a) == 0) return this
+    val clock = studioClock(a) ?: return this
+    val style = remember(a) { MotionStyle(a) }
+    return graphicsLayer {
+        val t = ((clock.time.longValue - clock.reaction) / 420f).coerceIn(0f, 1f)
+        translationY = -sin(t*3.14159f) * style.amount * 5f
+    }
+}
+
+internal class StudioClock {
+    val time = mutableLongStateOf(0L)
+    var users by mutableIntStateOf(0)
+    var reaction by mutableLongStateOf(0L)
+
+    fun react() {
+        reaction = time.longValue
+    }
+}
+
+internal val LocalStudioClock = staticCompositionLocalOf<StudioClock?> { null }
+
+@Composable
+internal fun LivingCollection(
+    enabled: Boolean,
+    event: Any?,
+    appearance: ShelfAppearance,
+    content: @Composable () -> Unit,
+) {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val context = LocalContext.current
+    val clock = remember { StudioClock() }
+    val used = clock.users > 0
+    var allowed by remember { mutableStateOf(android.animation.ValueAnimator.areAnimatorsEnabled()) }
+    LaunchedEffect(event) { clock.react() }
+    LaunchedEffect(enabled, lifecycle, used) {
+        if (!enabled) return@LaunchedEffect
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            val scale = Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+            allowed = scale > 0f && android.animation.ValueAnimator.areAnimatorsEnabled()
+            if (!allowed || !used) return@repeatOnLifecycle
+            clock.react()
+            var previous = 0L
+            while (isActive) {
+                withInfiniteAnimationFrameNanos { now ->
+                    if (previous == 0L) previous = now
+                    val delta = now - previous
+                    if (delta >= 30000000L) {
+                        clock.time.longValue += (delta.coerceAtMost(100000000L) / 1000000f / scale).toLong()
+                        previous = now
+                    }
+                }
+            }
+        }
+    }
+    CompositionLocalProvider(LocalStudioClock provides if (enabled && allowed) clock else null) {
+        com.swordfish.lemuroid.app.mobile.shared.compose.ui.CartridgeLibraryTheme(appearance, content)
+    }
+}
+
+@Composable
+internal fun studioClock(a: ShelfAppearance): StudioClock? {
+    val clock = LocalStudioClock.current ?: return null
+    if (a.highContrast || a.reducedMotion || Adjustment.Motion.read(a) == 1 ||
+        Adjustment.Energy.read(a) == 0
+    ) {
+        return null
+    }
+    DisposableEffect(clock) {
+        clock.users++
+        onDispose { clock.users-- }
+    }
+    return clock
+}
+
+// Background, finish, character, rail cadence and direction. Ink always follows the authored palette.
+internal data class Choreography(val sky: Int, val finish: Int, val character: Int, val rail: Int, val direction: Int)
+
+internal object MotionLibrary {
+    private val recipes =
+        buildMap<String, Choreography> {
+            fun group(
+                ids: String,
+                sky: Int,
+                finish: Int,
+                character: Int,
+                rail: Int,
+                direction: Int,
+            ) {
+                ids.split(" ").forEach { put(it, Choreography(sky, finish, character, rail, direction)) }
+            }
+            group("ascension", 4, 3, 1, 3, 3)
+            group("phantom-spirit", 2, 6, 6, 2, 2)
+            group("roxy-retro-lounge", 5, 4, 2, 4, 1)
+            group("ring-general", 4, 5, 1, 4, 3)
+            group("speed-foundry", 4, 2, 5, 3, 1)
+            group("three-kingdoms relic-archive relic-kingdom arcana-gilded-002 duel-archive", 3, 5, 3, 2, 3)
+            group("thunder thunder-circuit mecha-hangar fusion-sentinel emerald-reactor", 5, 7, 5, 3, 3)
+            group("ocean tidal-pearl mermaid-cove beach-league coral-horizon", 2, 6, 6, 2, 1)
+            group("orange street-five fare-rush kart-workshop rally-roadbook circuit-grand-prix", 4, 3, 4, 3, 1)
+            group("crimson ember-carbon final-round impact-yard boss-rush", 4, 7, 4, 4, 2)
+            group("violet orbital-vanguard orbit-navigator orbital-archive deep-signal aerial-ace", 3, 4, 6, 3, 3)
+            group("stealth-acid-001 night-recon carbon obsidian-theatre midnight-disc indigo-vault", 5, 2, 5, 2, 2)
+            group("ice glacier-chrome crystal-eternity crystal-portable moon-prism", 3, 6, 6, 2, 1)
+            group("wildbound-forge-003 pocket-expedition creature-sanctuary dungeon-rest fairy-garden", 3, 5, 3, 2, 1)
+            group("rhythm-district remix-lab neon-hearts starlight-stage ribbon-tempo", 2, 4, 2, 4, 3)
+            group("rose-gold petal-circuit peach-court sweet-quest sunbeam-social", 2, 5, 2, 2, 1)
+            group("strawberry-sprint glitter-arena buzzer-beater baseline-rival counter-attack", 4, 4, 2, 4, 1)
+            group("last-over oval-legends city-sandbox survivor-academy signature-005 light-004", 1, 3, 1, 2, 1)
+            group("evolution-lab polygon-playground motion-studio disc-dawn dual-deck twin-pocket", 2, 3, 5, 3, 2)
+            group("velocity-cobalt street-pocket pocket-advance circuit-ring", 4, 2, 4, 3, 2)
+            group("retro-1989 pixel-museum eight-bit-revival sixteen-bit-dream dos-workshop", 5, 5, 4, 3, 1)
+            group("arcade-strafe pocket-chromatic", 5, 4, 4, 4, 2)
+        }
+
+    fun find(id: String?) =
+        recipes[
+            id.orEmpty().removePrefix("c06-").removePrefix("c07-")
+                .removePrefix("heritage-").removePrefix("c08-"),
+        ]
+}
+
+internal class MotionStyle(a: ShelfAppearance) {
+    private val recipe = MotionLibrary.find(a.curatedDesignId)
+    val sky = Adjustment.Atmosphere.read(a).takeIf { it != 0 } ?: recipe?.sky ?: 1
+    val finish = Adjustment.Sheen.read(a).takeIf { it != 0 } ?: recipe?.finish ?: 1
+    val character = Adjustment.Character.read(a).takeIf { it != 0 } ?: recipe?.character ?: 1
+    val rail = Adjustment.Pulse.read(a).takeIf { it != 0 } ?: recipe?.rail ?: 1
+    val direction = Adjustment.Direction.read(a).takeIf { it != 0 } ?: recipe?.direction ?: 1
+    val amount =
+        if (a.reducedMotion || a.highContrast) {
+            0f
+        } else {
+            Adjustment.Energy.factor(a) *
+                when (Adjustment.Motion.read(a)) {
+                    1 -> 0f
+                    2 -> .32f
+                    4 -> 1.25f
+                    else -> .72f
+                }
+        }
+    val speed = Adjustment.Tempo.factor(a)
+    val period = 6800 + (a.curatedDesignId.orEmpty().hashCode() and 4095)
+
+    fun cycle(
+        time: Long,
+        offset: Float = 0f,
+    ): Float {
+        val raw = (time % (period * 10000L)).toFloat() * speed / period + offset
+        return (raw % 1f).let { if (direction == 2) 1f - it else it }
+    }
+}
+
+@Composable
+internal fun Modifier.livingFinish(
+    a: ShelfAppearance,
+    active: Boolean,
+    seed: Int,
+    layer: Int = 0,
+): Modifier {
+    val style = remember(a) { MotionStyle(a) }
+    val mode =
+        when (layer) {
+            1 -> style.sky
+            2 -> if (Adjustment.Hardware.read(a) == 1) 7 else 1
+            else -> style.finish
+        }
+    if (mode == 1 && !active) return this
+    val clock = studioClock(a) ?: return this
+    val ink = LocalShelfMaterials.current.interactionAccent
+    val drift = Adjustment.Drift.read(a) == 1
+    return this.graphicsLayer {
+        if (active) {
+            val lift = style.amount * (1.3f + sin(clock.time.longValue * .002f))
+            translationY = -lift
+        }
+    }.clipToBounds().drawWithCache {
+        val wide = layer == 1
+        val extent = if (style.direction == 3) size.height else size.width
+        val strip = if (wide) extent * .52f else extent * .34f
+        val tint = if (mode == 4 && !wide) Color(0xff77fff5) else ink
+        val shine =
+            listOf(
+                Color.Transparent,
+                tint,
+                if (mode == 4 && !wide) Color(0xffff83db) else Color.White,
+                Color.Transparent,
+            )
+        val brush =
+            if (style.direction == 3) {
+                Brush.verticalGradient(
+                    shine,
+                    0f,
+                    strip,
+                )
+            } else {
+                Brush.horizontalGradient(shine, 0f, strip)
+            }
+        val edge = Stroke((size.minDimension * .055f).coerceAtLeast(2f))
+        val points =
+            List(if (wide && mode == 3) 18 else 0) { i ->
+                Offset(size.width * ((i * 47 + 9) % 101) / 101f, size.height * ((i * 29 + 1) % 97) / 97f)
+            }
+        onDrawWithContent {
+            drawContent()
+            if (mode == 1) return@onDrawWithContent
+            val t = style.cycle(clock.time.longValue, (seed and 15) / 16f)
+            val pulse = .52f - .45f * kotlin.math.cos(6.283f * t)
+            val intensity = style.amount * if (active) 1f else .64f
+            if (wide && mode == 3) {
+                points.forEachIndexed { i, p ->
+                    drawCircle(ink, 1.8f + i % 3, p.copy(y = p.y + sin(t * 6.283f + i) * 7f), intensity * pulse)
+                }
+            } else if (wide && mode == 5) {
+                val y = t * size.height
+                drawRect(ink, Offset(0f, y), Size(size.width, 3f), intensity * .25f * pulse)
+            } else if (wide || drift && mode != 7) {
+                val x = (extent + strip) * (if (style.direction == 3) 1f - t else t) - strip
+                val offset = if (style.direction == 3) Offset(0f, x) else Offset(x, 0f)
+                val band = if (style.direction == 3) Size(size.width, strip) else Size(strip, size.height)
+                val alpha =
+                    if (wide) {
+                        .12f
+                    } else if (mode == 5) {
+                        .54f
+                    } else {
+                        .32f
+                    }
+
+                translate(offset.x, offset.y) {
+                    if (wide) {
+                        drawRect(brush, size = band, alpha = alpha * intensity)
+                    } else {
+                        val thickness = size.minDimension * .045f
+                        if (style.direction == 3) {
+                            drawRect(brush, size = Size(thickness, strip), alpha = alpha * intensity)
+                            drawRect(
+                                brush,
+                                Offset(size.width - thickness, 0f),
+                                Size(thickness, strip),
+                                alpha * intensity,
+                            )
+                        } else {
+                            drawRect(brush, size = Size(strip, thickness), alpha = alpha * intensity)
+                            drawRect(
+                                brush,
+                                Offset(0f, size.height - thickness),
+                                Size(strip, thickness),
+                                alpha * intensity,
+                            )
+                        }
+                    }
+                }
+            }
+            if (!wide) {
+                val gain =
+                    when (mode) {
+                        7 -> .55f
+                        6 -> .16f
+                        else -> .28f
+                    }
+                drawRoundRect(
+                    if (mode == 6) Color.White else ink,
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.minDimension * .07f),
+                    style = edge,
+                    alpha = intensity * pulse * gain,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun MotionControls(
+    a: ShelfAppearance,
+    change: (Map<String, Long>) -> Unit,
+    reset: (String) -> Unit,
+) {
+    var open by remember { mutableStateOf(false) }
+    TextButton(onClick = { open = !open }) { Text(if (open) "Close Motion & Effects" else "Motion & Effects") }
+    if (!open) return
+    Text("Choose a collection rhythm, then tune individual effects. Still pauses all decorative motion.")
+    val sample = LocalDraftCart.current
+    CompositionLocalProvider(LocalShelfAppearance provides a) {
+        com.swordfish.lemuroid.app.shared.profile.MiniatureCartAvatar(
+            sample,
+            "CARTY motion preview",
+            Modifier.size(100.dp),
+        )
+    }
+    Adjustment.entries.drop(Adjustment.Motion.ordinal).forEach { item ->
+        val value = item.read(a)
+        Text(item.title + if (item.options.isEmpty()) " · $value%" else "")
+        if (item.options.isEmpty()) {
+            Slider(
+                value.toFloat(),
+                { change(mapOf(item.key to it.toLong())) },
+                valueRange = item.bounds.first.toFloat()..item.bounds.last.toFloat(),
+            )
+        } else {
+            WorkshopTabs(
+                item.options.indices.toList(),
+                value,
+                { item.options[it] },
+                { change(mapOf(item.key to it.toLong())) },
+            )
+        }
+        TextButton(onClick = { reset(item.key) }) { Text("Reset ${item.title.lowercase()}") }
+    }
+}

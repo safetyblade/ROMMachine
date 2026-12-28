@@ -150,6 +150,7 @@ internal fun StorageManagerPanel(
 ) {
     val context = LocalContext.current
     val policy = remember { StoragePolicy(context) }
+    val celebration = com.swordfish.lemuroid.app.mobile.feature.shelf.LocalStudioClock.current
     val prefs = policy.prefs
     val scope = rememberCoroutineScope()
     var job by remember { mutableStateOf<Job?>(null) }
@@ -344,6 +345,7 @@ internal fun StorageManagerPanel(
             summary,
         ).putString("activity", history.take(5).joinToString("\n")).apply()
         notice = summary + error
+        if (count == batch.size) withContext(Dispatchers.Main) { celebration?.react() }
         selected = selected - completed
         if (action != StorageAction.RESTORE && action != StorageAction.LINK && action != StorageAction.OFFLOAD) {
             if (detail?.let { it in completed } == true) detail = null
@@ -425,7 +427,7 @@ internal fun StorageManagerPanel(
             "Overview" -> {
                 StorageOverview(snapshot, data.first, policy.reserve, warn)
                 val linked = rows.filter { it.origin == StorageOrigin.LINK }
-                Text("${rows.size} cartridges · ${rows.count { it.ready }} available · ${linked.size} linked")
+                Text("${rows.size} cartridges · ${rows.count { it.available }} available · ${linked.size} linked")
                 Text("Known linked media · ${size(mediaBytes(linked))} · shared files counted once")
                 SystemToolRow("Library health", LibraryHealth.latest(context)) { section = "Library health" }
                 val affected = rows.filter { it.recovery != null }
@@ -636,6 +638,16 @@ internal fun StorageManagerPanel(
                 if (item != null) {
                     val game = item.game
                     val id = game.cartridgeId
+                    val mark = if (item.reviewed) "Clear review" else "Mark as reviewed"
+                    OutlinedButton(enabled = ready && job == null, onClick = {
+                        execute(protected = false) {
+                            val store = context.getSharedPreferences("storage-reviews", 0)
+                            val update = store.edit()
+                            if (item.reviewed) update.remove(id) else update.putString(id, item.evidence)
+                            check(update.commit())
+                            notice = "Review updated. File access and protection unchanged."
+                        }
+                    }) { Text(mark) }
                     TextButton(onClick = { leaveDetail() }) { Text("‹ $origin") }
                     StorageGameCard(item, null, { detail = null }) { }
                     item.recovery?.let {
@@ -667,7 +679,9 @@ internal fun StorageManagerPanel(
                             { block -> execute(protected = false) { notice = block() } },
                         )
                     }
-                    if (item.managed && lifecycle != null && (item.recovery == null || item.missingFolder)) {
+                    if (item.health != MediaHealth.CONFLICT && item.managed && lifecycle != null &&
+                        (item.recovery == null || item.missingFolder)
+                    ) {
                         OutlinedButton(onClick = {
                             picking = item
                             picker.launch(arrayOf("*/*"))
@@ -761,7 +775,8 @@ internal fun StorageManagerPanel(
                     if (visible.isEmpty()) Text("No cartridges match these filters.")
                     visible.take(limit).forEach { row ->
                         val id = row.game.cartridgeId
-                        StorageGameCard(row, if (!row.protected && lifecycle != null) id in selected else null, {
+                        val selectable = !row.protected && row.health != MediaHealth.CONFLICT && lifecycle != null
+                        StorageGameCard(row, if (selectable) id in selected else null, {
                             origin = section
                             detail = id
                         }) { selected = if (it) selected + id else selected - id }
@@ -902,11 +917,7 @@ internal fun StorageGameCard(
             Column(Modifier.weight(1f)) {
                 Text(game.displayName(), style = MaterialTheme.typography.titleMedium)
                 val status =
-                    when {
-                        row.offline -> "Offloaded"
-                        !row.ready -> "Size or source unavailable"
-                        else -> row.origin.status
-                    }
+                    row.origin.status + " · " + row.health.label + if (row.reviewed) " · Reviewed" else ""
                 Text(
                     consoleTitle(LocalContext.current, game.systemId) + " · " + status +
                         if (row.ready) " · " + size(row.bytes) else "",
@@ -953,6 +964,7 @@ private fun StorageRemovalControls(
             }
         }) { Text(if (hidden) "Show on Shelf" else "Hide from Shelf") }
     }
+    if (item.health == MediaHealth.CONFLICT) return
     OutlinedButton(enabled = enabled && !item.protected, onClick = {
         confirm(StorageAction.DETACH)
     }) { Text("Remove from library") }

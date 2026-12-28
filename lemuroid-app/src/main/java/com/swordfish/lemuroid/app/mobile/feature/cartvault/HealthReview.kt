@@ -47,7 +47,8 @@ internal fun HealthReview(
     var message by remember(discs) { mutableStateOf("") }
     var plan by remember(discs, ready) { mutableStateOf<DiscReview?>(null) }
     VaultSection("Last library refresh")
-    Text(LibraryHealth.latest(context))
+    var revision by remember(notes) { mutableStateOf(0) }
+    androidx.compose.runtime.key(revision) { Text(LibraryHealth.latest(context)) }
     scan?.let { OutlinedButton(enabled = ready && !checking, onClick = it) { Text("Refresh library") } }
     choose?.let { OutlinedButton(enabled = ready && !checking, onClick = it) { Text("Choose original game folder") } }
     if (discs.isNotEmpty()) {
@@ -90,7 +91,7 @@ internal fun HealthReview(
     }
     val missing = rows.filter { InventoryFilter.LOST.matches(it) }
     if (missing.isNotEmpty()) {
-        VaultSection("Unavailable or unknown size · ${missing.size}")
+        VaultSection("Cartridges needing attention · ${missing.size}")
         missing.forEach { row ->
             SystemToolRow(row.game.displayName(), row.recovery ?: "Inspect location and permissions") { open(row) }
         }
@@ -110,6 +111,13 @@ internal fun HealthReview(
                         style = MaterialTheme.typography.titleSmall,
                     )
                     if (!LibraryHealth.ignored(item)) Text(item.second)
+                    if (count == 1 && LibraryHealth.canReview(item) && LibraryHealth.needsAttention(item)) {
+                        val acknowledged = remember(revision, item) { LibraryHealth.reviewed(context, item) }
+                        TextButton(enabled = ready, onClick = {
+                            LibraryHealth.toggle(context, item, notes)
+                            revision++
+                        }) { Text(if (acknowledged) "Reviewed · undo" else "Mark as reviewed") }
+                    }
                 }
                 if (limit < grouped.size) TextButton(onClick = { limit += 10 }) { Text("More files") }
             }

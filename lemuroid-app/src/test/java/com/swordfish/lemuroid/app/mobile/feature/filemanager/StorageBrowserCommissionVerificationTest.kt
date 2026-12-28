@@ -7,6 +7,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Surface
@@ -27,7 +28,12 @@ import androidx.room.Room
 import com.swordfish.lemuroid.app.mobile.feature.cartvault.OwnershipReview
 import com.swordfish.lemuroid.app.mobile.feature.cartvault.StorageManagerPanel
 import com.swordfish.lemuroid.app.mobile.feature.main.MainRoute
+import com.swordfish.lemuroid.app.mobile.feature.shelf.CartdeckCuratedDesigns
+import com.swordfish.lemuroid.app.mobile.feature.shelf.LocalStudioClock
+import com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfAppearance
 import com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfStore
+import com.swordfish.lemuroid.app.mobile.feature.shelf.StudioClock
+import com.swordfish.lemuroid.app.mobile.shared.compose.ui.CartdeckAppearancePreview
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.CartridgeLibraryTheme
 import com.swordfish.lemuroid.app.shared.filemanager.FileManagerEntry
 import com.swordfish.lemuroid.app.shared.filemanager.SafFileStore
@@ -35,10 +41,13 @@ import com.swordfish.lemuroid.app.shared.filemanager.StorageCategoryId
 import com.swordfish.lemuroid.app.shared.filemanager.StorageKind
 import com.swordfish.lemuroid.app.shared.filemanager.StorageLocation
 import com.swordfish.lemuroid.app.shared.filemanager.StorageManagementInventory
+import com.swordfish.lemuroid.app.shared.library.LibraryHealth
 import com.swordfish.lemuroid.app.shared.library.LibraryRefreshJournal
 import com.swordfish.lemuroid.app.shared.library.prepareRefreshJournal
 import com.swordfish.lemuroid.app.shared.library.replayRefreshJournal
+import com.swordfish.lemuroid.app.shared.profile.CartProfileIdentity
 import com.swordfish.lemuroid.app.shared.profile.ManagedProfile
+import com.swordfish.lemuroid.app.shared.profile.MiniatureCartAvatar
 import com.swordfish.lemuroid.app.shared.profile.ProfileKind
 import com.swordfish.lemuroid.app.shared.profile.ProfileRegistryState
 import com.swordfish.lemuroid.app.shared.profile.ProfileRegistryStore
@@ -70,6 +79,49 @@ import java.nio.file.Files
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class StorageBrowserCommissionVerificationTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+
+    @Test
+    fun reviewFollowsEvidenceAndNeverHidesChangedMedia() {
+        val context = compose.activity.applicationContext
+        val problem = "Example.cue" to "Incomplete disc"
+        val items = listOf(problem)
+
+        fun scan(key: String) = LibraryHealth.record(context, items, 0, 0, mapOf(problem to listOf(key)))
+        scan("initial")
+        LibraryHealth.toggle(context, problem, items)
+        scan("initial")
+        assertEquals(0, LibraryHealth.attention(context, items))
+        scan("changed")
+        assertEquals(1, LibraryHealth.attention(context, items))
+        scan("initial")
+        assertEquals(1, LibraryHealth.attention(context, items))
+    }
+
+    @Test
+    @Config(qualifiers = "w390dp-h820dp-port")
+    fun livingCollectionFrames() {
+        val clock = StudioClock()
+        val identity = CartProfileIdentity()
+        val a = CartdeckCuratedDesigns.apply(ShelfAppearance(), "c06-roxy-retro-lounge")
+        compose.setContent {
+            CartridgeLibraryTheme(a) {
+                androidx.compose.runtime.CompositionLocalProvider(LocalStudioClock provides clock) {
+                    Surface(Modifier.fillMaxSize()) {
+                        Column {
+                            MiniatureCartAvatar(identity.cart, "Motion sample", Modifier.size(180.dp))
+                            CartdeckAppearancePreview(a)
+                            CartdeckAppearancePreview(CartdeckCuratedDesigns.apply(a, "c06-ascension"))
+                            CartdeckAppearancePreview(CartdeckCuratedDesigns.apply(a, "c06-phantom-spirit"))
+                        }
+                    }
+                }
+            }
+        }
+        listOf(0L, 380L, 2600L, 4700L).forEach { time ->
+            compose.runOnIdle { clock.time.longValue = time }
+            captureScreen("living-$time.png")
+        }
+    }
 
     private fun sampleGames(): List<Game> =
         listOf(
