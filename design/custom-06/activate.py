@@ -68,6 +68,12 @@ def new(name,package):
 def table(out,name,rows,fn,kind='listOf'):
  out.append('val '+name+' by lazy { '+kind+'('+',\n'.join(fn(x) for x in rows)+') }')
 targets={k:v['expectedMinimum'] for k,v in inventory.items()}
+# Hand-authored Compose scenery is registered separately from the generated artwork.
+living=json.loads((root.parent/'custom-11/activation-inventory.json').read_text())['designer']
+assert living['activate']==re.findall(r'"(c11-[a-z-]+)"',(shelf/'StudioEleven.kt').read_text())
+assert len(living['activate'])==len(set(living['activate']))==5
+targets['designer']+=len(living['activate'])
+assert targets['designer']==living['expectedMinimum']
 assert len(targets)==21 and len(collections)==len(mods)==counts['designerCollections']
 if write:(legacy/'targets.json').write_text(json.dumps(targets,indent=2)+'\n')
 else:assert json.loads((legacy/'targets.json').read_text())==targets

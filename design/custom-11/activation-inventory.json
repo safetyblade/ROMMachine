@@ -1,0 +1,12 @@
+{
+  "designer": {
+    "activate": [
+      "c11-prism-palace",
+      "c11-enchanted-grove",
+      "c11-chrome-society",
+      "c11-midnight-aurora",
+      "c11-disco-dream"
+    ],
+    "expectedMinimum": 87
+  }
+}

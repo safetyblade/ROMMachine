@@ -136,9 +136,22 @@ class ProductionCatalogueTest {
                     File("../design/custom-08/activation-inventory.json").readText(),
                 ).getJSONObject(kind)
             val additions = delivered.getJSONArray("activate")
-            val all = required + (0 until additions.length()).map(additions::getString)
-            require(ids.toSet() == all.toSet() && ids.size == delivered.getInt("expectedMinimum")) {
-                "$kind missing: ${required - ids.toSet()}, extra: ${ids - required.toSet()}"
+            // The CUSTOM-08 activation manifest includes the earlier generated IDs.
+            val previousIds = required.toSet() + (0 until additions.length()).map(additions::getString)
+            require(previousIds.size == delivered.getInt("expectedMinimum"))
+            val living =
+                JSONObject(File("../design/custom-11/activation-inventory.json").readText())
+                    .optJSONObject(kind)
+            val newIds =
+                living?.getJSONArray("activate")?.let { rows ->
+                    (0 until rows.length()).map(rows::getString)
+                }.orEmpty()
+            val all = previousIds + newIds
+            require(
+                ids.toSet() == all.toSet() && ids.size == all.size &&
+                    ids.size == (living ?: delivered).getInt("expectedMinimum"),
+            ) {
+                "$kind missing: ${all - ids.toSet()}, extra: ${ids - all.toSet()}"
             }
             val previous = old.getJSONArray(kind)
             val start = (0 until previous.length()).map { previous.getString(it) }

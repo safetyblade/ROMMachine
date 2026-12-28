@@ -42,8 +42,9 @@ def compile_catalogue(source, baseline):
     # Generated Studio recipes occupy the same production slots as these legacy rows.
     # Reserve their IDs before admitting additional recipes or resolving references.
     generated=json.loads((HERE.parent/'custom-08/activation-inventory.json').read_text())
+    living=json.loads((HERE.parent/'custom-11/activation-inventory.json').read_text())
     for k, record in generated.items():
-        incoming=record['activate']
+        incoming=record['activate'] + living.get(k, {}).get('activate', [])
         if len(set(incoming)) != len(incoming) or ids[k].intersection(incoming):
             raise ValueError('Duplicate generated identifier in '+k)
         ids[k].update(incoming)
