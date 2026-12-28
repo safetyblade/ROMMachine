@@ -78,7 +78,7 @@ internal fun MiniatureCartAvatar(
         val now = clock?.time?.longValue ?: 0L
         val strength = if (clock == null) 0f else motion.amount
         val time = now * motion.speed
-        val elapsed = (now - maxOf(changed, clock?.reaction?.longValue ?: 0L))
+        val elapsed = (now - maxOf(changed, clock?.reaction ?: 0L))
         val greeting = (1f - elapsed / 920f).coerceIn(0f, 1f) * sin(elapsed * .014f)
         val beat =
             time *
@@ -109,21 +109,26 @@ internal fun MiniatureCartAvatar(
             ) * strength
         val blink = (1f - kotlin.math.abs(time % 4910f - 4700f) / 105f).coerceAtLeast(0f) * strength
         val swing = (sin(beat + 1.2f) * 3f + greeting * 8f) * strength
-        // 1. Background plane
-        val bgBitmap = layers[0]
-        if (bgBitmap.isNotEmpty() && drawApprovedCartArtwork(resources, bgBitmap)) {
-            // Approved legacy background rendered
-        } else {
-            inUnitSpace {
-                val vectorBg = CartyExpansionVectors.backgrounds[identity.background.name]
-                if (vectorBg != null) {
-                    drawPrimitives(vectorBg, shell, accent, ink, light)
-                } else {
-                    drawLegacyCanvasBackground(identity.background, accent, ink)
+        withTransform({
+            val zoom = 1f + .025f * strength
+            scale(zoom, zoom, center)
+            translate(wave * unit * strength, 0f)
+        }) {
+            // 1. Background plane
+            val bgBitmap = layers[0]
+            if (bgBitmap.isNotEmpty() && drawApprovedCartArtwork(resources, bgBitmap)) {
+                // Approved legacy background rendered
+            } else {
+                inUnitSpace {
+                    val vectorBg = CartyExpansionVectors.backgrounds[identity.background.name]
+                    if (vectorBg != null) {
+                        drawPrimitives(vectorBg, shell, accent, ink, light)
+                    } else {
+                        drawLegacyCanvasBackground(identity.background, accent, ink)
+                    }
                 }
             }
         }
-
         withTransform({
             translate(0f, -(bounce + greeting*5f) * unit * strength)
             rotate(tilt, center)

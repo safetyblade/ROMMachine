@@ -171,7 +171,12 @@ internal object MotionLibrary {
 }
 
 internal class MotionStyle(a: ShelfAppearance) {
-    private val recipe = MotionLibrary.find(a.curatedDesignId)
+    // Named variants preserve artwork IDs even when the curated collection ID is cleared.
+    private val collection =
+        a.curatedDesignId ?: a.patternId.removeSuffix("-pattern").takeIf {
+            it.startsWith("c06-") || it.startsWith("c07-") || it.startsWith("c08-")
+        }
+    private val recipe = MotionLibrary.find(collection)
     val sky = Adjustment.Atmosphere.read(a).takeIf { it != 0 } ?: recipe?.sky ?: 1
     val finish = Adjustment.Sheen.read(a).takeIf { it != 0 } ?: recipe?.finish ?: 1
     val character = Adjustment.Character.read(a).takeIf { it != 0 } ?: recipe?.character ?: 1
@@ -190,7 +195,7 @@ internal class MotionStyle(a: ShelfAppearance) {
                 }
         }
     val speed = Adjustment.Tempo.factor(a)
-    val period = 6800 + (a.curatedDesignId.orEmpty().hashCode() and 4095)
+    val period = 6800 + (collection.orEmpty().hashCode() and 4095)
 
     fun cycle(
         time: Long,
@@ -257,7 +262,12 @@ internal fun Modifier.livingFinish(
             val t = style.cycle(clock.time.longValue, (seed and 15) / 16f)
             val pulse = .52f - .45f * kotlin.math.cos(6.283f * t)
             val intensity = style.amount * if (active) 1f else .64f
-            if (wide && mode == 3) {
+            if (wide && mode == 2) {
+                val x = size.width * (.5f + .45f * sin(6.283f * t))
+                val y = size.height * (.5f + .32f * kotlin.math.cos(6.283f * t))
+                drawCircle(ink, size.minDimension * .53f, Offset(x, y), intensity * .082f)
+                drawCircle(ink, size.minDimension * .41f, Offset(size.width - x, size.height - y), intensity * .065f)
+            } else if (wide && mode == 3) {
                 points.forEachIndexed { i, p ->
                     drawCircle(ink, 1.8f + i % 3, p.copy(y = p.y + sin(t * 6.283f + i) * 7f), intensity * pulse)
                 }
@@ -300,6 +310,12 @@ internal fun Modifier.livingFinish(
                             )
                         }
                     }
+                }
+            }
+            if (!wide && mode == 2) {
+                repeat(4) { i ->
+                    val top = (i + 1f) * size.minDimension * .009f
+                    drawLine(Color.White, Offset(0f, top), Offset(size.width, top), alpha = intensity * pulse * .26f)
                 }
             }
             if (!wide) {
