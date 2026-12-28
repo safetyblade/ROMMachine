@@ -47,6 +47,7 @@ class LemuroidApplication : DaggerApplication(), HasWorkerInjector, ImageLoaderF
             com.swordfish.lemuroid.app.shared.library.LibraryIndexScheduler.recoverPendingRefresh(this)
         }
 
+        registerActivityLifecycleCallbacks(com.swordfish.lemuroid.app.shared.input.AdaptiveControllers)
         DynamicColors.applyToActivitiesIfAvailable(this)
     }
 

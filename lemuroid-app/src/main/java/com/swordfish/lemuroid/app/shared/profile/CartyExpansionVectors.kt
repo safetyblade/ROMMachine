@@ -620,7 +620,7 @@ internal object CartyExpansionVectors {
                     ),
                     CartyVectorPrim.CirclePrim(51.0f, 69.0f, 2.5f, CartyTintRole.LIGHT, null, 1.0f, 1.0f, false),
                 ),
-        )
+        ) + Carty06.bodies
 
     val expressions: Map<String, List<CartyVectorPrim>> =
         mapOf(
@@ -762,7 +762,7 @@ internal object CartyExpansionVectors {
                     CartyVectorPrim.CirclePrim(59.0f, 42.0f, 4.0f, null, CartyTintRole.LIGHT, 2.4f, 1.0f, false),
                     CartyVectorPrim.CirclePrim(50.0f, 52.0f, 3.0f, null, CartyTintRole.LIGHT, 2.4f, 1.0f, false),
                 ),
-        )
+        ) + Carty06.expressions
 
     val accessories: Map<String, List<CartyVectorPrim>> =
         mapOf(
@@ -1083,7 +1083,7 @@ internal object CartyExpansionVectors {
                         false,
                     ),
                 ),
-        )
+        ) + Carty06.accessories
 
     val decals: Map<String, List<CartyVectorPrim>> =
         mapOf(
@@ -1287,7 +1287,7 @@ internal object CartyExpansionVectors {
                     ),
                     CartyVectorPrim.PathPrim("M4 21L17 8", null, CartyTintRole.INK, 1.8f, true, true, 1.0f, false),
                 ),
-        )
+        ) + Carty06.decals
 
     val backgrounds: Map<String, List<CartyVectorPrim>> =
         mapOf(
@@ -1789,5 +1789,5 @@ internal object CartyExpansionVectors {
                         false,
                     ),
                 ),
-        )
+        ) + Carty06.icons
 }

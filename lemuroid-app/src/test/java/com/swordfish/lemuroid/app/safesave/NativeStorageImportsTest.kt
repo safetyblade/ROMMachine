@@ -48,6 +48,30 @@ class NativeStorageImportsTest {
         }
 
     @Test
+    fun repairRetainsOriginalAndLeavesOtherSlotsAlone() {
+        val intact = VmuDirectoryTest().fixture(12)
+        val broken = intact.copyOf()
+        for (i in 192..199) {
+            broken[254 * 512 + 2 * i] = 0xfc.toByte()
+            broken[254 * 512 + 2 * i + 1] = 0xff.toByte()
+        }
+        val a = file(saves, "native/dc/TEST.A1.bin", "").apply { writeBytes(broken) }
+        val b = file(saves, "native/dc/TEST.B1.bin", "").apply { writeBytes(intact) }
+        val slot =
+            NativeStorageImports.discover(context, NativeStorageImports.Family.DREAMCAST)
+                .single { it.relativePath.endsWith("TEST.A1.bin") }
+        val stage = File.createTempFile("vmu-", ".bin", context.cacheDir.canonicalFile)
+        stage.writeBytes(checkNotNull(NativeStorageImports.inspectVmu(context, slot).repair))
+        assertTrue(a.readBytes().contentEquals(broken))
+        assertEquals(1, NativeStorageImports.importExisting(context, slot, stage))
+        assertTrue(a.readBytes().contentEquals(intact))
+        assertTrue(b.readBytes().contentEquals(intact))
+        assertTrue(NativeStorageImports.inspectVmu(context, slot).repair == null)
+        val history = File(context.noBackupFilesDir, "safesave/restore")
+        assertTrue(history.walk().any { it.isFile && it.readBytes().contentEquals(broken) })
+    }
+
+    @Test
     fun discoversOnlyValidFlycastVmuAndRetainsSystemNvram() {
         val vmu = File(saves, "native/dc/MK123.A1.bin").apply { parentFile?.mkdirs() }
 

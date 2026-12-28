@@ -112,4 +112,27 @@ class LibretroEngineReportTest {
         assertTrue(result.contains("host_audio_counters=offered=1000, accepted=900, FIFO missing stereo frames=20"))
         assertTrue(result.contains("gameplay_acceptance=not established by this report"))
     }
+
+    @Test
+    fun fieldTimingSurvivesGeometryLimitWithoutExposingPrivatePaths() {
+        val session =
+            LibretroReportSession(
+                coreFilePath = "/private/libfixture.so",
+                mediaRoute = "standard file path",
+                lowLatencyAudioRequested = false,
+                skipDuplicateFrames = false,
+                geometryEvidence =
+                    "fbo=640x528|" + "1".repeat(240) +
+                        "|guest_speed_permille=960|wbfs_reads=3|/private/file",
+            )
+        val report =
+            LibretroEngineReport.render(
+                "test", "wii", "Fixture", "dolphin_modern", "test", "wbfs", session, null, null, 37, "test",
+            )
+        assertTrue("geometry=fbo=640x528" in report)
+        assertTrue("dolphin_timing_2=guest_speed_permille=960" in report)
+        assertTrue("dolphin_timing_3=wbfs_reads=3" in report)
+        assertTrue("dolphin_timing_4=[redacted]" in report)
+        assertFalse("/private" in report)
+    }
 }

@@ -83,7 +83,7 @@ internal fun StudioProductionHandheldPreview(
         }
     val profile = standaloneGripFactory(selection.system, selection.controller)
     BoxWithConstraints(
-        modifier = Modifier.fillMaxWidth().heightIn(max = height),
+        modifier = Modifier.fillMaxWidth().heightIn(max = height).livingFinish(appearance, false, 0, 2),
         contentAlignment = Alignment.Center,
     ) {
         if (fitted == null || profile == null || inventory == null) {
@@ -122,6 +122,7 @@ internal fun StudioProductionHandheldPreview(
                             isLandscape = landscape,
                             controlBounds = (fitted.controls.values + fitted.dock.targets.values).map(::rect),
                             patternId = resolved.patternId,
+                            finishId = resolved.finishId,
                             stampId = resolved.stampId,
                             decal = resolved.decal,
                             lighting = resolved.lighting,

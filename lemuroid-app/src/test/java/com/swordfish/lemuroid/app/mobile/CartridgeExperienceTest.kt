@@ -22,6 +22,8 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -160,10 +162,20 @@ class CartridgeExperienceTest {
                 GemLibraryScreen(games = emptyList(), onBackToShelf = { returned++ })
             }
         }
-        compose.onNodeWithText("GemFinder").assertExists()
-        compose.onNodeWithText("Game Intelligence").assertExists()
-        compose.onNodeWithText("My Ratings").assertExists()
-        compose.onNodeWithText("Achievements").assertExists()
+        val grid = compose.onNode(hasScrollToIndexAction())
+        for (title in listOf(
+            "GemFinder",
+            "Catalogue",
+            "Game Intelligence",
+            "My Gems",
+            "My Ratings",
+            "Achievements",
+            "Manage GEM",
+            "Back to shelf",
+        )) {
+            grid.performScrollToNode(hasText(title))
+            compose.onNodeWithText(title).assertIsDisplayed()
+        }
         compose.onNodeWithText("Back to shelf").performClick()
         assertEquals(1, returned)
     }
@@ -197,7 +209,7 @@ class CartridgeExperienceTest {
             compose.onNodeWithText("Original Wii game").performScrollTo().performClick()
             compose.onNodeWithText("Import Riivolution ZIP").performScrollTo().assertIsDisplayed()
             compose.onNodeWithText("‹ Back to CARTVAULT").performScrollTo().performClick()
-            compose.onNodeWithText("CARTVAULT").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText("Game Library").performScrollTo().assertIsDisplayed()
         } finally {
             db.close()
         }
@@ -264,7 +276,22 @@ class CartridgeExperienceTest {
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun capturesCartridgeFrontAndProgressiveSetup() {
-        detail(cartridge(2, "Xbox fixture", "xbox"))
+        val record = cartridge(2, "Xbox fixture", "xbox")
+        val key = com.swordfish.lemuroid.app.mobile.feature.shelf.shelfGameKey(record.systemId, record.fileUri)
+        val shelf =
+            com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfLayout().reconcile(
+                mapOf(key to "Xbox"),
+            ).createSection("Arcade")
+        compose.setContent {
+            CartridgeLibraryTheme {
+                CartridgeDetail(record, {}, {}, { _, _ -> }, {}, extras = { game, close, page, navigate ->
+                    com.swordfish.lemuroid.app.mobile.feature.main.MainGameContextActions(
+                        game, page, navigate, close,
+                        shelf.sections, { _, _ -> }, true, {}, { _, _ -> }, {}, { _, _ -> }, {}, onShelfFlip = {},
+                    )
+                })
+            }
+        }
         val directory = File("build/reports/cartridge-setup").apply { mkdirs() }
 
         fun capture(
@@ -297,6 +324,10 @@ class CartridgeExperienceTest {
         val dialog = ShadowDialog.getLatestDialog()
         assertTrue("Setup must have a visible native dialog", dialog?.isShowing == true)
         capture(dialog.window!!.decorView, "setup.png")
+        compose.onNodeWithText("Flip cartridge").assertIsEnabled()
+        compose.onNodeWithText("Move to section").performSemanticsAction(SemanticsActions.OnClick)
+        settleSheet()
+        compose.onNodeWithText("Arcade").assertIsEnabled()
     }
 
     private fun settleSheet() {
@@ -307,7 +338,7 @@ class CartridgeExperienceTest {
     }
 
     private fun openSetup() {
-        compose.onNodeWithText("Setup").assertIsDisplayed().performClick()
+        compose.onNodeWithText("Full Setup").assertIsDisplayed().performClick()
         settleSheet()
         compose.onNodeWithTag("cartridge_setup").assertIsDisplayed()
     }
@@ -318,12 +349,37 @@ class CartridgeExperienceTest {
         // pointer injection into its child text can hit the underlying activity.
         // Invoke the button's real accessibility OnClick action to exercise
         // the same navigation callback, then verify the new section renders.
-        compose.onNodeWithTag("cartridge_setup_section_Cartridge artwork")
+        compose.onNodeWithTag("cartridge_setup_section_Cartridge artwork").performScrollTo()
             .assertIsDisplayed()
             .performSemanticsAction(SemanticsActions.OnClick)
         settleSheet()
         compose.onNodeWithText("Back to Setup").assertExists()
         compose.onNodeWithText("Upload / replace image").assertExists()
+    }
+
+    @Test
+    @Config(qualifiers = "w800dp-h400dp-land")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun landscapeMasterDetail() {
+        detail()
+        openSetup()
+        compose.onNodeWithTag(
+            "cartridge_setup_section_Cartridge artwork",
+        ).performScrollTo().performSemanticsAction(SemanticsActions.OnClick)
+        settleSheet()
+        compose.onNodeWithText("Upload / replace image").assertExists()
+        compose.runOnIdle {
+            val view = ShadowDialog.getLatestDialog().window!!.decorView
+            val b = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+            view.draw(Canvas(b))
+            val file = File("build/reports/cartridge-setup/wide.png")
+            file.parentFile!!.mkdirs()
+            file.outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            b.recycle()
+        }
+        compose.onNodeWithText("Back to Setup").performSemanticsAction(SemanticsActions.OnClick)
+        compose.onNodeWithText("Close Setup").performSemanticsAction(SemanticsActions.OnClick)
+        compose.onNodeWithText("Open").assertIsEnabled()
     }
 
     @Test fun singleXboxEngineDoesNotOfferFakeAlternatives() {
@@ -352,7 +408,7 @@ class CartridgeExperienceTest {
         openSetup()
         compose.onNodeWithText("Emulator").assertExists()
         compose.onNodeWithText("Controls").assertExists()
-        compose.onNodeWithText("Cartridge artwork").assertExists()
+        compose.onNodeWithText("Cartridge appearance").assertExists()
         compose.onNodeWithText("Close Setup").performClick()
         compose.onNodeWithText("Open").assertIsEnabled()
         compose.onNodeWithText("Upload / replace image").assertDoesNotExist()

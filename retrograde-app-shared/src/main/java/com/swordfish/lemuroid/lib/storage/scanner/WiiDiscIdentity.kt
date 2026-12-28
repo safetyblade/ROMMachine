@@ -22,8 +22,16 @@ object WiiDiscIdentity {
         }
     }
 
-    private fun probeWbfs(source: SeekableByteChannel): NextGenDiscIdentity.Result {
-        val header = read(source, 0, 512) ?: return unknown("short-wbfs")
+    private fun probeWbfs(source: SeekableByteChannel): NextGenDiscIdentity.Result =
+        mappedWbfs(source.size(), { offset, count -> read(source, offset, count) }) {}
+
+    /** Share the scanner's structural checks with positional reads on open gameplay descriptors. */
+    fun mappedWbfs(
+        length: Long,
+        readAt: (Long, Int) -> ByteArray?,
+        onVerified: (ByteArray) -> Unit,
+    ): NextGenDiscIdentity.Result {
+        val header = readAt(0, 512) ?: return unknown("short-wbfs")
         val bytes = ByteBuffer.wrap(header).order(ByteOrder.BIG_ENDIAN)
         if (bytes.getInt(0) != 0x57424653) return unknown("not-wbfs")
         val diskShift = header[8].toInt() and 255
@@ -36,16 +44,17 @@ object WiiDiscIdentity {
         val sectors = bytes.getInt(4).toLong() and 0xffffffffL
         // Dolphin's file reader selects slot zero and rejects an incorrect aggregate size.
         // Split .wbf1 images need sibling staging and are deliberately not claimed here.
-        if (sectors * diskSector != source.size() || header[12] == 0.toByte()) {
+        if (sectors * diskSector != length || header[12] == 0.toByte()) {
             return unknown("unsupported-or-truncated-wbfs")
         }
-        val discInfo = read(source, diskSector, 258) ?: return unknown("missing-wbfs-disc-info")
+        val discInfo = readAt(diskSector, 258) ?: return unknown("missing-wbfs-disc-info")
         val copied = NextGenDiscIdentity.probe("disc.iso", discInfo)
         if (copied.platform != NextGenDiscIdentity.Platform.WII) return unknown("not-wii-wbfs")
         val firstBlock = ((discInfo[256].toInt() and 255) shl 8) or (discInfo[257].toInt() and 255)
         if (firstBlock == 0) return unknown("missing-wbfs-first-block")
-        val actual = read(source, firstBlock * clusterSize, 256) ?: return unknown("invalid-wbfs-block-map")
+        val actual = readAt(firstBlock * clusterSize, 256) ?: return unknown("invalid-wbfs-block-map")
         if (!actual.contentEquals(discInfo.copyOf(256))) return unknown("wbfs-disc-header-mismatch")
+        onVerified(actual)
         return NextGenDiscIdentity.Result(NextGenDiscIdentity.Platform.WII, "wbfs-mapped-wii-disc")
     }
 

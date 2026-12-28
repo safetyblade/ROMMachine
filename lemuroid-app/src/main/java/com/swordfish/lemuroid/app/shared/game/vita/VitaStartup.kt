@@ -24,6 +24,13 @@ internal class VitaStartup {
 
     fun expired(now: Long): Boolean = elapsed + (foregroundSince?.let { now - it } ?: 0L) >= 90_000L
 
+    fun guestBufferPresented(
+        alignedAndRunning: Boolean,
+        width: Int,
+        height: Int,
+        nativePresent: (Int, Int) -> Boolean,
+    ): Boolean = alignedAndRunning && width > 0 && height > 0 && nativePresent(width, height)
+
     fun stage(
         active: Boolean,
         running: Boolean,

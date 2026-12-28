@@ -1,0 +1,19 @@
+{
+  "standard": [
+    {
+      "id": "C07_BANNER_GENERAL_CARTY",
+      "label": "Banner General CARTY",
+      "personality": "Strategist, battlefield commander and keeper of the war standards.",
+      "body": "C07_BANNER_ARMOUR",
+      "expression": "C07_BATTLE_CALM",
+      "colourway": "C07_JADE_COMMAND",
+      "accessory": "C07_BATTLE_STANDARDS",
+      "decal": "C07_IMPERIAL_SEAL",
+      "background": "C07_THREE_KINGDOMS_DAWN",
+      "icon": "C07_IMPERIAL_SEAL_ICON",
+      "family": "Three Kingdoms",
+      "collectionId": "c07-three-kingdoms"
+    }
+  ],
+  "junior": []
+}

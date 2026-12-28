@@ -511,7 +511,7 @@ internal fun CartdeckHardwareSeats(
                             )
                         } else {
                             drawLine(
-                                color = hardwareInlay(tokens),
+                                color = tokens.details["controlOutline"] ?: hardwareInlay(tokens),
                                 start = origin + Offset(1.dp.toPx(), height),
                                 end = origin + Offset(width - 1.dp.toPx(), height),
                                 strokeWidth = 0.75.dp.toPx(),

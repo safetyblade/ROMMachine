@@ -4,12 +4,22 @@ import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** Local single-player register; no ROM, save, account, or database changes. */
+/** Keep the historic key for the owner. Secondary players use their immutable profile identity. */
 internal class GemWebsiteStore(context: Context) {
+    internal val player =
+        com.swordfish.lemuroid.app.shared.profile.ProfileRuntimeResolver.activeIdentity(
+            context,
+        ).profileId
+    private val key =
+        if (player == com.swordfish.lemuroid.lib.library.db.entity.PlayerProfile.LEGACY_OWNER_ID) {
+            "sources"
+        } else {
+            "sources.$player"
+        }
     private val preferences = context.getSharedPreferences("cartdeck_gem_websites_v1", Context.MODE_PRIVATE)
 
     fun read(): List<GemWebsiteSource> {
-        val json = JSONArray(preferences.getString("sources", "[]") ?: "[]")
+        val json = JSONArray(preferences.getString(key, "[]") ?: "[]")
         return (0 until json.length()).map { index ->
             val item = json.getJSONObject(index)
             GemWebsiteSource(
@@ -39,6 +49,6 @@ internal class GemWebsiteStore(context: Context) {
                     .put("enabled", source.enabled),
             )
         }
-        return preferences.edit().putString("sources", json.toString()).commit()
+        return preferences.edit().putString(key, json.toString()).commit()
     }
 }

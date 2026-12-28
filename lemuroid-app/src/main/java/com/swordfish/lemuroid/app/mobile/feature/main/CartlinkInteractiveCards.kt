@@ -145,15 +145,23 @@ internal fun CartlinkInteractiveBody(reference: CartlinkReference) {
                     )
                     if (!glance) {
                         Row {
-                            ToolButton("Back step") {
+                            MiniArrow(false, "Previous step") {
                                 auto = false
                                 capture = null
                                 update((step - 1).coerceAtLeast(0).toString())
                             }
-                            ToolButton(if (step < card.steps.size)"Advance" else "Retry") {
-                                auto = false
-                                capture = null
-                                update(if (step < card.steps.size)(step + 1).toString() else "0")
+                            if (step < card.steps.size) {
+                                MiniArrow(true, "Next step") {
+                                    auto = false
+                                    capture = null
+                                    update((step + 1).toString())
+                                }
+                            } else {
+                                ToolButton("Retry") {
+                                    auto = false
+                                    capture = null
+                                    update("0")
+                                }
                             }
                         }
                     }

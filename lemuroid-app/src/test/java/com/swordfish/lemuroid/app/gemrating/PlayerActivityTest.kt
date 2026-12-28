@@ -118,4 +118,22 @@ class PlayerActivityTest {
         assertTrue(summary.recentlyPlayed.isEmpty())
         assertTrue(summary.favourites.isEmpty())
     }
+
+    @Test fun visibleActivityKeepsHistoryAndSeparatesSortOrders() {
+        val summary =
+            PlayerActivity.build(
+                listOf(session("1", "removed", 500, 500), session("2", "Zed", 20, 300), session("3", "Amy", 80, 100)),
+                listOf(game("Amy"), game("Zed")),
+                emptyList(),
+            )
+        val library = setOf("Amy", "Zed")
+        val groups = activityGroups(summary, library, "").toMap()
+        assertEquals("Zed", groups.getValue("Recently played").first().cartridgeId)
+        assertEquals("Amy", groups.getValue("Most played").first().cartridgeId)
+        assertEquals(listOf("Amy", "Zed"), groups.getValue("All games").map { it.cartridgeId })
+        assertEquals("Zed", activityGroups(summary, library, "zeD").last().second.single().cartridgeId)
+        assertTrue(activityGroups(summary, library, "absent").last().second.isEmpty())
+        assertEquals(600L, summary.totalPlayMillis)
+        assertEquals(3, summary.history.size)
+    }
 }

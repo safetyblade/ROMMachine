@@ -61,7 +61,7 @@ internal object CartlinkFollowEncounter {
         fun status(body: String) =
             CartlinkReference(
                 title = "Follow Encounter",
-                subtitle = "PokeDeck · Automatic",
+                subtitle = "PokeDesk · Automatic",
                 body = body,
             )
 
@@ -95,7 +95,7 @@ internal object CartlinkFollowEncounter {
                         }
                     CartlinkReference(
                         title = rows.joinToString(" / ") { it.first },
-                        subtitle = "PokeDeck · Follow Encounter",
+                        subtitle = "PokeDesk · Follow Encounter",
                         body =
                             if (kind == "wild") {
                                 "Wild battle · Live observation"

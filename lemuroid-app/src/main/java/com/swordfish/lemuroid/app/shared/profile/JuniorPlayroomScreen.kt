@@ -91,10 +91,9 @@ fun JuniorPlayroomScreen(
                 .fillMaxSize()
                 .background(playroomBackdropTop)
                 .statusBarsPadding()
-                .verticalScroll(rememberScrollState())
-                .padding(24.dp),
+                .padding(8.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Text(
                 "My Playroom identity",
@@ -102,22 +101,17 @@ fun JuniorPlayroomScreen(
                 color = goldAccent,
             )
             Surface(
-                shape = RoundedCornerShape(24.dp),
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                shape = RoundedCornerShape(8.dp),
                 color = stageCardColor,
                 border = BorderStroke(1.dp, subtleBorder),
             ) {
                 Column(
-                    Modifier.padding(24.dp),
+                    Modifier.padding(8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     (identityDetailContent ?: identityContent).invoke()
-                    Text("Hi, ${playerName ?: "player"}!", color = creamInk)
-                    Text(
-                        "Swipe to choose a CARTY. A grown-up can help you save it.",
-                        color = creamInk,
-                        textAlign = TextAlign.Center,
-                    )
                 }
             }
             Button(

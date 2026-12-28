@@ -24,3 +24,9 @@ CARTDECK original visual artwork source:
 `design/cartdeck-v03/`
 
 This file is source attribution, not a legal opinion or an assertion that the planned release is compliant.
+
+### Hollycast VMU interchange
+
+The SafeSave HCSAVE v1 VMU codec adapts [Hollycast save_transfer_bundle.cpp](https://github.com/nexus382/Hollycast/blob/431de770021fee2d86b1f9d2b95dd28f8e977997/core/ui/save_transfer_bundle.cpp)
+from [PR 144](https://github.com/nexus382/Hollycast/pull/144). Portions copyright 2026 The Hollycast Authors.
+Licensed under the [GNU General Public License version 2 or later](https://www.gnu.org/licenses/old-licenses/gpl-2.0.html).

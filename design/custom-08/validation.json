@@ -1,0 +1,19 @@
+{
+  "collections": 12,
+  "lightingRecipes": 24,
+  "nativePatterns": 12,
+  "nativeSeals": 12,
+  "svgCount": 113,
+  "sourceReferencesResolved": true,
+  "existingCartyBodyAndExpressionIDsResolved": true,
+  "minimumStaticContrast": {
+    "textOnBackground": 18.79,
+    "textOnSurface": 14.13,
+    "primaryText": 5.97,
+    "hardwareText": 8.41,
+    "buttonText": 9.63,
+    "cartLabelText": 18.79,
+    "brandText": 4.72
+  },
+  "runtimeVerification": "pending; no APK execution"
+}

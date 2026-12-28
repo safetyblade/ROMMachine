@@ -69,6 +69,8 @@ internal sealed interface SurfaceVectorPrim {
 internal object CartdeckSurfaceVectors {
     private val pathCache = ConcurrentHashMap<String, Path>()
 
+    private val stampPaths by lazy { Studio06.stamps.map { it.third.first() }.toSet() }
+
     private fun parsedPath(d: String): Path = pathCache.getOrPut(d) { PathParser().parsePathString(d).toPath() }
 
     internal fun DrawScope.drawTile64(
@@ -80,7 +82,8 @@ internal object CartdeckSurfaceVectors {
         clipRect(bounds.left, bounds.top, bounds.right, bounds.bottom) {
             withTransform({
                 translate(bounds.left, bounds.top)
-                scale(bounds.width / 64f, bounds.height / 64f, Offset.Zero)
+                val units = if (primitives.firstOrNull() in stampPaths) 24f else 64f
+                scale(bounds.width / units, bounds.height / units, Offset.Zero)
             }) {
                 primitives.forEach { prim ->
                     val col = if (prim.opacity < 0.999f) tint.copy(alpha = tint.alpha * prim.opacity) else tint
@@ -261,7 +264,7 @@ internal object CartdeckSurfaceVectors {
                     ),
                     SurfaceVectorPrim.PathPrim("M0 24H64M0 60H64", false, true, 1.0f, false, 1.0f),
                 ),
-        )
+        ) + ProductionRecipes.patterns.associate { it.first to it.third }
 
     val engravings: Map<String, List<SurfaceVectorPrim>> =
         mapOf(
@@ -396,5 +399,5 @@ internal object CartdeckSurfaceVectors {
                     ),
                     SurfaceVectorPrim.PathPrim("M10 7V18M15 7V18", false, true, 2.0f, false, 1.0f),
                 ),
-        )
+        ) + ProductionRecipes.stamps.associate { it.first to it.third }
 }

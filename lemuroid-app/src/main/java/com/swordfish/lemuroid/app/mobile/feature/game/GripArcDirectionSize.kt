@@ -53,9 +53,7 @@ internal class GripArcDirectionStore(context: Context) {
 }
 
 internal fun supportsDirectionSize(controller: TouchControllerID?): Boolean =
-    StandaloneGripArcLayout.supports(controller) &&
-        controller !in
-        setOf(TouchControllerID.WII_SIDEWAYS, TouchControllerID.WII_NUNCHUK, TouchControllerID.WII_CLASSIC)
+    StandaloneGripArcLayout.supports(controller)
 
 @Composable
 internal fun rememberGripArcDirectionSize(system: SystemID): State<GripArcDirectionSize> {

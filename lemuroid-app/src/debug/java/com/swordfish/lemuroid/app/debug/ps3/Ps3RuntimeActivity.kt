@@ -1,5 +1,4 @@
 package com.swordfish.lemuroid.app.debug.ps3
-
 import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -59,6 +58,7 @@ import com.swordfish.lemuroid.app.shared.game.ps3.Ps3RuntimeSample
 import com.swordfish.lemuroid.app.shared.game.ps3.Ps3StartupEvidence
 import com.swordfish.lemuroid.app.shared.game.ps3.Ps3StartupWatch
 import com.swordfish.lemuroid.app.shared.game.viewmodel.PivotArcHeldInputGate
+import com.swordfish.lemuroid.app.shared.input.AdaptiveGuest
 import com.swordfish.lemuroid.app.shared.input.ControllerHardwareProfile
 import com.swordfish.lemuroid.app.shared.input.ControllerMenuEdge
 import com.swordfish.lemuroid.app.shared.input.GameplayControllerPresence
@@ -79,7 +79,8 @@ import kotlinx.coroutines.withContext
 import java.io.File
 
 /** One cartridge, one isolated process; native engine owns real Vulkan and Oboe execution. */
-class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback {
+class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback, AdaptiveGuest {
+    override val guestOwnsDirections: Boolean get() = !menu
     private val gameplayCapture by lazy {
         GameplayCapture(
             this,

@@ -31,7 +31,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import com.swordfish.lemuroid.app.mobile.feature.game.CartdeckLayoutMode
 import com.swordfish.lemuroid.app.mobile.feature.game.PivotArcBounds
 import com.swordfish.lemuroid.app.mobile.feature.game.PivotArcHand
@@ -43,6 +42,7 @@ import com.swordfish.lemuroid.app.mobile.feature.game.PivotArcWordmark
 import com.swordfish.lemuroid.app.mobile.feature.game.StandardHoldTraySettings
 import com.swordfish.lemuroid.app.mobile.feature.game.rememberPivotArcSettings
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.cartridgeSystemLabel
+import com.swordfish.lemuroid.app.shared.input.Dialog
 import com.swordfish.lemuroid.lib.library.NativeGameSystems
 import com.swordfish.lemuroid.lib.library.SystemID
 

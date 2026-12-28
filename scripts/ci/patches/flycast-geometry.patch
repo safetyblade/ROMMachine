@@ -1,0 +1,11 @@
+diff --git a/shell/libretro/libretro.cpp b/shell/libretro/libretro.cpp
+--- a/shell/libretro/libretro.cpp
++++ b/shell/libretro/libretro.cpp
+@@ -743,3 +743,4 @@
+-	// Avoid gigantic window size at startup
+-	geometry.base_width = 640;
+-	geometry.base_height = 480;
++	// LibretroDroid allocates its GLES target from base geometry. Keep the
++	// presentation aspect independent, including when a widescreen cheat is active.
++	geometry.base_width = framebufferWidth > 0 ? framebufferWidth : 640;
++	geometry.base_height = framebufferHeight > 0 ? framebufferHeight : 480;

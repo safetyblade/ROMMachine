@@ -40,6 +40,26 @@ class StatesManager(
         setSaveState(game, getSlotSaveFileName(game, index), namespace, saveState)
     }
 
+    suspend fun preserveFlycastResume(
+        game: Game,
+        namespace: String,
+    ) {
+        val prefix = CoreID.FLYCAST_MODERN.coreName + "/versions/"
+        require(namespace.startsWith(prefix) && namespace.removePrefix(prefix).toIntOrNull() != null)
+        val state = getStateFile(game, getAutoSaveFileName(game), namespace)
+        val parent = requireNotNull(state.parentFile).canonicalFile
+        require(state.isFile && state.canonicalFile == state)
+        val backup = File(parent, ".recovery-flycast-${java.util.UUID.randomUUID()}")
+        check(backup.mkdir())
+        val metadata = File(parent, state.name + ".metadata")
+        if (metadata.exists()) {
+            require(metadata.isFile && metadata.canonicalFile == metadata)
+            metadata.copyTo(File(backup, metadata.name))
+        }
+        // Same filesystem. The active snapshot survives any failure before this final rename.
+        check(state.renameTo(File(backup, state.name)))
+    }
+
     suspend fun preserveWiiResume(
         game: Game,
         namespace: String,

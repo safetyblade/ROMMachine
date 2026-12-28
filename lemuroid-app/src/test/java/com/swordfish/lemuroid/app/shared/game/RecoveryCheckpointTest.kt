@@ -20,6 +20,20 @@ import java.util.concurrent.CancellationException
 class RecoveryCheckpointTest {
     @get:Rule val folder = TemporaryFolder()
 
+    @Test fun coldOnlyIsReversibleAndDoesNotTouchEitherCartridgesData() {
+        val id = UUID.randomUUID().toString()
+        val other = UUID.randomUUID().toString()
+        val state = folder.newFile("rii-$id.wiimod.state").apply { writeText("prior") }
+        val nand = folder.newFile("rksys.dat").apply { writeText("progress") }
+        WiiResumeRecovery.setColdOnly(folder.root, id, true)
+        assertTrue(WiiResumeRecovery.coldOnly(folder.root, id))
+        assertFalse(WiiResumeRecovery.coldOnly(folder.root, other))
+        WiiResumeRecovery.setColdOnly(folder.root, id, false)
+        assertFalse(WiiResumeRecovery.coldOnly(folder.root, id))
+        assertEquals("prior", state.readText())
+        assertEquals("progress", nand.readText())
+    }
+
     @Test fun restartMovesOnlyThisCartridgesAutomaticStateIncludingAtomicBackups() {
         val id = UUID.randomUUID().toString()
         val name = "rii-$id.wiimod.state"

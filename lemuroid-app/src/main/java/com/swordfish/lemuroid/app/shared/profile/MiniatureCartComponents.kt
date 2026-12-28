@@ -29,6 +29,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.swordfish.lemuroid.app.mobile.shared.compose.ui.ProductType
 
 /** All actions are supplied by the existing authorised host; no session or storage mutation here. */
 @Composable
@@ -136,7 +137,10 @@ internal fun ActivePlayerIdentityPill(
             ProfileIdentityArtwork(identity, "Active player identity", Modifier.size(40.dp))
             Text(
                 name,
-                style = MaterialTheme.typography.labelLarge,
+                style =
+                    ProductType(
+                        com.swordfish.lemuroid.app.mobile.feature.shelf.LocalShelfAppearance.current.lettering,
+                    ).profileControl,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.widthIn(max = 112.dp),
@@ -194,8 +198,11 @@ internal fun CartOptionPicker(
     current: MiniatureCartIdentity,
     onSelect: (MiniatureCartIdentity) -> Unit,
     modifier: Modifier = Modifier,
+    query: String = "",
 ) {
-    val options = remember(category, current) { cartOptions(category, current) }
+    val options =
+        remember(category, current, query) { cartOptions(category, current).filter { it.label.contains(query, true) } }
+    if (options.isEmpty())Text("No matches. Try another name.")
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val columns =
             when {
@@ -299,6 +306,7 @@ internal fun CartIconPicker(
     onSelect: (CartIllustratedIcon) -> Unit,
     modifier: Modifier = Modifier,
     colourway: CartColourway = CartColourway.GILDED,
+    query: String = "",
 ) {
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val columns =
@@ -308,7 +316,9 @@ internal fun CartIconPicker(
                 else -> 3
             }
         Column(Modifier.fillMaxWidth().selectableGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            CartIllustratedIcon.values().toList().chunked(columns).forEach { icons ->
+            val matches = CartIllustratedIcon.entries.filter { it.label.contains(query, true) }
+            if (matches.isEmpty()) Text("No matches. Try another name.")
+            matches.chunked(columns).forEach { icons ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     icons.forEach { icon ->
                         CartIdentityTile(icon == selected, true, { onSelect(icon) }, Modifier.weight(1f)) {

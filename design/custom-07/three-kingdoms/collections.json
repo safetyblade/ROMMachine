@@ -1,0 +1,79 @@
+{
+  "schemaVersion": 1,
+  "commission": "CUSTOM-07",
+  "additive": true,
+  "collections": [
+    {
+      "id": "c07-three-kingdoms",
+      "title": "Three Kingdoms",
+      "lore": "For the player who commands armies, captures strongholds and masters battlefield objectives.",
+      "gamingConnection": "Dynasty Warriors / historical battlefield action",
+      "material": "Jade lacquer and engraved bronze",
+      "baseEdition": "original",
+      "patternId": "c07-three-kingdoms-pattern",
+      "stampId": "c07-three-kingdoms-stamp",
+      "patternSource": "patterns/war-banner.svg",
+      "stampSource": "engravings/imperial-seal.svg",
+      "finishId": "c07-three-kingdoms-finish",
+      "patternOpacity": 0.12,
+      "stampOpacity": 0.72,
+      "lightingDefault": "off",
+      "hardware": {
+        "chassis": "#397856",
+        "secondary": "#D9B16C",
+        "bezel": "#192C26",
+        "glass": "#0D1C1A",
+        "button": "#1D382D",
+        "accent": "#F3D596",
+        "onChassis": "#FFFFFF",
+        "onButton": "#FFFFFF",
+        "focus": "#F3D596"
+      },
+      "shelf": {
+        "roomBackdrop": "#172A24",
+        "shelfBackboard": "#243D32",
+        "shelfDeck": "#2F4B39",
+        "shelfLip": "#D9B16C",
+        "shelfGroove": "#12231C",
+        "edgeHighlight": "#F3D596",
+        "shelfShadow": "#0C1D16",
+        "sectionDivider": "#A13A35",
+        "vacantCell": "#243D32",
+        "sectionText": "#FFF5DB",
+        "focusOutline": "#F3D596",
+        "interactionAccent": "#D9B16C"
+      },
+      "application": {
+        "background": "#172A24",
+        "surface": "#243D32",
+        "surfaceVariant": "#2F4B39",
+        "onBackground": "#FFF5DB",
+        "onSurface": "#FFF5DB",
+        "primary": "#D9B16C",
+        "onPrimary": "#172A24",
+        "outline": "#F3D596"
+      },
+      "cartridge": {
+        "shell": "#397856",
+        "spine": "#D9B16C",
+        "labelField": "#172A24",
+        "titleText": "#FFF5DB",
+        "accent": "#F3D596",
+        "patternId": "c07-three-kingdoms-pattern",
+        "stampId": "c07-three-kingdoms-stamp",
+        "finishId": "c07-three-kingdoms-finish"
+      },
+      "profileBannerId": "c07-three-kingdoms-profile",
+      "shelfBannerId": "c07-three-kingdoms-shelf",
+      "sceneSource": "scenes/three-kingdoms.svg",
+      "contrast": {
+        "textOnBackground": 13.88,
+        "textOnSurface": 10.81,
+        "primaryText": 7.51,
+        "hardwareText": 5.26,
+        "buttonText": 12.68
+      },
+      "recommendedCartyId": "C07_BANNER_GENERAL_CARTY"
+    }
+  ]
+}

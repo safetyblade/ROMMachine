@@ -414,6 +414,22 @@ object NativeStorageImports {
             }
         }.getOrDefault(false)
 
+    /** Call under the owner storage lease. Only a checked existing Dreamcast target is readable. */
+    fun inspectVmu(
+        context: Context,
+        target: Target,
+    ): VmuDirectory.Report {
+        require(target.family == Family.DREAMCAST && matches(target))
+        check(!BoundSaveRestore.recoveryPending(context))
+        val file = safeFile(root(context, target), target.relativePath)
+        require(cardValid(target, file))
+        return VmuDirectory.inspect(
+            RandomAccessFile(file, "r").use { input ->
+                ByteArray(131072).also(input::readFully)
+            },
+        )
+    }
+
     /** Export the same native target that import accepts, never an entire console environment. */
     fun exportExisting(
         context: Context,

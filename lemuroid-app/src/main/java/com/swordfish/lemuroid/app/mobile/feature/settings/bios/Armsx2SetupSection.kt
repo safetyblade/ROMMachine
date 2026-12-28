@@ -21,6 +21,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import com.swordfish.lemuroid.app.shared.game.ps2next.Armsx2BiosRecovery
 import com.swordfish.lemuroid.app.shared.game.ps2next.Armsx2Engine
 import com.swordfish.lemuroid.app.shared.game.ps2next.Armsx2Storage
+import com.swordfish.lemuroid.app.shared.input.NativeDialogs
 import com.swordfish.lemuroid.app.utils.android.settings.LemuroidCardSettingsGroup
 import com.swordfish.lemuroid.app.utils.android.settings.LemuroidSettingsMenuLink
 import kotlinx.coroutines.Dispatchers
@@ -108,7 +109,7 @@ internal fun Armsx2SetupSection() {
                             "Source: github.com/ARMSX2/ARMSX2\n" +
                                 "Pinned revision: 1a505bd7714a6a675752fd4a3c32a4aaf78a4eee\n\n$licence",
                         )
-                        .setPositiveButton("Close", null).show()
+                        .setPositiveButton("Close", null).show().also(NativeDialogs::watch)
                 }
             },
         )

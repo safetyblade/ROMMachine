@@ -230,6 +230,17 @@ internal object CartlinkPackStore {
         return p.copy(approved = PublicTools.approved(context, p.id, p.instruments))
     }
 
+    @Synchronized
+    fun export(
+        context: Context,
+        id: String,
+    ): String {
+        require(allowed(context) && pluginId.matches(id))
+        val raw = AtomicFile(File(directory(context), "$id.json")).openRead().use { readBounded(it) }
+        require(parse(raw).id == id)
+        return raw
+    }
+
     fun previous(
         context: Context,
         id: String,

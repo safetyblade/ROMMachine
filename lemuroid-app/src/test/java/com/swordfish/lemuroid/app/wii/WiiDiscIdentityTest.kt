@@ -1,5 +1,7 @@
 package com.swordfish.lemuroid.app.wii
 
+import com.swordfish.lemuroid.app.shared.game.TrilogyShaders
+import com.swordfish.lemuroid.lib.core.CoreVariable
 import com.swordfish.lemuroid.lib.storage.scanner.NextGenDiscIdentity
 import com.swordfish.lemuroid.lib.storage.scanner.WiiDiscIdentity
 import org.junit.Assert.assertEquals
@@ -19,6 +21,34 @@ class WiiDiscIdentityTest {
                 this,
             ).order(ByteOrder.BIG_ENDIAN).putInt(offset, if (wii) 0x5d1c9ea3 else 0xc2339f3d.toInt())
         }
+
+    @Test fun trilogyUsesVerifiedMappedHeaderAndHonoursExplicitShaderChoice() {
+        val bytes = ByteArray(65536)
+        ByteBuffer.wrap(bytes).putInt(0x57424653).putInt(128).put(9).put(15)
+        bytes[12] = 1
+        bytes[769] = 1
+        val header = disc(true)
+        "R3ME01".toByteArray().copyInto(header)
+        header[7] = 1
+
+        fun mapped() =
+            TrilogyShaders.identify(bytes.size.toLong()) { offset, count ->
+                bytes.copyOfRange(offset.toInt(), offset.toInt() + count)
+            }
+        header.copyInto(bytes, 512)
+        header.copyInto(bytes, 32768)
+        assertEquals(1, mapped())
+        bytes[32768] = 65
+        assertNull(mapped())
+        bytes[512] = 65
+        assertNull(mapped())
+        val key = "dolphin_shader_compilation_mode"
+        for (mode in listOf("0", "1", "2", "3")) {
+            val options = TrilogyShaders.options(listOf(CoreVariable(key, mode))).associate { it.key to it.value }
+            assertEquals(if (mode == "3") "0" else mode, options[key])
+            assertEquals("enabled", options["dolphin_wait_for_shaders"])
+        }
+    }
 
     private fun probe(
         name: String,

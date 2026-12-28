@@ -46,6 +46,7 @@ import com.swordfish.lemuroid.app.shared.game.MotionArcCapabilityRegistry
 import com.swordfish.lemuroid.app.shared.game.MotionArcSettings
 import com.swordfish.lemuroid.app.shared.game.viewmodel.MotionArcNativeSession
 import com.swordfish.lemuroid.app.shared.game.viewmodel.PivotArcHeldInputGate
+import com.swordfish.lemuroid.app.shared.input.AdaptiveControllers
 import com.swordfish.lemuroid.lib.library.SystemID
 import com.swordfish.lemuroid.lib.preferences.SharedPreferencesHelper
 import com.swordfish.touchinput.radial.LemuroidPadTheme
@@ -129,7 +130,7 @@ internal fun XboxGameControls(
             TouchControllerSettingsManager(SharedPreferencesHelper.getSharedPreferences(context))
         }
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val landscape = constraints.maxWidth > constraints.maxHeight
+        val landscape = !AdaptiveControllers.clipped && constraints.maxWidth > constraints.maxHeight
         // SDL owns the guest surface beneath this transparent Compose overlay.
         // The maximised path must not instantiate PadKit's virtual controller.
         val isTv =
@@ -137,7 +138,7 @@ internal fun XboxGameControls(
                 context.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK)
             }
         val border = display.effective.touchBorder(landscape, !physicalControllerConnected && !isTv)
-        if (landscape && (physicalControllerConnected || isTv)) {
+        if (AdaptiveControllers.maximised || landscape && (physicalControllerConnected || isTv)) {
             ReportCartlinkFrame(null, emptyList())
             val rearSpace = if (pivotSystem == SystemID.PLAYSTATION_VITA) 56.dp else 0.dp
             Box(Modifier.fillMaxSize().padding(bottom = rearSpace)) {
@@ -146,7 +147,7 @@ internal fun XboxGameControls(
                     onViewport,
                     presentationAspect,
                     isTv,
-                    border != DisplaySettingsStore.Border.OFF,
+                    border == DisplaySettingsStore.Border.MINIMAL,
                     lighting = resolved.lighting,
                     highContrast = appearance.highContrast,
                     surroundArt = display.effective.surroundArt,
@@ -437,7 +438,11 @@ internal fun XboxGameControls(
                             checkNotNull(arc).side,
                             checkNotNull(arc).dx,
                             checkNotNull(arc).dy,
-                        )?.takeIf { fitted -> fitted.complete }
+                        )?.takeIf { fitted -> fitted.complete }?.let { fitted ->
+                            remember(fitted, legacySafe, videoBounds, directionSize) {
+                                DirectionalReflow.grip(fitted, legacySafe, videoBounds, directionSize)
+                            }
+                        }
                     }
                 }
             } else {
@@ -487,7 +492,11 @@ internal fun XboxGameControls(
                         pivotSettings.offsetYdp,
                         landscape,
                     ) as? PivotArcResolution.Fits
-                )?.placement
+                )?.placement?.let {
+                    remember(it, pivotProfile, safe, videoBounds, directionSize) {
+                        DirectionalReflow.pivot(it, pivotProfile, safe, videoBounds, null, directionSize)
+                    }
+                }
             } else {
                 null
             }
@@ -557,7 +566,7 @@ internal fun XboxGameControls(
             }
         }
         if (settledFailure && !useStandardForSession) {
-            androidx.compose.material3.AlertDialog(
+            com.swordfish.lemuroid.app.shared.input.AlertDialog(
                 onDismissRequest = {
                     if (vitaHost) {
                         settledFailure = false
@@ -658,7 +667,8 @@ internal fun XboxGameControls(
                     landscape && !physicalControllerConnected && !isTv &&
                         (
                             authoredStandard || (
-                                hardwareBorder && arc?.mode == ArcControlMode.STANDARD_GRIPARC &&
+                                (hardwareBorder || hostSystem == SystemID.WII_U) &&
+                                    arc?.mode == ArcControlMode.STANDARD_GRIPARC &&
                                     (standalone || roomyLandscape)
                             )
                         )

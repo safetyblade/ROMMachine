@@ -63,7 +63,7 @@ fun LemuroidCrossForeground(
             drawPath(cross, theme.foregroundFill(pressed))
             drawPath(
                 cross,
-                color = if (pressed) theme.palette.accent else theme.palette.trim,
+                color = if (pressed) theme.palette.accent else theme.palette.controlOutline ?: theme.palette.trim,
                 style = Stroke(width = 2.7f, join = StrokeJoin.Bevel),
             )
             val detail = theme.palette.onButton.copy(alpha = if (pressed) 0.78f else 0.42f)

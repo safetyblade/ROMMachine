@@ -99,6 +99,17 @@ class ShelfViewModel(context: Context) : ViewModel() {
         }
     }
 
+    internal suspend fun importDesign(design: NamedAppearance) {
+        serial.withLock {
+            val (_, after) =
+                store.update { current ->
+                    val a = current.appearance
+                    current.copy(appearance = a.copy(profiles = a.profiles + design))
+                }
+            mutableState.value = State(after, canUndo = undo.isNotEmpty())
+        }
+    }
+
     fun autoArrange(mode: ShelfArrangeMode) {
         edit { it.autoArrange(mode, systemsByGameKey) }
     }

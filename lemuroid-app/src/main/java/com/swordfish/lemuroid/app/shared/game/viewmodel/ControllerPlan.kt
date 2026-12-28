@@ -25,6 +25,14 @@ internal object ControllerPlan {
                 }
         }
 
+    // Flycast defers Maple expansion-slot negotiation until every port has a device type.
+    // This is a boot declaration only. Physical players still use the live plan below.
+    fun initializeFlycast(setDevice: (Int, Int) -> Unit) {
+        for (port in 0 until capacity(CoreID.FLYCAST_MODERN)) {
+            setDevice(port, if (port == 0) 1 else 0)
+        }
+    }
+
     // Dolphin ignores a repeated Emulated source. Only an explicit reset requests
     // a disconnect/reconnect. A normal resume must not unplug a working remote.
     fun deviceSequence(

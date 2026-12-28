@@ -77,14 +77,14 @@ class PlayerProfileMigrationTest {
             fun open() =
                 Room.databaseBuilder(context, RetrogradeDatabase::class.java, name)
                     .addCallback(PlayerProfileSchema.CALLBACK)
-                    .addMigrations(Migrations.VERSION_13_14)
+                    .addMigrations(Migrations.VERSION_13_14, Migrations.VERSION_14_15)
                     .allowMainThreadQueries()
                     .build()
             try {
                 val first = open()
                 val owner =
                     try {
-                        assertEquals(14, first.openHelper.writableDatabase.version)
+                        assertEquals(15, first.openHelper.writableDatabase.version)
                         val player = first.playerProfileDao().selectAll().single()
                         assertEquals(PlayerProfile.LEGACY_OWNER_ID, player.profileId)
                         assertEquals(PlayerProfile.Role.MANAGER.name, player.role)

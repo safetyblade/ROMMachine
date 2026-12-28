@@ -71,7 +71,7 @@ internal fun approvedBackgroundLayer(background: CartBackground): List<CartArtLa
         CartBackground.AMETHYST -> listOf(CartArtLayer(R.drawable.cart_identity_bg_amethyst))
         CartBackground.OCEAN -> listOf(CartArtLayer(R.drawable.cart_identity_bg_ocean))
         CartBackground.SUNSET -> listOf(CartArtLayer(R.drawable.cart_identity_bg_sunset))
-        else -> emptyList()
+        else -> Carty06.backgrounds[background.name]?.let { listOf(CartArtLayer(it)) }.orEmpty()
     }
 
 internal fun approvedLegacyBodyLayers(
@@ -197,6 +197,7 @@ private fun approvedBody(body: CartBody): CartBodyLayers? =
         CartBody.NOVA,
         CartBody.RELIC,
         -> null
+        else -> null
     }
 
 private fun approvedEyes(expression: CartExpression): Int? =
@@ -214,6 +215,7 @@ private fun approvedEyes(expression: CartExpression): Int? =
         CartExpression.MISCHIEVOUS,
         CartExpression.WONDER,
         -> null
+        else -> null
     }
 
 private fun approvedMouth(expression: CartExpression): Int? =
@@ -231,6 +233,7 @@ private fun approvedMouth(expression: CartExpression): Int? =
         CartExpression.MISCHIEVOUS,
         CartExpression.WONDER,
         -> null
+        else -> null
     }
 
 private fun approvedDecal(decal: CartDecal): Int? =
@@ -260,6 +263,7 @@ private fun approvedDecal(decal: CartDecal): Int? =
         CartDecal.MUSIC_NOTE,
         CartDecal.LEAF,
         -> null
+        else -> null
     }
 
 internal fun approvedAccessoryLayers(
@@ -307,6 +311,7 @@ internal fun approvedAccessoryLayers(
         CartAccessory.LAUREL,
         CartAccessory.ENERGY_BAND,
         -> emptyList()
+        else -> emptyList()
     }
 
 internal fun approvedIconLayers(
@@ -399,6 +404,7 @@ internal fun approvedIconLayers(
             CartIllustratedIcon.FLAME,
             CartIllustratedIcon.SNOWFLAKE,
             -> return emptyList()
+            else -> return emptyList()
         }
     return listOf(CartArtLayer(R.drawable.cart_icon_badge_shared)) + glyph
 }

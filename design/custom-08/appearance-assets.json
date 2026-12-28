@@ -1,0 +1,912 @@
+{
+  "patterns": [
+    {
+      "id": "c08-petal-circuit-pattern",
+      "label": "Petal Circuit pattern",
+      "source": "patterns/petal-circuit.svg",
+      "tileSize": 64,
+      "authoredRepeatDp": 68,
+      "patternOpacity": 0.2,
+      "shellInk": "#B14D79",
+      "secondaryInk": "#FCE4BD"
+    },
+    {
+      "id": "c08-ribbon-tempo-pattern",
+      "label": "Ribbon Tempo pattern",
+      "source": "patterns/ribbon-tempo.svg",
+      "tileSize": 64,
+      "authoredRepeatDp": 68,
+      "patternOpacity": 0.2,
+      "shellInk": "#8862B8",
+      "secondaryInk": "#FBB3EC"
+    },
+    {
+      "id": "c08-moon-prism-pattern",
+      "label": "Moon Prism pattern",
+      "source": "patterns/moon-prism.svg",
+      "tileSize": 64,
+      "authoredRepeatDp": 68,
+      "patternOpacity": 0.2,
+      "shellInk": "#8C79B0",
+      "secondaryInk": "#FFD27C"
+    },
+    {
+      "id": "c08-sweet-quest-pattern",
+      "label": "Sweet Quest pattern",
+      "source": "patterns/sweet-quest.svg",
+      "tileSize": 64,
+      "authoredRepeatDp": 68,
+      "patternOpacity": 0.2,
+      "shellInk": "#BF5484",
+      "secondaryInk": "#F4A9D1"
+    },
+    {
+      "id": "c08-mermaid-cove-pattern",
+      "label": "Mermaid Cove pattern",
+      "source": "patterns/mermaid-cove.svg",
+      "tileSize": 64,
+      "authoredRepeatDp": 68,
+      "patternOpacity": 0.2,
+      "shellInk": "#368799",
+      "secondaryInk": "#FBD6E5"
+    },
+    {
+      "id": "c08-peach-court-pattern",
+      "label": "Peach Court pattern",
+      "source": "patterns/peach-court.svg",
+      "tileSize": 64,
+      "authoredRepeatDp": 68,
+      "patternOpacity": 0.2,
+      "shellInk": "#B56852",
+      "secondaryInk": "#FFE68D"
+    },
+    {
+      "id": "c08-strawberry-sprint-pattern",
+      "label": "Strawberry Sprint pattern",
+      "source": "patterns/strawberry-sprint.svg",
+      "tileSize": 64,
+      "authoredRepeatDp": 68,
+      "patternOpacity": 0.2,
+      "shellInk": "#A52B56",
+      "secondaryInk": "#FFF0A2"
+    },
+    {
+      "id": "c08-glitter-arena-pattern",
+      "label": "Glitter Arena pattern",
+      "source": "patterns/glitter-arena.svg",
+      "tileSize": 64,
+      "authoredRepeatDp": 68,
+      "patternOpacity": 0.2,
+      "shellInk": "#A24C87",
+      "secondaryInk": "#FFDA85"
+    },
+    {
+      "id": "c08-sunbeam-social-pattern",
+      "label": "Sunbeam Social pattern",
+      "source": "patterns/sunbeam-social.svg",
+      "tileSize": 64,
+      "authoredRepeatDp": 68,
+      "patternOpacity": 0.2,
+      "shellInk": "#AE7933",
+      "secondaryInk": "#FFE2A4"
+    },
+    {
+      "id": "c08-fairy-garden-pattern",
+      "label": "Fairy Garden pattern",
+      "source": "patterns/fairy-garden.svg",
+      "tileSize": 64,
+      "authoredRepeatDp": 68,
+      "patternOpacity": 0.2,
+      "shellInk": "#5B9F78",
+      "secondaryInk": "#F8C6E7"
+    },
+    {
+      "id": "c08-neon-hearts-pattern",
+      "label": "Neon Hearts pattern",
+      "source": "patterns/neon-hearts.svg",
+      "tileSize": 64,
+      "authoredRepeatDp": 68,
+      "patternOpacity": 0.2,
+      "shellInk": "#A73591",
+      "secondaryInk": "#A5FFE9"
+    },
+    {
+      "id": "c08-starlight-stage-pattern",
+      "label": "Starlight Stage pattern",
+      "source": "patterns/starlight-stage.svg",
+      "tileSize": 64,
+      "authoredRepeatDp": 68,
+      "patternOpacity": 0.2,
+      "shellInk": "#8261AD",
+      "secondaryInk": "#FDF0AD"
+    }
+  ],
+  "stamps": [
+    {
+      "id": "c08-petal-circuit-stamp",
+      "label": "Petal Circuit seal",
+      "source": "engravings/petal-circuit.svg",
+      "viewBox": "0 0 24 24",
+      "stampOpacity": 0.86,
+      "shellInk": "#9D3969"
+    },
+    {
+      "id": "c08-ribbon-tempo-stamp",
+      "label": "Ribbon Tempo seal",
+      "source": "engravings/ribbon-tempo.svg",
+      "viewBox": "0 0 24 24",
+      "stampOpacity": 0.86,
+      "shellInk": "#6941A7"
+    },
+    {
+      "id": "c08-moon-prism-stamp",
+      "label": "Moon Prism seal",
+      "source": "engravings/moon-prism.svg",
+      "viewBox": "0 0 24 24",
+      "stampOpacity": 0.86,
+      "shellInk": "#60439F"
+    },
+    {
+      "id": "c08-sweet-quest-stamp",
+      "label": "Sweet Quest seal",
+      "source": "engravings/sweet-quest.svg",
+      "viewBox": "0 0 24 24",
+      "stampOpacity": 0.86,
+      "shellInk": "#9E3865"
+    },
+    {
+      "id": "c08-mermaid-cove-stamp",
+      "label": "Mermaid Cove seal",
+      "source": "engravings/mermaid-cove.svg",
+      "viewBox": "0 0 24 24",
+      "stampOpacity": 0.86,
+      "shellInk": "#256C7C"
+    },
+    {
+      "id": "c08-peach-court-stamp",
+      "label": "Peach Court seal",
+      "source": "engravings/peach-court.svg",
+      "viewBox": "0 0 24 24",
+      "stampOpacity": 0.86,
+      "shellInk": "#9D4A45"
+    },
+    {
+      "id": "c08-strawberry-sprint-stamp",
+      "label": "Strawberry Sprint seal",
+      "source": "engravings/strawberry-sprint.svg",
+      "viewBox": "0 0 24 24",
+      "stampOpacity": 0.86,
+      "shellInk": "#891F48"
+    },
+    {
+      "id": "c08-glitter-arena-stamp",
+      "label": "Glitter Arena seal",
+      "source": "engravings/glitter-arena.svg",
+      "viewBox": "0 0 24 24",
+      "stampOpacity": 0.86,
+      "shellInk": "#7C2366"
+    },
+    {
+      "id": "c08-sunbeam-social-stamp",
+      "label": "Sunbeam Social seal",
+      "source": "engravings/sunbeam-social.svg",
+      "viewBox": "0 0 24 24",
+      "stampOpacity": 0.86,
+      "shellInk": "#78541A"
+    },
+    {
+      "id": "c08-fairy-garden-stamp",
+      "label": "Fairy Garden seal",
+      "source": "engravings/fairy-garden.svg",
+      "viewBox": "0 0 24 24",
+      "stampOpacity": 0.86,
+      "shellInk": "#346D56"
+    },
+    {
+      "id": "c08-neon-hearts-stamp",
+      "label": "Neon Hearts seal",
+      "source": "engravings/neon-hearts.svg",
+      "viewBox": "0 0 24 24",
+      "stampOpacity": 0.86,
+      "shellInk": "#74268D"
+    },
+    {
+      "id": "c08-starlight-stage-stamp",
+      "label": "Starlight Stage seal",
+      "source": "engravings/starlight-stage.svg",
+      "viewBox": "0 0 24 24",
+      "stampOpacity": 0.86,
+      "shellInk": "#6343A5"
+    }
+  ],
+  "materialFinishes": [
+    {
+      "id": "c08-petal-circuit-finish",
+      "label": "Pearl blush enamel · pressed botanical engravings",
+      "baseColor": "#F9CEE4",
+      "gradient": [
+        {
+          "offset": 0,
+          "color": "#FDEEF6",
+          "opacity": 0.5
+        },
+        {
+          "offset": 0.5,
+          "color": "#F9CEE4",
+          "opacity": 0.28
+        },
+        {
+          "offset": 1,
+          "color": "#D1A7BE",
+          "opacity": 0.36
+        }
+      ],
+      "patternId": "c08-petal-circuit-pattern",
+      "surfaceCharacter": "Pearl blush enamel · pressed botanical engravings",
+      "gradientAngle": 30,
+      "edgeHighlight": "#FCE4BD",
+      "edgeShadow": "#B14D79",
+      "textureTreatment": "Petal Circuit coordinated relief",
+      "patternOpacity": 0.2,
+      "stampOpacity": 0.86,
+      "overlayInk": "#B14D79"
+    },
+    {
+      "id": "c08-ribbon-tempo-finish",
+      "label": "Lilac satin · folded ribbon and engraved musical arcs",
+      "baseColor": "#E1D2FF",
+      "gradient": [
+        {
+          "offset": 0,
+          "color": "#F5F0FF",
+          "opacity": 0.5
+        },
+        {
+          "offset": 0.5,
+          "color": "#E1D2FF",
+          "opacity": 0.28
+        },
+        {
+          "offset": 1,
+          "color": "#BBABDB",
+          "opacity": 0.36
+        }
+      ],
+      "patternId": "c08-ribbon-tempo-pattern",
+      "surfaceCharacter": "Lilac satin · folded ribbon and engraved musical arcs",
+      "gradientAngle": 55,
+      "edgeHighlight": "#FBB3EC",
+      "edgeShadow": "#8862B8",
+      "textureTreatment": "Ribbon Tempo coordinated relief",
+      "patternOpacity": 0.2,
+      "stampOpacity": 0.86,
+      "overlayInk": "#8862B8"
+    },
+    {
+      "id": "c08-moon-prism-finish",
+      "label": "Iridescent opal · crescent facets and constellation etching",
+      "baseColor": "#E7E8FF",
+      "gradient": [
+        {
+          "offset": 0,
+          "color": "#F7F7FF",
+          "opacity": 0.5
+        },
+        {
+          "offset": 0.5,
+          "color": "#E7E8FF",
+          "opacity": 0.28
+        },
+        {
+          "offset": 1,
+          "color": "#BCBBD8",
+          "opacity": 0.36
+        }
+      ],
+      "patternId": "c08-moon-prism-pattern",
+      "surfaceCharacter": "Iridescent opal · crescent facets and constellation etching",
+      "gradientAngle": 12,
+      "edgeHighlight": "#FFD27C",
+      "edgeShadow": "#8C79B0",
+      "textureTreatment": "Moon Prism coordinated relief",
+      "patternOpacity": 0.2,
+      "stampOpacity": 0.86,
+      "overlayInk": "#8C79B0"
+    },
+    {
+      "id": "c08-sweet-quest-finish",
+      "label": "Strawberry-milk resin · confectionery stripes and gem etch",
+      "baseColor": "#FFE3EA",
+      "gradient": [
+        {
+          "offset": 0,
+          "color": "#FFF5F8",
+          "opacity": 0.5
+        },
+        {
+          "offset": 0.5,
+          "color": "#FFE3EA",
+          "opacity": 0.28
+        },
+        {
+          "offset": 1,
+          "color": "#DCBAC6",
+          "opacity": 0.36
+        }
+      ],
+      "patternId": "c08-sweet-quest-pattern",
+      "surfaceCharacter": "Strawberry-milk resin · confectionery stripes and gem etch",
+      "gradientAngle": 45,
+      "edgeHighlight": "#F4A9D1",
+      "edgeShadow": "#BF5484",
+      "textureTreatment": "Sweet Quest coordinated relief",
+      "patternOpacity": 0.2,
+      "stampOpacity": 0.86,
+      "overlayInk": "#BF5484"
+    },
+    {
+      "id": "c08-mermaid-cove-finish",
+      "label": "Abalone pearl · teal scallop channels and sea-shell relief",
+      "baseColor": "#BDEFE9",
+      "gradient": [
+        {
+          "offset": 0,
+          "color": "#E9FAF8",
+          "opacity": 0.5
+        },
+        {
+          "offset": 0.5,
+          "color": "#BDEFE9",
+          "opacity": 0.28
+        },
+        {
+          "offset": 1,
+          "color": "#98CBC9",
+          "opacity": 0.36
+        }
+      ],
+      "patternId": "c08-mermaid-cove-pattern",
+      "surfaceCharacter": "Abalone pearl · teal scallop channels and sea-shell relief",
+      "gradientAngle": 90,
+      "edgeHighlight": "#FBD6E5",
+      "edgeShadow": "#368799",
+      "textureTreatment": "Mermaid Cove coordinated relief",
+      "patternOpacity": 0.2,
+      "stampOpacity": 0.86,
+      "overlayInk": "#368799"
+    },
+    {
+      "id": "c08-peach-court-finish",
+      "label": "Apricot soft-touch · net lattice and racquet lacquer",
+      "baseColor": "#FFDAB9",
+      "gradient": [
+        {
+          "offset": 0,
+          "color": "#FFF2E7",
+          "opacity": 0.5
+        },
+        {
+          "offset": 0.5,
+          "color": "#FFDAB9",
+          "opacity": 0.28
+        },
+        {
+          "offset": 1,
+          "color": "#DBB59A",
+          "opacity": 0.36
+        }
+      ],
+      "patternId": "c08-peach-court-pattern",
+      "surfaceCharacter": "Apricot soft-touch · net lattice and racquet lacquer",
+      "gradientAngle": 0,
+      "edgeHighlight": "#FFE68D",
+      "edgeShadow": "#B56852",
+      "textureTreatment": "Peach Court coordinated relief",
+      "patternOpacity": 0.2,
+      "stampOpacity": 0.86,
+      "overlayInk": "#B56852"
+    },
+    {
+      "id": "c08-strawberry-sprint-finish",
+      "label": "Gloss crimson candycoat · racing ribbons and chequer accents",
+      "baseColor": "#FF789B",
+      "gradient": [
+        {
+          "offset": 0,
+          "color": "#FFD1DD",
+          "opacity": 0.5
+        },
+        {
+          "offset": 0.5,
+          "color": "#FF789B",
+          "opacity": 0.28
+        },
+        {
+          "offset": 1,
+          "color": "#DA6485",
+          "opacity": 0.36
+        }
+      ],
+      "patternId": "c08-strawberry-sprint-pattern",
+      "surfaceCharacter": "Gloss crimson candycoat · racing ribbons and chequer accents",
+      "gradientAngle": 25,
+      "edgeHighlight": "#FFF0A2",
+      "edgeShadow": "#A52B56",
+      "textureTreatment": "Strawberry Sprint coordinated relief",
+      "patternOpacity": 0.2,
+      "stampOpacity": 0.86,
+      "overlayInk": "#A52B56"
+    },
+    {
+      "id": "c08-glitter-arena-finish",
+      "label": "Metallic rose alloy · championship filigree and spotlight facets",
+      "baseColor": "#F3A5D3",
+      "gradient": [
+        {
+          "offset": 0,
+          "color": "#FBE0F0",
+          "opacity": 0.5
+        },
+        {
+          "offset": 0.5,
+          "color": "#F3A5D3",
+          "opacity": 0.28
+        },
+        {
+          "offset": 1,
+          "color": "#CB86B3",
+          "opacity": 0.36
+        }
+      ],
+      "patternId": "c08-glitter-arena-pattern",
+      "surfaceCharacter": "Metallic rose alloy · championship filigree and spotlight facets",
+      "gradientAngle": 60,
+      "edgeHighlight": "#FFDA85",
+      "edgeShadow": "#A24C87",
+      "textureTreatment": "Glitter Arena coordinated relief",
+      "patternOpacity": 0.2,
+      "stampOpacity": 0.86,
+      "overlayInk": "#A24C87"
+    },
+    {
+      "id": "c08-sunbeam-social-finish",
+      "label": "Lemon cream polymer · sunburst emboss and confetti inlays",
+      "baseColor": "#FFF0A5",
+      "gradient": [
+        {
+          "offset": 0,
+          "color": "#FFFAE0",
+          "opacity": 0.5
+        },
+        {
+          "offset": 0.5,
+          "color": "#FFF0A5",
+          "opacity": 0.28
+        },
+        {
+          "offset": 1,
+          "color": "#D9C987",
+          "opacity": 0.36
+        }
+      ],
+      "patternId": "c08-sunbeam-social-pattern",
+      "surfaceCharacter": "Lemon cream polymer · sunburst emboss and confetti inlays",
+      "gradientAngle": 35,
+      "edgeHighlight": "#FFE2A4",
+      "edgeShadow": "#AE7933",
+      "textureTreatment": "Sunbeam Social coordinated relief",
+      "patternOpacity": 0.2,
+      "stampOpacity": 0.86,
+      "overlayInk": "#AE7933"
+    },
+    {
+      "id": "c08-fairy-garden-finish",
+      "label": "Mint porcelain · hand-etched leaves and butterfly wing veins",
+      "baseColor": "#D2F5D4",
+      "gradient": [
+        {
+          "offset": 0,
+          "color": "#F0FCF0",
+          "opacity": 0.5
+        },
+        {
+          "offset": 0.5,
+          "color": "#D2F5D4",
+          "opacity": 0.28
+        },
+        {
+          "offset": 1,
+          "color": "#ACD0B3",
+          "opacity": 0.36
+        }
+      ],
+      "patternId": "c08-fairy-garden-pattern",
+      "surfaceCharacter": "Mint porcelain · hand-etched leaves and butterfly wing veins",
+      "gradientAngle": 125,
+      "edgeHighlight": "#F8C6E7",
+      "edgeShadow": "#5B9F78",
+      "textureTreatment": "Fairy Garden coordinated relief",
+      "patternOpacity": 0.2,
+      "stampOpacity": 0.86,
+      "overlayInk": "#5B9F78"
+    },
+    {
+      "id": "c08-neon-hearts-finish",
+      "label": "Bubblegum acrylic · luminous heart circuitry",
+      "baseColor": "#FF8CCD",
+      "gradient": [
+        {
+          "offset": 0,
+          "color": "#FFD8EE",
+          "opacity": 0.5
+        },
+        {
+          "offset": 0.5,
+          "color": "#FF8CCD",
+          "opacity": 0.28
+        },
+        {
+          "offset": 1,
+          "color": "#D172B1",
+          "opacity": 0.36
+        }
+      ],
+      "patternId": "c08-neon-hearts-pattern",
+      "surfaceCharacter": "Bubblegum acrylic · luminous heart circuitry",
+      "gradientAngle": 15,
+      "edgeHighlight": "#A5FFE9",
+      "edgeShadow": "#A73591",
+      "textureTreatment": "Neon Hearts coordinated relief",
+      "patternOpacity": 0.2,
+      "stampOpacity": 0.86,
+      "overlayInk": "#A73591"
+    },
+    {
+      "id": "c08-starlight-stage-finish",
+      "label": "Electric periwinkle glass · marquee star engraving",
+      "baseColor": "#C9B9FF",
+      "gradient": [
+        {
+          "offset": 0,
+          "color": "#EDE7FF",
+          "opacity": 0.5
+        },
+        {
+          "offset": 0.5,
+          "color": "#C9B9FF",
+          "opacity": 0.28
+        },
+        {
+          "offset": 1,
+          "color": "#A897DC",
+          "opacity": 0.36
+        }
+      ],
+      "patternId": "c08-starlight-stage-pattern",
+      "surfaceCharacter": "Electric periwinkle glass · marquee star engraving",
+      "gradientAngle": 45,
+      "edgeHighlight": "#FDF0AD",
+      "edgeShadow": "#8261AD",
+      "textureTreatment": "Starlight Stage coordinated relief",
+      "patternOpacity": 0.2,
+      "stampOpacity": 0.86,
+      "overlayInk": "#8261AD"
+    }
+  ],
+  "playerProfileBanners": [
+    {
+      "id": "c08-petal-circuit-profile",
+      "label": "Petal Circuit",
+      "source": "profile-banners/petal-circuit.svg",
+      "safeTextRect": [
+        12,
+        14,
+        157,
+        127
+      ],
+      "aspectRatio": "9:4",
+      "profileText": "#000000"
+    },
+    {
+      "id": "c08-ribbon-tempo-profile",
+      "label": "Ribbon Tempo",
+      "source": "profile-banners/ribbon-tempo.svg",
+      "safeTextRect": [
+        12,
+        14,
+        157,
+        127
+      ],
+      "aspectRatio": "9:4",
+      "profileText": "#000000"
+    },
+    {
+      "id": "c08-moon-prism-profile",
+      "label": "Moon Prism",
+      "source": "profile-banners/moon-prism.svg",
+      "safeTextRect": [
+        12,
+        14,
+        157,
+        127
+      ],
+      "aspectRatio": "9:4",
+      "profileText": "#000000"
+    },
+    {
+      "id": "c08-sweet-quest-profile",
+      "label": "Sweet Quest",
+      "source": "profile-banners/sweet-quest.svg",
+      "safeTextRect": [
+        12,
+        14,
+        157,
+        127
+      ],
+      "aspectRatio": "9:4",
+      "profileText": "#000000"
+    },
+    {
+      "id": "c08-mermaid-cove-profile",
+      "label": "Mermaid Cove",
+      "source": "profile-banners/mermaid-cove.svg",
+      "safeTextRect": [
+        12,
+        14,
+        157,
+        127
+      ],
+      "aspectRatio": "9:4",
+      "profileText": "#000000"
+    },
+    {
+      "id": "c08-peach-court-profile",
+      "label": "Peach Court",
+      "source": "profile-banners/peach-court.svg",
+      "safeTextRect": [
+        12,
+        14,
+        157,
+        127
+      ],
+      "aspectRatio": "9:4",
+      "profileText": "#000000"
+    },
+    {
+      "id": "c08-strawberry-sprint-profile",
+      "label": "Strawberry Sprint",
+      "source": "profile-banners/strawberry-sprint.svg",
+      "safeTextRect": [
+        12,
+        14,
+        157,
+        127
+      ],
+      "aspectRatio": "9:4",
+      "profileText": "#000000"
+    },
+    {
+      "id": "c08-glitter-arena-profile",
+      "label": "Glitter Arena",
+      "source": "profile-banners/glitter-arena.svg",
+      "safeTextRect": [
+        12,
+        14,
+        157,
+        127
+      ],
+      "aspectRatio": "9:4",
+      "profileText": "#000000"
+    },
+    {
+      "id": "c08-sunbeam-social-profile",
+      "label": "Sunbeam Social",
+      "source": "profile-banners/sunbeam-social.svg",
+      "safeTextRect": [
+        12,
+        14,
+        157,
+        127
+      ],
+      "aspectRatio": "9:4",
+      "profileText": "#000000"
+    },
+    {
+      "id": "c08-fairy-garden-profile",
+      "label": "Fairy Garden",
+      "source": "profile-banners/fairy-garden.svg",
+      "safeTextRect": [
+        12,
+        14,
+        157,
+        127
+      ],
+      "aspectRatio": "9:4",
+      "profileText": "#000000"
+    },
+    {
+      "id": "c08-neon-hearts-profile",
+      "label": "Neon Hearts",
+      "source": "profile-banners/neon-hearts.svg",
+      "safeTextRect": [
+        12,
+        14,
+        157,
+        127
+      ],
+      "aspectRatio": "9:4",
+      "profileText": "#000000"
+    },
+    {
+      "id": "c08-starlight-stage-profile",
+      "label": "Starlight Stage",
+      "source": "profile-banners/starlight-stage.svg",
+      "safeTextRect": [
+        12,
+        14,
+        157,
+        127
+      ],
+      "aspectRatio": "9:4",
+      "profileText": "#000000"
+    }
+  ],
+  "shelfSectionBanners": [
+    {
+      "id": "c08-petal-circuit-shelf",
+      "label": "Petal Circuit",
+      "source": "shelf-banners/petal-circuit.svg",
+      "safeTextRect": [
+        12,
+        10,
+        145,
+        72
+      ],
+      "aspectRatio": "15:4",
+      "sectionText": "#000000"
+    },
+    {
+      "id": "c08-ribbon-tempo-shelf",
+      "label": "Ribbon Tempo",
+      "source": "shelf-banners/ribbon-tempo.svg",
+      "safeTextRect": [
+        12,
+        10,
+        145,
+        72
+      ],
+      "aspectRatio": "15:4",
+      "sectionText": "#000000"
+    },
+    {
+      "id": "c08-moon-prism-shelf",
+      "label": "Moon Prism",
+      "source": "shelf-banners/moon-prism.svg",
+      "safeTextRect": [
+        12,
+        10,
+        145,
+        72
+      ],
+      "aspectRatio": "15:4",
+      "sectionText": "#000000"
+    },
+    {
+      "id": "c08-sweet-quest-shelf",
+      "label": "Sweet Quest",
+      "source": "shelf-banners/sweet-quest.svg",
+      "safeTextRect": [
+        12,
+        10,
+        145,
+        72
+      ],
+      "aspectRatio": "15:4",
+      "sectionText": "#000000"
+    },
+    {
+      "id": "c08-mermaid-cove-shelf",
+      "label": "Mermaid Cove",
+      "source": "shelf-banners/mermaid-cove.svg",
+      "safeTextRect": [
+        12,
+        10,
+        145,
+        72
+      ],
+      "aspectRatio": "15:4",
+      "sectionText": "#000000"
+    },
+    {
+      "id": "c08-peach-court-shelf",
+      "label": "Peach Court",
+      "source": "shelf-banners/peach-court.svg",
+      "safeTextRect": [
+        12,
+        10,
+        145,
+        72
+      ],
+      "aspectRatio": "15:4",
+      "sectionText": "#000000"
+    },
+    {
+      "id": "c08-strawberry-sprint-shelf",
+      "label": "Strawberry Sprint",
+      "source": "shelf-banners/strawberry-sprint.svg",
+      "safeTextRect": [
+        12,
+        10,
+        145,
+        72
+      ],
+      "aspectRatio": "15:4",
+      "sectionText": "#000000"
+    },
+    {
+      "id": "c08-glitter-arena-shelf",
+      "label": "Glitter Arena",
+      "source": "shelf-banners/glitter-arena.svg",
+      "safeTextRect": [
+        12,
+        10,
+        145,
+        72
+      ],
+      "aspectRatio": "15:4",
+      "sectionText": "#000000"
+    },
+    {
+      "id": "c08-sunbeam-social-shelf",
+      "label": "Sunbeam Social",
+      "source": "shelf-banners/sunbeam-social.svg",
+      "safeTextRect": [
+        12,
+        10,
+        145,
+        72
+      ],
+      "aspectRatio": "15:4",
+      "sectionText": "#000000"
+    },
+    {
+      "id": "c08-fairy-garden-shelf",
+      "label": "Fairy Garden",
+      "source": "shelf-banners/fairy-garden.svg",
+      "safeTextRect": [
+        12,
+        10,
+        145,
+        72
+      ],
+      "aspectRatio": "15:4",
+      "sectionText": "#000000"
+    },
+    {
+      "id": "c08-neon-hearts-shelf",
+      "label": "Neon Hearts",
+      "source": "shelf-banners/neon-hearts.svg",
+      "safeTextRect": [
+        12,
+        10,
+        145,
+        72
+      ],
+      "aspectRatio": "15:4",
+      "sectionText": "#000000"
+    },
+    {
+      "id": "c08-starlight-stage-shelf",
+      "label": "Starlight Stage",
+      "source": "shelf-banners/starlight-stage.svg",
+      "safeTextRect": [
+        12,
+        10,
+        145,
+        72
+      ],
+      "aspectRatio": "15:4",
+      "sectionText": "#000000"
+    }
+  ]
+}

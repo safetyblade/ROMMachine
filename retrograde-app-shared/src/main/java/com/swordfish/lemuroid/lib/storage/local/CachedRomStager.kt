@@ -47,7 +47,17 @@ object CachedRomStager {
             val copiedBytes =
                 openSource().use { input ->
                     FileOutputStream(pending).use { output ->
-                        val copied = input.copyTo(output, bufferSize = 256 * 1024)
+                        var copied = 0L
+                        val buffer = ByteArray(256 * 1024)
+                        while (true) {
+                            checkStagingActive()
+                            val count = input.read(buffer)
+                            if (count == -1) break
+                            if (count == 0) throw IOException("ROM source stopped responding")
+                            output.write(buffer, 0, count)
+                            copied += count
+                        }
+                        checkStagingActive()
                         output.fd.sync()
                         copied
                     }
@@ -60,6 +70,7 @@ object CachedRomStager {
                 output.write(fingerprint(copiedBytes).toByteArray(Charsets.UTF_8))
                 output.fd.sync()
             }
+            checkStagingActive()
             // Publish the marker last. If publication is interrupted, an absent marker
             // forces a fresh copy instead of certifying new bytes with old metadata.
             if (marker.exists() && !marker.delete()) throw IOException("Cannot invalidate ROM source metadata")
@@ -92,4 +103,8 @@ object CachedRomStager {
                 throw error
             }
         }
+}
+
+internal fun checkStagingActive() {
+    if (Thread.currentThread().isInterrupted) throw InterruptedException("Media staging cancelled")
 }

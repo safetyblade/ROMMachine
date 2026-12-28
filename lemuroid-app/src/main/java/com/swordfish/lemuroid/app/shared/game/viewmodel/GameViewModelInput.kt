@@ -10,6 +10,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import com.swordfish.lemuroid.R
 import com.swordfish.lemuroid.app.shared.game.MotionArcSettings
+import com.swordfish.lemuroid.app.shared.input.AdaptiveControllers
 import com.swordfish.lemuroid.app.shared.input.ControllerChordGate
 import com.swordfish.lemuroid.app.shared.input.ControllerDigitalAxisState
 import com.swordfish.lemuroid.app.shared.input.ControllerFrameGate
@@ -349,7 +350,12 @@ class GameViewModelInput(
         keyCode: Int,
         event: KeyEvent,
     ): Boolean {
-        if (keyCode == KeyEvent.KEYCODE_MENU || InputKey(keyCode) in event.device.getInputClass().getInputKeys()) {
+        val adaptiveDirection =
+            keyCode in KeyEvent.KEYCODE_DPAD_UP..KeyEvent.KEYCODE_DPAD_RIGHT &&
+                AdaptiveControllers.pad(event.deviceId)?.adapted == true
+        if (adaptiveDirection || keyCode == KeyEvent.KEYCODE_MENU ||
+            InputKey(keyCode) in event.device.getInputClass().getInputKeys()
+        ) {
             val frame = KeyFrame(KeyEvent(event), ++frameSequence, inputGeneration, event.device?.descriptor)
             scope.launch {
                 keyEventsFlow.emit(frame)
@@ -584,7 +590,15 @@ class GameViewModelInput(
             combine(
                 inputDeviceManager.getGameShortcutsObservable(),
                 mappedPorts,
-                inputDeviceManager.getInputBindingsObservable(game?.cartridgeId),
+                inputDeviceManager.getInputBindingsObservable(
+                    game?.let {
+                        com.swordfish.lemuroid.app.shared.input.MappingDestination.key(
+                            appContext,
+                            it.systemId,
+                            it.cartridgeId,
+                        )
+                    },
+                ),
                 filteredKeyEvents,
                 ::NTuple4,
             )
@@ -684,7 +698,27 @@ class GameViewModelInput(
                         releaseHeld()
                         sideEffects.showMenu(tilt, this)
                     } else if (port != null) {
+                        if (!capture && action == KeyEvent.ACTION_DOWN &&
+                            AdaptiveControllers.timedShortcut(device.id, menuKeys)
+                        ) {
+                            menuChord.pendingHold(device.id, keyCode)?.let { pending ->
+                                scope.launch {
+                                    kotlinx.coroutines.delay(160)
+                                    if (frame.generation == inputGeneration && pending() &&
+                                        (port to bindKeyCode) !in forwarded.values
+                                    ) {
+                                        forwarded[device.id to keyCode] = port to bindKeyCode
+                                        retroGameView.retroGameView?.sendKeyEvent(
+                                            KeyEvent.ACTION_DOWN,
+                                            bindKeyCode,
+                                            port,
+                                        )
+                                    }
+                                }
+                            }
+                        }
                         route.replay.forEach { edge ->
+                            if (!edge.down) forwarded.remove(device.id to edge.key)
                             val standard = bindings(device)[InputKey(edge.key)]?.keyCode ?: edge.key
                             val target = motionTarget(port, edge.key, standard)
                             if ((port to target) in forwarded.values) return@forEach
@@ -781,7 +815,15 @@ class GameViewModelInput(
         combine(
             mappedPorts,
             motionEventsFlow,
-            inputDeviceManager.getInputBindingsObservable(game?.cartridgeId),
+            inputDeviceManager.getInputBindingsObservable(
+                game?.let {
+                    com.swordfish.lemuroid.app.shared.input.MappingDestination.key(
+                        appContext,
+                        it.systemId,
+                        it.cartridgeId,
+                    )
+                },
+            ),
         ) { ports, event, bindings -> Triple(ports, event, bindings) }
             .safeCollect { (ports, event, bindingLookup) ->
                 if (generation != inputGeneration) {

@@ -29,7 +29,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Height
 import androidx.compose.material.icons.filled.OpenInFull
 import androidx.compose.material.icons.filled.RotateLeft
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -69,7 +68,6 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.compose.ui.window.Dialog
 import androidx.constraintlayout.compose.ConstraintLayout
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -85,6 +83,9 @@ import com.swordfish.lemuroid.app.shared.game.DualGlass
 import com.swordfish.lemuroid.app.shared.game.viewmodel.GameViewModelTouchControls.Companion.MENU_LOADING_ANIMATION_MILLIS
 import com.swordfish.lemuroid.app.shared.game.viewmodel.MotionArcNativeSession
 import com.swordfish.lemuroid.app.shared.game.viewmodel.WiiMotionInputPolicy
+import com.swordfish.lemuroid.app.shared.input.AdaptiveControllers
+import com.swordfish.lemuroid.app.shared.input.AlertDialog
+import com.swordfish.lemuroid.app.shared.input.Dialog
 import com.swordfish.lemuroid.app.shared.settings.HapticFeedbackMode
 import com.swordfish.lemuroid.lib.controller.ControllerConfig
 import com.swordfish.lemuroid.lib.library.SystemID
@@ -105,7 +106,8 @@ import gg.padkit.inputstate.InputState
 @Composable
 fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-        val isLandscape = constraints.maxWidth > constraints.maxHeight
+        val mounted = AdaptiveControllers.maximised
+        val isLandscape = !AdaptiveControllers.clipped && constraints.maxWidth > constraints.maxHeight
         val display = rememberDisplaySettings(viewModel.cartridgeId)
         val appContext = LocalContext.current
         val directionSize by rememberGripArcDirectionSize(viewModel.systemId)
@@ -154,15 +156,15 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
                 is ControllerType.MotionArc -> ArcControlMode.STANDARD
             }
         val effectiveArcSide = sessionChoice.value.sideFor(arcProfile.side)
-        val touchControlsVisibleState = viewModel.isTouchControllerVisible().collectAsState(true)
-        val borderMode = display.effective.touchBorder(isLandscape, touchControlsVisibleState.value)
+        val touchControlsVisible = viewModel.isTouchControllerVisible().collectAsState(true).value && !mounted
+        val borderMode = display.effective.touchBorder(isLandscape, touchControlsVisible)
         val hardwareBorder = borderMode == DisplaySettingsStore.Border.STANDARD
         val showBorder = borderMode != DisplaySettingsStore.Border.OFF
         // The existing enabled-gamepad flow already hides the main touch pad
         // on every device. Fullscreen landscape must also hide GripArc and
         // decorative physical-shell artwork while keeping game input alive.
         // Any enabled-controller disconnect automatically restores touch.
-        val fullscreenWithGamepad = isLandscape && !touchControlsVisibleState.value
+        val fullscreenWithGamepad = mounted || isLandscape && !touchControlsVisible
 
         // The core-feedback session is RESUMED-only and is disabled while
         // loading or when the fullscreen controller layout hides the shell.
@@ -361,7 +363,7 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
             val nunchuk = currentControllerConfig?.touchControllerID == TouchControllerID.WII_NUNCHUK
             val wiiPointerActive =
                 nunchuk && WiiMotionInputPolicy.supportsAimFire(wiiPointerMode) && !isLoading && isResumed.value
-            val wiiFireAvailable = wiiPointerActive && touchControlsVisibleState.value
+            val wiiFireAvailable = wiiPointerActive && touchControlsVisible
             val wiiFireArmed = viewModel.wiiFireArmed().collectAsState().value
             val wiiFireTarget = viewModel.wiiFireTarget().collectAsState().value
             DisposableEffect(
@@ -442,7 +444,7 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
                 }
             val motionEntryActive =
                 wiiMotionArc && motionFit != null && wiiPointerActive &&
-                    wiiPointerMode == "0" && touchControlsVisibleState.value
+                    wiiPointerMode == "0" && touchControlsVisible
             DisposableEffect(
                 viewModel,
                 motionEntryActive,
@@ -458,7 +460,7 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
             val nativeFit =
                 motionFit.takeIf {
                     nativeMotionArc && !isLoading && isResumed.value &&
-                        touchControlsVisibleState.value && touchControllerSettings != null
+                        touchControlsVisible && touchControllerSettings != null
                 }
             DisposableEffect(viewModel, nativeFit, nativeProfile, nativeCapability) {
                 val session = viewModel.nativeMotionArc
@@ -490,7 +492,18 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
                 }
             val standardWiiPlacement =
                 if (motionFit == null && standardWiiProfile != null && safeBounds != null && viewportBounds != null) {
-                    PivotArcSoloProfiles.standardWiiNunchuk(standardWiiProfile, safeBounds, viewportBounds)
+                    remember(standardWiiProfile, safeBounds, viewportBounds, directionSize) {
+                        PivotArcSoloProfiles.standardWiiNunchuk(standardWiiProfile, safeBounds, viewportBounds)?.let {
+                            DirectionalReflow.pivot(
+                                it,
+                                standardWiiProfile,
+                                safeBounds,
+                                viewportBounds,
+                                null,
+                                directionSize,
+                            )
+                        }
+                    }
                 } else {
                     null
                 }
@@ -506,7 +519,7 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
                     null
                 }
             val dual = portraitMode == CartdeckViewportPolicy.PortraitMode.DUAL_SCREEN
-            val dualTouch = dual && isLandscape && touchControlsVisibleState.value
+            val dualTouch = dual && isLandscape && touchControlsVisible
             val pivotLeft = (pivotSettings.hand == PivotArcHand.LEFT).takeIf { selectedPivot && soloProfile != null }
             val dualPanel =
                 remember(safeBounds, soloSafe, dualTouch, pivotLeft, soloProfile, viewModel.systemId) {
@@ -529,7 +542,7 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
             val requiredPivotControls = PivotArcLayoutProfile.activeFor(viewModel.systemId)
             var compositeResolution: CompositeDeckResolution? = null
             val pivotResolution: PivotArcResolution? =
-                if (selectedPivot && touchControlsVisibleState.value && safeBounds != null && viewportBounds != null &&
+                if (selectedPivot && touchControlsVisible && safeBounds != null && viewportBounds != null &&
                     currentControllerConfig != null
                 ) {
                     if (pivotBaseline == null && soloProfile == null) {
@@ -609,8 +622,18 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
                 } else {
                     null
                 }
-            val jointPlacement = (compositeResolution as? CompositeDeckResolution.Fits)?.placement
-            val pivotPlacement = (pivotResolution as? PivotArcResolution.Fits)?.placement
+            val joint = (compositeResolution as? CompositeDeckResolution.Fits)?.placement
+            val pivotPlacement =
+                (pivotResolution as? PivotArcResolution.Fits)?.placement?.let { source ->
+                    remember(source, soloProfile, soloSafe, viewportBounds, joint, directionSize) {
+                        if (soloSafe == null || viewportBounds == null) {
+                            source
+                        } else {
+                            DirectionalReflow.pivot(source, soloProfile, soloSafe, viewportBounds, joint, directionSize)
+                        }
+                    }
+                }
+            val jointPlacement = if (pivotPlacement != null) joint?.copy(pivot = pivotPlacement) else joint
             val measuredWiiStandard = standardWiiPlacement.takeIf { pivotPlacement == null }
             var combinedPlacement: GripArcCombinedPlacement? =
                 dualPad.takeIf { effectiveArcMode == ArcControlMode.STANDARD }
@@ -631,9 +654,9 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
                     fullPos != null &&
                     viewPos != null
                 ) {
-                    if (standaloneInventory != null && !touchControlsVisibleState.value) {
+                    if (standaloneInventory != null && !touchControlsVisible) {
                         null
-                    } else if (selectedPivot && touchControlsVisibleState.value) {
+                    } else if (selectedPivot && touchControlsVisible) {
                         jointPlacement?.let { GripArcFit.Fits(it.dock) }
                             ?: GripArcFit.Unavailable(
                                 (compositeResolution as? CompositeDeckResolution.Unavailable)?.reason
@@ -682,7 +705,7 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
                                 pivotPlacement.controls.values.toList()
                             } else {
                                 val known =
-                                    if (!touchControlsVisibleState.value) {
+                                    if (!touchControlsVisible) {
                                         emptyList()
                                     } else if (individualInputs.isNotEmpty()) {
                                         individualInputs.values.toList()
@@ -698,7 +721,7 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
                                     )
                                 }
                             }
-                        if (!selectedPivot && !touchControlsVisibleState.value) {
+                        if (!selectedPivot && !touchControlsVisible) {
                             GripArcPositionSolver.resolve(
                                 gripManifest,
                                 safeBounds,
@@ -785,22 +808,28 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
                                         remember(
                                             gripManifest, nativeInventory, observedIds, measured,
                                             safeBounds, viewportBounds, effectiveArcSide, arcProfile.dx, arcProfile.dy,
-                                            requireMeasuredStandard,
+                                            requireMeasuredStandard, directionSize,
                                         ) {
-                                            if (measurementsReady && nativeInventory.matchesNativeInputs(observedIds)) {
-                                                GripArcCombinedLayout.resolve(
-                                                    gripManifest, nativeInventory, observedIds,
-                                                    measured, safeBounds, viewportBounds,
-                                                    effectiveArcSide, arcProfile.dx, arcProfile.dy,
-                                                    fallbackToNativeBaseline = !requireMeasuredStandard,
-                                                )
-                                            } else if (requireMeasuredStandard) {
-                                                null
-                                            } else {
-                                                GripArcCombinedLayout.resolveDockFirst(
-                                                    gripManifest, nativeInventory, safeBounds, viewportBounds,
-                                                    effectiveArcSide, arcProfile.dx, arcProfile.dy,
-                                                )
+                                            val fitted =
+                                                if (measurementsReady &&
+                                                    nativeInventory.matchesNativeInputs(observedIds)
+                                                ) {
+                                                    GripArcCombinedLayout.resolve(
+                                                        gripManifest, nativeInventory, observedIds,
+                                                        measured, safeBounds, viewportBounds,
+                                                        effectiveArcSide, arcProfile.dx, arcProfile.dy,
+                                                        fallbackToNativeBaseline = !requireMeasuredStandard,
+                                                    )
+                                                } else if (requireMeasuredStandard) {
+                                                    null
+                                                } else {
+                                                    GripArcCombinedLayout.resolveDockFirst(
+                                                        gripManifest, nativeInventory, safeBounds, viewportBounds,
+                                                        effectiveArcSide, arcProfile.dx, arcProfile.dy,
+                                                    )
+                                                }
+                                            fitted?.let {
+                                                DirectionalReflow.grip(it, safeBounds, viewportBounds, directionSize)
                                             }
                                         }
                                     } else {
@@ -845,7 +874,7 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
                 onDispose { viewModel.setGripArcEnabled(false) }
             }
             val pivotHoldsEnabled =
-                pivotPlacement != null && touchControlsVisibleState.value && !isLoading
+                pivotPlacement != null && touchControlsVisible && !isLoading
             val approvedHoldKeys = soloProfile?.holdKeys
             DisposableEffect(viewModel, pivotHoldsEnabled, pivotController, approvedHoldKeys) {
                 viewModel.setPivotArcHoldsEnabled(pivotHoldsEnabled, pivotController, approvedHoldKeys)
@@ -857,7 +886,7 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
                     ?: measuredWiiStandard?.controls
             if (fullPos != null) {
                 val targets =
-                    if (!touchControlsVisibleState.value) {
+                    if (!touchControlsVisible) {
                         emptyList()
                     } else {
                         val fitted = fittedControls?.values.orEmpty() + gripPlacement?.targets?.values.orEmpty()
@@ -900,7 +929,7 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
                 val glass =
                     DualGlass(
                         isLandscape,
-                        touchControlsVisibleState.value,
+                        touchControlsVisible,
                         viewportBounds.width,
                         viewportBounds.height,
                         !isLandscape || activePanel != null,
@@ -908,7 +937,7 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
                 LaunchedEffect(glass) { viewModel.retroGameView.dualGlass.value = glass }
             }
             val contouredPivot = pivotPlacement != null && jointPlacement == null && viewModel.systemId != SystemID.GBA
-            if (showBorder) {
+            if (showBorder && !(hardwareBorder && fullscreenWithGamepad)) {
                 CartdeckConsoleShell(
                     tokens = shellTokens,
                     videoBounds = viewPos,
@@ -921,10 +950,10 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
                     highContrast = appearance.highContrast,
                     feedbackStrength = reactiveLightStrength,
                     isDualScreen = dual,
-                    minimal = !hardwareBorder || fullscreenWithGamepad,
+                    minimal = !hardwareBorder,
                     mountedPivotDeck = contouredPivot,
                     controlBounds =
-                        if (touchControlsVisibleState.value) {
+                        if (touchControlsVisible) {
                             if (fittedControls != null && fullPos != null) {
                                 fittedControls.values.map {
                                         bounds ->
@@ -989,7 +1018,7 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
                 }
             }
             if (
-                touchControlsVisibleState.value &&
+                touchControlsVisible &&
                 touchControllerSettings != null &&
                 currentControllerConfig != null
             ) {
@@ -1018,7 +1047,7 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
                 }
             }
 
-            if (hardwareBorder && jointPlacement != null && touchControlsVisibleState.value) {
+            if (hardwareBorder && jointPlacement != null && touchControlsVisible) {
                 CompositeControlDeckHousing(
                     jointPlacement,
                     shellTokens,
@@ -1052,6 +1081,7 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
                 viewPos,
                 portraitMode,
                 fullscreenWithGamepad,
+                mounted,
                 hardwareBorder,
                 display.effective.pixelPerfect,
                 display.effective.screenScale,
@@ -1082,7 +1112,7 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
                         guard,
                     )
                 val scaled =
-                    if (portraitMode == CartdeckViewportPolicy.PortraitMode.STANDARD) {
+                    if (!mounted && portraitMode == CartdeckViewportPolicy.PortraitMode.STANDARD) {
                         CartdeckViewportPolicy.scaledAperture(
                             bounds,
                             display.effective.screenScale,
@@ -1092,7 +1122,7 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
                         bounds
                     }
                 val fitted =
-                    if (display.effective.pixelPerfect == true) {
+                    if (!mounted && display.effective.pixelPerfect == true) {
                         CartdeckViewportPolicy.integerAperture(
                             viewModel.systemId,
                             fullPos.width,
@@ -1108,13 +1138,13 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
             // With a physical pad, take all landscape space rather than
             // reserving the old left/right touchscreen side containers.
             val gripArcLandscape =
-                isLandscape && hardwareBorder && touchControlsVisibleState.value &&
+                isLandscape && hardwareBorder && touchControlsVisible &&
                     currentControllerConfig != null &&
                     effectiveArcMode == ArcControlMode.STANDARD_GRIPARC &&
                     (!dualTouch || dualPad != null) &&
                     (standaloneGripSelected || (maxWidth >= 680.dp && maxHeight >= 320.dp))
             val dedicatedHardwareLayout =
-                isLandscape && activePanel == null && touchControlsVisibleState.value &&
+                isLandscape && activePanel == null && touchControlsVisible &&
                     currentControllerConfig != null &&
                     (
                         effectiveArcMode == ArcControlMode.STANDARD || gripArcLandscape ||
@@ -1129,24 +1159,24 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
                 )
             ConstraintLayout(
                 modifier =
-                    if (isLandscape && activePanel == null) {
+                    if ((isLandscape || mounted) && activePanel == null) {
                         Modifier.fillMaxSize().windowInsetsPadding(insetSafe)
                     } else {
                         Modifier.fillMaxSize()
                     },
                 constraintSet =
                     GameScreenLayout.buildConstraintSet(
-                        isLandscape,
-                        useFullLandscapeViewport,
+                        isLandscape || mounted,
+                        mounted || useFullLandscapeViewport,
                         portraitMode,
                         portraitApertureRatio = portraitApertureRatio,
                         hardwareLandscape = dedicatedHardwareLayout,
                         gameFirst = !hardwareBorder,
-                        gripArcLandscape = gripArcLandscape || (motionArc && touchControlsVisibleState.value),
-                        motionArcLandscape = isLandscape && motionArc && touchControlsVisibleState.value,
+                        gripArcLandscape = gripArcLandscape || (motionArc && touchControlsVisible),
+                        motionArcLandscape = isLandscape && motionArc && touchControlsVisible,
                         nativeMotionArc = nativeMotionArc,
                         standaloneGripRailInset =
-                            if (motionArc && touchControlsVisibleState.value && isLandscape) {
+                            if (motionArc && touchControlsVisible && isLandscape) {
                                 val bottom =
                                     maxOf(insetSafe.getBottom(currentDensity), gestureSafe.getBottom(currentDensity))
                                 (bottom / currentDensity.density + 66f).dp
@@ -1174,7 +1204,7 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
                         availableWidth = maxWidth,
                         availableHeight = maxHeight,
                         dualScreenSoloPivot =
-                            touchControlsVisibleState.value &&
+                            touchControlsVisible &&
                                 (
                                     (selectedPivot && soloProfile != null) ||
                                         (
@@ -1183,7 +1213,7 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
                                         )
                                 ),
                         standalonePortraitBottomReserve =
-                            if (motionArc && touchControlsVisibleState.value && !isLandscape) {
+                            if (motionArc && touchControlsVisible && !isLandscape) {
                                 val bottom =
                                     maxOf(insetSafe.getBottom(currentDensity), gestureSafe.getBottom(currentDensity))
                                 (bottom / currentDensity.density + if (nativeMotionArc) 342f else 332f).dp
@@ -1199,7 +1229,7 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
                                 0.dp
                             },
                         independentPortraitAperture =
-                            touchControlsVisibleState.value &&
+                            touchControlsVisible &&
                                 (motionArc || standaloneGripSelected || (selectedPivot && !effectiveArcMode.hasGrip)),
                         portraitBottomInset =
                             GameScreenLayout.portraitBottomInsetFor(
@@ -1234,7 +1264,7 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
                 val isVisible =
                     touchControllerSettings != null &&
                         currentControllerConfig != null &&
-                        touchControlsVisibleState.value
+                        touchControlsVisible
 
                 if (isVisible) {
                     CompositionLocalProvider(
@@ -1302,7 +1332,7 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
             if (pivotPlacement != null &&
                 touchControllerSettings != null &&
                 currentControllerConfig != null &&
-                touchControlsVisibleState.value
+                touchControlsVisible
             ) {
                 CompositionLocalProvider(
                     LocalLemuroidPadTheme provides controllerTheme,
@@ -1326,7 +1356,7 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
                 }
             }
             if (motionNativePlacement != null && motionFit != null && touchControllerSettings != null &&
-                touchControlsVisibleState.value
+                touchControlsVisible
             ) {
                 if (hardwareBorder) MotionArcChassis(motionFit, shellTokens)
                 CompositionLocalProvider(LocalLemuroidPadTheme provides controllerTheme) {
@@ -1345,7 +1375,7 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
                     }
                 }
             }
-            if (measuredWiiStandard != null && touchControllerSettings != null && touchControlsVisibleState.value) {
+            if (measuredWiiStandard != null && touchControllerSettings != null && touchControlsVisible) {
                 CompositionLocalProvider(LocalLemuroidPadTheme provides controllerTheme) {
                     PivotArcControlGroup(
                         placement = measuredWiiStandard,
@@ -1357,12 +1387,12 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
                     )
                 }
             }
-            if (combinedPlacement != null && touchControlsVisibleState.value && !isLoading) {
+            if (combinedPlacement != null && touchControlsVisible && !isLoading) {
                 CompositionLocalProvider(LocalLemuroidPadTheme provides controllerTheme) {
                     GripArcCombinedControls(combinedPlacement!!, standalone = standaloneGrip != null)
                 }
             }
-            if (!motionArc && effectiveArcMode == ArcControlMode.STANDARD && touchControlsVisibleState.value &&
+            if (!motionArc && effectiveArcMode == ArcControlMode.STANDARD && touchControlsVisible &&
                 !isLoading && isResumed.value
             ) {
                 StandardHoldTray(
@@ -1435,7 +1465,7 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
             }
             val motionFallback =
                 motionArc && motionFit == null && safeBounds != null && viewportBounds != null &&
-                    touchControlsVisibleState.value && !isLoading
+                    touchControlsVisible && !isLoading
             var motionFallbackNotified by remember(isLandscape, motionArc) { mutableStateOf(false) }
             LaunchedEffect(motionFallback) {
                 if (motionFallback && !motionFallbackNotified) {
@@ -1464,7 +1494,7 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
                     }
             val showGripFallback =
                 (!selectedPivot || effectiveArcMode.hasGrip) && gripError != null &&
-                    touchControlsVisibleState.value && !isLoading
+                    touchControlsVisible && !isLoading
             var settledGripFailure by remember(fullPos, viewPos, showGripFallback) { mutableStateOf(false) }
             LaunchedEffect(fullPos, viewPos, showGripFallback) {
                 if (showGripFallback) {
@@ -1500,8 +1530,8 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
                     },
                 )
             }
-            LaunchedEffect(layoutError, touchControlsVisibleState.value) {
-                if (layoutError != null && touchControlsVisibleState.value &&
+            LaunchedEffect(layoutError, touchControlsVisible) {
+                if (layoutError != null && touchControlsVisible &&
                     selectedPivot && !effectiveArcMode.hasGrip
                 ) {
                     Toast.makeText(appContext, layoutError, Toast.LENGTH_LONG).show()

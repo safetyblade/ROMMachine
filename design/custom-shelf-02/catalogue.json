@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "entries": [
+    {"kind":"section","id":"circuit","title":"Circuit","icon":"⚡","accent":"Ocean","pattern":"tactical-grid"},
+    {"kind":"section","id":"arcade","title":"Arcade","icon":"★","accent":"Berry","pattern":"pixel"},
+    {"kind":"section","id":"trail","title":"Trail","icon":"◆","accent":"Pine","pattern":"diagonal"}
+  ]
+}

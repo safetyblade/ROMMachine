@@ -1,19 +1,22 @@
 package com.swordfish.lemuroid.app.mobile.shared.compose.ui
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import com.swordfish.lemuroid.app.mobile.feature.shelf.Adjustment
 import com.swordfish.lemuroid.app.mobile.feature.shelf.CartdeckCuratedDesigns
 import com.swordfish.lemuroid.app.mobile.feature.shelf.CartdeckLighting
 import com.swordfish.lemuroid.app.mobile.feature.shelf.CartdeckPersonalDecal
 import com.swordfish.lemuroid.app.mobile.feature.shelf.CartdeckSurfaceDesign
+import com.swordfish.lemuroid.app.mobile.feature.shelf.OverlayRecipe
 import com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfAppearance
 import com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfStore
+import com.swordfish.lemuroid.app.mobile.feature.shelf.detailInk
+import com.swordfish.lemuroid.app.mobile.feature.shelf.detailLabels
+import com.swordfish.lemuroid.app.mobile.feature.shelf.forHandheld
 import com.swordfish.lemuroid.app.mobile.feature.shelf.readableColor
 import com.swordfish.touchinput.radial.CartdeckPadPalette
-import kotlinx.coroutines.CancellationException
 
 internal fun cartdeckEditionPreset(id: String): CartdeckEditionPreset =
     when (id.lowercase()) {
@@ -52,23 +55,31 @@ internal data class ResolvedCartdeckAppearance(
 internal fun resolveCartdeckAppearance(
     appearance: ShelfAppearance,
     base: CartdeckEditionTokens,
+    handheld: Boolean = true,
 ): ResolvedCartdeckAppearance {
+    val source = if (handheld)appearance.forHandheld() else appearance
     val effective =
         if (appearance.custom.isEmpty() && appearance.curatedDesignId != null) {
             CartdeckCuratedDesigns.byId(appearance.curatedDesignId)?.let { design ->
                 appearance.copy(
                     edition = design.baseEdition,
                     custom = design.colours,
-                    patternId = design.patternId,
-                    stampId = design.stampId,
-                    finishId = design.finishId,
+                    patternId = OverlayRecipe.collections[design.id]?.pattern ?: design.patternId,
+                    stampId = OverlayRecipe.collections[design.id]?.seal ?: design.stampId,
+                    finishId = OverlayRecipe.collections[design.id]?.finish ?: design.finishId,
                 )
             } ?: appearance
         } else {
-            appearance
+            source
         }
     val tokens =
         base.copy(
+            housingPattern = effective.patternId,
+            housingSeal = effective.stampId,
+            details =
+                (detailLabels.keys - "cartDetailInk").mapNotNull { key ->
+                    effective.detailInk(key)?.let { key to it }
+                }.toMap(),
             chassis = effective.appearanceColour("chassis", base.chassis),
             secondary = effective.appearanceColour("secondary", base.secondary),
             bezel = effective.appearanceColour("bezel", base.bezel),
@@ -80,15 +91,22 @@ internal fun resolveCartdeckAppearance(
             focus = effective.appearanceColour("focus", base.focus),
         )
     return ResolvedCartdeckAppearance(
-        source = appearance,
+        source = source,
         edition = cartdeckEditionPreset(effective.edition),
         tokens = tokens,
         controllerPalette =
             CartdeckPadPalette(
                 chassis = tokens.chassis,
-                trim = tokens.secondary,
+                trim = tokens.secondary, controlOutline = tokens.details["controlOutline"],
                 bezel = tokens.bezel,
-                button = tokens.button,
+                button =
+                    if (appearance.highContrast) {
+                        tokens.button
+                    } else {
+                        tokens.button.copy(
+                            alpha = tokens.button.alpha * Adjustment.Pad.factor(source),
+                        )
+                    },
                 accent = tokens.accent,
                 onButton = readableColor(tokens.onButton, listOf(tokens.button, tokens.bezel), 4.5f),
                 focus = tokens.focus,
@@ -101,19 +119,7 @@ internal fun resolveCartdeckAppearance(
 @Composable
 internal fun rememberGameplayAppearance(appearanceOverride: ShelfAppearance? = null): ResolvedCartdeckAppearance {
     val context = LocalContext.current
-    val persisted =
-        produceState(
-            initialValue = CartdeckCuratedDesigns.defaultAppearance(),
-            key1 = context,
-            key2 = appearanceOverride,
-        ) {
-            value =
-                appearanceOverride ?: runCatching { ShelfStore(context).read().appearance }.getOrElse {
-                    if (it is CancellationException) throw it
-                    CartdeckCuratedDesigns.defaultAppearance()
-                }
-        }.value
-    val appearance = appearanceOverride ?: persisted
+    val appearance = appearanceOverride ?: remember(context) { ShelfStore.readSavedAppearance(context) }
     val edition = cartdeckEditionPreset(appearance.edition)
     val base = remember(context, edition) { context.resolveCartdeckEdition(edition) }
     return remember(base, appearance) { resolveCartdeckAppearance(appearance, base) }

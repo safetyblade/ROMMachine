@@ -11,6 +11,7 @@ import androidx.preference.PreferenceScreen
 import androidx.preference.SwitchPreference
 import com.swordfish.lemuroid.R
 import com.swordfish.lemuroid.app.shared.GameMenuContract
+import com.swordfish.lemuroid.app.shared.input.NativeDialogs
 import com.swordfish.lemuroid.common.graphics.GraphicsUtils
 import com.swordfish.lemuroid.lib.library.CoreID
 import com.swordfish.lemuroid.lib.library.SystemCoreConfig
@@ -176,7 +177,7 @@ object GameMenuHelper {
                             }
                         setResultAndFinish(host, resultIntent)
                     }
-                    .show()
+                    .show().also(NativeDialogs::watch)
                 true
             }
             "pref_game_quit" -> {

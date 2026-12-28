@@ -1,5 +1,4 @@
 package com.swordfish.lemuroid.app.debug
-
 import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -50,6 +49,8 @@ import com.swordfish.lemuroid.app.mobile.feature.gamemenu.resumeFailureFeedback
 import com.swordfish.lemuroid.app.shared.cartvault.GameplayCapture
 import com.swordfish.lemuroid.app.shared.game.BaseGameActivity
 import com.swordfish.lemuroid.app.shared.game.CartdeckLoadingScreen
+import com.swordfish.lemuroid.app.shared.game.DiscSpeedProfile
+import com.swordfish.lemuroid.app.shared.game.DiscTimingPreferences
 import com.swordfish.lemuroid.app.shared.game.EngineShutdownDeadline
 import com.swordfish.lemuroid.app.shared.game.GameProcessLock
 import com.swordfish.lemuroid.app.shared.game.GameSessionCheckpoint
@@ -66,14 +67,17 @@ import com.swordfish.lemuroid.app.shared.game.ps2next.Armsx2Content
 import com.swordfish.lemuroid.app.shared.game.ps2next.Armsx2Engine
 import com.swordfish.lemuroid.app.shared.game.ps2next.Armsx2PadMapping
 import com.swordfish.lemuroid.app.shared.game.ps2next.Armsx2Storage
+import com.swordfish.lemuroid.app.shared.game.ps2next.Armsx2WidePatch
 import com.swordfish.lemuroid.app.shared.game.ps2next.Ps2BiosFolder
 import com.swordfish.lemuroid.app.shared.game.viewmodel.MotionArcNativeSession
 import com.swordfish.lemuroid.app.shared.game.viewmodel.PivotArcHeldInputGate
 import com.swordfish.lemuroid.app.shared.game.xbox.XboxEngineStore
 import com.swordfish.lemuroid.app.shared.game.xbox.XboxPadState
 import com.swordfish.lemuroid.app.shared.game.xbox360.Xbox360Pad
+import com.swordfish.lemuroid.app.shared.input.AdaptiveGuest
 import com.swordfish.lemuroid.app.shared.input.ControllerMenuEdge
 import com.swordfish.lemuroid.app.shared.input.GameplayControllerPresence
+import com.swordfish.lemuroid.app.shared.input.NativeDialogs
 import com.swordfish.lemuroid.app.shared.input.handle
 import com.swordfish.lemuroid.app.shared.input.observeControllerMenuEdges
 import com.swordfish.lemuroid.app.shared.support.SupportDesign
@@ -95,7 +99,9 @@ import java.io.File
 import java.io.FileOutputStream
 
 /** CARTDECK's opt-in in-process ARMSX2 host; Play! remains independently selectable. */
-class Armsx2RuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callback {
+class Armsx2RuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callback, AdaptiveGuest {
+    override val guestOwnsDirections: Boolean get() = !menu
+    private val companionState = com.swordfish.lemuroid.app.mobile.feature.main.CompanionState()
     private val gameplayCapture by lazy {
         GameplayCapture(
             this,
@@ -149,6 +155,14 @@ class Armsx2RuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callback {
     private var engine: XboxEngineStore.Selection? = null
     private var image: File? = null
     private var loaded = false
+    private var widescreen = false
+    private var fastDisc = false
+    private var measuredDisc: Pair<String, String>? = null
+    private var requestedBlend = "1"
+    private var effectiveBlend = "pending"
+    private var effectiveDisc = "pending"
+    private var wideMatch by mutableStateOf(false)
+    private var checkedDisc: Pair<String, String>? = null
     private var ready = false
     private var started = false
     private var hostForeground = false
@@ -326,39 +340,63 @@ class Armsx2RuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callback {
                         ),
                     ) {
                         Box(Modifier.fillMaxSize()) {
-                            XboxGameControls(
-                                ::touchInput,
-                                settings,
-                                TouchControllerID.PSX_DUALSHOCK,
-                                pivotSystem = SystemID.PLAYSTATION_2,
-                                pivotGate = pivotGate,
-                                nativeMotionArc = motionArc,
-                                nativeMotionArcHost = MotionArcCapabilityRegistry.Host.ARMSX2,
-                                onTogglePivotHold = { code ->
-                                    if (ready && started && !menu && hostForeground && !leaving) {
-                                        pivotGate.toggleHold(code)
-                                    }
-                                },
-                                physicalControllerConnected = connected,
-                                presentationAspect =
-                                    NativeViewportPolicy.presentationAspect(NativeViewportPolicy.Host.ARMSX2),
-                                game = game,
-                                canUseGrip = { ready && started && !menu && hostForeground && !leaving },
-                                onGripMenu = ::openMenu,
-                            ) { viewport ->
-                                viewportAudit.request(viewport.width(), viewport.height())
-                                if (viewport.width() > 0 && viewport.height() > 0) {
-                                    val old = surface.layoutParams as FrameLayout.LayoutParams
-                                    if (old.width != viewport.width() || old.height != viewport.height() ||
-                                        old.leftMargin != viewport.left || old.topMargin != viewport.top
-                                    ) {
-                                        surface.layoutParams =
-                                            FrameLayout.LayoutParams(viewport.width(), viewport.height()).apply {
-                                                leftMargin = viewport.left
-                                                topMargin = viewport.top
-                                            }
+                            val play: @androidx.compose.runtime.Composable () -> Unit = {
+                                XboxGameControls(
+                                    ::touchInput,
+                                    settings,
+                                    TouchControllerID.PSX_DUALSHOCK,
+                                    pivotSystem = SystemID.PLAYSTATION_2,
+                                    pivotGate = pivotGate,
+                                    nativeMotionArc = motionArc,
+                                    nativeMotionArcHost = MotionArcCapabilityRegistry.Host.ARMSX2,
+                                    onTogglePivotHold = { code ->
+                                        if (ready && started && !menu && hostForeground && !leaving) {
+                                            pivotGate.toggleHold(code)
+                                        }
+                                    },
+                                    physicalControllerConnected = connected,
+                                    presentationAspect =
+                                        NativeViewportPolicy.presentationAspect(
+                                            NativeViewportPolicy.Host.ARMSX2,
+                                            if (wideMatch)16f / 9f else null,
+                                        ),
+                                    game = game,
+                                    canUseGrip = { ready && started && !menu && hostForeground && !leaving },
+                                    onGripMenu = ::openMenu,
+                                ) { viewport ->
+                                    viewportAudit.request(viewport.width(), viewport.height())
+                                    if (viewport.width() > 0 && viewport.height() > 0) {
+                                        val old = surface.layoutParams as FrameLayout.LayoutParams
+                                        if (old.width != viewport.width() || old.height != viewport.height() ||
+                                            old.leftMargin != viewport.left || old.topMargin != viewport.top
+                                        ) {
+                                            surface.layoutParams =
+                                                FrameLayout.LayoutParams(viewport.width(), viewport.height()).apply {
+                                                    leftMargin = viewport.left
+                                                    topMargin = viewport.top
+                                                }
+                                        }
                                     }
                                 }
+                            }
+                            val current = game
+                            if (current == null) {
+                                play()
+                            } else {
+                                com.swordfish.lemuroid.app.mobile.feature.main.ReferenceOverlay(
+                                    current,
+                                    companionState,
+                                    enabled =
+                                        com.swordfish.lemuroid.app.mobile.feature.main.eligible(
+                                            this@Armsx2RuntimeProbeActivity,
+                                            current,
+                                        ),
+                                    play = play,
+                                    open = {
+                                        companionState.consult = true
+                                        openMenu()
+                                    },
+                                )
                             }
                             if (!menu && message.isNotEmpty() && !failed) {
                                 CartdeckLoadingScreen(message, title = game?.displayName(), onCancel = {
@@ -367,6 +405,11 @@ class Armsx2RuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callback {
                             }
                             if (menu) {
                                 XboxGameMenu(
+                                    openCompanion = companionState.consult,
+                                    onPin = {
+                                        companionState.reference = it
+                                        companionState.hidden = false
+                                    },
                                     game = game,
                                     title = game?.displayName() ?: "PlayStation 2",
                                     engineInfo = engine?.let { "ARMSX2 ${it.id}" } ?: "ARMSX2 startup needs attention",
@@ -555,6 +598,21 @@ class Armsx2RuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callback {
                     )
                     NativeApp.initialize(data.gameRoot.absolutePath, data.bios.absolutePath, Build.VERSION.SDK_INT)
                     job.ensureActive()
+                    widescreen = NativeSmartVisual.saved(
+                        this@Armsx2RuntimeProbeActivity, game?.cartridgeId, NativeSmartVisual.armsx2Widescreen,
+                    ) == "on"
+                    // Patch.cpp resolves the live serial and ELF CRC. Let gsAspectRatio select
+                    // the game aspect only when a matching native patch requests it.
+                    NativeApp.setSetting("EmuCore", "EnableWideScreenPatches", "bool", widescreen.toString())
+                    fastDisc = game?.cartridgeId?.takeIf { it.isNotBlank() }?.let { id ->
+                        DiscTimingPreferences(applicationContext).requested(SystemID.PLAYSTATION_2, id).timing ==
+                            DiscSpeedProfile.FAST_LOADING
+                    } == true
+                    NativeApp.setSetting("EmuCore/Speedhacks", "fastCDVD", "bool", fastDisc.toString())
+                    // Always submit the resolved level, including Basic on return to an unmodified game.
+                    requestedBlend = NativeSmartVisual.blendLevel(this@Armsx2RuntimeProbeActivity, game?.cartridgeId)
+                    NativeApp.setSetting("EmuCore/GS", NativeSmartVisual.armsx2Blending.key, "int", requestedBlend)
+                    NativeApp.setFmvAspectRatio(if (widescreen)2 else 0)
                     NativeApp.setCustomVulkanDriver("", "", "", "")
                     val renderer = NativeSmartVisual.armsx2Renderer(this@Armsx2RuntimeProbeActivity, game?.cartridgeId)
                     if (renderer == "OpenGL") NativeApp.renderOpenGL() else NativeApp.renderVulkan()
@@ -590,7 +648,7 @@ class Armsx2RuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callback {
                             .setPositiveButton("Validate and import") { _, _ -> importBiosFrom(folderCandidate) }
                             .setNegativeButton("Choose a different file") { _, _ -> importBios.launch(arrayOf("*/*")) }
                             .setOnCancelListener { leave() }
-                            .show().also(SupportDesign::style)
+                            .show().also(SupportDesign::style).also(NativeDialogs::watch)
                     }
                     return@launch
                 }
@@ -601,7 +659,33 @@ class Armsx2RuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callback {
                         val frames = NativeApp.getPresentedFrameCount()
                         gemStats.sample(frames.toLong(), hostForeground && !menu && !failed && !leaving)
                         val driverStatus = NativeApp.getCustomDriverStatus()
+                        val disc = NativeApp.getGameSerial() to NativeApp.getGameCRC()
+                        if (frames > 0 && disc != measuredDisc && NativeApp.hasActiveVM()) {
+                            val (actual, blend) =
+                                withContext(Dispatchers.IO) {
+                                    NativeApp.getDiscTiming() to NativeApp.getBlendingAccuracy()
+                                }
+                            effectiveBlend = NativeSmartVisual.armsx2Blending.values[blend.toString()] ?: "unavailable"
+                            if (actual in 0..1) {
+                                effectiveDisc = if (actual == 1) "accelerated" else "accurate"
+                                measuredDisc = disc
+                            }
+                        }
+                        if (widescreen && checkedDisc != disc) {
+                            checkedDisc = disc
+                            wideMatch =
+                                withContext(Dispatchers.IO) {
+                                    Armsx2WidePatch.matches(
+                                        requireNotNull(paths).resources, disc.first, disc.second,
+                                    )
+                                }
+                        }
                         report = "engine=${engine?.id}\ndriver_selection=STOCK\n" + driverStatus +
+                            "\nblend_request=${NativeSmartVisual.armsx2Blending.values[requestedBlend]}" +
+                            " blend_effective=$effectiveBlend" +
+                            "\nfastCDVD_requested=$fastDisc timing_effective=$effectiveDisc read_ahead=engine" +
+                            "\nps2_serial=${disc.first} crc=${disc.second}" +
+                            "\nwide_patch_requested=$widescreen bundled_match=$wideMatch" +
                             "\npresented_frames=$frames\n" + NativeApp.getPerfSnapshot() +
                             "\ngameplay=UNVERIFIED"
                         val stage = if (frames > 0) "PRESENTED" else "STARTING"
@@ -894,6 +978,7 @@ class Armsx2RuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callback {
     }
 
     private fun closeMenu() {
+        companionState.consult = false
         physicalMapping.discard()
         if (!menu || failed || leaving) return
         loadTriggerPressure()
@@ -908,6 +993,7 @@ class Armsx2RuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callback {
             lifecycleScope,
             TouchControllerID.PSX_DUALSHOCK,
             cartridge = game?.cartridgeId,
+            console = game?.systemId,
             portCapacity = 8,
         ) { device -> presence.port(device.id) }
     }

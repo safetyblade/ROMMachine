@@ -84,6 +84,8 @@ internal class CartridgeFileAssociation(
                     val retired = db.retiredCartridgeDao().selectAll()
                     journal.reconcile(games, shelf, retired)
                     val old = checkNotNull(dao.selectByCartridgeId(cartridgeId))
+                    val policy = com.swordfish.lemuroid.app.mobile.feature.cartvault.StoragePolicy(app)
+                    check(!policy.protected(old)) { "Remove protection in Storage Manager before relocating." }
                     require(old in candidates(target)) { "Only compatible single-file cartridges can be relocated" }
                     val selected =
                         checkNotNull(store.selectedDocumentUri(target)) { "Selected file changed or lost access" }
@@ -120,7 +122,8 @@ internal class CartridgeFileAssociation(
                     require(originalKey == destinationKey || cells.none { it.gameKey == destinationKey }) {
                         "Destination already has a shelf placement"
                     }
-                    journal.prepare(games, retired)
+                    check(retired.none { it.cartridgeId == cartridgeId }) { "Review ownership in Game Library." }
+                    journal.prepareProtected(games, retired)
                     db.withTransaction {
                         val current = checkNotNull(dao.selectByCartridgeId(cartridgeId))
                         require(current.fileUri == old.fileUri && current.id == old.id)

@@ -62,6 +62,7 @@ internal fun ControllerCalibrationPanel(
                 }
         }
     }
+    PhysicalProfilePanel(device, manager.profiles)
     Text("Calibration: $status")
     GameMenuLink("Calibrate neutral — release sticks", enabled = sticks.isNotEmpty()) {
         val neutral = sticks.mapNotNull { axis -> probe.axes[axis]?.let { axis to it.value } }.toMap()

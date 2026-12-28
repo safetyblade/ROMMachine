@@ -1,0 +1,2 @@
+# The leading space is the unified diff context marker. Source indentation is a tab.
+armsx2-loop.patch whitespace=-space-before-tab

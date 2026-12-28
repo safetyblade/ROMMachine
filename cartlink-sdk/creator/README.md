@@ -41,3 +41,9 @@ Build both standalone HTML and a static index with npm run build:creator in cart
 Select Driver Dashboard to try a countdown, two counters, notes, a checklist and a calculator. In Preview choose Micro strip, Portrait Mini, Landscape Mini, Floating, a dock or Full card. The arrow buttons change pages. Preview actions have their own temporary state and leave starting values intact.
 
 Choose Make primary to put an instrument first. Earlier and Later adjust its order. In Mini presentation you can give each tool a short label, icon, group and read-only preference. Set Preferred view on the first instrument. The player can change the presentation in Card settings and adjust grouping, visibility and controls under Arrange instruments. Leave preferences automatic for a pack without Mini-specific fields.
+
+### Android Creator
+
+Run `node creator/android.mjs --write` from cartlink-sdk after changing Creator. Commit the generated Android asset. Run `node creator/android.mjs` without arguments to verify it matches this SDK.
+
+The app loads the bundled page offline with session-only drafts. Export before leaving to keep a portable copy. Review passes JSON through the normal Android validation and manager approval flow. Editing an installed pack preserves its ID for compatible version updates. Use a new ID to create an independent copy. Exporting does not grant capabilities or include private instrument values.

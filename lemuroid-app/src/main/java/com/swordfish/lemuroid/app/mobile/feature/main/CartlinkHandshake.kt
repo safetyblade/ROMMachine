@@ -32,3 +32,15 @@ internal class CartlinkHandshake<T : Any>(private val close: (T) -> Unit) {
         active = null
     }
 }
+
+/** Bound bursts without expiring a live, trusted search session after normal use. */
+internal class CartlinkBurst(private val capacity: Int, private val intervalMs: Long = 60000L) {
+    private val recent = ArrayDeque<Long>()
+
+    fun accept(now: Long): Boolean {
+        while (recent.isNotEmpty() && now - recent.first() >= intervalMs) recent.removeFirst()
+        if (recent.size >= capacity) return false
+        recent.addLast(now)
+        return true
+    }
+}

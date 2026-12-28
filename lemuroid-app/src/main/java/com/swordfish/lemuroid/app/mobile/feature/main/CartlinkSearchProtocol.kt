@@ -45,8 +45,12 @@ internal object CartlinkSearchProtocol {
         kind: String,
         query: String,
     ): String =
-        if (companion == CartlinkRegistry.POKEDECK_ID && kind == "pokemon" && query.trim().equals("Metung", true)) {
-            "Metang"
+        if (companion == CartlinkRegistry.POKEDECK_ID && kind == "pokemon") {
+            when (query.trim().lowercase().replace(Regex("[\\s_-]+"), " ")) {
+                "metung" -> "Metang"
+                "black rayquaza", "shiny rayquaza", "rayquaza black", "rayquaza shiny" -> "Rayquaza"
+                else -> query
+            }
         } else {
             query
         }

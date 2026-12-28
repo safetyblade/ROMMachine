@@ -1,0 +1,346 @@
+{
+  "schemaVersion": 1,
+  "scope": "Collection-specific native overlays, safe existing shell geometry",
+  "overlays": [
+    {
+      "collectionId": "c07-heritage-eight-bit-revival",
+      "shellPatternInk": "#73544C",
+      "secondaryPatternInk": "#F8C260",
+      "shellStampInk": "#73544C",
+      "patternAlpha": 0.21,
+      "stampAlpha": 0.78,
+      "authoredRepeatDp": 72,
+      "patternId": "c07-heritage-eight-bit-revival-pattern",
+      "stampId": "c07-heritage-eight-bit-revival-stamp",
+      "surfaceZones": [
+        "unobstructed hardware chassis",
+        "existing cartridge shell",
+        "optional banner trim"
+      ],
+      "preserveOriginalCartGeometry": true
+    },
+    {
+      "collectionId": "c07-heritage-sixteen-bit-dream",
+      "shellPatternInk": "#51516E",
+      "secondaryPatternInk": "#F3D78C",
+      "shellStampInk": "#51516E",
+      "patternAlpha": 0.21,
+      "stampAlpha": 0.78,
+      "authoredRepeatDp": 76,
+      "patternId": "c07-heritage-sixteen-bit-dream-pattern",
+      "stampId": "c07-heritage-sixteen-bit-dream-stamp",
+      "surfaceZones": [
+        "unobstructed hardware chassis",
+        "existing cartridge shell",
+        "optional banner trim"
+      ],
+      "preserveOriginalCartGeometry": true
+    },
+    {
+      "collectionId": "c07-heritage-polygon-playground",
+      "shellPatternInk": "#D6E9E2",
+      "secondaryPatternInk": "#080B10",
+      "shellStampInk": "#D6E9E2",
+      "patternAlpha": 0.17,
+      "stampAlpha": 0.78,
+      "authoredRepeatDp": 80,
+      "patternId": "c07-heritage-polygon-playground-pattern",
+      "stampId": "c07-heritage-polygon-playground-stamp",
+      "surfaceZones": [
+        "unobstructed hardware chassis",
+        "existing cartridge shell",
+        "optional banner trim"
+      ],
+      "preserveOriginalCartGeometry": true
+    },
+    {
+      "collectionId": "c07-heritage-indigo-vault",
+      "shellPatternInk": "#CCC9F6",
+      "secondaryPatternInk": "#080B10",
+      "shellStampInk": "#CCC9F6",
+      "patternAlpha": 0.17,
+      "stampAlpha": 0.78,
+      "authoredRepeatDp": 72,
+      "patternId": "c07-heritage-indigo-vault-pattern",
+      "stampId": "c07-heritage-indigo-vault-stamp",
+      "surfaceZones": [
+        "unobstructed hardware chassis",
+        "existing cartridge shell",
+        "optional banner trim"
+      ],
+      "preserveOriginalCartGeometry": true
+    },
+    {
+      "collectionId": "c07-heritage-motion-studio",
+      "shellPatternInk": "#376B72",
+      "secondaryPatternInk": "#CBE9E2",
+      "shellStampInk": "#376B72",
+      "patternAlpha": 0.21,
+      "stampAlpha": 0.78,
+      "authoredRepeatDp": 76,
+      "patternId": "c07-heritage-motion-studio-pattern",
+      "stampId": "c07-heritage-motion-studio-stamp",
+      "surfaceZones": [
+        "unobstructed hardware chassis",
+        "existing cartridge shell",
+        "optional banner trim"
+      ],
+      "preserveOriginalCartGeometry": true
+    },
+    {
+      "collectionId": "c07-heritage-dual-deck",
+      "shellPatternInk": "#B7EBE7",
+      "secondaryPatternInk": "#C4F1E8",
+      "shellStampInk": "#B7EBE7",
+      "patternAlpha": 0.17,
+      "stampAlpha": 0.78,
+      "authoredRepeatDp": 80,
+      "patternId": "c07-heritage-dual-deck-pattern",
+      "stampId": "c07-heritage-dual-deck-stamp",
+      "surfaceZones": [
+        "unobstructed hardware chassis",
+        "existing cartridge shell",
+        "optional banner trim"
+      ],
+      "preserveOriginalCartGeometry": true
+    },
+    {
+      "collectionId": "c07-heritage-pocket-chromatic",
+      "shellPatternInk": "#4F6358",
+      "secondaryPatternInk": "#D9F2A6",
+      "shellStampInk": "#4F6358",
+      "patternAlpha": 0.21,
+      "stampAlpha": 0.78,
+      "authoredRepeatDp": 72,
+      "patternId": "c07-heritage-pocket-chromatic-pattern",
+      "stampId": "c07-heritage-pocket-chromatic-stamp",
+      "surfaceZones": [
+        "unobstructed hardware chassis",
+        "existing cartridge shell",
+        "optional banner trim"
+      ],
+      "preserveOriginalCartGeometry": true
+    },
+    {
+      "collectionId": "c07-heritage-pocket-advance",
+      "shellPatternInk": "#E1DAFA",
+      "secondaryPatternInk": "#080B10",
+      "shellStampInk": "#E1DAFA",
+      "patternAlpha": 0.17,
+      "stampAlpha": 0.78,
+      "authoredRepeatDp": 76,
+      "patternId": "c07-heritage-pocket-advance-pattern",
+      "stampId": "c07-heritage-pocket-advance-stamp",
+      "surfaceZones": [
+        "unobstructed hardware chassis",
+        "existing cartridge shell",
+        "optional banner trim"
+      ],
+      "preserveOriginalCartGeometry": true
+    },
+    {
+      "collectionId": "c07-heritage-twin-pocket",
+      "shellPatternInk": "#645681",
+      "secondaryPatternInk": "#B9E1F1",
+      "shellStampInk": "#645681",
+      "patternAlpha": 0.21,
+      "stampAlpha": 0.78,
+      "authoredRepeatDp": 80,
+      "patternId": "c07-heritage-twin-pocket-pattern",
+      "stampId": "c07-heritage-twin-pocket-stamp",
+      "surfaceZones": [
+        "unobstructed hardware chassis",
+        "existing cartridge shell",
+        "optional banner trim"
+      ],
+      "preserveOriginalCartGeometry": true
+    },
+    {
+      "collectionId": "c07-heritage-disc-dawn",
+      "shellPatternInk": "#495B7B",
+      "secondaryPatternInk": "#F3C880",
+      "shellStampInk": "#495B7B",
+      "patternAlpha": 0.21,
+      "stampAlpha": 0.78,
+      "authoredRepeatDp": 72,
+      "patternId": "c07-heritage-disc-dawn-pattern",
+      "stampId": "c07-heritage-disc-dawn-stamp",
+      "surfaceZones": [
+        "unobstructed hardware chassis",
+        "existing cartridge shell",
+        "optional banner trim"
+      ],
+      "preserveOriginalCartGeometry": true
+    },
+    {
+      "collectionId": "c07-heritage-midnight-disc",
+      "shellPatternInk": "#92BAF5",
+      "secondaryPatternInk": "#82B9FF",
+      "shellStampInk": "#92BAF5",
+      "patternAlpha": 0.17,
+      "stampAlpha": 0.78,
+      "authoredRepeatDp": 76,
+      "patternId": "c07-heritage-midnight-disc-pattern",
+      "stampId": "c07-heritage-midnight-disc-stamp",
+      "surfaceZones": [
+        "unobstructed hardware chassis",
+        "existing cartridge shell",
+        "optional banner trim"
+      ],
+      "preserveOriginalCartGeometry": true
+    },
+    {
+      "collectionId": "c07-heritage-street-pocket",
+      "shellPatternInk": "#DCE7F3",
+      "secondaryPatternInk": "#080B10",
+      "shellStampInk": "#DCE7F3",
+      "patternAlpha": 0.17,
+      "stampAlpha": 0.78,
+      "authoredRepeatDp": 80,
+      "patternId": "c07-heritage-street-pocket-pattern",
+      "stampId": "c07-heritage-street-pocket-stamp",
+      "surfaceZones": [
+        "unobstructed hardware chassis",
+        "existing cartridge shell",
+        "optional banner trim"
+      ],
+      "preserveOriginalCartGeometry": true
+    },
+    {
+      "collectionId": "c07-heritage-crystal-portable",
+      "shellPatternInk": "#B7F1E8",
+      "secondaryPatternInk": "#080B10",
+      "shellStampInk": "#B7F1E8",
+      "patternAlpha": 0.17,
+      "stampAlpha": 0.78,
+      "authoredRepeatDp": 72,
+      "patternId": "c07-heritage-crystal-portable-pattern",
+      "stampId": "c07-heritage-crystal-portable-stamp",
+      "surfaceZones": [
+        "unobstructed hardware chassis",
+        "existing cartridge shell",
+        "optional banner trim"
+      ],
+      "preserveOriginalCartGeometry": true
+    },
+    {
+      "collectionId": "c07-heritage-obsidian-theatre",
+      "shellPatternInk": "#EDC78C",
+      "secondaryPatternInk": "#080B10",
+      "shellStampInk": "#EDC78C",
+      "patternAlpha": 0.17,
+      "stampAlpha": 0.78,
+      "authoredRepeatDp": 76,
+      "patternId": "c07-heritage-obsidian-theatre-pattern",
+      "stampId": "c07-heritage-obsidian-theatre-stamp",
+      "surfaceZones": [
+        "unobstructed hardware chassis",
+        "existing cartridge shell",
+        "optional banner trim"
+      ],
+      "preserveOriginalCartGeometry": true
+    },
+    {
+      "collectionId": "c07-heritage-emerald-reactor",
+      "shellPatternInk": "#BBEF78",
+      "secondaryPatternInk": "#BEF56B",
+      "shellStampInk": "#BBEF78",
+      "patternAlpha": 0.17,
+      "stampAlpha": 0.78,
+      "authoredRepeatDp": 80,
+      "patternId": "c07-heritage-emerald-reactor-pattern",
+      "stampId": "c07-heritage-emerald-reactor-stamp",
+      "surfaceZones": [
+        "unobstructed hardware chassis",
+        "existing cartridge shell",
+        "optional banner trim"
+      ],
+      "preserveOriginalCartGeometry": true
+    },
+    {
+      "collectionId": "c07-heritage-circuit-ring",
+      "shellPatternInk": "#4C7264",
+      "secondaryPatternInk": "#080B10",
+      "shellStampInk": "#4C7264",
+      "patternAlpha": 0.21,
+      "stampAlpha": 0.78,
+      "authoredRepeatDp": 72,
+      "patternId": "c07-heritage-circuit-ring-pattern",
+      "stampId": "c07-heritage-circuit-ring-stamp",
+      "surfaceZones": [
+        "unobstructed hardware chassis",
+        "existing cartridge shell",
+        "optional banner trim"
+      ],
+      "preserveOriginalCartGeometry": true
+    },
+    {
+      "collectionId": "c07-heritage-speed-foundry",
+      "shellPatternInk": "#F3A3A3",
+      "secondaryPatternInk": "#D5DAE4",
+      "shellStampInk": "#F3A3A3",
+      "patternAlpha": 0.17,
+      "stampAlpha": 0.78,
+      "authoredRepeatDp": 76,
+      "patternId": "c07-heritage-speed-foundry-pattern",
+      "stampId": "c07-heritage-speed-foundry-stamp",
+      "surfaceZones": [
+        "unobstructed hardware chassis",
+        "existing cartridge shell",
+        "optional banner trim"
+      ],
+      "preserveOriginalCartGeometry": true
+    },
+    {
+      "collectionId": "c07-heritage-orbital-archive",
+      "shellPatternInk": "#E6C1A6",
+      "secondaryPatternInk": "#FFFFFF",
+      "shellStampInk": "#E6C1A6",
+      "patternAlpha": 0.17,
+      "stampAlpha": 0.78,
+      "authoredRepeatDp": 80,
+      "patternId": "c07-heritage-orbital-archive-pattern",
+      "stampId": "c07-heritage-orbital-archive-stamp",
+      "surfaceZones": [
+        "unobstructed hardware chassis",
+        "existing cartridge shell",
+        "optional banner trim"
+      ],
+      "preserveOriginalCartGeometry": true
+    },
+    {
+      "collectionId": "c07-heritage-coral-horizon",
+      "shellPatternInk": "#955447",
+      "secondaryPatternInk": "#080B10",
+      "shellStampInk": "#955447",
+      "patternAlpha": 0.21,
+      "stampAlpha": 0.78,
+      "authoredRepeatDp": 72,
+      "patternId": "c07-heritage-coral-horizon-pattern",
+      "stampId": "c07-heritage-coral-horizon-stamp",
+      "surfaceZones": [
+        "unobstructed hardware chassis",
+        "existing cartridge shell",
+        "optional banner trim"
+      ],
+      "preserveOriginalCartGeometry": true
+    },
+    {
+      "collectionId": "c07-heritage-dos-workshop",
+      "shellPatternInk": "#52634B",
+      "secondaryPatternInk": "#BCE987",
+      "shellStampInk": "#52634B",
+      "patternAlpha": 0.21,
+      "stampAlpha": 0.78,
+      "authoredRepeatDp": 76,
+      "patternId": "c07-heritage-dos-workshop-pattern",
+      "stampId": "c07-heritage-dos-workshop-stamp",
+      "surfaceZones": [
+        "unobstructed hardware chassis",
+        "existing cartridge shell",
+        "optional banner trim"
+      ],
+      "preserveOriginalCartGeometry": true
+    }
+  ]
+}

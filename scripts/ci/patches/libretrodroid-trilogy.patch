@@ -1,0 +1,169 @@
+diff --git a/libretrodroid/src/main/cpp/audio.cpp b/libretrodroid/src/main/cpp/audio.cpp
+index cf7a0b8..946e25a 100644
+--- a/libretrodroid/src/main/cpp/audio.cpp
++++ b/libretrodroid/src/main/cpp/audio.cpp
+@@ -1 +1,2 @@
++#include "trilogy.h"
+ /*
+@@ -180,3 +181,10 @@ oboe::DataCallbackResult Audio::onAudioReady(oboe::AudioStream *oboeStream, void
+     const int32_t requestedSamples = currentFramesToSubmit * 2;
++    if (cartdeck::trilogy.active && cartdeck::trilogy.hold(
++            fifoBuffer->getFullFramesAvailable() / 2, fifoBuffer->getBufferCapacityInFrames() / 2,
++            currentFramesToSubmit, static_cast<int>(std::ceil(inputSampleRate / contentRefreshRate)))) {
++        std::fill_n(outputArray, static_cast<size_t>(numFrames) * 2, 0);
++        return oboe::DataCallbackResult::Continue;
++    }
+     const int32_t read = fifoBuffer->readNow(temporaryAudioBuffer.get(), requestedSamples);
++    // Prime only on start or resume. A short read must not gate the next available PCM.
+     if (read < 0) std::fill_n(temporaryAudioBuffer.get(), requestedSamples, 0);
+diff --git a/libretrodroid/src/main/cpp/environment.cpp b/libretrodroid/src/main/cpp/environment.cpp
+index e6067a3..52c6ffd 100644
+--- a/libretrodroid/src/main/cpp/environment.cpp
++++ b/libretrodroid/src/main/cpp/environment.cpp
+@@ -1 +1,2 @@
++#include "trilogy.h"
+ /*
+@@ -281,2 +282,12 @@ bool Environment::callback_environment(unsigned cmd, void *data) {
+ bool Environment::handle_callback_environment(unsigned cmd, void *data) {
++    // Private, versioned core-host handshake. Only scalar counters cross this boundary.
++    if (cmd == 0x43440101u) return cartdeck::trilogy.active.load();
++    if (cmd == 0x43440102u && data && cartdeck::trilogy.active) {
++        const auto* values = static_cast<const unsigned*>(data);
++        if (values[0] != 1) return false;
++        for (size_t i = 1; i < cartdeck::trilogy.guest.size(); ++i)
++            cartdeck::trilogy.guest[i] = values[i];
++        cartdeck::trilogy.guest[0] = 1;
++        return true;
++    }
+     switch (cmd) {
+diff --git a/libretrodroid/src/main/cpp/libretrodroid.cpp b/libretrodroid/src/main/cpp/libretrodroid.cpp
+index e1fe726..ac5995f 100644
+--- a/libretrodroid/src/main/cpp/libretrodroid.cpp
++++ b/libretrodroid/src/main/cpp/libretrodroid.cpp
+@@ -1 +1,2 @@
++#include "trilogy.h"
+ /*
+@@ -284,3 +285,8 @@ void LibretroDroid::create(
+     // DEF-WII-R02: use the pre-C07-C05 FIFO path for the shared Dolphin core.
+-    Audio::setPerformanceCountersEnabled(!cartdeck::isDolphinCorePath(soFilePath));
++    bool trilogy = false;
++    for (const auto& v : variables)
++        if (v.key == "cartdeck_host_trilogy" && v.value == "R3ME01r0")
++            trilogy = cartdeck::isDolphinCorePath(soFilePath);
++    cartdeck::trilogy.start(trilogy);
++    Audio::setPerformanceCountersEnabled(trilogy || !cartdeck::isDolphinCorePath(soFilePath));
+
+@@ -311,3 +317,3 @@ void LibretroDroid::create(
+     std::for_each(variables.begin(), variables.end(), [&](const Variable& v) {
+-        updateVariable(v);
++        if (v.key != "cartdeck_host_trilogy") updateVariable(v);
+     });
+@@ -457,2 +463,6 @@ void LibretroDroid::resume() {
+     fpsSync->reset();
++    if (cartdeck::trilogy.active) {
++        cartdeck::trilogy.priming = true;
++        cartdeck::trilogy.lastCallback = 0;
++    }
+     audio->start();
+@@ -483,4 +493,8 @@ void LibretroDroid::step() {
+
+-    for (size_t i = 0; i < frames * frameSpeed; i++)
++    for (size_t i = 0; i < frames * frameSpeed; i++) {
++        const auto before = cartdeck::trilogy.active ? cartdeck::Trilogy::now() : 0;
++        const auto cpu = before ? cartdeck::Trilogy::threadTime() : 0;
+         core->retro_run();
++        if (before) cartdeck::trilogy.run(cartdeck::Trilogy::now() - before, cpu);
++    }
+
+@@ -634,2 +648,3 @@ std::string LibretroDroid::dolphinPresentation() {
+     auto result = policy.snapshot();
++    if (cartdeck::trilogy.active) return result + cartdeck::trilogy.report();
+     std::unique_lock<std::mutex> guard(coreLock, std::try_to_lock);
+diff --git a/libretrodroid/src/main/cpp/trilogy.h b/libretrodroid/src/main/cpp/trilogy.h
+new file mode 100644
+index 0000000..7a52c81
+--- /dev/null
++++ b/libretrodroid/src/main/cpp/trilogy.h
+@@ -0,0 +1,82 @@
++#pragma once
++#include <algorithm>
++#include <array>
++#include <atomic>
++#include <chrono>
++#include <time.h>
++#include <cmath>
++#include <string>
++
++namespace cartdeck {
++// Session flag is published before stream creation. Only the stream callback owns priming.
++struct Trilogy {
++    std::atomic<bool> active{false}, priming{true};
++    std::atomic<unsigned> holds{0}, callbackMaxUs{0}, runMaxUs{0};
++    std::atomic<long long> lastCallback{0};
++    std::array<std::atomic<unsigned>, 5> runs{};
++    std::array<std::atomic<unsigned>, 20> guest{};
++    static long long now() {
++        return std::chrono::duration_cast<std::chrono::microseconds>(
++            std::chrono::steady_clock::now().time_since_epoch()).count();
++    }
++    void start(bool enabled) {
++        active = false;
++        for (auto& v : guest) v = 0;
++        for (auto& v : runs) v = 0;
++        lastCallback = 0;
++        callbackMaxUs = runMaxUs = holds = 0;
++        threadUsAtPeak = shortCallbacks = longestShort = currentShort = 0;
++        priming = true;
++        active = enabled;
++    }
++    std::atomic<unsigned> threadUsAtPeak{0}, shortCallbacks{0}, currentShort{0}, longestShort{0};
++    static long long threadTime() {
++        timespec ts{};
++        if (clock_gettime(CLOCK_THREAD_CPUTIME_ID, &ts) != 0) return 0;
++        return ts.tv_sec * 1000000LL + ts.tv_nsec / 1000;
++    }
++    void run(long long us, long long cpu = 0) {
++        const auto end = cpu ? threadTime() : 0;
++        if (us > runMaxUs) threadUsAtPeak = end >= cpu ? static_cast<unsigned>(end - cpu) : 0;
++        ++runs[us <= 8334 ? 0 : us <= 16684 ? 1 : us <= 25000 ? 2 : us <= 33368 ? 3 : 4];
++        if (us > runMaxUs) runMaxUs = us;
++    }
++    // readNow zero-fills short reads. Align the initial read to complete guest fields,
++    // allowing for one field of producer phase. Never grow the FIFO or block Oboe.
++    bool hold(int available, int capacity, int request, int field) {
++        const auto time = now();
++        const auto previous = lastCallback.exchange(time);
++        if (previous && time - previous > callbackMaxUs) callbackMaxUs = time - previous;
++        if (priming && available < std::min(capacity, request + field)) {
++            ++holds;
++            return true;
++        }
++        if (available < request) {
++            ++shortCallbacks;
++            unsigned streak = ++currentShort;
++            if (streak > longestShort) longestShort = streak;
++        } else currentShort = 0;
++        priming = false;
++        return false;
++    }
++    std::string report() const {
++        if (!active) return {};
++        auto n = [](unsigned v) { return std::to_string(v); };
++        std::string s = "|retro_run_us bins_le_8334_16684_25000_33368_over=";
++        for (auto& v : runs) s += n(v) + ",";
++        s += " max=" + n(runMaxUs) + " callback_gap_max_us=" + n(callbackMaxUs) + " prime_callbacks=" + n(holds);
++        s += " run_thread_cpu_at_peak_us=" + n(threadUsAtPeak) + " fifo_short_callbacks=" +
++            n(shortCallbacks) + " max_consecutive_short=" + n(longestShort);
++        if (!guest[0]) return s + "|guest=warming";
++        return s + "|guest_speed_permille=" + n(guest[1]) + " dual=" + n(guest[2]) +
++            " shader=" + n(guest[3]) + " wait=" + n(guest[4]) + " compiler_threads_config=" + n(guest[5]) +
++            " cpu_cull=" + n(guest[6]) + " skip_efb_ram=" + n(guest[7]) + " skip_xfb_ram=" + n(guest[8]) +
++            " defer=" + n(guest[9]) + " skip_dupe_xfb=" + n(guest[10]) +
++            "|sync_pipeline_count=" + n(guest[11]) + " max_us=" + n(guest[12]) +
++            " wbfs_reads=" + n(guest[13]) + " max_us=" + n(guest[14]) +
++            " mix_push_max_us=" + n(guest[15]) + " gpu_loop_max_us=" + n(guest[16]) +
++            "|deferred_no_worker=" + n(guest[17]) + " dsp_hle=" + n(guest[18]) + " dsp_jit=" + n(guest[19]);
++    }
++};
++inline Trilogy trilogy;
++}

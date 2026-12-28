@@ -20,7 +20,6 @@ import dagger.multibindings.IntoMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -51,6 +50,7 @@ class LibraryIndexWork(context: Context, workerParams: WorkerParameters) :
         var phase = "recovery"
         val runId = id.toString()
         val started = android.os.SystemClock.elapsedRealtime()
+        var protected = emptyList<OwnershipPair>()
         var processed = 0
         var lastPublish = 0L
 
@@ -75,19 +75,12 @@ class LibraryIndexWork(context: Context, workerParams: WorkerParameters) :
                     refreshLock.withLock {
                         val journal = LibraryRefreshJournal(applicationContext)
                         val shelf = ShelfStore(applicationContext)
-                        journal.reconcile(
-                            retrogradeDb.gameDao().selectShelfGames().first(),
-                            shelf,
-                            retrogradeDb.retiredCartridgeDao().selectAll(),
-                        )
+                        retrogradeDb.replayRefreshJournal(journal, shelf)
                         if (inputData.getBoolean("recoverOnly", false)) {
                             return@withLock LemuroidLibrary.IndexSummary(0, 0, 0)
                         }
-                        publish("journal_prepare")
-                        journal.prepare(
-                            retrogradeDb.gameDao().selectShelfGames().first(),
-                            retrogradeDb.retiredCartridgeDao().selectAll(),
-                        )
+                        retrogradeDb.prepareRefreshJournal(applicationContext, journal, ::publish) { protected = it }
+                        publish("console_admission")
                         val admission = SystemExclusionStore.open(applicationContext).load()
                         val report =
                             lemuroidLibrary.indexLibraryWithAdmission(
@@ -109,10 +102,16 @@ class LibraryIndexWork(context: Context, workerParams: WorkerParameters) :
                             SystemManagement.admitsAutomaticImport(admission, "vita", authorised = true),
                         )
                         publish("shelf_reconciliation")
-                        journal.reconcile(
-                            retrogradeDb.gameDao().selectShelfGames().first(),
-                            shelf,
-                            retrogradeDb.retiredCartridgeDao().selectAll(),
+                        retrogradeDb.replayRefreshJournal(journal, shelf)
+                        // Names stay in this process, never in diagnostics, logs or WorkManager Data.
+                        lastReview = report.localReview
+                        lastDiscs = report.incompleteSources
+                        LibraryHealth.record(
+                            applicationContext,
+                            report.localReview,
+                            report.added,
+                            report.removed,
+                            report.evidence,
                         )
                         report
                     }
@@ -122,11 +121,17 @@ class LibraryIndexWork(context: Context, workerParams: WorkerParameters) :
             LibraryIndexScheduler.scheduleCoreUpdate(applicationContext)
             Result.success(
                 workDataOf(
+                    "ownershipReview" to protected.size,
+                    "ownershipReport" to LibraryRefreshFailure.protectedReport(runId, protected),
                     "added" to summary.added,
                     "removed" to summary.removed,
                     "skipped" to summary.skipped,
+                    "ignored" to summary.localReview.count { LibraryHealth.ignored(it) },
+                    "attention" to LibraryHealth.attention(applicationContext, summary.localReview),
+                    "unclassified" to summary.unclassified,
                     "discProblems" to summary.discProblems,
                     "unrecognizedSevenZip" to summary.unrecognizedSevenZip,
+                    "deferredArchives" to summary.deferredArchives,
                     "excludedByPolicy" to summary.excludedByPolicy,
                 ),
             )
@@ -136,16 +141,18 @@ class LibraryIndexWork(context: Context, workerParams: WorkerParameters) :
             withContext(NonCancellable + Dispatchers.IO) {
                 refreshLock.withLock {
                     runCatching {
-                        LibraryRefreshJournal(applicationContext).reconcile(
-                            retrogradeDb.gameDao().selectShelfGames().first(),
+                        retrogradeDb.replayRefreshJournal(
+                            LibraryRefreshJournal(applicationContext),
                             ShelfStore(applicationContext),
-                            retrogradeDb.retiredCartridgeDao().selectAll(),
                         )
                     }.onFailure { Timber.e(it, "Cancelled refresh requires journal recovery") }
                 }
             }
             throw cancelled
         } catch (error: Exception) {
+            lastReview = emptyList()
+            lastDiscs = emptyMap()
+            LibraryHealth.failed(applicationContext, LibraryRefreshFailure.code(error, phase))
             Timber.e(error, "ROM folder refresh failed during %s; recovery journal retained if pending", phase)
             // Preserve the full exception in private debug logs, but return
             // only a sanitized category/message to the player.
@@ -160,6 +167,14 @@ class LibraryIndexWork(context: Context, workerParams: WorkerParameters) :
     }
 
     companion object {
+        @Volatile
+        internal var lastReview: List<Pair<String, String>> = emptyList()
+            private set
+
+        @Volatile
+        internal var lastDiscs: Map<String, String> = emptyMap()
+            private set
+
         internal val refreshLock = Mutex()
     }
 

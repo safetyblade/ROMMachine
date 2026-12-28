@@ -1,0 +1,1221 @@
+{
+  "schemaVersion": 1,
+  "recipes": [
+    {
+      "id": "c08-petal-circuit-light",
+      "title": "Petal Circuit lighting",
+      "mode": "static",
+      "colour": "#FF72BA",
+      "intensity": 33,
+      "finish": "glow",
+      "zones": [
+        "shelf-rail",
+        "ambient",
+        "cartridge-edge",
+        "screen",
+        "side-rails",
+        "control-wells"
+      ],
+      "zoneOverrides": {
+        "shelf-rail": {
+          "colour": "#FF72BA",
+          "finish": "glow",
+          "intensity": 33,
+          "layout": "uniform"
+        },
+        "ambient": {
+          "colour": "#FFC36D",
+          "finish": "glow",
+          "intensity": 18
+        },
+        "cartridge-edge": {
+          "colour": "#FFB8DB",
+          "finish": "solid",
+          "intensity": 21
+        },
+        "screen": {
+          "colour": "#FFC36D",
+          "finish": "glow",
+          "intensity": 28
+        },
+        "side-rails": {
+          "colour": "#FF72BA",
+          "finish": "glow",
+          "intensity": 33
+        },
+        "control-wells": {
+          "colour": "#FFB8DB",
+          "finish": "glow",
+          "intensity": 21
+        }
+      },
+      "defaultEnabled": false,
+      "reducedMotion": "static",
+      "scope": "all",
+      "colourBinding": "fixed",
+      "noRuntimeAnimation": true
+    },
+    {
+      "id": "c08-ribbon-tempo-light",
+      "title": "Ribbon Tempo lighting",
+      "mode": "static",
+      "colour": "#CB79FF",
+      "intensity": 42,
+      "finish": "neon",
+      "zones": [
+        "shelf-rail",
+        "ambient",
+        "cartridge-edge",
+        "screen",
+        "side-rails",
+        "control-wells"
+      ],
+      "zoneOverrides": {
+        "shelf-rail": {
+          "colour": "#CB79FF",
+          "finish": "neon",
+          "intensity": 42,
+          "layout": "alternating-rows",
+          "secondaryColour": "#FF9CD6"
+        },
+        "ambient": {
+          "colour": "#FF9CD6",
+          "finish": "glow",
+          "intensity": 23
+        },
+        "cartridge-edge": {
+          "colour": "#A6D5FF",
+          "finish": "solid",
+          "intensity": 26
+        },
+        "screen": {
+          "colour": "#FF9CD6",
+          "finish": "neon",
+          "intensity": 36
+        },
+        "side-rails": {
+          "colour": "#CB79FF",
+          "finish": "neon",
+          "intensity": 42
+        },
+        "control-wells": {
+          "colour": "#A6D5FF",
+          "finish": "glow",
+          "intensity": 27
+        }
+      },
+      "defaultEnabled": false,
+      "reducedMotion": "static",
+      "scope": "all",
+      "colourBinding": "fixed",
+      "noRuntimeAnimation": true
+    },
+    {
+      "id": "c08-moon-prism-light",
+      "title": "Moon Prism lighting",
+      "mode": "static",
+      "colour": "#AE85FF",
+      "intensity": 33,
+      "finish": "glow",
+      "zones": [
+        "shelf-rail",
+        "ambient",
+        "cartridge-edge",
+        "screen",
+        "side-rails",
+        "control-wells"
+      ],
+      "zoneOverrides": {
+        "shelf-rail": {
+          "colour": "#AE85FF",
+          "finish": "glow",
+          "intensity": 33,
+          "layout": "uniform"
+        },
+        "ambient": {
+          "colour": "#6AE1FF",
+          "finish": "glow",
+          "intensity": 18
+        },
+        "cartridge-edge": {
+          "colour": "#FFB3EA",
+          "finish": "solid",
+          "intensity": 21
+        },
+        "screen": {
+          "colour": "#6AE1FF",
+          "finish": "glow",
+          "intensity": 28
+        },
+        "side-rails": {
+          "colour": "#AE85FF",
+          "finish": "glow",
+          "intensity": 33
+        },
+        "control-wells": {
+          "colour": "#FFB3EA",
+          "finish": "glow",
+          "intensity": 21
+        }
+      },
+      "defaultEnabled": false,
+      "reducedMotion": "static",
+      "scope": "all",
+      "colourBinding": "fixed",
+      "noRuntimeAnimation": true
+    },
+    {
+      "id": "c08-sweet-quest-light",
+      "title": "Sweet Quest lighting",
+      "mode": "static",
+      "colour": "#FF8FB4",
+      "intensity": 33,
+      "finish": "glow",
+      "zones": [
+        "shelf-rail",
+        "ambient",
+        "cartridge-edge",
+        "screen",
+        "side-rails",
+        "control-wells"
+      ],
+      "zoneOverrides": {
+        "shelf-rail": {
+          "colour": "#FF8FB4",
+          "finish": "glow",
+          "intensity": 33,
+          "layout": "uniform"
+        },
+        "ambient": {
+          "colour": "#FFE092",
+          "finish": "glow",
+          "intensity": 18
+        },
+        "cartridge-edge": {
+          "colour": "#B3FFDB",
+          "finish": "solid",
+          "intensity": 21
+        },
+        "screen": {
+          "colour": "#FFE092",
+          "finish": "glow",
+          "intensity": 28
+        },
+        "side-rails": {
+          "colour": "#FF8FB4",
+          "finish": "glow",
+          "intensity": 33
+        },
+        "control-wells": {
+          "colour": "#B3FFDB",
+          "finish": "glow",
+          "intensity": 21
+        }
+      },
+      "defaultEnabled": false,
+      "reducedMotion": "static",
+      "scope": "all",
+      "colourBinding": "fixed",
+      "noRuntimeAnimation": true
+    },
+    {
+      "id": "c08-mermaid-cove-light",
+      "title": "Mermaid Cove lighting",
+      "mode": "static",
+      "colour": "#71FDE2",
+      "intensity": 33,
+      "finish": "glow",
+      "zones": [
+        "shelf-rail",
+        "ambient",
+        "cartridge-edge",
+        "screen",
+        "side-rails",
+        "control-wells"
+      ],
+      "zoneOverrides": {
+        "shelf-rail": {
+          "colour": "#71FDE2",
+          "finish": "glow",
+          "intensity": 33,
+          "layout": "uniform"
+        },
+        "ambient": {
+          "colour": "#85C4FF",
+          "finish": "glow",
+          "intensity": 18
+        },
+        "cartridge-edge": {
+          "colour": "#FFB8D9",
+          "finish": "solid",
+          "intensity": 21
+        },
+        "screen": {
+          "colour": "#85C4FF",
+          "finish": "glow",
+          "intensity": 28
+        },
+        "side-rails": {
+          "colour": "#71FDE2",
+          "finish": "glow",
+          "intensity": 33
+        },
+        "control-wells": {
+          "colour": "#FFB8D9",
+          "finish": "glow",
+          "intensity": 21
+        }
+      },
+      "defaultEnabled": false,
+      "reducedMotion": "static",
+      "scope": "all",
+      "colourBinding": "fixed",
+      "noRuntimeAnimation": true
+    },
+    {
+      "id": "c08-peach-court-light",
+      "title": "Peach Court lighting",
+      "mode": "static",
+      "colour": "#FFB578",
+      "intensity": 33,
+      "finish": "glow",
+      "zones": [
+        "shelf-rail",
+        "ambient",
+        "cartridge-edge",
+        "screen",
+        "side-rails",
+        "control-wells"
+      ],
+      "zoneOverrides": {
+        "shelf-rail": {
+          "colour": "#FFB578",
+          "finish": "glow",
+          "intensity": 33,
+          "layout": "split",
+          "secondaryColour": "#FF86AE"
+        },
+        "ambient": {
+          "colour": "#FF86AE",
+          "finish": "glow",
+          "intensity": 18
+        },
+        "cartridge-edge": {
+          "colour": "#FFF1A1",
+          "finish": "solid",
+          "intensity": 21
+        },
+        "screen": {
+          "colour": "#FF86AE",
+          "finish": "glow",
+          "intensity": 28
+        },
+        "side-rails": {
+          "colour": "#FFB578",
+          "finish": "glow",
+          "intensity": 33
+        },
+        "control-wells": {
+          "colour": "#FFF1A1",
+          "finish": "glow",
+          "intensity": 21
+        }
+      },
+      "defaultEnabled": false,
+      "reducedMotion": "static",
+      "scope": "all",
+      "colourBinding": "fixed",
+      "noRuntimeAnimation": true
+    },
+    {
+      "id": "c08-strawberry-sprint-light",
+      "title": "Strawberry Sprint lighting",
+      "mode": "static",
+      "colour": "#FF398B",
+      "intensity": 42,
+      "finish": "neon",
+      "zones": [
+        "shelf-rail",
+        "ambient",
+        "cartridge-edge",
+        "screen",
+        "side-rails",
+        "control-wells"
+      ],
+      "zoneOverrides": {
+        "shelf-rail": {
+          "colour": "#FF398B",
+          "finish": "neon",
+          "intensity": 42,
+          "layout": "uniform"
+        },
+        "ambient": {
+          "colour": "#FFAEDE",
+          "finish": "glow",
+          "intensity": 23
+        },
+        "cartridge-edge": {
+          "colour": "#FFE274",
+          "finish": "solid",
+          "intensity": 26
+        },
+        "screen": {
+          "colour": "#FFAEDE",
+          "finish": "neon",
+          "intensity": 36
+        },
+        "side-rails": {
+          "colour": "#FF398B",
+          "finish": "neon",
+          "intensity": 42
+        },
+        "control-wells": {
+          "colour": "#FFE274",
+          "finish": "glow",
+          "intensity": 27
+        }
+      },
+      "defaultEnabled": false,
+      "reducedMotion": "static",
+      "scope": "all",
+      "colourBinding": "fixed",
+      "noRuntimeAnimation": true
+    },
+    {
+      "id": "c08-glitter-arena-light",
+      "title": "Glitter Arena lighting",
+      "mode": "static",
+      "colour": "#FF55C6",
+      "intensity": 42,
+      "finish": "neon",
+      "zones": [
+        "shelf-rail",
+        "ambient",
+        "cartridge-edge",
+        "screen",
+        "side-rails",
+        "control-wells"
+      ],
+      "zoneOverrides": {
+        "shelf-rail": {
+          "colour": "#FF55C6",
+          "finish": "neon",
+          "intensity": 42,
+          "layout": "uniform"
+        },
+        "ambient": {
+          "colour": "#FFD37D",
+          "finish": "glow",
+          "intensity": 23
+        },
+        "cartridge-edge": {
+          "colour": "#C27BFF",
+          "finish": "solid",
+          "intensity": 26
+        },
+        "screen": {
+          "colour": "#FFD37D",
+          "finish": "neon",
+          "intensity": 36
+        },
+        "side-rails": {
+          "colour": "#FF55C6",
+          "finish": "neon",
+          "intensity": 42
+        },
+        "control-wells": {
+          "colour": "#C27BFF",
+          "finish": "glow",
+          "intensity": 27
+        }
+      },
+      "defaultEnabled": false,
+      "reducedMotion": "static",
+      "scope": "all",
+      "colourBinding": "fixed",
+      "noRuntimeAnimation": true
+    },
+    {
+      "id": "c08-sunbeam-social-light",
+      "title": "Sunbeam Social lighting",
+      "mode": "static",
+      "colour": "#FFE768",
+      "intensity": 33,
+      "finish": "glow",
+      "zones": [
+        "shelf-rail",
+        "ambient",
+        "cartridge-edge",
+        "screen",
+        "side-rails",
+        "control-wells"
+      ],
+      "zoneOverrides": {
+        "shelf-rail": {
+          "colour": "#FFE768",
+          "finish": "glow",
+          "intensity": 33,
+          "layout": "uniform"
+        },
+        "ambient": {
+          "colour": "#FFAF73",
+          "finish": "glow",
+          "intensity": 18
+        },
+        "cartridge-edge": {
+          "colour": "#A7F7D8",
+          "finish": "solid",
+          "intensity": 21
+        },
+        "screen": {
+          "colour": "#FFAF73",
+          "finish": "glow",
+          "intensity": 28
+        },
+        "side-rails": {
+          "colour": "#FFE768",
+          "finish": "glow",
+          "intensity": 33
+        },
+        "control-wells": {
+          "colour": "#A7F7D8",
+          "finish": "glow",
+          "intensity": 21
+        }
+      },
+      "defaultEnabled": false,
+      "reducedMotion": "static",
+      "scope": "all",
+      "colourBinding": "fixed",
+      "noRuntimeAnimation": true
+    },
+    {
+      "id": "c08-fairy-garden-light",
+      "title": "Fairy Garden lighting",
+      "mode": "static",
+      "colour": "#A5FFBB",
+      "intensity": 33,
+      "finish": "glow",
+      "zones": [
+        "shelf-rail",
+        "ambient",
+        "cartridge-edge",
+        "screen",
+        "side-rails",
+        "control-wells"
+      ],
+      "zoneOverrides": {
+        "shelf-rail": {
+          "colour": "#A5FFBB",
+          "finish": "glow",
+          "intensity": 33,
+          "layout": "uniform"
+        },
+        "ambient": {
+          "colour": "#FCA9DE",
+          "finish": "glow",
+          "intensity": 18
+        },
+        "cartridge-edge": {
+          "colour": "#FFF3A9",
+          "finish": "solid",
+          "intensity": 21
+        },
+        "screen": {
+          "colour": "#FCA9DE",
+          "finish": "glow",
+          "intensity": 28
+        },
+        "side-rails": {
+          "colour": "#A5FFBB",
+          "finish": "glow",
+          "intensity": 33
+        },
+        "control-wells": {
+          "colour": "#FFF3A9",
+          "finish": "glow",
+          "intensity": 21
+        }
+      },
+      "defaultEnabled": false,
+      "reducedMotion": "static",
+      "scope": "all",
+      "colourBinding": "fixed",
+      "noRuntimeAnimation": true
+    },
+    {
+      "id": "c08-neon-hearts-light",
+      "title": "Neon Hearts lighting",
+      "mode": "static",
+      "colour": "#FF37B8",
+      "intensity": 42,
+      "finish": "neon",
+      "zones": [
+        "shelf-rail",
+        "ambient",
+        "cartridge-edge",
+        "screen",
+        "side-rails",
+        "control-wells"
+      ],
+      "zoneOverrides": {
+        "shelf-rail": {
+          "colour": "#FF37B8",
+          "finish": "neon",
+          "intensity": 42,
+          "layout": "split",
+          "secondaryColour": "#6AFEE9"
+        },
+        "ambient": {
+          "colour": "#6AFEE9",
+          "finish": "glow",
+          "intensity": 23
+        },
+        "cartridge-edge": {
+          "colour": "#B482FF",
+          "finish": "solid",
+          "intensity": 26
+        },
+        "screen": {
+          "colour": "#6AFEE9",
+          "finish": "neon",
+          "intensity": 36
+        },
+        "side-rails": {
+          "colour": "#FF37B8",
+          "finish": "neon",
+          "intensity": 42
+        },
+        "control-wells": {
+          "colour": "#B482FF",
+          "finish": "glow",
+          "intensity": 27
+        }
+      },
+      "defaultEnabled": false,
+      "reducedMotion": "static",
+      "scope": "all",
+      "colourBinding": "fixed",
+      "noRuntimeAnimation": true
+    },
+    {
+      "id": "c08-starlight-stage-light",
+      "title": "Starlight Stage lighting",
+      "mode": "static",
+      "colour": "#A775FF",
+      "intensity": 42,
+      "finish": "neon",
+      "zones": [
+        "shelf-rail",
+        "ambient",
+        "cartridge-edge",
+        "screen",
+        "side-rails",
+        "control-wells"
+      ],
+      "zoneOverrides": {
+        "shelf-rail": {
+          "colour": "#A775FF",
+          "finish": "neon",
+          "intensity": 42,
+          "layout": "alternating-rows",
+          "secondaryColour": "#FF77CC"
+        },
+        "ambient": {
+          "colour": "#FF77CC",
+          "finish": "glow",
+          "intensity": 23
+        },
+        "cartridge-edge": {
+          "colour": "#75E8FF",
+          "finish": "solid",
+          "intensity": 26
+        },
+        "screen": {
+          "colour": "#FF77CC",
+          "finish": "neon",
+          "intensity": 36
+        },
+        "side-rails": {
+          "colour": "#A775FF",
+          "finish": "neon",
+          "intensity": 42
+        },
+        "control-wells": {
+          "colour": "#75E8FF",
+          "finish": "glow",
+          "intensity": 27
+        }
+      },
+      "defaultEnabled": false,
+      "reducedMotion": "static",
+      "scope": "all",
+      "colourBinding": "fixed",
+      "noRuntimeAnimation": true
+    },
+    {
+      "id": "c08-light-candy-shop",
+      "title": "Candy Shop",
+      "mode": "static",
+      "colour": "#FF4EA8",
+      "intensity": 46,
+      "finish": "neon",
+      "zones": [
+        "shelf-rail",
+        "ambient",
+        "cartridge-edge"
+      ],
+      "zoneOverrides": {
+        "shelf-rail": {
+          "colour": "#FF4EA8",
+          "finish": "neon",
+          "intensity": 46,
+          "layout": "split",
+          "secondaryColour": "#66F5FF"
+        },
+        "ambient": {
+          "colour": "#66F5FF",
+          "finish": "glow",
+          "intensity": 25
+        },
+        "cartridge-edge": {
+          "colour": "#FFE6A1",
+          "finish": "solid",
+          "intensity": 29
+        }
+      },
+      "defaultEnabled": false,
+      "reducedMotion": "static",
+      "scope": "shelf",
+      "colourBinding": "fixed",
+      "noRuntimeAnimation": true
+    },
+    {
+      "id": "c08-light-pink-diamond",
+      "title": "Pink Diamond",
+      "mode": "static",
+      "colour": "#FF42D0",
+      "intensity": 44,
+      "finish": "neon",
+      "zones": [
+        "shelf-rail",
+        "ambient",
+        "cartridge-edge",
+        "screen",
+        "side-rails",
+        "control-wells"
+      ],
+      "zoneOverrides": {
+        "shelf-rail": {
+          "colour": "#FF42D0",
+          "finish": "neon",
+          "intensity": 44,
+          "layout": "uniform"
+        },
+        "ambient": {
+          "colour": "#C18BFF",
+          "finish": "glow",
+          "intensity": 24
+        },
+        "cartridge-edge": {
+          "colour": "#F8D6FF",
+          "finish": "solid",
+          "intensity": 28
+        },
+        "screen": {
+          "colour": "#C18BFF",
+          "finish": "neon",
+          "intensity": 37
+        },
+        "side-rails": {
+          "colour": "#FF42D0",
+          "finish": "neon",
+          "intensity": 44
+        },
+        "control-wells": {
+          "colour": "#F8D6FF",
+          "finish": "glow",
+          "intensity": 28
+        }
+      },
+      "defaultEnabled": false,
+      "reducedMotion": "static",
+      "scope": "all",
+      "colourBinding": "fixed",
+      "noRuntimeAnimation": true
+    },
+    {
+      "id": "c08-light-lavender-ice",
+      "title": "Lavender Ice",
+      "mode": "static",
+      "colour": "#BCA4FF",
+      "intensity": 35,
+      "finish": "glow",
+      "zones": [
+        "shelf-rail",
+        "ambient",
+        "cartridge-edge",
+        "screen",
+        "side-rails",
+        "control-wells"
+      ],
+      "zoneOverrides": {
+        "shelf-rail": {
+          "colour": "#BCA4FF",
+          "finish": "glow",
+          "intensity": 35,
+          "layout": "alternating-rows",
+          "secondaryColour": "#82EBFF"
+        },
+        "ambient": {
+          "colour": "#82EBFF",
+          "finish": "glow",
+          "intensity": 19
+        },
+        "cartridge-edge": {
+          "colour": "#FFFFFF",
+          "finish": "solid",
+          "intensity": 22
+        },
+        "screen": {
+          "colour": "#82EBFF",
+          "finish": "glow",
+          "intensity": 30
+        },
+        "side-rails": {
+          "colour": "#BCA4FF",
+          "finish": "glow",
+          "intensity": 35
+        },
+        "control-wells": {
+          "colour": "#FFFFFF",
+          "finish": "glow",
+          "intensity": 22
+        }
+      },
+      "defaultEnabled": false,
+      "reducedMotion": "static",
+      "scope": "all",
+      "colourBinding": "fixed",
+      "noRuntimeAnimation": true
+    },
+    {
+      "id": "c08-light-peach-fizz",
+      "title": "Peach Fizz",
+      "mode": "static",
+      "colour": "#FFAC6E",
+      "intensity": 36,
+      "finish": "glow",
+      "zones": [
+        "shelf-rail",
+        "ambient",
+        "cartridge-edge"
+      ],
+      "zoneOverrides": {
+        "shelf-rail": {
+          "colour": "#FFAC6E",
+          "finish": "glow",
+          "intensity": 36,
+          "layout": "uniform"
+        },
+        "ambient": {
+          "colour": "#FF789E",
+          "finish": "glow",
+          "intensity": 20
+        },
+        "cartridge-edge": {
+          "colour": "#FFE4B5",
+          "finish": "solid",
+          "intensity": 23
+        }
+      },
+      "defaultEnabled": false,
+      "reducedMotion": "static",
+      "scope": "shelf",
+      "colourBinding": "fixed",
+      "noRuntimeAnimation": true
+    },
+    {
+      "id": "c08-light-miami-sunrise",
+      "title": "Miami Sunrise",
+      "mode": "static",
+      "colour": "#FF56AF",
+      "intensity": 46,
+      "finish": "neon",
+      "zones": [
+        "shelf-rail",
+        "ambient",
+        "cartridge-edge",
+        "screen",
+        "side-rails",
+        "control-wells"
+      ],
+      "zoneOverrides": {
+        "shelf-rail": {
+          "colour": "#FF56AF",
+          "finish": "neon",
+          "intensity": 46,
+          "layout": "split",
+          "secondaryColour": "#47FFE4"
+        },
+        "ambient": {
+          "colour": "#47FFE4",
+          "finish": "glow",
+          "intensity": 25
+        },
+        "cartridge-edge": {
+          "colour": "#FFB660",
+          "finish": "solid",
+          "intensity": 29
+        },
+        "screen": {
+          "colour": "#47FFE4",
+          "finish": "neon",
+          "intensity": 39
+        },
+        "side-rails": {
+          "colour": "#FF56AF",
+          "finish": "neon",
+          "intensity": 46
+        },
+        "control-wells": {
+          "colour": "#FFB660",
+          "finish": "glow",
+          "intensity": 29
+        }
+      },
+      "defaultEnabled": false,
+      "reducedMotion": "static",
+      "scope": "all",
+      "colourBinding": "fixed",
+      "noRuntimeAnimation": true
+    },
+    {
+      "id": "c08-light-lagoon-lights",
+      "title": "Lagoon Lights",
+      "mode": "static",
+      "colour": "#45FDE4",
+      "intensity": 46,
+      "finish": "neon",
+      "zones": [
+        "shelf-rail",
+        "ambient",
+        "cartridge-edge"
+      ],
+      "zoneOverrides": {
+        "shelf-rail": {
+          "colour": "#45FDE4",
+          "finish": "neon",
+          "intensity": 46,
+          "layout": "uniform"
+        },
+        "ambient": {
+          "colour": "#258AFF",
+          "finish": "glow",
+          "intensity": 25
+        },
+        "cartridge-edge": {
+          "colour": "#91FFF0",
+          "finish": "solid",
+          "intensity": 29
+        }
+      },
+      "defaultEnabled": false,
+      "reducedMotion": "static",
+      "scope": "shelf",
+      "colourBinding": "fixed",
+      "noRuntimeAnimation": true
+    },
+    {
+      "id": "c08-light-aurora-ribbon",
+      "title": "Aurora Ribbon",
+      "mode": "static",
+      "colour": "#86F9C7",
+      "intensity": 38,
+      "finish": "glow",
+      "zones": [
+        "shelf-rail",
+        "ambient",
+        "cartridge-edge",
+        "screen",
+        "side-rails",
+        "control-wells"
+      ],
+      "zoneOverrides": {
+        "shelf-rail": {
+          "colour": "#86F9C7",
+          "finish": "glow",
+          "intensity": 38,
+          "layout": "alternating-rows",
+          "secondaryColour": "#A187FF"
+        },
+        "ambient": {
+          "colour": "#A187FF",
+          "finish": "glow",
+          "intensity": 21
+        },
+        "cartridge-edge": {
+          "colour": "#F29CE1",
+          "finish": "solid",
+          "intensity": 24
+        },
+        "screen": {
+          "colour": "#A187FF",
+          "finish": "glow",
+          "intensity": 32
+        },
+        "side-rails": {
+          "colour": "#86F9C7",
+          "finish": "glow",
+          "intensity": 38
+        },
+        "control-wells": {
+          "colour": "#F29CE1",
+          "finish": "glow",
+          "intensity": 24
+        }
+      },
+      "defaultEnabled": false,
+      "reducedMotion": "static",
+      "scope": "all",
+      "colourBinding": "fixed",
+      "noRuntimeAnimation": true
+    },
+    {
+      "id": "c08-light-cherry-blossom",
+      "title": "Cherry Blossom",
+      "mode": "static",
+      "colour": "#FFACD6",
+      "intensity": 32,
+      "finish": "glow",
+      "zones": [
+        "shelf-rail",
+        "ambient",
+        "cartridge-edge"
+      ],
+      "zoneOverrides": {
+        "shelf-rail": {
+          "colour": "#FFACD6",
+          "finish": "glow",
+          "intensity": 32,
+          "layout": "uniform"
+        },
+        "ambient": {
+          "colour": "#F9C97B",
+          "finish": "glow",
+          "intensity": 18
+        },
+        "cartridge-edge": {
+          "colour": "#FFDDF1",
+          "finish": "solid",
+          "intensity": 20
+        }
+      },
+      "defaultEnabled": false,
+      "reducedMotion": "static",
+      "scope": "shelf",
+      "colourBinding": "fixed",
+      "noRuntimeAnimation": true
+    },
+    {
+      "id": "c08-light-rainbow-arcade",
+      "title": "Rainbow Arcade",
+      "mode": "static",
+      "colour": "#FF5D90",
+      "intensity": 43,
+      "finish": "neon",
+      "zones": [
+        "shelf-rail",
+        "ambient",
+        "cartridge-edge",
+        "screen",
+        "side-rails",
+        "control-wells"
+      ],
+      "zoneOverrides": {
+        "shelf-rail": {
+          "colour": "#FF5D90",
+          "finish": "neon",
+          "intensity": 43,
+          "layout": "split",
+          "secondaryColour": "#67E3FF"
+        },
+        "ambient": {
+          "colour": "#67E3FF",
+          "finish": "glow",
+          "intensity": 24
+        },
+        "cartridge-edge": {
+          "colour": "#FFDC65",
+          "finish": "solid",
+          "intensity": 27
+        },
+        "screen": {
+          "colour": "#67E3FF",
+          "finish": "neon",
+          "intensity": 37
+        },
+        "side-rails": {
+          "colour": "#FF5D90",
+          "finish": "neon",
+          "intensity": 43
+        },
+        "control-wells": {
+          "colour": "#FFDC65",
+          "finish": "glow",
+          "intensity": 28
+        }
+      },
+      "defaultEnabled": false,
+      "reducedMotion": "static",
+      "scope": "all",
+      "colourBinding": "fixed",
+      "noRuntimeAnimation": true
+    },
+    {
+      "id": "c08-light-rose-gold-rails",
+      "title": "Rose Gold Rails",
+      "mode": "static",
+      "colour": "#F0B4A5",
+      "intensity": 40,
+      "finish": "solid",
+      "zones": [
+        "shelf-rail",
+        "ambient",
+        "cartridge-edge"
+      ],
+      "zoneOverrides": {
+        "shelf-rail": {
+          "colour": "#F0B4A5",
+          "finish": "solid",
+          "intensity": 40,
+          "layout": "uniform"
+        },
+        "ambient": {
+          "colour": "#FFD999",
+          "finish": "glow",
+          "intensity": 22
+        },
+        "cartridge-edge": {
+          "colour": "#F9E3DA",
+          "finish": "solid",
+          "intensity": 25
+        }
+      },
+      "defaultEnabled": false,
+      "reducedMotion": "static",
+      "scope": "shelf",
+      "colourBinding": "fixed",
+      "noRuntimeAnimation": true
+    },
+    {
+      "id": "c08-light-diamond-white",
+      "title": "Diamond White",
+      "mode": "static",
+      "colour": "#FFF9EA",
+      "intensity": 30,
+      "finish": "glow",
+      "zones": [
+        "shelf-rail",
+        "ambient",
+        "cartridge-edge",
+        "screen",
+        "side-rails",
+        "control-wells"
+      ],
+      "zoneOverrides": {
+        "shelf-rail": {
+          "colour": "#FFF9EA",
+          "finish": "glow",
+          "intensity": 30,
+          "layout": "uniform"
+        },
+        "ambient": {
+          "colour": "#D7E7FF",
+          "finish": "glow",
+          "intensity": 16
+        },
+        "cartridge-edge": {
+          "colour": "#F3DCFA",
+          "finish": "solid",
+          "intensity": 19
+        },
+        "screen": {
+          "colour": "#D7E7FF",
+          "finish": "glow",
+          "intensity": 26
+        },
+        "side-rails": {
+          "colour": "#FFF9EA",
+          "finish": "glow",
+          "intensity": 30
+        },
+        "control-wells": {
+          "colour": "#F3DCFA",
+          "finish": "glow",
+          "intensity": 19
+        }
+      },
+      "defaultEnabled": false,
+      "reducedMotion": "static",
+      "scope": "all",
+      "colourBinding": "fixed",
+      "noRuntimeAnimation": true
+    },
+    {
+      "id": "c08-light-electric-lemon",
+      "title": "Electric Lemon",
+      "mode": "static",
+      "colour": "#F9FF72",
+      "intensity": 42,
+      "finish": "neon",
+      "zones": [
+        "shelf-rail",
+        "ambient",
+        "cartridge-edge",
+        "screen",
+        "side-rails",
+        "control-wells"
+      ],
+      "zoneOverrides": {
+        "shelf-rail": {
+          "colour": "#F9FF72",
+          "finish": "neon",
+          "intensity": 42,
+          "layout": "split",
+          "secondaryColour": "#7CFCB2"
+        },
+        "ambient": {
+          "colour": "#7CFCB2",
+          "finish": "glow",
+          "intensity": 23
+        },
+        "cartridge-edge": {
+          "colour": "#FCEBC7",
+          "finish": "solid",
+          "intensity": 26
+        },
+        "screen": {
+          "colour": "#7CFCB2",
+          "finish": "neon",
+          "intensity": 36
+        },
+        "side-rails": {
+          "colour": "#F9FF72",
+          "finish": "neon",
+          "intensity": 42
+        },
+        "control-wells": {
+          "colour": "#FCEBC7",
+          "finish": "glow",
+          "intensity": 27
+        }
+      },
+      "defaultEnabled": false,
+      "reducedMotion": "static",
+      "scope": "all",
+      "colourBinding": "fixed",
+      "noRuntimeAnimation": true
+    }
+  ]
+}

@@ -515,20 +515,28 @@ class SafeSaveCommissionVerificationTest {
         var launchedFreshGame: Game? = null
         var launchedRestartFlag = false
 
+        var approvals = 0
         compose.setContent {
-            CartridgeLibraryTheme(
-                appearance = ShelfAppearance(curatedDesignId = CartdeckCuratedDesigns.ARCANA_GILDED_ID),
+            com.swordfish.lemuroid.app.mobile.feature.product.LegacySaveAccessGate(
+                verify = {
+                    approvals++
+                    true
+                },
             ) {
-                SafeSaveScreen(
-                    games = games,
-                    binding = binding,
-                    initialPickedSaveUri = Uri.fromFile(pickedFile),
-                    onLaunchGame = { g, restart ->
-                        launchedFreshGame = g
-                        launchedRestartFlag = restart
-                    },
-                    modifier = Modifier.fillMaxSize(),
-                )
+                CartridgeLibraryTheme(
+                    appearance = ShelfAppearance(curatedDesignId = CartdeckCuratedDesigns.ARCANA_GILDED_ID),
+                ) {
+                    SafeSaveScreen(
+                        games = games,
+                        binding = binding,
+                        initialPickedSaveUri = Uri.fromFile(pickedFile),
+                        onLaunchGame = { g, restart ->
+                            launchedFreshGame = g
+                            launchedRestartFlag = restart
+                        },
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
             }
         }
 
@@ -557,6 +565,7 @@ class SafeSaveCommissionVerificationTest {
         capture("safesave-import-review-finalfire", expectedBackdrop = null).recycle()
 
         // Step 3: Commit import -> Verify bytes at actual runtime GBA SRAM destination + Launch Fresh button!
+        compose.runOnIdle { assertTrue("Preview does not request a credential", approvals == 0) }
         compose.onNodeWithText("Import after backup").performClick()
         compose.waitUntil(timeoutMillis = 5_000) {
             compose.onAllNodesWithText("Launch Fresh (Load Imported Save)")
@@ -565,6 +574,7 @@ class SafeSaveCommissionVerificationTest {
         }
         capture("safesave-receipt-fresh-launch", expectedBackdrop = null).recycle()
 
+        compose.runOnIdle { assertTrue("One approval for the protected import", approvals == 1) }
         val actualDestination = runBlocking { binding.nativeGbaBatteryFile(finalFire) }
         assertTrue("Expected committed GBA battery save at runtime destination", actualDestination.isFile)
         assertArrayEquals(importedSaveBytes, actualDestination.readBytes())

@@ -49,6 +49,30 @@ class CartridgeSaveBindingTest {
 
     private val config = SystemCoreConfig(CoreID.GAMBATTE, hashMapOf())
 
+    @Test fun flycastRecoveryKeepsSnapshotMetadataAndIndependentSlots() =
+        runBlocking {
+            val dirs = DirectoriesManager(ApplicationProvider.getApplicationContext<Application>())
+            val game = game("Synthetic.gdi", "content://fixture/dc").copy(systemId = "dc")
+            val binding = CartridgeSaveBinding(dirs) { listOf(game) }
+            val manager = StatesManager(dirs, binding)
+            val core = CoreID.FLYCAST_MODERN
+            val namespace = SystemCoreConfig(core, hashMapOf()).stateNamespace
+            val point = SaveState(byteArrayOf(1, 23, 42), SaveState.Metadata(0, 3))
+            manager.setAutoSave(game, core, point, namespace)
+            manager.setSlotSave(game, point, core, 1, namespace)
+            val dir = binding.stateDirectory(game, namespace)
+            val original = dir.listFiles()!!.single { it.name.endsWith(".state") }
+            val bytes = original.readBytes()
+            val metadata = File(dir, original.name + ".metadata").readBytes()
+            manager.preserveFlycastResume(game, namespace)
+            val backup = dir.listFiles()!!.single { it.name.startsWith(".recovery-flycast-") }
+            assertNull(manager.getAutoSave(game, core, namespace))
+            manager.setAutoSave(game, core, SaveState(byteArrayOf(4), SaveState.Metadata()), namespace)
+            assertArrayEquals(bytes, File(backup, original.name).readBytes())
+            assertArrayEquals(metadata, File(backup, original.name + ".metadata").readBytes())
+            assertArrayEquals(point.state, manager.getSlotSave(game, core, 1, namespace)!!.state)
+        }
+
     @Test fun explicitLegacySramChoiceImportsOnlyToSelectedCartridgeAndRetainsOriginal() =
         runBlocking {
             val dirs = DirectoriesManager(ApplicationProvider.getApplicationContext<Application>())

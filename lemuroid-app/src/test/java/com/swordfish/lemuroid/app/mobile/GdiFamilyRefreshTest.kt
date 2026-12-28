@@ -76,6 +76,25 @@ class GdiFamilyRefreshTest {
         assertEquals(2, gdi.single().dataFiles.size)
     }
 
+    @Test
+    fun gdiAndCueRetainSharedTracksRegardlessOfGroupingOrder() {
+        val mixed =
+            Proxy.newProxyInstance(
+                StorageProvider::class.java.classLoader,
+                arrayOf(StorageProvider::class.java),
+            ) { _, _, args ->
+                val source = args.first() as BaseStorageFile
+                val text = if (source.extension == "cue") "FILE track02.raw BINARY" else descriptor
+                ByteArrayInputStream(text.toByteArray())
+            } as StorageProvider
+        val media = listOf("alternate.cue", "disc.gdi", "track02.raw", "Track 1.bin").map(::file)
+        for (files in listOf(media, media.reversed())) {
+            val groups = StorageFilesMerger.mergeDataFiles(mixed, files)
+            assertEquals(2, groups.size)
+            assertEquals(2, groups.count { group -> group.dataFiles.any { it.name == "track02.raw" } })
+        }
+    }
+
     private fun file(name: String) = BaseStorageFile(name, 100, Uri.parse("content://fixture/$name"))
 
     private fun provider(text: String?): StorageProvider =

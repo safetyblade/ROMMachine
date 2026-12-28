@@ -30,7 +30,7 @@ object CartridgeSourceMatch {
         return identity == documentIdentity(second)
     }
 
-    private fun documentIdentity(source: String): Pair<String, String>? {
+    internal fun documentIdentity(source: String): Pair<String, String>? {
         // URI identity is pure Java so this comparison behaves the same in
         // production Android and JVM tests (android.net.Uri is mocked in
         // plain JUnit). Decode only the opaque document ID, not path slashes.

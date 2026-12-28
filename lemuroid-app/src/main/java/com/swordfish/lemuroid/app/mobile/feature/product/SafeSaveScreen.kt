@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -25,6 +24,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.swordfish.lemuroid.BuildConfig
 import com.swordfish.lemuroid.app.gemrating.GemRatingLocalStore
+import com.swordfish.lemuroid.app.shared.input.AlertDialog
 import com.swordfish.lemuroid.lib.library.GameSystem
 import com.swordfish.lemuroid.lib.library.SystemID
 import com.swordfish.lemuroid.lib.library.db.entity.Game
@@ -78,6 +78,7 @@ internal fun SafeSaveScreen(
     initialPickedSaveUri: Uri? = null,
 ) {
     val context = LocalContext.current
+    val approveCommit = LocalSaveCommit.current
     if (!LegacySafeSaveAccess.permitted(context)) {
         CartdeckSafeSaveTheme {
             val palette = LocalSafeSavePalette.current
@@ -463,6 +464,11 @@ internal fun SafeSaveScreen(
                         resumeConflict = null
                         busy = true
                         scope.launch {
+                            if (!approveCommit()) {
+                                message = "Manager approval required. No changes made."
+                                busy = false
+                                return@launch
+                            }
                             val result =
                                 withContext(Dispatchers.IO) {
                                     runCatching { importNativeSave(context, binding, game, uri, owner, target) }
@@ -816,6 +822,11 @@ internal fun SafeSaveScreen(
                             playSlot = null
                             busy = true
                             scope.launch {
+                                if (!approveCommit()) {
+                                    message = "Manager approval required. No changes made."
+                                    busy = false
+                                    return@launch
+                                }
                                 val result =
                                     withContext(Dispatchers.IO) {
                                         runCatching { importPlayGroup(context, uri, slot, group) }
@@ -1177,6 +1188,11 @@ internal fun SafeSaveScreen(
                         importPreview = null
                         busy = true
                         scope.launch {
+                            if (!approveCommit()) {
+                                message = "Manager approval required. No changes made."
+                                busy = false
+                                return@launch
+                            }
                             val result =
                                 withContext(Dispatchers.IO) {
                                     runCatching { restoreDocument(context, binding, games, chosen) }
@@ -1369,6 +1385,11 @@ internal fun SafeSaveScreen(
                                     onClick = {
                                         busy = true
                                         scope.launch {
+                                            if (!approveCommit()) {
+                                                message = "Manager approval required. No changes made."
+                                                busy = false
+                                                return@launch
+                                            }
                                             val deleted =
                                                 withContext(Dispatchers.IO) {
                                                     runCatching { UnassignedNativeSaves.delete(context, file) }

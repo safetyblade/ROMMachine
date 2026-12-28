@@ -45,6 +45,7 @@ void clearPendingSurface() { surfaces.clear(); }
 std::atomic<unsigned> requested_controller{1};
 std::atomic<unsigned> applied_controller{1};
 std::atomic<unsigned> screen_requests{0};
+std::atomic<unsigned> layout_registration{0}, layout_pulses{0};
 // 0 = unknown, 1 = TV, 2 = GamePad, 3 = both. Published only after real presentation.
 std::atomic<unsigned> presented_screens{0};
 std::atomic<uint64_t> foreground_title_id{0};
@@ -204,10 +205,15 @@ bool environment(unsigned command, void* data) {
             if (!data) return false;
             *static_cast<unsigned*>(data) = 2;
             return true;
+        case RETRO_ENVIRONMENT_SET_CORE_OPTIONS_V2_INTL:
         case RETRO_ENVIRONMENT_SET_CORE_OPTIONS_V2: {
             if (!data) return false;
-            const auto* options = static_cast<const retro_core_options_v2*>(data);
-            if (!options->definitions) return false;
+            // Cemu publishes the international wrapper even when local is null.
+            // Core option values and machine keys always come from the US table.
+            const auto* options = command == RETRO_ENVIRONMENT_SET_CORE_OPTIONS_V2_INTL
+                ? static_cast<const retro_core_options_v2_intl*>(data)->us
+                : static_cast<const retro_core_options_v2*>(data);
+            if (!options || !options->definitions) return false;
             for (const auto* opt = options->definitions; opt && opt->key; ++opt) {
                 if (opt->default_value) s->options[opt->key] = opt->default_value;
                 if (std::string(opt->key) == "cemu_internal_resolution" && requested_resolution.load() != 0) {
@@ -222,7 +228,14 @@ bool environment(unsigned command, void* data) {
                 }
             }
             s->options["cemu_gpu_api"] = "Vulkan";
+            // Cemu owns the composite viewport and maps full-canvas pointer
+            // coordinates into the DRC subrect. Keep controller ports unchanged.
+            s->options["cemu_number_of_screen_layouts"] = "3";
+            s->options["cemu_screen_layout1"] = "Default Screen";
+            s->options["cemu_screen_layout2"] = "GamePad Screen";
+            s->options["cemu_screen_layout3"] = "Side by Side";
             s->options["cemu_next_screen_layout_button"] = "Tab";
+            layout_registration.store(command);
             return true;
         }
         case RETRO_ENVIRONMENT_GET_VARIABLE: {
@@ -500,6 +513,7 @@ std::string run(ANativeWindow* window, const std::string& root,
                 presented_screens.store(0);
     foreground_title_id.store(0);
                 pointer_down.store(false);
+                layout_pulses.fetch_add(1);
                 tab_down.store(true);
             }
             while (bound_ports < requested_ports.load())
@@ -670,6 +684,8 @@ Java_com_swordfish_lemuroid_app_debug_WiiuVulkanRuntimeProbeActivity_nativePrepa
     renderer_ready.store(false);
     tab_down.store(false);
     screen_requests.store(0);
+    layout_registration.store(0);
+    layout_pulses.store(0);
     presented_screens.store(0);
     foreground_title_id.store(0);
 }
@@ -714,6 +730,8 @@ Java_com_swordfish_lemuroid_app_debug_WiiuVulkanRuntimeProbeActivity_nativeRepor
         "\ncontroller_device_requested=" + std::to_string(requested_controller.load()) +
         "\npresented_screens=" + std::to_string(presented_screens.load()) +
         "\nforeground_title_id=" + std::to_string(foreground_title_id.load()) +
+        "\nlayout_registration=" + std::to_string(layout_registration.load()) +
+        "\nlayout_pulses=" + std::to_string(layout_pulses.load()) +
         "\nscreen_switch_pending=" + std::to_string(screen_requests.load()) +
         "\ncontroller_device_pending=" + std::to_string(requested_controller.load()) +
         "\ncontroller_device_applied=" + std::to_string(applied_controller.load()) +

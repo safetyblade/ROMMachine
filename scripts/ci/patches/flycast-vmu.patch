@@ -1,0 +1,11 @@
+diff --git a/core/hw/maple/maple_devs.cpp b/core/hw/maple/maple_devs.cpp
+--- a/core/hw/maple/maple_devs.cpp
++++ b/core/hw/maple/maple_devs.cpp
+@@ -410 +410 @@
+-		if (std::fwrite(flash_data, sizeof(flash_data), 1, file) != 1) {
++		if (std::fwrite(flash_data, sizeof(flash_data), 1, file) != 1 || std::fflush(file) != 0) {
+@@ -707 +707,3 @@
+-									|| std::fwrite(&flash_data[write_adr], write_len, 1, file) != 1)
++									|| std::fwrite(&flash_data[write_adr], write_len, 1, file) != 1
++									// Make each VMU phase visible before acknowledging the guest write.
++									|| std::fflush(file) != 0)

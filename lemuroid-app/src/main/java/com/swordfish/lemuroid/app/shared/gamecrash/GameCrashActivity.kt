@@ -21,6 +21,7 @@ import com.swordfish.lemuroid.app.shared.game.engine.EngineSelectionPreferences
 import com.swordfish.lemuroid.app.shared.game.engine.NativeEngineRegistry
 import com.swordfish.lemuroid.app.shared.game.ps2next.Armsx2BiosRecovery
 import com.swordfish.lemuroid.app.shared.game.ps2next.Armsx2Storage
+import com.swordfish.lemuroid.app.shared.input.NativeDialogs
 import com.swordfish.lemuroid.app.shared.support.SupportActivity
 import com.swordfish.lemuroid.app.shared.support.SupportDesign
 import com.swordfish.lemuroid.app.shared.support.SupportReport
@@ -201,7 +202,7 @@ class GameCrashActivity : ComponentActivity() {
                         .setMessage("Saved progress may remain associated with the original engine.")
                         .setNegativeButton("Cancel", null)
                         .setPositiveButton(label) { _, _ -> reopen(ps2, alternative.id) }
-                        .show().also(SupportDesign::style)
+                        .show().also(SupportDesign::style).also(NativeDialogs::watch)
                 }
             }
         }
@@ -234,7 +235,7 @@ class GameCrashActivity : ComponentActivity() {
                     .setTitle("Advanced diagnostics")
                     .setMessage(report.await().first.text)
                     .setPositiveButton("Close", null)
-                    .show().also(SupportDesign::style)
+                    .show().also(SupportDesign::style).also(NativeDialogs::watch)
             }
         }
         findViewById<Button>(R.id.returnToShelf).setOnClickListener { returnToShelf() }

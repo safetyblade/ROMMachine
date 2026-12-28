@@ -215,7 +215,15 @@ internal fun CartlinkDirectoryPanel(
         )
         val matches = remember(entries, query) { CartlinkCommunityDirectory.search(entries, query) }
         if (!loaded) Text("Loading reviewed catalogue…")
-        if (loaded && matches.isEmpty()) Text("No reviewed plugins match.")
+        if (loaded && matches.isEmpty() && message.isEmpty()) {
+            Text(
+                if (entries.isEmpty()) {
+                    "No reviewed companions in this build. You can import a trusted pack instead."
+                } else {
+                    "No reviewed plugins match."
+                },
+            )
+        }
         for (entry in matches.take(30)) {
             val current = installed[entry.id]
             OutlinedButton(

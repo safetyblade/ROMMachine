@@ -76,7 +76,13 @@ internal object DualScreen {
     ): CoreVariable? {
         val option = options.firstOrNull { supports(it.key) } ?: return null
         val engine = DisplayEngineOptions.namespace(system, config)
-        val requested = selection(snapshot, system, engine, option.key)
+        val choice = selection(snapshot, system, engine, option.key)
+        val requested =
+            if (choice == "Auto" && com.swordfish.lemuroid.app.shared.input.AdaptiveControllers.clipped) {
+                "Side-by-side"
+            } else {
+                choice
+            }
         val explicit = option.values.firstOrNull { hybrid(it) && it == requested }
         val side = glass.sideBySide(option.key == "citra_layout_option", requested)
         val target = if (side) "Side-by-side" else "Stacked"

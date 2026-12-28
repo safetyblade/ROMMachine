@@ -1,0 +1,76 @@
+{
+  "patterns": [
+    {
+      "id": "c07-three-kingdoms-pattern",
+      "label": "Imperial scale clouds",
+      "source": "patterns/war-banner.svg",
+      "tileSize": 64
+    }
+  ],
+  "stamps": [
+    {
+      "id": "c07-three-kingdoms-stamp",
+      "label": "Imperial Seal",
+      "source": "engravings/imperial-seal.svg",
+      "viewBox": "0 0 24 24"
+    }
+  ],
+  "materialFinishes": [
+    {
+      "id": "c07-three-kingdoms-finish",
+      "label": "Jade lacquer and engraved bronze",
+      "baseColor": "#397856",
+      "gradient": [
+        {
+          "offset": 0,
+          "color": "#73A57B"
+        },
+        {
+          "offset": 0.5,
+          "color": "#397856"
+        },
+        {
+          "offset": 1,
+          "color": "#193C2B"
+        }
+      ],
+      "patternId": "c07-three-kingdoms-pattern",
+      "surfaceCharacter": "polished jade lacquer",
+      "gradientAngle": 38,
+      "edgeHighlight": "#D9B16C",
+      "edgeShadow": "#14251B",
+      "textureTreatment": "fine bronze engraving",
+      "patternOpacity": 0.12
+    }
+  ],
+  "playerProfileBanners": [
+    {
+      "id": "c07-three-kingdoms-profile",
+      "label": "Three Kingdoms",
+      "source": "profile-banners/three-kingdoms.svg",
+      "safeTextRect": [
+        12,
+        16,
+        158,
+        118
+      ],
+      "aspectRatio": "9:4",
+      "profileText": "#FFF5DB"
+    }
+  ],
+  "shelfSectionBanners": [
+    {
+      "id": "c07-three-kingdoms-shelf",
+      "label": "Three Kingdoms",
+      "source": "shelf-banners/three-kingdoms.svg",
+      "safeTextRect": [
+        12,
+        12,
+        164,
+        70
+      ],
+      "aspectRatio": "15:4",
+      "sectionText": "#FFF5DB"
+    }
+  ]
+}

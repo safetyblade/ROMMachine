@@ -23,6 +23,18 @@ interface DataFileDao {
     @Query("SELECT * FROM datafiles WHERE lastIndexedAt < :lastIndexedAt")
     fun selectByLastIndexedAtLessThan(lastIndexedAt: Long): List<DataFile>
 
+    // Member fragments distinguish library rows, never ownership of the containing file.
+    @Query(
+        "SELECT EXISTS(SELECT 1 FROM games WHERE id != :gameId " +
+            "AND substr(fileUri,1,instr(fileUri || '#','#')-1) = :source " +
+            "UNION ALL SELECT 1 FROM datafiles WHERE gameId != :gameId " +
+            "AND substr(fileUri,1,instr(fileUri || '#','#')-1) = :source)",
+    )
+    fun anotherOwner(
+        source: String,
+        gameId: Int,
+    ): Boolean
+
     @Insert
     fun insert(dataFile: DataFile)
 

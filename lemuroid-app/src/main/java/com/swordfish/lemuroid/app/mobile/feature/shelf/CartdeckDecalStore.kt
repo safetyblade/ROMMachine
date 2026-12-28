@@ -51,55 +51,66 @@ internal class CartdeckDecalStore(private val context: Context) {
                     }
                     output.toByteArray()
                 } ?: error("Could not open selected image")
-            require(isSupportedImage(bytes)) { "Use a PNG, WebP or JPEG image" }
-            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-            require(
-                bounds.outWidth > 0 && bounds.outHeight > 0 &&
-                    bounds.outWidth <= MAX_DECODE_DIMENSION &&
-                    bounds.outHeight <= MAX_DECODE_DIMENSION &&
-                    bounds.outWidth.toLong() * bounds.outHeight <= MAX_DECODE_PIXELS,
-            ) { "Image dimensions are unsupported" }
-            // Android's default inSampleSize is zero, which is invalid as a
-            // divisor on Robolectric and some decoding implementations.
-            val options = BitmapFactory.Options().apply { inSampleSize = 1 }
-            while (
-                bounds.outWidth / options.inSampleSize > MAX_OUTPUT_DIMENSION ||
-                bounds.outHeight / options.inSampleSize > MAX_OUTPUT_DIMENSION
-            ) {
-                options.inSampleSize *= 2
-            }
-            val decoded =
-                BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
-                    ?: error("Image could not be decoded")
-            try {
-                val normalized = ByteArrayOutputStream()
-                require(decoded.compress(Bitmap.CompressFormat.PNG, 100, normalized)) { "Image encoding failed" }
-                val payload = normalized.toByteArray()
-                require(payload.size <= MAX_IMPORT_BYTES) { "The processed image is too large" }
-                val currentBytes =
-                    (folder.listFiles()?.sumOf { it.length() } ?: 0L) +
-                        (pending.listFiles()?.sumOf { it.length() } ?: 0L)
-                require(currentBytes + payload.size <= 64L * 1024 * 1024) {
-                    "CARTDECK personal artwork storage is full"
-                }
-                val id = UUID.randomUUID().toString()
-                val file = pendingFile(id)
-                require(pending.isDirectory || pending.mkdirs()) { "Could not create decal staging storage" }
-                val atomic = AtomicFile(file)
-                val output = atomic.startWrite()
-                try {
-                    output.write(payload)
-                    atomic.finishWrite(output)
-                } catch (error: Throwable) {
-                    atomic.failWrite(output)
-                    throw error
-                }
-                id
-            } finally {
-                decoded.recycle()
-            }
+            stageImage(bytes)
         }
+
+    fun portableImage(id: String): ByteArray {
+        val file = assetFile(id).takeIf { it.isFile } ?: pendingFile(id)
+        require(file.length() in 1..MAX_IMPORT_BYTES.toLong()) { "Choose an available decal before exporting." }
+        return file.readBytes()
+    }
+
+    internal fun stageImage(bytes: ByteArray): String {
+        require(bytes.size in 8..MAX_IMPORT_BYTES)
+        require(isSupportedImage(bytes)) { "Use a PNG, WebP or JPEG image" }
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        require(
+            bounds.outWidth > 0 && bounds.outHeight > 0 &&
+                bounds.outWidth <= MAX_DECODE_DIMENSION &&
+                bounds.outHeight <= MAX_DECODE_DIMENSION &&
+                bounds.outWidth.toLong() * bounds.outHeight <= MAX_DECODE_PIXELS,
+        ) { "Image dimensions are unsupported" }
+        // Android's default inSampleSize is zero, which is invalid as a
+        // divisor on Robolectric and some decoding implementations.
+        val options = BitmapFactory.Options().apply { inSampleSize = 1 }
+        while (
+            bounds.outWidth / options.inSampleSize > MAX_OUTPUT_DIMENSION ||
+            bounds.outHeight / options.inSampleSize > MAX_OUTPUT_DIMENSION
+        ) {
+            options.inSampleSize *= 2
+        }
+        val decoded =
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, options)
+                ?: error("Image could not be decoded")
+        return try {
+            val normalized = ByteArrayOutputStream()
+            require(decoded.compress(Bitmap.CompressFormat.PNG, 100, normalized)) { "Image encoding failed" }
+            val payload = normalized.toByteArray()
+            require(payload.size <= MAX_IMPORT_BYTES) { "The processed image is too large" }
+            val currentBytes =
+                (folder.listFiles()?.sumOf { it.length() } ?: 0L) +
+                    (pending.listFiles()?.sumOf { it.length() } ?: 0L)
+            require(currentBytes + payload.size <= 64L * 1024 * 1024) {
+                "CARTDECK personal artwork storage is full"
+            }
+            val id = UUID.randomUUID().toString()
+            val file = pendingFile(id)
+            require(pending.isDirectory || pending.mkdirs()) { "Could not create decal staging storage" }
+            val atomic = AtomicFile(file)
+            val output = atomic.startWrite()
+            try {
+                output.write(payload)
+                atomic.finishWrite(output)
+            } catch (error: Throwable) {
+                atomic.failWrite(output)
+                throw error
+            }
+            id
+        } finally {
+            decoded.recycle()
+        }
+    }
 
     suspend fun readImage(id: String): ImageBitmap? =
         withContext(Dispatchers.IO) {

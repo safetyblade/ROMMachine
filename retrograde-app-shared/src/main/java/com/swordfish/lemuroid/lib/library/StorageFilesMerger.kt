@@ -17,7 +17,7 @@ object StorageFilesMerger {
                 .toMutableMap()
 
         mergeGdiFiles(allFiles, storageProvider)
-        mergeBinCueFiles(allFiles, storageProvider)
+        mergeBinCueFiles(allFiles, storageProvider, files)
         mergeM3UPlaylists(allFiles, storageProvider)
         removeInvalidM3UPlaylists(allFiles, storageProvider)
 
@@ -130,8 +130,9 @@ object StorageFilesMerger {
     private fun mergeBinCueFiles(
         allFiles: MutableMap<BaseStorageFile, List<BaseStorageFile>>,
         storageProvider: StorageProvider,
+        originals: List<BaseStorageFile>,
     ) {
-        val originals = allFiles.keys.toList()
+        // GDI grouping may already have consumed a track shared by a second descriptor.
         for (cue in originals.filter { it.extension.equals("cue", true) }) {
             val requested = cueFileNames(storageProvider, cue) ?: continue
             // Like GDI, present tracks remain subordinate even when a member is missing.

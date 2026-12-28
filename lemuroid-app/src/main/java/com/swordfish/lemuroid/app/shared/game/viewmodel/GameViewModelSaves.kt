@@ -7,6 +7,8 @@ import com.swordfish.lemuroid.app.shared.game.GameSessionCheckpoint
 import com.swordfish.lemuroid.app.shared.game.PS2LaunchJournal
 import com.swordfish.lemuroid.common.graphics.GraphicsUtils
 import com.swordfish.lemuroid.common.graphics.takeScreenshot
+import com.swordfish.lemuroid.lib.game.rii.Riivolution
+import com.swordfish.lemuroid.lib.game.rii.WiiResumeRecovery
 import com.swordfish.lemuroid.lib.library.CoreID
 import com.swordfish.lemuroid.lib.library.GameSystem
 import com.swordfish.lemuroid.lib.library.SystemCoreConfig
@@ -21,6 +23,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import timber.log.Timber
+import java.io.File
 import kotlin.math.roundToInt
 
 class GameViewModelSaves(
@@ -37,6 +40,8 @@ class GameViewModelSaves(
     private val onStateRestored: () -> Unit,
 ) {
     private var currentQuickSave: SaveState? = null
+
+    @Volatile private var protectAutoState = false
 
     data class SaveSnapshot(
         val sram: ByteArray,
@@ -100,7 +105,14 @@ class GameViewModelSaves(
     suspend fun captureSaveSnapshot(useEmulationThread: Boolean): SaveSnapshot? {
         val retroGameView = retroGameView.retroGameView ?: return null
         val sramState = retroGameView.serializeSRAM(useEmulationThread)
-        val autoSaveState = if (isAutoSaveEnabled()) getCurrentSaveState(useEmulationThread) else null
+        val autoSaveState =
+            if (!protectAutoState && isAutoSaveEnabled()) {
+                getCurrentSaveState(
+                    useEmulationThread,
+                )
+            } else {
+                null
+            }
         return SaveSnapshot(sramState, autoSaveState)
     }
 
@@ -125,6 +137,7 @@ class GameViewModelSaves(
         snapshot.autoSave?.let {
             try {
                 statesManager.setAutoSave(game, systemCoreConfig.coreID, it, systemCoreConfig.stateNamespace)
+                retroGameView.recordProjection()
                 recordSave("WRITE_COMPLETED", "AUTO_STATE")
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
@@ -136,14 +149,43 @@ class GameViewModelSaves(
     }
 
     // On some cores unserialize fails with no reason. So we need to try multiple times.
-    suspend fun restoreAutoSaveAsync(saveState: SaveState) {
+    suspend fun restoreAutoSaveAsync(
+        saveState: SaveState,
+        saveRoot: File,
+        systemRoot: File,
+    ) {
         // PPSSPP and Mupen64 initialize some state while rendering the first frame, so we have to wait before restoring
         // the autosave. Do not change thread here. Stick to the GL one to avoid issues with PPSSPP.
         if (!isAutoSaveEnabled()) return
 
         try {
             retroGameView.waitGLEvent<GLRetroView.GLRetroEvents.FrameRendered>()
-            restoreQuickSave(saveState)
+            val flycast = systemCoreConfig.coreID == CoreID.FLYCAST_MODERN
+            if (flycast) {
+                protectAutoState = true
+                val conflict =
+                    withContext(Dispatchers.IO) {
+                        FlycastVmuReceipt.conflict(saveRoot, systemRoot, saveState.state)
+                    }
+                if (conflict != null) {
+                    retroGameView.recordResume("cold-$conflict")
+                    withContext(Dispatchers.IO) {
+                        statesManager.preserveFlycastResume(game, systemCoreConfig.stateNamespace)
+                    }
+                    protectAutoState = false
+                    sideEffects.showToast(appContext.getString(R.string.game_flycast_resume_preserved))
+                    return
+                }
+            }
+            val modified = Riivolution.installed(game)
+            if (modified) protectAutoState = true
+            val restored = restoreQuickSave(saveState)
+            if (modified) {
+                protectAutoState = !restored
+                retroGameView.recordResume(if (restored) "auto-restored" else "auto-rejected")
+            }
+            if (flycast && restored) protectAutoState = false
+            if (flycast) retroGameView.recordResume(if (restored) "auto-restored" else "auto-rejected")
         } catch (e: Throwable) {
             Timber.e(e, "Error while loading auto-save")
         }
@@ -164,7 +206,11 @@ class GameViewModelSaves(
     }
 
     private suspend fun isAutoSaveEnabled(): Boolean {
-        return systemCoreConfig.statesSupported && settingsManager.autoSave()
+        if (!systemCoreConfig.statesSupported || !settingsManager.autoSave()) return false
+        return !Riivolution.installed(game) ||
+            !withContext(Dispatchers.IO) {
+                WiiResumeRecovery.coldOnly(appContext.noBackupFilesDir, game.cartridgeId)
+            }
     }
 
     private suspend fun takeScreenshotPreview(index: Int) {
@@ -183,13 +229,12 @@ class GameViewModelSaves(
     }
 
     // Now that we wait for the first rendered frame this is probably no longer needed, but we'll keep it just to be sure
-    private suspend fun restoreQuickSave(saveState: SaveState) {
-        var times = 10
-
-        while (!loadSaveState(saveState) && times > 0) {
+    private suspend fun restoreQuickSave(saveState: SaveState): Boolean {
+        repeat(10) {
+            if (loadSaveState(saveState)) return true
             delay(200)
-            times--
         }
+        return loadSaveState(saveState)
     }
 
     private fun loadSaveState(saveState: SaveState): Boolean {
@@ -207,7 +252,10 @@ class GameViewModelSaves(
         }
 
         val restored = retroGameView.unserializeState(saveState.state)
-        if (restored && systemCoreConfig.coreID == CoreID.DOLPHIN_MODERN) onStateRestored()
+        if (restored && systemCoreConfig.coreID == CoreID.DOLPHIN_MODERN) {
+            this.retroGameView.submitProjection(retroGameView)
+            onStateRestored()
+        }
         return restored
     }
 

@@ -56,6 +56,8 @@ jobs:
             :lemuroid-app:processFreeBundleDebugMainManifest \
             :lemuroid-app:mergeFreeBundleDebugResources \
             "-PcartdeckVitaHostDir=$PWD/upstream" \
+            "-Dorg.gradle.jvmargs=-Xmx3072m -XX:+HeapDumpOnOutOfMemoryError -Dfile.encoding=UTF-8" \
+            -Pkotlin.compiler.execution.strategy=in-process \
             --no-daemon --no-configuration-cache --max-workers=2
       - name: Retain compile evidence only (no standalone APK)
         if: always()

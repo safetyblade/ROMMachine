@@ -50,7 +50,18 @@ class CartdeckScreenPolicyTest {
     }
 
     @Test
-    fun dsIsUnavailableOnlyInTvOrLandscapeWhilePortraitRemainsPlayable() {
+    fun dsLandscapeUsesTheSameLaunchGateForBothCores() {
+        for (screen in CartdeckScreenClass.entries) {
+            assertEquals(
+                if (screen == CartdeckScreenClass.TELEVISION) {
+                    CartdeckScreenEligibility.REQUIRES_PORTRAIT_DUAL_SCREEN
+                } else {
+                    CartdeckScreenEligibility.AVAILABLE
+                },
+                CartdeckScreenPolicy.eligibility(SystemID.NDS, screen, true),
+            )
+        }
+
         val dual = listOf(SystemID.NDS, SystemID.NINTENDO_3DS)
         for (system in dual) {
             assertEquals(
@@ -58,7 +69,11 @@ class CartdeckScreenPolicyTest {
                 CartdeckScreenPolicy.eligibility(system, CartdeckScreenClass.TELEVISION, landscape = false),
             )
             assertEquals(
-                CartdeckScreenEligibility.REQUIRES_PORTRAIT_DUAL_SCREEN,
+                if (system == SystemID.NDS) {
+                    CartdeckScreenEligibility.AVAILABLE
+                } else {
+                    CartdeckScreenEligibility.REQUIRES_PORTRAIT_DUAL_SCREEN
+                },
                 CartdeckScreenPolicy.eligibility(system, CartdeckScreenClass.TABLET, landscape = true),
             )
             assertEquals(

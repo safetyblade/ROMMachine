@@ -29,6 +29,9 @@ data class LibretroReportSession(
     val audioPerformance: String? = null,
     val launchEvidence: String? = null,
     val controllerEvidence: String? = null,
+    val geometryEvidence: String? = null,
+    val displayEvidence: String? = null,
+    val patchEvidence: String? = null,
 ) : Serializable
 
 object LibretroEngineReport {
@@ -172,6 +175,12 @@ object LibretroEngineReport {
             appendLine("android_sdk=$androidSdk")
             appendLine("device=${safeField(device)}")
             appendLine("media_format=${safeField(mediaFormat)}")
+            session?.geometryEvidence?.split('|', limit = 5)?.forEachIndexed { index, field ->
+                val name = if (index == 0) "geometry" else "dolphin_timing_$index"
+                appendLine("$name=${safeField(field)}")
+            }
+            session?.displayEvidence?.let { appendLine("display=${safeField(it)}") }
+            session?.patchEvidence?.let { appendLine("widescreen_patch=${safeField(it)}") }
             session?.controllerEvidence?.let { appendLine("controllers=${safeField(it)}") }
             session?.launchEvidence?.let { appendLine("launch_events=${safeField(it)}") }
             appendLine("media_route=${safeField(session?.mediaRoute)}")

@@ -77,7 +77,7 @@ internal object CartlinkRegistry {
     val pokedeck =
         CartlinkCompanionSpec(
             id = POKEDECK_ID,
-            displayName = "PokeDeck",
+            displayName = "PokeDesk",
             summary = "Type match-ups, base stats, movesets, evolution paths and regional Pokédex reference.",
             iconRes = R.drawable.cartdeck_brand_cartlink,
             trustedOrigin = "https://pokecartdex.vercel.app/",

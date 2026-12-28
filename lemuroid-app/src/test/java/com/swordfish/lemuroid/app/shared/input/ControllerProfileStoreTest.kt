@@ -67,4 +67,42 @@ class ControllerProfileStoreTest {
         }
         assertTrue(runCatching { store.read("device", "") }.isFailure)
     }
+
+    @Test fun offlineControllerInventoryAndScopedDefaultsSurviveReopening() {
+        val context = org.robolectric.RuntimeEnvironment.getApplication()
+        val pad = SavedPad("pad1", "Twin", ControllerHardwareProfile.Family.XBOX, mapOf(96 to 96))
+        SavedPads(context).apply {
+            remember(pad)
+            remember(pad.copy(descriptor = "pad2"))
+        }
+        assertEquals(2, SavedPads(context).all().count { it.name == "Twin" })
+        val root = temporary.newFolder()
+        val store = ControllerProfileStore(root)
+        val console = MappingDestination.key("one", "gc", null)
+        val game = MappingDestination.key("one", "gc", "game")
+        store.save("pad1", console, ControllerProfileStore.Profile(buttons = mapOf(96 to 97)))
+        val reopened = ControllerProfileStore(root)
+        assertEquals(97, reopened.read("pad1", game).buttons?.get(96))
+        assertFalse(reopened.hasOverride("pad2", console))
+        assertFalse(reopened.hasOverride("pad1", MappingDestination.key("two", "gc", null)))
+        assertFalse(reopened.hasOverride("pad1", MappingDestination.key("one", "xbox", null)))
+    }
+
+    @Test fun mountSurvivesReopeningAndMappingChangesWithoutChangingSavedButtons() {
+        val root = temporary.newFolder()
+        val store = ControllerProfileStore(root)
+        val old = ControllerProfileStore.Profile(buttons = mapOf(96 to 97), playerPort = 2, menuKeys = setOf(106, 107))
+        store.save("device", null, old)
+        val mount = PhysicalAssignment("pocket-1", "Pocket", visiblePercent = 54, cardinal = true)
+        store.updateMount("device", mount)
+        val reopened = ControllerProfileStore(root)
+        assertEquals(old.copy(mount = mount), reopened.read("device"))
+        reopened.save("device", null, old.copy(deadzone = 0.2f))
+        assertEquals(mount, store.read("device").mount)
+        assertTrue(runCatching { store.updateMount("device", mount.copy(visiblePercent = -1)) }.isFailure)
+        assertEquals(mount, store.read("device").mount)
+        store.resetMappings()
+        assertEquals(mount, store.read("device").mount)
+        assertEquals(2, store.read("device").playerPort)
+    }
 }

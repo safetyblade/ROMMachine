@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
@@ -66,6 +65,7 @@ import com.swordfish.lemuroid.app.shared.filemanager.SafFileStore
 import com.swordfish.lemuroid.app.shared.filemanager.StorageCategoryId
 import com.swordfish.lemuroid.app.shared.filemanager.StorageKind
 import com.swordfish.lemuroid.app.shared.filemanager.StorageLocation
+import com.swordfish.lemuroid.app.shared.input.AlertDialog
 import com.swordfish.lemuroid.app.shared.library.CartridgeFileAssociation
 import com.swordfish.lemuroid.app.shared.library.LibraryIndexWork
 import com.swordfish.lemuroid.app.shared.screen.ConfirmationDialog
@@ -118,6 +118,7 @@ fun FileManagerDestination(
     onLaunchGame: ((Game, Boolean) -> Unit)? = null,
 ) {
     val context = LocalContext.current
+    val approveCommit = com.swordfish.lemuroid.app.mobile.feature.product.LocalSaveCommit.current
     if (!LegacySafeSaveAccess.permitted(context)) {
         com.swordfish.lemuroid.app.mobile.feature.product.CartdeckSafeSaveTheme {
             androidx.compose.material3.Surface(
@@ -426,6 +427,18 @@ fun FileManagerDestination(
         val token = CancellationToken()
         cancellation = token
         scope.launch {
+            val protected =
+                when (request) {
+                    is FileOperationRequest.Copy -> request.conflictPolicy == ConflictPolicy.REPLACE
+                    is FileOperationRequest.Import -> request.conflictPolicy == ConflictPolicy.REPLACE
+                    is FileOperationRequest.CreateFolder -> false
+                    else -> true
+                }
+            if (protected && !approveCommit()) {
+                saveMessage = "Manager approval required. No changes made."
+                cancellation = null
+                return@launch
+            }
             val result =
                 withContext(Dispatchers.IO) {
                     runCatching {
@@ -557,6 +570,11 @@ fun FileManagerDestination(
                         cleaningCache = true
                         cleanupNotice = null
                         scope.launch {
+                            if (!approveCommit()) {
+                                cleanupNotice = "Manager approval required. No changes made."
+                                cleaningCache = false
+                                return@launch
+                            }
                             val result =
                                 withContext(Dispatchers.IO) {
                                     com.swordfish.lemuroid.app.shared.filemanager.StorageManagementInventory
@@ -814,6 +832,11 @@ fun FileManagerDestination(
                         relocationTarget = null
                         recoveryBusy = true
                         scope.launch {
+                            if (remove && !approveCommit()) {
+                                saveMessage = "Manager approval required. No changes made."
+                                recoveryBusy = false
+                                return@launch
+                            }
                             val result = runCatching { association.relocate(game.cartridgeId, store, target, remove) }
                             saveMessage = result.getOrElse { it.message ?: "Relocation refused" }
                             recoveryBusy = false
@@ -842,6 +865,11 @@ fun FileManagerDestination(
                     recoveryCandidate = null
                     recoveryBusy = true
                     scope.launch {
+                        if (!approveCommit()) {
+                            saveMessage = "Manager approval required. No changes made."
+                            recoveryBusy = false
+                            return@launch
+                        }
                         val result =
                             withContext(Dispatchers.IO) {
                                 runCatching {
@@ -1081,6 +1109,8 @@ private fun storageCategoryColor(category: StorageCategoryId): androidx.compose.
         StorageCategoryId.ARTWORK_AND_IMAGES -> androidx.compose.ui.graphics.Color(0xFFE39BB5) // Dusty rose
         StorageCategoryId.STAGED_ROM_COPIES -> androidx.compose.ui.graphics.Color(0xFFF0B86E) // Reclaimable ochre
         StorageCategoryId.APP_CACHE -> androidx.compose.ui.graphics.Color(0xFFD9946C) // Warm terracotta
+        StorageCategoryId.INSTALLATIONS -> androidx.compose.ui.graphics.Color(0xFF75C2C2)
+        StorageCategoryId.SHARED_AND_OTHER -> androidx.compose.ui.graphics.Color(0xFF92A0B0)
         StorageCategoryId.TEMP_AND_INTERRUPTED -> androidx.compose.ui.graphics.Color(0xFFB5A9C4) // Muted lavender
     }
 

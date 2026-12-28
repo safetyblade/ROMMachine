@@ -1,5 +1,4 @@
 package com.swordfish.lemuroid.app.debug
-
 import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -71,6 +70,7 @@ import com.swordfish.lemuroid.app.shared.game.wiiu.WiiuViewport
 import com.swordfish.lemuroid.app.shared.game.xbox.XboxEngineStore
 import com.swordfish.lemuroid.app.shared.game.xbox.XboxPadState
 import com.swordfish.lemuroid.app.shared.game.xbox360.Xbox360Pad
+import com.swordfish.lemuroid.app.shared.input.AdaptiveGuest
 import com.swordfish.lemuroid.app.shared.input.ControllerMenuEdge
 import com.swordfish.lemuroid.app.shared.input.GameplayControllerPresence
 import com.swordfish.lemuroid.app.shared.input.handle
@@ -90,7 +90,9 @@ import java.io.File
 import java.io.FileOutputStream
 
 /** Opt-in in-app Cemu host. The ordinary APK cannot select or launch this debug process. */
-class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callback {
+class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callback, AdaptiveGuest {
+    override val guestOwnsDirections: Boolean get() = !menuOpen
+    private val companionState = com.swordfish.lemuroid.app.mobile.feature.main.CompanionState()
     private val gameplayCapture by lazy {
         GameplayCapture(
             this,
@@ -144,6 +146,7 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
     private val reportCheckpoint = NativeReportCheckpoint()
     private var gamePadPointerId: Int? = null
     private var appliedControllerDevice: Int? = null
+    private var screenSelection by mutableStateOf(WiiuScreenSelection())
     private var presentedScreens by mutableStateOf(0)
     private val touch = XboxPadState()
     private val pivotGate =
@@ -305,7 +308,8 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
         renderSurface = SurfaceView(this).also { it.holder.addCallback(this) }
         renderSurface.setOnTouchListener { view, event ->
             if (!loaded || !started || !hostForeground || menuOpen || leaving ||
-                proController || appliedControllerDevice != 1 || presentedScreens and 2 == 0
+                screenSelection.target != 0 || proController ||
+                appliedControllerDevice != 1 || presentedScreens and 2 == 0
             ) {
                 return@setOnTouchListener false
             }
@@ -353,41 +357,62 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
                         ),
                     ) {
                         Box(Modifier.fillMaxSize()) {
-                            XboxGameControls(
-                                ::touchInput,
-                                settings,
-                                TouchControllerID.WII_CLASSIC,
-                                pivotSystem = SystemID.WII_U,
-                                pivotGate = pivotGate,
-                                onTogglePivotHold = { code ->
-                                    if (loaded && started && !menuOpen && hostForeground && !leaving) {
-                                        pivotGate.toggleHold(code)
-                                    }
-                                },
-                                physicalControllerConnected = physicalConnected,
-                                presentationAspect =
-                                frameAspect,
-                                game = game,
-                                canUseGrip = { loaded && started && !menuOpen && hostForeground && !leaving },
-                                onGripMenu = ::openMenu,
-                                wiiuPro = proController,
-                                nativeMotionArc = motionArc,
-                                nativeMotionArcHost = MotionArcCapabilityRegistry.cemuHost(proController),
-                            ) { viewport ->
-                                viewportAudit.request(viewport.width(), viewport.height())
-                                if (viewport.width() > 0 && viewport.height() > 0) {
-                                    val old = renderSurface.layoutParams as FrameLayout.LayoutParams
-                                    if (old.width != viewport.width() || old.height != viewport.height() ||
-                                        old.leftMargin != viewport.left || old.topMargin != viewport.top
-                                    ) {
-                                        clearGamePadPointer()
-                                        renderSurface.layoutParams =
-                                            FrameLayout.LayoutParams(viewport.width(), viewport.height()).apply {
-                                                leftMargin = viewport.left
-                                                topMargin = viewport.top
-                                            }
+                            val play: @androidx.compose.runtime.Composable () -> Unit = {
+                                XboxGameControls(
+                                    ::touchInput,
+                                    settings,
+                                    TouchControllerID.WII_CLASSIC,
+                                    pivotSystem = SystemID.WII_U,
+                                    pivotGate = pivotGate,
+                                    onTogglePivotHold = { code ->
+                                        if (loaded && started && !menuOpen && hostForeground && !leaving) {
+                                            pivotGate.toggleHold(code)
+                                        }
+                                    },
+                                    physicalControllerConnected = physicalConnected,
+                                    presentationAspect =
+                                    frameAspect,
+                                    game = game,
+                                    canUseGrip = { loaded && started && !menuOpen && hostForeground && !leaving },
+                                    onGripMenu = ::openMenu,
+                                    wiiuPro = proController,
+                                    nativeMotionArc = motionArc,
+                                    nativeMotionArcHost = MotionArcCapabilityRegistry.cemuHost(proController),
+                                ) { viewport ->
+                                    viewportAudit.request(viewport.width(), viewport.height())
+                                    if (viewport.width() > 0 && viewport.height() > 0) {
+                                        val old = renderSurface.layoutParams as FrameLayout.LayoutParams
+                                        if (old.width != viewport.width() || old.height != viewport.height() ||
+                                            old.leftMargin != viewport.left || old.topMargin != viewport.top
+                                        ) {
+                                            clearGamePadPointer()
+                                            renderSurface.layoutParams =
+                                                FrameLayout.LayoutParams(viewport.width(), viewport.height()).apply {
+                                                    leftMargin = viewport.left
+                                                    topMargin = viewport.top
+                                                }
+                                        }
                                     }
                                 }
+                            }
+                            val current = game
+                            if (current == null) {
+                                play()
+                            } else {
+                                com.swordfish.lemuroid.app.mobile.feature.main.ReferenceOverlay(
+                                    current,
+                                    companionState,
+                                    enabled =
+                                        com.swordfish.lemuroid.app.mobile.feature.main.eligible(
+                                            this@WiiuVulkanRuntimeProbeActivity,
+                                            current,
+                                        ),
+                                    play = play,
+                                    open = {
+                                        companionState.consult = true
+                                        openMenu()
+                                    },
+                                )
                             }
                             if (!menuOpen && showLoadingScreen && !failed) {
                                 CartdeckLoadingScreen(message, title = game?.displayName(), onCancel = {
@@ -396,6 +421,38 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
                             }
                             if (menuOpen) {
                                 XboxGameMenu(
+                                    screenOptions = {
+                                        androidx.compose.material3.Text("Current output · ${presentedScreenLabel()}")
+                                        if (screenSelection.unavailable) {
+                                            androidx.compose.material3.Text(
+                                                "Screen switch unavailable. Retry after gameplay resumes.",
+                                            )
+                                        } else if (screenSelection.target != 0) {
+                                            androidx.compose.material3.Text("Pending · resume to apply")
+                                        }
+                                        for ((index, label) in listOf(
+                                            "TV screen",
+                                            "GamePad screen",
+                                            "Both screens",
+                                        ).withIndex()) {
+                                            val mask = index + 1
+                                            val status =
+                                                when (mask) {
+                                                    screenSelection.target -> " · requested"
+                                                    presentedScreens -> " · applied"
+                                                    else -> ""
+                                                }
+                                            GameMenuLink(label + status) {
+                                                clearGamePadPointer()
+                                                screenSelection = WiiuScreenSelection(mask)
+                                            }
+                                        }
+                                    },
+                                    openCompanion = companionState.consult,
+                                    onPin = {
+                                        companionState.reference = it
+                                        companionState.hidden = false
+                                    },
                                     game = game,
                                     title = game?.displayName() ?: "Wii U",
                                     engineInfo = selection?.id ?: "Engine unavailable",
@@ -440,11 +497,6 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
                                                 "Resume uses in-game saves; save states are unavailable."
                                         },
                                 ) {
-                                    GameMenuLink(
-                                        "Screen: ${presentedScreenLabel()} · switch on resume",
-                                    ) {
-                                        switchScreen()
-                                    }
                                     val controllerLabel =
                                         if (proController) "Pro Controller" else "GamePad"
                                     GameMenuLink("Controller: $controllerLabel (next frame)") {
@@ -574,6 +626,27 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
                             clearGamePadPointer()
                             presentedScreens = screens
                         }
+                        if (screenSelection.target != 0 && !menuOpen && loaded && started && hostForeground) {
+                            val settled = report.contains("screen_switch_pending=0")
+                            screenSelection =
+                                screenSelection.observe(if (settled) screens else 0) {
+                                    clearGamePadPointer()
+                                    nativeToggleScreen()
+                                }
+                            if (screenSelection.target == 0) {
+                                val feedback =
+                                    if (screenSelection.unavailable) {
+                                        "Screen switch unavailable · ${presentedScreenLabel()}"
+                                    } else {
+                                        "Applied · ${presentedScreenLabel()}"
+                                    }
+                                android.widget.Toast.makeText(
+                                    this@WiiuVulkanRuntimeProbeActivity,
+                                    feedback,
+                                    android.widget.Toast.LENGTH_SHORT,
+                                ).show()
+                            }
+                        }
                         if (appliedControllerDevice != applied) {
                             clearGamePadPointer()
                             appliedControllerDevice = applied
@@ -689,7 +762,7 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
                     delay(
                         if (showLoadingScreen) {
                             50
-                        } else if (presentedScreens == 0) {
+                        } else if (presentedScreens == 0 || (!menuOpen && screenSelection.target != 0)) {
                             100
                         } else {
                             1000
@@ -830,7 +903,7 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
                     if (event.id == KeyEvent.KEYCODE_BUTTON_MODE) {
                         if (!event.pressed) openMenu()
                     } else if (event.id == StandaloneGripArcLayout.WIIU_SCREEN_ACTION) {
-                        if (!event.pressed && !proController) switchScreen()
+                        if (!event.pressed) switchScreen()
                     } else if (!pivotGate.setSource(event.id, "native-touch", event.pressed)) {
                         touch.key(WiiuPad.touchKey(event.id), event.pressed)
                         // A batch may contain both edges of a short tap.
@@ -899,6 +972,7 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
 
     private fun switchScreen() {
         clearGamePadPointer()
+        screenSelection = WiiuScreenSelection()
         presentedScreens = 0
         if (loaded && started) nativeToggleScreen()
     }
@@ -957,6 +1031,7 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
     }
 
     private fun closeMenu() {
+        companionState.consult = false
         physicalMapping.discard()
         if (!menuOpen || failed || leaving) return
         menuOpen = false
@@ -971,6 +1046,7 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
             lifecycleScope,
             TouchControllerID.WII_CLASSIC,
             cartridge = game?.cartridgeId,
+            console = game?.systemId,
             portCapacity = 4,
         ) { device ->
             presence.port(device.id)?.takeIf {
@@ -1058,6 +1134,7 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
     }
 
     override fun surfaceDestroyed(holder: SurfaceHolder) {
+        screenSelection = WiiuScreenSelection()
         presentedScreens = 0
         viewportAudit.observe(0, 0)
         releaseInput()

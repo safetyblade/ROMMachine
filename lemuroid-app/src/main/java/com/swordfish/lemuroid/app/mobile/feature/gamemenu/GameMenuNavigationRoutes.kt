@@ -29,6 +29,8 @@ enum class GameMenuRoute(
         titleId = R.string.game_menu_title,
         parent = null,
     ),
+    GRAPHICS("graphics", R.string.title_settings, HOME),
+    APPEARANCE("appearance", R.string.title_settings, HOME),
     DISPLAY("display", R.string.title_settings, HOME),
     AUDIO("audio", R.string.title_settings, HOME),
     STATES("states", R.string.game_menu_title, HOME),

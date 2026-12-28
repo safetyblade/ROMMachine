@@ -8,12 +8,17 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.NavigationBar
@@ -29,10 +34,14 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.navigation.NavHostController
 import com.swordfish.lemuroid.R
+import com.swordfish.lemuroid.app.mobile.feature.shelf.LocalShelfAppearance
 import com.swordfish.lemuroid.app.mobile.feature.shelf.LocalShelfMaterials
+import com.swordfish.lemuroid.app.mobile.feature.shelf.navigationLift
+import com.swordfish.lemuroid.app.mobile.feature.shelf.panelColour
+import com.swordfish.lemuroid.app.mobile.shared.compose.ui.ProductType
+import com.swordfish.lemuroid.app.shared.input.AdaptiveControllers
 
 /** Editing replaces the library's navigation dock; non-Home routes never inherit it. */
 internal fun showShelfEditDock(
@@ -60,8 +69,14 @@ fun MainNavigationBar(
         exit = shrinkVertically(),
     ) {
         val materials = LocalShelfMaterials.current
+        val dock =
+            if (currentRoute == MainRoute.CARTLINK) {
+                materials.shelfBackboard
+            } else {
+                LocalShelfAppearance.current.panelColour("appDock", materials.shelfBackboard, materials.sectionText)
+            }
         Column(
-            modifier = Modifier.fillMaxWidth().background(materials.shelfBackboard),
+            modifier = Modifier.fillMaxWidth().background(dock),
         ) {
             // A continuous manufactured lip, shared by browsing and arranging.
             Box(
@@ -77,7 +92,16 @@ fun MainNavigationBar(
                             Modifier
                                 .fillMaxWidth()
                                 .navigationBarsPadding()
-                                .heightIn(min = if (LocalConfiguration.current.screenHeightDp < 480) 48.dp else 64.dp),
+                                .heightIn(
+                                    min =
+                                        if (LocalConfiguration.current.screenHeightDp < 480 ||
+                                            AdaptiveControllers.clipped
+                                        ) {
+                                            48.dp
+                                        } else {
+                                            64.dp
+                                        },
+                                ),
                         horizontalArrangement = Arrangement.SpaceEvenly,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -103,7 +127,16 @@ fun MainNavigationBar(
                             Modifier
                                 .fillMaxWidth()
                                 .navigationBarsPadding()
-                                .heightIn(min = if (LocalConfiguration.current.screenHeightDp < 480) 48.dp else 72.dp),
+                                .heightIn(
+                                    min =
+                                        if (LocalConfiguration.current.screenHeightDp < 480 ||
+                                            AdaptiveControllers.clipped
+                                        ) {
+                                            48.dp
+                                        } else {
+                                            72.dp
+                                        },
+                                ),
                         horizontalArrangement = Arrangement.SpaceEvenly,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -141,33 +174,65 @@ private fun ProductDock(
     navController: NavHostController,
 ) {
     val materials = LocalShelfMaterials.current
+    val dock =
+        if (currentRoute == MainRoute.CARTLINK) {
+            materials.shelfBackboard
+        } else {
+            LocalShelfAppearance.current.panelColour("appDock", materials.shelfBackboard, materials.sectionText)
+        }
     val destinations = ProductDestination.mountedDock()
 
-    if (LocalConfiguration.current.screenHeightDp < 480) {
+    val compact = compactProductHeight()
+    val clipped = AdaptiveControllers.clipped
+    if (LocalConfiguration.current.screenHeightDp < 480 || compact) {
+        val labelOnly =
+            compact && LocalConfiguration.current.screenWidthDp /
+                androidx.compose.ui.platform.LocalDensity.current.fontScale < 720
         Row(
-            Modifier.fillMaxWidth().navigationBarsPadding().heightIn(min = 48.dp),
+            Modifier.fillMaxWidth().then(
+                if (clipped) {
+                    Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                } else if (compactProductHeight()) {
+                    Modifier.windowInsetsPadding(
+                        WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom),
+                    )
+                } else {
+                    Modifier.navigationBarsPadding()
+                },
+            ).heightIn(min = 48.dp),
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically,
         ) {
             destinations.forEach { (route, title, mark) ->
                 TextButton(
                     onClick = { navController.navigateToProduct(route) },
-                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                    modifier =
+                        Modifier.weight(1f).heightIn(min = 48.dp)
+                            .navigationLift(currentRoute == route && route != MainRoute.CARTLINK),
                 ) {
                     val color = if (currentRoute == route) materials.interactionAccent else materials.sectionText
-                    Icon(
-                        painterResource(mark),
-                        contentDescription = null,
-                        tint = color,
-                        modifier = Modifier.size(20.dp).testTag("product-dock-mark-${route.route}"),
-                    )
-                    Text(title, Modifier.padding(start = 8.dp), color = color)
+                    if (clipped || !labelOnly) {
+                        Icon(
+                            painterResource(mark),
+                            contentDescription = if (clipped) title else null,
+                            tint = color,
+                            modifier = Modifier.size(20.dp).testTag("product-dock-mark-${route.route}"),
+                        )
+                    }
+                    if (!clipped) {
+                        Text(
+                            title,
+                            Modifier.padding(start = if (labelOnly) 0.dp else 8.dp),
+                            style = androidx.compose.material3.MaterialTheme.typography.labelLarge,
+                            color = color,
+                        )
+                    }
                 }
             }
         }
         return
     }
-    NavigationBar(containerColor = materials.shelfBackboard, tonalElevation = 0.dp) {
+    NavigationBar(containerColor = dock, tonalElevation = 0.dp) {
         destinations.forEach { (route, title, mark) ->
             NavigationBarItem(
                 selected = currentRoute == route,
@@ -180,7 +245,14 @@ private fun ProductDock(
                         modifier = Modifier.size(24.dp).testTag("product-dock-mark-${route.route}"),
                     )
                 },
-                label = { Text(title, fontSize = 10.sp, maxLines = 1, softWrap = false) },
+                label = {
+                    Text(
+                        title,
+                        style = ProductType.navigation(androidx.compose.material3.MaterialTheme.typography),
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                },
                 colors =
                     NavigationBarItemDefaults.colors(
                         selectedIconColor = materials.interactionAccent,

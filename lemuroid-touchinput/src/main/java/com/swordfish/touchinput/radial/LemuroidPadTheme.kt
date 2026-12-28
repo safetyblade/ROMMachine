@@ -19,6 +19,7 @@ data class CartdeckPadPalette(
     val onButton: Color = Color(0xFFEDF6F2),
     val focus: Color = Color(0xFF4ED8C4),
     val highContrast: Boolean = false,
+    val controlOutline: Color? = null,
 )
 
 class LemuroidPadTheme(val palette: CartdeckPadPalette = CartdeckPadPalette()) {

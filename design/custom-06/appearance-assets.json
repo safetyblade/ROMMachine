@@ -1,0 +1,2188 @@
+{
+  "patterns": [
+    {
+      "id": "c06-ascension-pattern",
+      "label": "Ascension pattern",
+      "source": "patterns/ascension.svg",
+      "tileSize": 64
+    },
+    {
+      "id": "c06-phantom-spirit-pattern",
+      "label": "Phantom Spirit pattern",
+      "source": "patterns/phantom-spirit.svg",
+      "tileSize": 64
+    },
+    {
+      "id": "c06-roxy-retro-lounge-pattern",
+      "label": "Roxy Retro Lounge pattern",
+      "source": "patterns/roxy-retro-lounge.svg",
+      "tileSize": 64
+    },
+    {
+      "id": "c06-ring-general-pattern",
+      "label": "Ring General pattern",
+      "source": "patterns/ring-general.svg",
+      "tileSize": 64
+    },
+    {
+      "id": "c06-final-round-pattern",
+      "label": "Final Round pattern",
+      "source": "patterns/final-round.svg",
+      "tileSize": 64
+    },
+    {
+      "id": "c06-remix-lab-pattern",
+      "label": "Remix Lab pattern",
+      "source": "patterns/remix-lab.svg",
+      "tileSize": 64
+    },
+    {
+      "id": "c06-kart-workshop-pattern",
+      "label": "Kart Workshop pattern",
+      "source": "patterns/kart-workshop.svg",
+      "tileSize": 64
+    },
+    {
+      "id": "c06-fare-rush-pattern",
+      "label": "Fare Rush pattern",
+      "source": "patterns/fare-rush.svg",
+      "tileSize": 64
+    },
+    {
+      "id": "c06-street-five-pattern",
+      "label": "Street Five pattern",
+      "source": "patterns/street-five.svg",
+      "tileSize": 64
+    },
+    {
+      "id": "c06-beach-league-pattern",
+      "label": "Beach League pattern",
+      "source": "patterns/beach-league.svg",
+      "tileSize": 64
+    },
+    {
+      "id": "c06-buzzer-beater-pattern",
+      "label": "Buzzer Beater pattern",
+      "source": "patterns/buzzer-beater.svg",
+      "tileSize": 64
+    },
+    {
+      "id": "c06-impact-yard-pattern",
+      "label": "Impact Yard pattern",
+      "source": "patterns/impact-yard.svg",
+      "tileSize": 64
+    },
+    {
+      "id": "c06-pocket-expedition-pattern",
+      "label": "Pocket Expedition pattern",
+      "source": "patterns/pocket-expedition.svg",
+      "tileSize": 64
+    },
+    {
+      "id": "c06-creature-sanctuary-pattern",
+      "label": "Creature Sanctuary pattern",
+      "source": "patterns/creature-sanctuary.svg",
+      "tileSize": 64
+    },
+    {
+      "id": "c06-evolution-lab-pattern",
+      "label": "Evolution Lab pattern",
+      "source": "patterns/evolution-lab.svg",
+      "tileSize": 64
+    },
+    {
+      "id": "c06-night-recon-pattern",
+      "label": "Night Recon pattern",
+      "source": "patterns/night-recon.svg",
+      "tileSize": 64
+    },
+    {
+      "id": "c06-deep-signal-pattern",
+      "label": "Deep Signal pattern",
+      "source": "patterns/deep-signal.svg",
+      "tileSize": 64
+    },
+    {
+      "id": "c06-orbit-navigator-pattern",
+      "label": "Orbit Navigator pattern",
+      "source": "patterns/orbit-navigator.svg",
+      "tileSize": 64
+    },
+    {
+      "id": "c06-mecha-hangar-pattern",
+      "label": "Mecha Hangar pattern",
+      "source": "patterns/mecha-hangar.svg",
+      "tileSize": 64
+    },
+    {
+      "id": "c06-relic-archive-pattern",
+      "label": "Relic Archive pattern",
+      "source": "patterns/relic-archive.svg",
+      "tileSize": 64
+    },
+    {
+      "id": "c06-dungeon-rest-pattern",
+      "label": "Dungeon Rest pattern",
+      "source": "patterns/dungeon-rest.svg",
+      "tileSize": 64
+    },
+    {
+      "id": "c06-rhythm-district-pattern",
+      "label": "Rhythm District pattern",
+      "source": "patterns/rhythm-district.svg",
+      "tileSize": 64
+    },
+    {
+      "id": "c06-pixel-museum-pattern",
+      "label": "Pixel Museum pattern",
+      "source": "patterns/pixel-museum.svg",
+      "tileSize": 64
+    },
+    {
+      "id": "c06-aerial-ace-pattern",
+      "label": "Aerial Ace pattern",
+      "source": "patterns/aerial-ace.svg",
+      "tileSize": 64
+    },
+    {
+      "id": "c06-survivor-academy-pattern",
+      "label": "Survivor Academy pattern",
+      "source": "patterns/survivor-academy.svg",
+      "tileSize": 64
+    },
+    {
+      "id": "c06-oval-legends-pattern",
+      "label": "Oval Legends pattern",
+      "source": "patterns/oval-legends.svg",
+      "tileSize": 64
+    },
+    {
+      "id": "c06-last-over-pattern",
+      "label": "Last Over pattern",
+      "source": "patterns/last-over.svg",
+      "tileSize": 64
+    },
+    {
+      "id": "c06-counter-attack-pattern",
+      "label": "Counter Attack pattern",
+      "source": "patterns/counter-attack.svg",
+      "tileSize": 64
+    },
+    {
+      "id": "c06-baseline-rival-pattern",
+      "label": "Baseline Rival pattern",
+      "source": "patterns/baseline-rival.svg",
+      "tileSize": 64
+    },
+    {
+      "id": "c06-city-sandbox-pattern",
+      "label": "City Sandbox pattern",
+      "source": "patterns/city-sandbox.svg",
+      "tileSize": 64
+    },
+    {
+      "id": "c06-rally-roadbook-pattern",
+      "label": "Rally Roadbook pattern",
+      "source": "patterns/rally-roadbook.svg",
+      "tileSize": 64
+    },
+    {
+      "id": "c06-duel-archive-pattern",
+      "label": "Duel Archive pattern",
+      "source": "patterns/duel-archive.svg",
+      "tileSize": 64
+    },
+    {
+      "id": "c06-arcade-strafe-pattern",
+      "label": "Arcade Strafe pattern",
+      "source": "patterns/arcade-strafe.svg",
+      "tileSize": 64
+    },
+    {
+      "id": "c06-boss-rush-pattern",
+      "label": "Boss Rush pattern",
+      "source": "patterns/boss-rush.svg",
+      "tileSize": 64
+    }
+  ],
+  "stamps": [
+    {
+      "id": "c06-ascension-stamp",
+      "label": "Ascension seal",
+      "source": "engravings/ascension.svg",
+      "viewBox": "0 0 24 24"
+    },
+    {
+      "id": "c06-phantom-spirit-stamp",
+      "label": "Phantom Spirit seal",
+      "source": "engravings/phantom-spirit.svg",
+      "viewBox": "0 0 24 24"
+    },
+    {
+      "id": "c06-roxy-retro-lounge-stamp",
+      "label": "Roxy Retro Lounge seal",
+      "source": "engravings/roxy-retro-lounge.svg",
+      "viewBox": "0 0 24 24"
+    },
+    {
+      "id": "c06-ring-general-stamp",
+      "label": "Ring General seal",
+      "source": "engravings/ring-general.svg",
+      "viewBox": "0 0 24 24"
+    },
+    {
+      "id": "c06-final-round-stamp",
+      "label": "Final Round seal",
+      "source": "engravings/final-round.svg",
+      "viewBox": "0 0 24 24"
+    },
+    {
+      "id": "c06-remix-lab-stamp",
+      "label": "Remix Lab seal",
+      "source": "engravings/remix-lab.svg",
+      "viewBox": "0 0 24 24"
+    },
+    {
+      "id": "c06-kart-workshop-stamp",
+      "label": "Kart Workshop seal",
+      "source": "engravings/kart-workshop.svg",
+      "viewBox": "0 0 24 24"
+    },
+    {
+      "id": "c06-fare-rush-stamp",
+      "label": "Fare Rush seal",
+      "source": "engravings/fare-rush.svg",
+      "viewBox": "0 0 24 24"
+    },
+    {
+      "id": "c06-street-five-stamp",
+      "label": "Street Five seal",
+      "source": "engravings/street-five.svg",
+      "viewBox": "0 0 24 24"
+    },
+    {
+      "id": "c06-beach-league-stamp",
+      "label": "Beach League seal",
+      "source": "engravings/beach-league.svg",
+      "viewBox": "0 0 24 24"
+    },
+    {
+      "id": "c06-buzzer-beater-stamp",
+      "label": "Buzzer Beater seal",
+      "source": "engravings/buzzer-beater.svg",
+      "viewBox": "0 0 24 24"
+    },
+    {
+      "id": "c06-impact-yard-stamp",
+      "label": "Impact Yard seal",
+      "source": "engravings/impact-yard.svg",
+      "viewBox": "0 0 24 24"
+    },
+    {
+      "id": "c06-pocket-expedition-stamp",
+      "label": "Pocket Expedition seal",
+      "source": "engravings/pocket-expedition.svg",
+      "viewBox": "0 0 24 24"
+    },
+    {
+      "id": "c06-creature-sanctuary-stamp",
+      "label": "Creature Sanctuary seal",
+      "source": "engravings/creature-sanctuary.svg",
+      "viewBox": "0 0 24 24"
+    },
+    {
+      "id": "c06-evolution-lab-stamp",
+      "label": "Evolution Lab seal",
+      "source": "engravings/evolution-lab.svg",
+      "viewBox": "0 0 24 24"
+    },
+    {
+      "id": "c06-night-recon-stamp",
+      "label": "Night Recon seal",
+      "source": "engravings/night-recon.svg",
+      "viewBox": "0 0 24 24"
+    },
+    {
+      "id": "c06-deep-signal-stamp",
+      "label": "Deep Signal seal",
+      "source": "engravings/deep-signal.svg",
+      "viewBox": "0 0 24 24"
+    },
+    {
+      "id": "c06-orbit-navigator-stamp",
+      "label": "Orbit Navigator seal",
+      "source": "engravings/orbit-navigator.svg",
+      "viewBox": "0 0 24 24"
+    },
+    {
+      "id": "c06-mecha-hangar-stamp",
+      "label": "Mecha Hangar seal",
+      "source": "engravings/mecha-hangar.svg",
+      "viewBox": "0 0 24 24"
+    },
+    {
+      "id": "c06-relic-archive-stamp",
+      "label": "Relic Archive seal",
+      "source": "engravings/relic-archive.svg",
+      "viewBox": "0 0 24 24"
+    },
+    {
+      "id": "c06-dungeon-rest-stamp",
+      "label": "Dungeon Rest seal",
+      "source": "engravings/dungeon-rest.svg",
+      "viewBox": "0 0 24 24"
+    },
+    {
+      "id": "c06-rhythm-district-stamp",
+      "label": "Rhythm District seal",
+      "source": "engravings/rhythm-district.svg",
+      "viewBox": "0 0 24 24"
+    },
+    {
+      "id": "c06-pixel-museum-stamp",
+      "label": "Pixel Museum seal",
+      "source": "engravings/pixel-museum.svg",
+      "viewBox": "0 0 24 24"
+    },
+    {
+      "id": "c06-aerial-ace-stamp",
+      "label": "Aerial Ace seal",
+      "source": "engravings/aerial-ace.svg",
+      "viewBox": "0 0 24 24"
+    },
+    {
+      "id": "c06-survivor-academy-stamp",
+      "label": "Survivor Academy seal",
+      "source": "engravings/survivor-academy.svg",
+      "viewBox": "0 0 24 24"
+    },
+    {
+      "id": "c06-oval-legends-stamp",
+      "label": "Oval Legends seal",
+      "source": "engravings/oval-legends.svg",
+      "viewBox": "0 0 24 24"
+    },
+    {
+      "id": "c06-last-over-stamp",
+      "label": "Last Over seal",
+      "source": "engravings/last-over.svg",
+      "viewBox": "0 0 24 24"
+    },
+    {
+      "id": "c06-counter-attack-stamp",
+      "label": "Counter Attack seal",
+      "source": "engravings/counter-attack.svg",
+      "viewBox": "0 0 24 24"
+    },
+    {
+      "id": "c06-baseline-rival-stamp",
+      "label": "Baseline Rival seal",
+      "source": "engravings/baseline-rival.svg",
+      "viewBox": "0 0 24 24"
+    },
+    {
+      "id": "c06-city-sandbox-stamp",
+      "label": "City Sandbox seal",
+      "source": "engravings/city-sandbox.svg",
+      "viewBox": "0 0 24 24"
+    },
+    {
+      "id": "c06-rally-roadbook-stamp",
+      "label": "Rally Roadbook seal",
+      "source": "engravings/rally-roadbook.svg",
+      "viewBox": "0 0 24 24"
+    },
+    {
+      "id": "c06-duel-archive-stamp",
+      "label": "Duel Archive seal",
+      "source": "engravings/duel-archive.svg",
+      "viewBox": "0 0 24 24"
+    },
+    {
+      "id": "c06-arcade-strafe-stamp",
+      "label": "Arcade Strafe seal",
+      "source": "engravings/arcade-strafe.svg",
+      "viewBox": "0 0 24 24"
+    },
+    {
+      "id": "c06-boss-rush-stamp",
+      "label": "Boss Rush seal",
+      "source": "engravings/boss-rush.svg",
+      "viewBox": "0 0 24 24"
+    }
+  ],
+  "materialFinishes": [
+    {
+      "id": "c06-ascension-finish",
+      "label": "Ceramic training armour",
+      "baseColor": "#FF861C",
+      "gradient": [
+        {
+          "offset": 0,
+          "color": "#FFA352"
+        },
+        {
+          "offset": 0.45,
+          "color": "#FF861C"
+        },
+        {
+          "offset": 1,
+          "color": "#A85812"
+        }
+      ],
+      "patternId": "c06-ascension-pattern",
+      "surfaceCharacter": "Ceramic training armour",
+      "gradientAngle": 25,
+      "edgeHighlight": "#FF9940",
+      "edgeShadow": "#944E10",
+      "textureTreatment": "ceramic chamfer",
+      "patternOpacity": 0.08
+    },
+    {
+      "id": "c06-phantom-spirit-finish",
+      "label": "Translucent spectral resin",
+      "baseColor": "#6D4197",
+      "gradient": [
+        {
+          "offset": 0,
+          "color": "#906FB0"
+        },
+        {
+          "offset": 0.45,
+          "color": "#6D4197"
+        },
+        {
+          "offset": 1,
+          "color": "#482B64"
+        }
+      ],
+      "patternId": "c06-phantom-spirit-pattern",
+      "surfaceCharacter": "Translucent spectral resin",
+      "gradientAngle": 130,
+      "edgeHighlight": "#A489BF",
+      "edgeShadow": "#3F2658",
+      "textureTreatment": "spectral translucency simulation",
+      "patternOpacity": 0.1
+    },
+    {
+      "id": "c06-roxy-retro-lounge-finish",
+      "label": "Glossy neon lacquer",
+      "baseColor": "#D94A88",
+      "gradient": [
+        {
+          "offset": 0,
+          "color": "#E275A5"
+        },
+        {
+          "offset": 0.45,
+          "color": "#D94A88"
+        },
+        {
+          "offset": 1,
+          "color": "#8F315A"
+        }
+      ],
+      "patternId": "c06-roxy-retro-lounge-pattern",
+      "surfaceCharacter": "Glossy neon lacquer",
+      "gradientAngle": 0,
+      "edgeHighlight": "#E78FB5",
+      "edgeShadow": "#7E2B4F",
+      "textureTreatment": "gloss lacquer",
+      "patternOpacity": 0.12
+    },
+    {
+      "id": "c06-ring-general-finish",
+      "label": "Embossed championship leather",
+      "baseColor": "#7D2537",
+      "gradient": [
+        {
+          "offset": 0,
+          "color": "#9C5967"
+        },
+        {
+          "offset": 0.45,
+          "color": "#7D2537"
+        },
+        {
+          "offset": 1,
+          "color": "#521824"
+        }
+      ],
+      "patternId": "c06-ring-general-pattern",
+      "surfaceCharacter": "Embossed championship leather",
+      "gradientAngle": 90,
+      "edgeHighlight": "#924857",
+      "edgeShadow": "#491520",
+      "textureTreatment": "leather emboss",
+      "patternOpacity": 0.14
+    },
+    {
+      "id": "c06-final-round-finish",
+      "label": "Hammered arcade alloy",
+      "baseColor": "#9E2945",
+      "gradient": [
+        {
+          "offset": 0,
+          "color": "#B55C72"
+        },
+        {
+          "offset": 0.45,
+          "color": "#9E2945"
+        },
+        {
+          "offset": 1,
+          "color": "#681B2E"
+        }
+      ],
+      "patternId": "c06-final-round-pattern",
+      "surfaceCharacter": "Hammered arcade alloy",
+      "gradientAngle": 35,
+      "edgeHighlight": "#AE4B63",
+      "edgeShadow": "#5C1828",
+      "textureTreatment": "hammered stipple",
+      "patternOpacity": 0.08
+    },
+    {
+      "id": "c06-remix-lab-finish",
+      "label": "Modular lab polymer",
+      "baseColor": "#E3B04D",
+      "gradient": [
+        {
+          "offset": 0,
+          "color": "#EAC378"
+        },
+        {
+          "offset": 0.45,
+          "color": "#E3B04D"
+        },
+        {
+          "offset": 1,
+          "color": "#967433"
+        }
+      ],
+      "patternId": "c06-remix-lab-pattern",
+      "surfaceCharacter": "Modular lab polymer",
+      "gradientAngle": 45,
+      "edgeHighlight": "#E7BD69",
+      "edgeShadow": "#84662D",
+      "textureTreatment": "panel seams",
+      "patternOpacity": 0.1
+    },
+    {
+      "id": "c06-kart-workshop-finish",
+      "label": "Powder-coated pit panels",
+      "baseColor": "#EA8C38",
+      "gradient": [
+        {
+          "offset": 0,
+          "color": "#EFA868"
+        },
+        {
+          "offset": 0.45,
+          "color": "#EA8C38"
+        },
+        {
+          "offset": 1,
+          "color": "#9A5C25"
+        }
+      ],
+      "patternId": "c06-kart-workshop-pattern",
+      "surfaceCharacter": "Powder-coated pit panels",
+      "gradientAngle": 95,
+      "edgeHighlight": "#ED9E58",
+      "edgeShadow": "#885120",
+      "textureTreatment": "fine powder coat",
+      "patternOpacity": 0.12
+    },
+    {
+      "id": "c06-fare-rush-finish",
+      "label": "Taxi enamel and rubber",
+      "baseColor": "#E2B538",
+      "gradient": [
+        {
+          "offset": 0,
+          "color": "#E9C768"
+        },
+        {
+          "offset": 0.45,
+          "color": "#E2B538"
+        },
+        {
+          "offset": 1,
+          "color": "#957725"
+        }
+      ],
+      "patternId": "c06-fare-rush-pattern",
+      "surfaceCharacter": "Taxi enamel and rubber",
+      "gradientAngle": 0,
+      "edgeHighlight": "#E7C158",
+      "edgeShadow": "#836920",
+      "textureTreatment": "gloss enamel",
+      "patternOpacity": 0.14
+    },
+    {
+      "id": "c06-street-five-finish",
+      "label": "Concrete court enamel",
+      "baseColor": "#39755D",
+      "gradient": [
+        {
+          "offset": 0,
+          "color": "#699684"
+        },
+        {
+          "offset": 0.45,
+          "color": "#39755D"
+        },
+        {
+          "offset": 1,
+          "color": "#264D3D"
+        }
+      ],
+      "patternId": "c06-street-five-pattern",
+      "surfaceCharacter": "Concrete court enamel",
+      "gradientAngle": 60,
+      "edgeHighlight": "#598B77",
+      "edgeShadow": "#214436",
+      "textureTreatment": "concrete grain",
+      "patternOpacity": 0.08
+    },
+    {
+      "id": "c06-beach-league-finish",
+      "label": "Sand-textured coastal polymer",
+      "baseColor": "#EEAC63",
+      "gradient": [
+        {
+          "offset": 0,
+          "color": "#F2C088"
+        },
+        {
+          "offset": 0.45,
+          "color": "#EEAC63"
+        },
+        {
+          "offset": 1,
+          "color": "#9D7241"
+        }
+      ],
+      "patternId": "c06-beach-league-pattern",
+      "surfaceCharacter": "Sand-textured coastal polymer",
+      "gradientAngle": 30,
+      "edgeHighlight": "#F1B97C",
+      "edgeShadow": "#8A6439",
+      "textureTreatment": "sand stipple",
+      "patternOpacity": 0.1
+    },
+    {
+      "id": "c06-buzzer-beater-finish",
+      "label": "Textured ball-grip composite",
+      "baseColor": "#B95230",
+      "gradient": [
+        {
+          "offset": 0,
+          "color": "#CA7C62"
+        },
+        {
+          "offset": 0.45,
+          "color": "#B95230"
+        },
+        {
+          "offset": 1,
+          "color": "#7A3620"
+        }
+      ],
+      "patternId": "c06-buzzer-beater-pattern",
+      "surfaceCharacter": "Textured ball-grip composite",
+      "gradientAngle": 80,
+      "edgeHighlight": "#C46E51",
+      "edgeShadow": "#6B301C",
+      "textureTreatment": "pebbled grip",
+      "patternOpacity": 0.12
+    },
+    {
+      "id": "c06-impact-yard-finish",
+      "label": "Scuffed industrial steel",
+      "baseColor": "#A65A37",
+      "gradient": [
+        {
+          "offset": 0,
+          "color": "#BB8267"
+        },
+        {
+          "offset": 0.45,
+          "color": "#A65A37"
+        },
+        {
+          "offset": 1,
+          "color": "#6E3B24"
+        }
+      ],
+      "patternId": "c06-impact-yard-pattern",
+      "surfaceCharacter": "Scuffed industrial steel",
+      "gradientAngle": 120,
+      "edgeHighlight": "#B47457",
+      "edgeShadow": "#603420",
+      "textureTreatment": "abrasion striations",
+      "patternOpacity": 0.14
+    },
+    {
+      "id": "c06-pocket-expedition-finish",
+      "label": "Pocket-worn satin ceramic",
+      "baseColor": "#4F77A5",
+      "gradient": [
+        {
+          "offset": 0,
+          "color": "#7998BB"
+        },
+        {
+          "offset": 0.45,
+          "color": "#4F77A5"
+        },
+        {
+          "offset": 1,
+          "color": "#344F6D"
+        }
+      ],
+      "patternId": "c06-pocket-expedition-pattern",
+      "surfaceCharacter": "Pocket-worn satin ceramic",
+      "gradientAngle": 15,
+      "edgeHighlight": "#6B8DB3",
+      "edgeShadow": "#2E4560",
+      "textureTreatment": "satin burnish",
+      "patternOpacity": 0.08
+    },
+    {
+      "id": "c06-creature-sanctuary-finish",
+      "label": "Soft botanical biopolymer",
+      "baseColor": "#4E8C70",
+      "gradient": [
+        {
+          "offset": 0,
+          "color": "#78A892"
+        },
+        {
+          "offset": 0.45,
+          "color": "#4E8C70"
+        },
+        {
+          "offset": 1,
+          "color": "#335C4A"
+        }
+      ],
+      "patternId": "c06-creature-sanctuary-pattern",
+      "surfaceCharacter": "Soft botanical biopolymer",
+      "gradientAngle": 70,
+      "edgeHighlight": "#6A9E87",
+      "edgeShadow": "#2D5141",
+      "textureTreatment": "botanical vein",
+      "patternOpacity": 0.1
+    },
+    {
+      "id": "c06-evolution-lab-finish",
+      "label": "Multi-layer mineral acrylic",
+      "baseColor": "#C79B75",
+      "gradient": [
+        {
+          "offset": 0,
+          "color": "#D4B396"
+        },
+        {
+          "offset": 0.45,
+          "color": "#C79B75"
+        },
+        {
+          "offset": 1,
+          "color": "#83664D"
+        }
+      ],
+      "patternId": "c06-evolution-lab-pattern",
+      "surfaceCharacter": "Multi-layer mineral acrylic",
+      "gradientAngle": 35,
+      "edgeHighlight": "#DCC1A9",
+      "edgeShadow": "#735A44",
+      "textureTreatment": "mineral strata",
+      "patternOpacity": 0.12
+    },
+    {
+      "id": "c06-night-recon-finish",
+      "label": "Matte instrument alloy",
+      "baseColor": "#525E52",
+      "gradient": [
+        {
+          "offset": 0,
+          "color": "#7C857C"
+        },
+        {
+          "offset": 0.45,
+          "color": "#525E52"
+        },
+        {
+          "offset": 1,
+          "color": "#363E36"
+        }
+      ],
+      "patternId": "c06-night-recon-pattern",
+      "surfaceCharacter": "Matte instrument alloy",
+      "gradientAngle": 110,
+      "edgeHighlight": "#6E786E",
+      "edgeShadow": "#303730",
+      "textureTreatment": "matte instrument",
+      "patternOpacity": 0.14
+    },
+    {
+      "id": "c06-deep-signal-finish",
+      "label": "Pressure-sealed marine alloy",
+      "baseColor": "#257483",
+      "gradient": [
+        {
+          "offset": 0,
+          "color": "#5995A1"
+        },
+        {
+          "offset": 0.45,
+          "color": "#257483"
+        },
+        {
+          "offset": 1,
+          "color": "#184D56"
+        }
+      ],
+      "patternId": "c06-deep-signal-pattern",
+      "surfaceCharacter": "Pressure-sealed marine alloy",
+      "gradientAngle": 90,
+      "edgeHighlight": "#488A97",
+      "edgeShadow": "#15434C",
+      "textureTreatment": "marine seam",
+      "patternOpacity": 0.08
+    },
+    {
+      "id": "c06-orbit-navigator-finish",
+      "label": "Anodised orbital alloy",
+      "baseColor": "#3D528F",
+      "gradient": [
+        {
+          "offset": 0,
+          "color": "#6C7CAA"
+        },
+        {
+          "offset": 0.45,
+          "color": "#3D528F"
+        },
+        {
+          "offset": 1,
+          "color": "#28365E"
+        }
+      ],
+      "patternId": "c06-orbit-navigator-pattern",
+      "surfaceCharacter": "Anodised orbital alloy",
+      "gradientAngle": 30,
+      "edgeHighlight": "#8794BA",
+      "edgeShadow": "#233053",
+      "textureTreatment": "anodised sheen",
+      "patternOpacity": 0.1
+    },
+    {
+      "id": "c06-mecha-hangar-finish",
+      "label": "Riveted mech plate",
+      "baseColor": "#707A8B",
+      "gradient": [
+        {
+          "offset": 0,
+          "color": "#929AA7"
+        },
+        {
+          "offset": 0.45,
+          "color": "#707A8B"
+        },
+        {
+          "offset": 1,
+          "color": "#4A515C"
+        }
+      ],
+      "patternId": "c06-mecha-hangar-pattern",
+      "surfaceCharacter": "Riveted mech plate",
+      "gradientAngle": 45,
+      "edgeHighlight": "#878F9E",
+      "edgeShadow": "#414751",
+      "textureTreatment": "riveted panels",
+      "patternOpacity": 0.12
+    },
+    {
+      "id": "c06-relic-archive-finish",
+      "label": "Engraved bronze and stone",
+      "baseColor": "#997347",
+      "gradient": [
+        {
+          "offset": 0,
+          "color": "#B19573"
+        },
+        {
+          "offset": 0.45,
+          "color": "#997347"
+        },
+        {
+          "offset": 1,
+          "color": "#654C2F"
+        }
+      ],
+      "patternId": "c06-relic-archive-pattern",
+      "surfaceCharacter": "Engraved bronze and stone",
+      "gradientAngle": 120,
+      "edgeHighlight": "#A98964",
+      "edgeShadow": "#594329",
+      "textureTreatment": "bronze etching",
+      "patternOpacity": 0.14
+    },
+    {
+      "id": "c06-dungeon-rest-finish",
+      "label": "Aged iron and parchment",
+      "baseColor": "#725245",
+      "gradient": [
+        {
+          "offset": 0,
+          "color": "#947C72"
+        },
+        {
+          "offset": 0.45,
+          "color": "#725245"
+        },
+        {
+          "offset": 1,
+          "color": "#4B362E"
+        }
+      ],
+      "patternId": "c06-dungeon-rest-pattern",
+      "surfaceCharacter": "Aged iron and parchment",
+      "gradientAngle": 60,
+      "edgeHighlight": "#896E63",
+      "edgeShadow": "#423028",
+      "textureTreatment": "iron patina",
+      "patternOpacity": 0.08
+    },
+    {
+      "id": "c06-rhythm-district-finish",
+      "label": "Iridescent speaker enamel",
+      "baseColor": "#A44994",
+      "gradient": [
+        {
+          "offset": 0,
+          "color": "#BA75AE"
+        },
+        {
+          "offset": 0.45,
+          "color": "#A44994"
+        },
+        {
+          "offset": 1,
+          "color": "#6C3062"
+        }
+      ],
+      "patternId": "c06-rhythm-district-pattern",
+      "surfaceCharacter": "Iridescent speaker enamel",
+      "gradientAngle": 20,
+      "edgeHighlight": "#C78EBD",
+      "edgeShadow": "#5F2A56",
+      "textureTreatment": "iridescent sheen",
+      "patternOpacity": 0.1
+    },
+    {
+      "id": "c06-pixel-museum-finish",
+      "label": "Moulded retro ABS",
+      "baseColor": "#A2A79E",
+      "gradient": [
+        {
+          "offset": 0,
+          "color": "#B8BCB5"
+        },
+        {
+          "offset": 0.45,
+          "color": "#A2A79E"
+        },
+        {
+          "offset": 1,
+          "color": "#6B6E68"
+        }
+      ],
+      "patternId": "c06-pixel-museum-pattern",
+      "surfaceCharacter": "Moulded retro ABS",
+      "gradientAngle": 90,
+      "edgeHighlight": "#B1B5AE",
+      "edgeShadow": "#5E615C",
+      "textureTreatment": "moulding grid",
+      "patternOpacity": 0.12
+    },
+    {
+      "id": "c06-aerial-ace-finish",
+      "label": "Aircraft brushed aluminium",
+      "baseColor": "#467C9B",
+      "gradient": [
+        {
+          "offset": 0,
+          "color": "#729BB3"
+        },
+        {
+          "offset": 0.45,
+          "color": "#467C9B"
+        },
+        {
+          "offset": 1,
+          "color": "#2E5266"
+        }
+      ],
+      "patternId": "c06-aerial-ace-pattern",
+      "surfaceCharacter": "Aircraft brushed aluminium",
+      "gradientAngle": 135,
+      "edgeHighlight": "#8CAEC1",
+      "edgeShadow": "#29485A",
+      "textureTreatment": "brushed aluminium",
+      "patternOpacity": 0.14
+    },
+    {
+      "id": "c06-survivor-academy-finish",
+      "label": "Satin training-jacket composite",
+      "baseColor": "#D66B9F",
+      "gradient": [
+        {
+          "offset": 0,
+          "color": "#E08FB6"
+        },
+        {
+          "offset": 0.45,
+          "color": "#D66B9F"
+        },
+        {
+          "offset": 1,
+          "color": "#8D4769"
+        }
+      ],
+      "patternId": "c06-survivor-academy-pattern",
+      "surfaceCharacter": "Satin training-jacket composite",
+      "gradientAngle": 45,
+      "edgeHighlight": "#DD83AE",
+      "edgeShadow": "#7C3E5C",
+      "textureTreatment": "woven training fabric",
+      "patternOpacity": 0.08
+    },
+    {
+      "id": "c06-oval-legends-finish",
+      "label": "Embossed green field vinyl",
+      "baseColor": "#235E42",
+      "gradient": [
+        {
+          "offset": 0,
+          "color": "#58856F"
+        },
+        {
+          "offset": 0.45,
+          "color": "#235E42"
+        },
+        {
+          "offset": 1,
+          "color": "#173E2C"
+        }
+      ],
+      "patternId": "c06-oval-legends-pattern",
+      "surfaceCharacter": "Embossed green field vinyl",
+      "gradientAngle": 90,
+      "edgeHighlight": "#467860",
+      "edgeShadow": "#143726",
+      "textureTreatment": "field-grain vinyl",
+      "patternOpacity": 0.1
+    },
+    {
+      "id": "c06-last-over-finish",
+      "label": "Weathered willow and lacquer",
+      "baseColor": "#B65536",
+      "gradient": [
+        {
+          "offset": 0,
+          "color": "#C87E66"
+        },
+        {
+          "offset": 0.45,
+          "color": "#B65536"
+        },
+        {
+          "offset": 1,
+          "color": "#783824"
+        }
+      ],
+      "patternId": "c06-last-over-pattern",
+      "surfaceCharacter": "Weathered willow and lacquer",
+      "gradientAngle": 115,
+      "edgeHighlight": "#C27056",
+      "edgeShadow": "#6A311F",
+      "textureTreatment": "willow grain",
+      "patternOpacity": 0.12
+    },
+    {
+      "id": "c06-counter-attack-finish",
+      "label": "Resin indoor-court coating",
+      "baseColor": "#2E6FBD",
+      "gradient": [
+        {
+          "offset": 0,
+          "color": "#6092CD"
+        },
+        {
+          "offset": 0.45,
+          "color": "#2E6FBD"
+        },
+        {
+          "offset": 1,
+          "color": "#1E497D"
+        }
+      ],
+      "patternId": "c06-counter-attack-pattern",
+      "surfaceCharacter": "Resin indoor-court coating",
+      "gradientAngle": 0,
+      "edgeHighlight": "#4F86C8",
+      "edgeShadow": "#1B406E",
+      "textureTreatment": "court-coat resin",
+      "patternOpacity": 0.14
+    },
+    {
+      "id": "c06-baseline-rival-finish",
+      "label": "Textured acrylic hardcourt",
+      "baseColor": "#59765B",
+      "gradient": [
+        {
+          "offset": 0,
+          "color": "#819782"
+        },
+        {
+          "offset": 0.45,
+          "color": "#59765B"
+        },
+        {
+          "offset": 1,
+          "color": "#3B4E3C"
+        }
+      ],
+      "patternId": "c06-baseline-rival-pattern",
+      "surfaceCharacter": "Textured acrylic hardcourt",
+      "gradientAngle": 60,
+      "edgeHighlight": "#748C75",
+      "edgeShadow": "#344435",
+      "textureTreatment": "fine acrylic grit",
+      "patternOpacity": 0.08
+    },
+    {
+      "id": "c06-city-sandbox-finish",
+      "label": "Urban signage enamel",
+      "baseColor": "#BC8153",
+      "gradient": [
+        {
+          "offset": 0,
+          "color": "#CC9F7C"
+        },
+        {
+          "offset": 0.45,
+          "color": "#BC8153"
+        },
+        {
+          "offset": 1,
+          "color": "#7C5537"
+        }
+      ],
+      "patternId": "c06-city-sandbox-pattern",
+      "surfaceCharacter": "Urban signage enamel",
+      "gradientAngle": 25,
+      "edgeHighlight": "#C7956F",
+      "edgeShadow": "#6D4B30",
+      "textureTreatment": "signage lacquer",
+      "patternOpacity": 0.1
+    },
+    {
+      "id": "c06-rally-roadbook-finish",
+      "label": "Matte weatherproof rally tape",
+      "baseColor": "#5E7679",
+      "gradient": [
+        {
+          "offset": 0,
+          "color": "#859799"
+        },
+        {
+          "offset": 0.45,
+          "color": "#5E7679"
+        },
+        {
+          "offset": 1,
+          "color": "#3E4E50"
+        }
+      ],
+      "patternId": "c06-rally-roadbook-pattern",
+      "surfaceCharacter": "Matte weatherproof rally tape",
+      "gradientAngle": 110,
+      "edgeHighlight": "#788C8E",
+      "edgeShadow": "#374446",
+      "textureTreatment": "weatherproof matte tape",
+      "patternOpacity": 0.12
+    },
+    {
+      "id": "c06-duel-archive-finish",
+      "label": "Foil-stamped cardstock resin",
+      "baseColor": "#544DB0",
+      "gradient": [
+        {
+          "offset": 0,
+          "color": "#7D78C3"
+        },
+        {
+          "offset": 0.45,
+          "color": "#544DB0"
+        },
+        {
+          "offset": 1,
+          "color": "#373374"
+        }
+      ],
+      "patternId": "c06-duel-archive-pattern",
+      "surfaceCharacter": "Foil-stamped cardstock resin",
+      "gradientAngle": 35,
+      "edgeHighlight": "#6F69BD",
+      "edgeShadow": "#312D66",
+      "textureTreatment": "foil-stamped edge",
+      "patternOpacity": 0.14
+    },
+    {
+      "id": "c06-arcade-strafe-finish",
+      "label": "Durable arcade cabinet laminate",
+      "baseColor": "#837C9A",
+      "gradient": [
+        {
+          "offset": 0,
+          "color": "#A19BB2"
+        },
+        {
+          "offset": 0.45,
+          "color": "#837C9A"
+        },
+        {
+          "offset": 1,
+          "color": "#565266"
+        }
+      ],
+      "patternId": "c06-arcade-strafe-pattern",
+      "surfaceCharacter": "Durable arcade cabinet laminate",
+      "gradientAngle": 75,
+      "edgeHighlight": "#9791AA",
+      "edgeShadow": "#4C4859",
+      "textureTreatment": "laminate grain",
+      "patternOpacity": 0.08
+    },
+    {
+      "id": "c06-boss-rush-finish",
+      "label": "Inlaid battle-sigil enamel",
+      "baseColor": "#8D495C",
+      "gradient": [
+        {
+          "offset": 0,
+          "color": "#A87583"
+        },
+        {
+          "offset": 0.45,
+          "color": "#8D495C"
+        },
+        {
+          "offset": 1,
+          "color": "#5D303D"
+        }
+      ],
+      "patternId": "c06-boss-rush-pattern",
+      "surfaceCharacter": "Inlaid battle-sigil enamel",
+      "gradientAngle": 90,
+      "edgeHighlight": "#9F6676",
+      "edgeShadow": "#522A35",
+      "textureTreatment": "inlaid medallion",
+      "patternOpacity": 0.1
+    }
+  ],
+  "playerProfileBanners": [
+    {
+      "id": "c06-ascension-profile",
+      "label": "Ascension",
+      "source": "profile-banners/ascension.svg",
+      "safeTextRect": [
+        12,
+        16,
+        158,
+        118
+      ],
+      "aspectRatio": "9:4",
+      "profileText": "#FFFFFF"
+    },
+    {
+      "id": "c06-phantom-spirit-profile",
+      "label": "Phantom Spirit",
+      "source": "profile-banners/phantom-spirit.svg",
+      "safeTextRect": [
+        12,
+        16,
+        158,
+        118
+      ],
+      "aspectRatio": "9:4",
+      "profileText": "#FFFFFF"
+    },
+    {
+      "id": "c06-roxy-retro-lounge-profile",
+      "label": "Roxy Retro Lounge",
+      "source": "profile-banners/roxy-retro-lounge.svg",
+      "safeTextRect": [
+        12,
+        16,
+        158,
+        118
+      ],
+      "aspectRatio": "9:4",
+      "profileText": "#FFFFFF"
+    },
+    {
+      "id": "c06-ring-general-profile",
+      "label": "Ring General",
+      "source": "profile-banners/ring-general.svg",
+      "safeTextRect": [
+        12,
+        16,
+        158,
+        118
+      ],
+      "aspectRatio": "9:4",
+      "profileText": "#FFFFFF"
+    },
+    {
+      "id": "c06-final-round-profile",
+      "label": "Final Round",
+      "source": "profile-banners/final-round.svg",
+      "safeTextRect": [
+        12,
+        16,
+        158,
+        118
+      ],
+      "aspectRatio": "9:4",
+      "profileText": "#FFFFFF"
+    },
+    {
+      "id": "c06-remix-lab-profile",
+      "label": "Remix Lab",
+      "source": "profile-banners/remix-lab.svg",
+      "safeTextRect": [
+        12,
+        16,
+        158,
+        118
+      ],
+      "aspectRatio": "9:4",
+      "profileText": "#FFFFFF"
+    },
+    {
+      "id": "c06-kart-workshop-profile",
+      "label": "Kart Workshop",
+      "source": "profile-banners/kart-workshop.svg",
+      "safeTextRect": [
+        12,
+        16,
+        158,
+        118
+      ],
+      "aspectRatio": "9:4",
+      "profileText": "#FFFFFF"
+    },
+    {
+      "id": "c06-fare-rush-profile",
+      "label": "Fare Rush",
+      "source": "profile-banners/fare-rush.svg",
+      "safeTextRect": [
+        12,
+        16,
+        158,
+        118
+      ],
+      "aspectRatio": "9:4",
+      "profileText": "#FFFFFF"
+    },
+    {
+      "id": "c06-street-five-profile",
+      "label": "Street Five",
+      "source": "profile-banners/street-five.svg",
+      "safeTextRect": [
+        12,
+        16,
+        158,
+        118
+      ],
+      "aspectRatio": "9:4",
+      "profileText": "#FFFFFF"
+    },
+    {
+      "id": "c06-beach-league-profile",
+      "label": "Beach League",
+      "source": "profile-banners/beach-league.svg",
+      "safeTextRect": [
+        12,
+        16,
+        158,
+        118
+      ],
+      "aspectRatio": "9:4",
+      "profileText": "#FFFFFF"
+    },
+    {
+      "id": "c06-buzzer-beater-profile",
+      "label": "Buzzer Beater",
+      "source": "profile-banners/buzzer-beater.svg",
+      "safeTextRect": [
+        12,
+        16,
+        158,
+        118
+      ],
+      "aspectRatio": "9:4",
+      "profileText": "#FFFFFF"
+    },
+    {
+      "id": "c06-impact-yard-profile",
+      "label": "Impact Yard",
+      "source": "profile-banners/impact-yard.svg",
+      "safeTextRect": [
+        12,
+        16,
+        158,
+        118
+      ],
+      "aspectRatio": "9:4",
+      "profileText": "#FFFFFF"
+    },
+    {
+      "id": "c06-pocket-expedition-profile",
+      "label": "Pocket Expedition",
+      "source": "profile-banners/pocket-expedition.svg",
+      "safeTextRect": [
+        12,
+        16,
+        158,
+        118
+      ],
+      "aspectRatio": "9:4",
+      "profileText": "#FFFFFF"
+    },
+    {
+      "id": "c06-creature-sanctuary-profile",
+      "label": "Creature Sanctuary",
+      "source": "profile-banners/creature-sanctuary.svg",
+      "safeTextRect": [
+        12,
+        16,
+        158,
+        118
+      ],
+      "aspectRatio": "9:4",
+      "profileText": "#FFFFFF"
+    },
+    {
+      "id": "c06-evolution-lab-profile",
+      "label": "Evolution Lab",
+      "source": "profile-banners/evolution-lab.svg",
+      "safeTextRect": [
+        12,
+        16,
+        158,
+        118
+      ],
+      "aspectRatio": "9:4",
+      "profileText": "#FFFFFF"
+    },
+    {
+      "id": "c06-night-recon-profile",
+      "label": "Night Recon",
+      "source": "profile-banners/night-recon.svg",
+      "safeTextRect": [
+        12,
+        16,
+        158,
+        118
+      ],
+      "aspectRatio": "9:4",
+      "profileText": "#FFFFFF"
+    },
+    {
+      "id": "c06-deep-signal-profile",
+      "label": "Deep Signal",
+      "source": "profile-banners/deep-signal.svg",
+      "safeTextRect": [
+        12,
+        16,
+        158,
+        118
+      ],
+      "aspectRatio": "9:4",
+      "profileText": "#FFFFFF"
+    },
+    {
+      "id": "c06-orbit-navigator-profile",
+      "label": "Orbit Navigator",
+      "source": "profile-banners/orbit-navigator.svg",
+      "safeTextRect": [
+        12,
+        16,
+        158,
+        118
+      ],
+      "aspectRatio": "9:4",
+      "profileText": "#FFFFFF"
+    },
+    {
+      "id": "c06-mecha-hangar-profile",
+      "label": "Mecha Hangar",
+      "source": "profile-banners/mecha-hangar.svg",
+      "safeTextRect": [
+        12,
+        16,
+        158,
+        118
+      ],
+      "aspectRatio": "9:4",
+      "profileText": "#FFFFFF"
+    },
+    {
+      "id": "c06-relic-archive-profile",
+      "label": "Relic Archive",
+      "source": "profile-banners/relic-archive.svg",
+      "safeTextRect": [
+        12,
+        16,
+        158,
+        118
+      ],
+      "aspectRatio": "9:4",
+      "profileText": "#FFFFFF"
+    },
+    {
+      "id": "c06-dungeon-rest-profile",
+      "label": "Dungeon Rest",
+      "source": "profile-banners/dungeon-rest.svg",
+      "safeTextRect": [
+        12,
+        16,
+        158,
+        118
+      ],
+      "aspectRatio": "9:4",
+      "profileText": "#FFFFFF"
+    },
+    {
+      "id": "c06-rhythm-district-profile",
+      "label": "Rhythm District",
+      "source": "profile-banners/rhythm-district.svg",
+      "safeTextRect": [
+        12,
+        16,
+        158,
+        118
+      ],
+      "aspectRatio": "9:4",
+      "profileText": "#FFFFFF"
+    },
+    {
+      "id": "c06-pixel-museum-profile",
+      "label": "Pixel Museum",
+      "source": "profile-banners/pixel-museum.svg",
+      "safeTextRect": [
+        12,
+        16,
+        158,
+        118
+      ],
+      "aspectRatio": "9:4",
+      "profileText": "#FFFFFF"
+    },
+    {
+      "id": "c06-aerial-ace-profile",
+      "label": "Aerial Ace",
+      "source": "profile-banners/aerial-ace.svg",
+      "safeTextRect": [
+        12,
+        16,
+        158,
+        118
+      ],
+      "aspectRatio": "9:4",
+      "profileText": "#FFFFFF"
+    },
+    {
+      "id": "c06-survivor-academy-profile",
+      "label": "Survivor Academy",
+      "source": "profile-banners/survivor-academy.svg",
+      "safeTextRect": [
+        12,
+        16,
+        158,
+        118
+      ],
+      "aspectRatio": "9:4",
+      "profileText": "#FFFFFF"
+    },
+    {
+      "id": "c06-oval-legends-profile",
+      "label": "Oval Legends",
+      "source": "profile-banners/oval-legends.svg",
+      "safeTextRect": [
+        12,
+        16,
+        158,
+        118
+      ],
+      "aspectRatio": "9:4",
+      "profileText": "#FFFFFF"
+    },
+    {
+      "id": "c06-last-over-profile",
+      "label": "Last Over",
+      "source": "profile-banners/last-over.svg",
+      "safeTextRect": [
+        12,
+        16,
+        158,
+        118
+      ],
+      "aspectRatio": "9:4",
+      "profileText": "#FFFFFF"
+    },
+    {
+      "id": "c06-counter-attack-profile",
+      "label": "Counter Attack",
+      "source": "profile-banners/counter-attack.svg",
+      "safeTextRect": [
+        12,
+        16,
+        158,
+        118
+      ],
+      "aspectRatio": "9:4",
+      "profileText": "#FFFFFF"
+    },
+    {
+      "id": "c06-baseline-rival-profile",
+      "label": "Baseline Rival",
+      "source": "profile-banners/baseline-rival.svg",
+      "safeTextRect": [
+        12,
+        16,
+        158,
+        118
+      ],
+      "aspectRatio": "9:4",
+      "profileText": "#FFFFFF"
+    },
+    {
+      "id": "c06-city-sandbox-profile",
+      "label": "City Sandbox",
+      "source": "profile-banners/city-sandbox.svg",
+      "safeTextRect": [
+        12,
+        16,
+        158,
+        118
+      ],
+      "aspectRatio": "9:4",
+      "profileText": "#FFFFFF"
+    },
+    {
+      "id": "c06-rally-roadbook-profile",
+      "label": "Rally Roadbook",
+      "source": "profile-banners/rally-roadbook.svg",
+      "safeTextRect": [
+        12,
+        16,
+        158,
+        118
+      ],
+      "aspectRatio": "9:4",
+      "profileText": "#FFFFFF"
+    },
+    {
+      "id": "c06-duel-archive-profile",
+      "label": "Duel Archive",
+      "source": "profile-banners/duel-archive.svg",
+      "safeTextRect": [
+        12,
+        16,
+        158,
+        118
+      ],
+      "aspectRatio": "9:4",
+      "profileText": "#FFFFFF"
+    },
+    {
+      "id": "c06-arcade-strafe-profile",
+      "label": "Arcade Strafe",
+      "source": "profile-banners/arcade-strafe.svg",
+      "safeTextRect": [
+        12,
+        16,
+        158,
+        118
+      ],
+      "aspectRatio": "9:4",
+      "profileText": "#FFFFFF"
+    },
+    {
+      "id": "c06-boss-rush-profile",
+      "label": "Boss Rush",
+      "source": "profile-banners/boss-rush.svg",
+      "safeTextRect": [
+        12,
+        16,
+        158,
+        118
+      ],
+      "aspectRatio": "9:4",
+      "profileText": "#FFFFFF"
+    }
+  ],
+  "shelfSectionBanners": [
+    {
+      "id": "c06-ascension-shelf",
+      "label": "Ascension",
+      "source": "shelf-banners/ascension.svg",
+      "safeTextRect": [
+        12,
+        12,
+        164,
+        70
+      ],
+      "aspectRatio": "15:4",
+      "sectionText": "#FFFFFF"
+    },
+    {
+      "id": "c06-phantom-spirit-shelf",
+      "label": "Phantom Spirit",
+      "source": "shelf-banners/phantom-spirit.svg",
+      "safeTextRect": [
+        12,
+        12,
+        164,
+        70
+      ],
+      "aspectRatio": "15:4",
+      "sectionText": "#FFFFFF"
+    },
+    {
+      "id": "c06-roxy-retro-lounge-shelf",
+      "label": "Roxy Retro Lounge",
+      "source": "shelf-banners/roxy-retro-lounge.svg",
+      "safeTextRect": [
+        12,
+        12,
+        164,
+        70
+      ],
+      "aspectRatio": "15:4",
+      "sectionText": "#FFFFFF"
+    },
+    {
+      "id": "c06-ring-general-shelf",
+      "label": "Ring General",
+      "source": "shelf-banners/ring-general.svg",
+      "safeTextRect": [
+        12,
+        12,
+        164,
+        70
+      ],
+      "aspectRatio": "15:4",
+      "sectionText": "#FFFFFF"
+    },
+    {
+      "id": "c06-final-round-shelf",
+      "label": "Final Round",
+      "source": "shelf-banners/final-round.svg",
+      "safeTextRect": [
+        12,
+        12,
+        164,
+        70
+      ],
+      "aspectRatio": "15:4",
+      "sectionText": "#FFFFFF"
+    },
+    {
+      "id": "c06-remix-lab-shelf",
+      "label": "Remix Lab",
+      "source": "shelf-banners/remix-lab.svg",
+      "safeTextRect": [
+        12,
+        12,
+        164,
+        70
+      ],
+      "aspectRatio": "15:4",
+      "sectionText": "#FFFFFF"
+    },
+    {
+      "id": "c06-kart-workshop-shelf",
+      "label": "Kart Workshop",
+      "source": "shelf-banners/kart-workshop.svg",
+      "safeTextRect": [
+        12,
+        12,
+        164,
+        70
+      ],
+      "aspectRatio": "15:4",
+      "sectionText": "#FFFFFF"
+    },
+    {
+      "id": "c06-fare-rush-shelf",
+      "label": "Fare Rush",
+      "source": "shelf-banners/fare-rush.svg",
+      "safeTextRect": [
+        12,
+        12,
+        164,
+        70
+      ],
+      "aspectRatio": "15:4",
+      "sectionText": "#FFFFFF"
+    },
+    {
+      "id": "c06-street-five-shelf",
+      "label": "Street Five",
+      "source": "shelf-banners/street-five.svg",
+      "safeTextRect": [
+        12,
+        12,
+        164,
+        70
+      ],
+      "aspectRatio": "15:4",
+      "sectionText": "#FFFFFF"
+    },
+    {
+      "id": "c06-beach-league-shelf",
+      "label": "Beach League",
+      "source": "shelf-banners/beach-league.svg",
+      "safeTextRect": [
+        12,
+        12,
+        164,
+        70
+      ],
+      "aspectRatio": "15:4",
+      "sectionText": "#FFFFFF"
+    },
+    {
+      "id": "c06-buzzer-beater-shelf",
+      "label": "Buzzer Beater",
+      "source": "shelf-banners/buzzer-beater.svg",
+      "safeTextRect": [
+        12,
+        12,
+        164,
+        70
+      ],
+      "aspectRatio": "15:4",
+      "sectionText": "#FFFFFF"
+    },
+    {
+      "id": "c06-impact-yard-shelf",
+      "label": "Impact Yard",
+      "source": "shelf-banners/impact-yard.svg",
+      "safeTextRect": [
+        12,
+        12,
+        164,
+        70
+      ],
+      "aspectRatio": "15:4",
+      "sectionText": "#FFFFFF"
+    },
+    {
+      "id": "c06-pocket-expedition-shelf",
+      "label": "Pocket Expedition",
+      "source": "shelf-banners/pocket-expedition.svg",
+      "safeTextRect": [
+        12,
+        12,
+        164,
+        70
+      ],
+      "aspectRatio": "15:4",
+      "sectionText": "#FFFFFF"
+    },
+    {
+      "id": "c06-creature-sanctuary-shelf",
+      "label": "Creature Sanctuary",
+      "source": "shelf-banners/creature-sanctuary.svg",
+      "safeTextRect": [
+        12,
+        12,
+        164,
+        70
+      ],
+      "aspectRatio": "15:4",
+      "sectionText": "#FFFFFF"
+    },
+    {
+      "id": "c06-evolution-lab-shelf",
+      "label": "Evolution Lab",
+      "source": "shelf-banners/evolution-lab.svg",
+      "safeTextRect": [
+        12,
+        12,
+        164,
+        70
+      ],
+      "aspectRatio": "15:4",
+      "sectionText": "#FFFFFF"
+    },
+    {
+      "id": "c06-night-recon-shelf",
+      "label": "Night Recon",
+      "source": "shelf-banners/night-recon.svg",
+      "safeTextRect": [
+        12,
+        12,
+        164,
+        70
+      ],
+      "aspectRatio": "15:4",
+      "sectionText": "#FFFFFF"
+    },
+    {
+      "id": "c06-deep-signal-shelf",
+      "label": "Deep Signal",
+      "source": "shelf-banners/deep-signal.svg",
+      "safeTextRect": [
+        12,
+        12,
+        164,
+        70
+      ],
+      "aspectRatio": "15:4",
+      "sectionText": "#FFFFFF"
+    },
+    {
+      "id": "c06-orbit-navigator-shelf",
+      "label": "Orbit Navigator",
+      "source": "shelf-banners/orbit-navigator.svg",
+      "safeTextRect": [
+        12,
+        12,
+        164,
+        70
+      ],
+      "aspectRatio": "15:4",
+      "sectionText": "#FFFFFF"
+    },
+    {
+      "id": "c06-mecha-hangar-shelf",
+      "label": "Mecha Hangar",
+      "source": "shelf-banners/mecha-hangar.svg",
+      "safeTextRect": [
+        12,
+        12,
+        164,
+        70
+      ],
+      "aspectRatio": "15:4",
+      "sectionText": "#FFFFFF"
+    },
+    {
+      "id": "c06-relic-archive-shelf",
+      "label": "Relic Archive",
+      "source": "shelf-banners/relic-archive.svg",
+      "safeTextRect": [
+        12,
+        12,
+        164,
+        70
+      ],
+      "aspectRatio": "15:4",
+      "sectionText": "#FFFFFF"
+    },
+    {
+      "id": "c06-dungeon-rest-shelf",
+      "label": "Dungeon Rest",
+      "source": "shelf-banners/dungeon-rest.svg",
+      "safeTextRect": [
+        12,
+        12,
+        164,
+        70
+      ],
+      "aspectRatio": "15:4",
+      "sectionText": "#FFFFFF"
+    },
+    {
+      "id": "c06-rhythm-district-shelf",
+      "label": "Rhythm District",
+      "source": "shelf-banners/rhythm-district.svg",
+      "safeTextRect": [
+        12,
+        12,
+        164,
+        70
+      ],
+      "aspectRatio": "15:4",
+      "sectionText": "#FFFFFF"
+    },
+    {
+      "id": "c06-pixel-museum-shelf",
+      "label": "Pixel Museum",
+      "source": "shelf-banners/pixel-museum.svg",
+      "safeTextRect": [
+        12,
+        12,
+        164,
+        70
+      ],
+      "aspectRatio": "15:4",
+      "sectionText": "#FFFFFF"
+    },
+    {
+      "id": "c06-aerial-ace-shelf",
+      "label": "Aerial Ace",
+      "source": "shelf-banners/aerial-ace.svg",
+      "safeTextRect": [
+        12,
+        12,
+        164,
+        70
+      ],
+      "aspectRatio": "15:4",
+      "sectionText": "#FFFFFF"
+    },
+    {
+      "id": "c06-survivor-academy-shelf",
+      "label": "Survivor Academy",
+      "source": "shelf-banners/survivor-academy.svg",
+      "safeTextRect": [
+        12,
+        12,
+        164,
+        70
+      ],
+      "aspectRatio": "15:4",
+      "sectionText": "#FFFFFF"
+    },
+    {
+      "id": "c06-oval-legends-shelf",
+      "label": "Oval Legends",
+      "source": "shelf-banners/oval-legends.svg",
+      "safeTextRect": [
+        12,
+        12,
+        164,
+        70
+      ],
+      "aspectRatio": "15:4",
+      "sectionText": "#FFFFFF"
+    },
+    {
+      "id": "c06-last-over-shelf",
+      "label": "Last Over",
+      "source": "shelf-banners/last-over.svg",
+      "safeTextRect": [
+        12,
+        12,
+        164,
+        70
+      ],
+      "aspectRatio": "15:4",
+      "sectionText": "#FFFFFF"
+    },
+    {
+      "id": "c06-counter-attack-shelf",
+      "label": "Counter Attack",
+      "source": "shelf-banners/counter-attack.svg",
+      "safeTextRect": [
+        12,
+        12,
+        164,
+        70
+      ],
+      "aspectRatio": "15:4",
+      "sectionText": "#FFFFFF"
+    },
+    {
+      "id": "c06-baseline-rival-shelf",
+      "label": "Baseline Rival",
+      "source": "shelf-banners/baseline-rival.svg",
+      "safeTextRect": [
+        12,
+        12,
+        164,
+        70
+      ],
+      "aspectRatio": "15:4",
+      "sectionText": "#FFFFFF"
+    },
+    {
+      "id": "c06-city-sandbox-shelf",
+      "label": "City Sandbox",
+      "source": "shelf-banners/city-sandbox.svg",
+      "safeTextRect": [
+        12,
+        12,
+        164,
+        70
+      ],
+      "aspectRatio": "15:4",
+      "sectionText": "#FFFFFF"
+    },
+    {
+      "id": "c06-rally-roadbook-shelf",
+      "label": "Rally Roadbook",
+      "source": "shelf-banners/rally-roadbook.svg",
+      "safeTextRect": [
+        12,
+        12,
+        164,
+        70
+      ],
+      "aspectRatio": "15:4",
+      "sectionText": "#FFFFFF"
+    },
+    {
+      "id": "c06-duel-archive-shelf",
+      "label": "Duel Archive",
+      "source": "shelf-banners/duel-archive.svg",
+      "safeTextRect": [
+        12,
+        12,
+        164,
+        70
+      ],
+      "aspectRatio": "15:4",
+      "sectionText": "#FFFFFF"
+    },
+    {
+      "id": "c06-arcade-strafe-shelf",
+      "label": "Arcade Strafe",
+      "source": "shelf-banners/arcade-strafe.svg",
+      "safeTextRect": [
+        12,
+        12,
+        164,
+        70
+      ],
+      "aspectRatio": "15:4",
+      "sectionText": "#FFFFFF"
+    },
+    {
+      "id": "c06-boss-rush-shelf",
+      "label": "Boss Rush",
+      "source": "shelf-banners/boss-rush.svg",
+      "safeTextRect": [
+        12,
+        12,
+        164,
+        70
+      ],
+      "aspectRatio": "15:4",
+      "sectionText": "#FFFFFF"
+    }
+  ]
+}

@@ -112,18 +112,41 @@ internal class GameplayCapture(
         if (!host.isDestroyed && !host.isFinishing) Toast.makeText(host, text, Toast.LENGTH_SHORT).show()
     }
 
-    fun capture() {
+    fun capture() = attempt(0)
+
+    private fun attempt(retries: Int) {
         if (pending) return
         val source = surface()
-        val title = game()?.displayName()
+        val current = game() ?: return
+        val title = current.customName ?: captureTitle(current.title)
         val unavailable = "Capture unavailable on this game surface. No screenshot saved."
-        if (Build.VERSION.SDK_INT < 24 || !ready() || title == null || source == null ||
+        if (Build.VERSION.SDK_INT < 24 || !ready() || source == null ||
             !source.isAttachedToWindow || !source.holder.surface.isValid || source.width <= 0 || source.height <= 0
         ) {
             return feedback(unavailable)
         }
-        val width = source.width
-        val height = source.height
+        val frame = android.graphics.Rect(source.holder.surfaceFrame)
+        if (frame.isEmpty) return feedback(unavailable)
+        val viewport =
+            (source as? com.swordfish.libretrodroid.GLRetroView)?.viewport?.let {
+                android.graphics.RectF(
+                    it,
+                )
+            }
+        val region = android.graphics.Rect(frame)
+        if (viewport != null && !viewport.isEmpty && Build.VERSION.SDK_INT >= 26) {
+            val bounds = android.graphics.Rect()
+            android.graphics.RectF(
+                viewport.left * frame.width(),
+                viewport.top * frame.height(),
+                viewport.right * frame.width(),
+                viewport.bottom * frame.height(),
+            ).roundOut(bounds)
+            if (!region.intersect(bounds)) return feedback(unavailable)
+        }
+        val width = region.width()
+        val height = region.height()
+        val library = ScreenshotLibrary.active(host)
         val scale = minOf(1f, 2560f / maxOf(width, height))
         val takenAt = System.currentTimeMillis()
         val bitmap =
@@ -138,39 +161,68 @@ internal class GameplayCapture(
             }
         pending = true
         try {
-            PixelCopy.request(source, bitmap, { result ->
-                if (result != PixelCopy.SUCCESS || host.isDestroyed || !source.isAttachedToWindow ||
-                    width != source.width || height != source.height || source !== surface()
-                ) {
-                    bitmap.recycle()
-                    pending = false
-                    feedback(unavailable)
-                } else {
-                    scope.launch {
-                        try {
-                            val message =
-                                withContext(Dispatchers.IO) {
-                                    if (!hasPicture(bitmap)) return@withContext unavailable
-                                    runCatching {
-                                        ScreenshotLibrary.active(host).save(title, takenAt) {
-                                            bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)
+            val callback =
+                PixelCopy.OnPixelCopyFinishedListener { result ->
+                    if (result != PixelCopy.SUCCESS || host.isDestroyed || !source.isAttachedToWindow ||
+                        frame != source.holder.surfaceFrame || source !== surface() || !ready() ||
+                        current.cartridgeId != game()?.cartridgeId ||
+                        (source as? com.swordfish.libretrodroid.GLRetroView)?.viewport != viewport
+                    ) {
+                        bitmap.recycle()
+                        pending = false
+                        feedback(unavailable)
+                    } else {
+                        scope.launch {
+                            try {
+                                val message =
+                                    withContext(Dispatchers.IO) {
+                                        // An opaque game surface can leave the alpha channel unused.
+                                        bitmap.setHasAlpha(false)
+                                        if (!hasPicture(bitmap)) return@withContext null
+                                        runCatching {
+                                            library.save(title, takenAt, current.systemId) {
+                                                bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)
+                                            }
+                                        }.fold(
+                                            { "Saved to CARTVAULT › Screenshots" },
+                                            { "Couldn't save. Check storage." },
+                                        )
+                                    }
+                                if (message == null && retries < 2 && source.isAttachedToWindow) {
+                                    source.postDelayed({
+                                        if (!pending && current.cartridgeId == game()?.cartridgeId && ready()) {
+                                            attempt(
+                                                retries + 1,
+                                            )
                                         }
-                                    }.fold({ "Saved to CARTVAULT › Screenshots" }, { "Couldn't save. Check storage." })
+                                    }, 100)
+                                } else {
+                                    feedback(message ?: unavailable)
                                 }
-                            feedback(message)
-                        } finally {
-                            bitmap.recycle()
-                            pending = false
+                            } finally {
+                                bitmap.recycle()
+                                pending = false
+                            }
                         }
                     }
                 }
-            }, Handler(Looper.getMainLooper()))
+            val handler = Handler(Looper.getMainLooper())
+            if (Build.VERSION.SDK_INT >= 26) {
+                PixelCopy.request(source, region, bitmap, callback, handler)
+            } else {
+                PixelCopy.request(source, bitmap, callback, handler)
+            }
         } catch (_: IllegalArgumentException) {
             bitmap.recycle()
             pending = false
             feedback(unavailable)
         }
     }
+}
+
+internal fun captureTitle(name: String): String {
+    val base = name.replace(Regex("""(?i)\.(iso|gdi|chd|vpk|zip|7z|cso|bin|cue|rvz|wbfs|z64|n64|rom)$"""), "")
+    return com.swordfish.lemuroid.app.mobile.shared.compose.ui.shelfPresentationTitle(base.replace('_', ' ').trim())
 }
 
 internal fun hasPicture(bitmap: Bitmap): Boolean {

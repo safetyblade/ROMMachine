@@ -20,7 +20,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -53,6 +52,7 @@ import androidx.compose.ui.unit.dp
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.cartdeckEditionPreset
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.resolveCartdeckAppearance
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.resolveCartdeckEdition
+import com.swordfish.lemuroid.app.shared.input.AlertDialog
 import com.swordfish.lemuroid.app.shared.profile.CartProfileIdentity
 import com.swordfish.lemuroid.app.shared.profile.ProfileKind
 
@@ -293,6 +293,20 @@ internal fun CartdeckConsoleHardwarePreview(
                 .padding(10.dp),
         contentAlignment = Alignment.Center,
     ) {
+        if (!appearance.highContrast && resolved.patternId != CartdeckSurfaceDesign.PATTERN_NONE) {
+            Canvas(Modifier.fillMaxSize()) {
+                drawCartdeckSurfaceDesign(
+                    resolved.patternId,
+                    CartdeckSurfaceDesign.STAMP_NONE,
+                    Rect(Offset.Zero, size),
+                    emptyList(),
+                    accent,
+                    ink,
+                    32.dp.toPx(),
+                    0f,
+                )
+            }
+        }
         val targetAspect = if (landscape) 1.92f else 0.58f
         val availW = maxWidth
         val availH = maxHeight
@@ -351,6 +365,8 @@ internal fun CartdeckConsoleHardwarePreview(
                 drawCartdeckSurfaceDesign(
                     patternId = resolved.patternId,
                     stampId = resolved.stampId,
+                    patternTint = resolved.tokens.details["patternInk"],
+                    sealTint = resolved.tokens.details["engravingInk"],
                     frame = Rect(0f, 0f, w, h),
                     exclusions = exclusions,
                     lineColour = accent,
@@ -545,7 +561,7 @@ internal fun CartdeckConsoleHardwarePreview(
                     controls = listOf(leftControls, rightControls),
                     brand = emptyList(),
                     highContrast = appearance.highContrast,
-                    thickness = 1.5.dp.toPx(),
+                    thickness = 2.75.dp.toPx(),
                     clearance = 2.dp.toPx(),
                 )
             }
@@ -582,6 +598,7 @@ internal fun ShelfAppearanceEditor(
     onDismiss: () -> Unit,
     onSave: (ShelfAppearance) -> Unit,
     initialDestination: StudioDestination = StudioDestination.HOME,
+    exchange: DesignExchange? = null,
     initialCreatorDomain: CreatorDomain = CreatorDomain.HARDWARE,
     playerName: String = "Owner",
     playerKind: ProfileKind = ProfileKind.MANAGER,
@@ -595,7 +612,7 @@ internal fun ShelfAppearanceEditor(
         onDismiss = onDismiss,
         onSave = onSave,
         initialDestination = initialDestination,
-        initialCreatorDomain = initialCreatorDomain,
+        initialCreatorDomain = initialCreatorDomain, exchange = exchange,
         playerName = playerName,
         playerKind = playerKind,
         playerIdentity = playerIdentity,

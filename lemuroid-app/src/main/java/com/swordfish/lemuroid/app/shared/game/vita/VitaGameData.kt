@@ -14,6 +14,10 @@ internal object VitaGameData {
 
     data class Plan(val count: Int, val bytes: Long, val wrapper: String?, val folder: String)
 
+    fun mania(name: String) = Regex("sonic[ _-]*mania", RegexOption.IGNORE_CASE).containsMatchIn(name)
+
+    private val maniaFolders = setOf("Mania", "SonicMania")
+
     const val GTA = "GTASA0000"
     const val DOUBLE_DRAGON = "DDIV00001"
 
@@ -60,7 +64,7 @@ internal object VitaGameData {
     private fun configuredKernel(vita: File): List<String> {
         val config =
             listOf("ux0", "ur0").map { File(vita, "$it/tai/config.txt") }
-                .firstOrNull { readable(it) && it.length() <= 262144 }
+                .firstOrNull { it.isFile }?.takeIf { readable(it) && it.length() <= 262144 }
         return config?.readLines().orEmpty().map { it.substringBefore('#').trim() }
             .dropWhile { it != "*KERNEL" }.drop(1).takeWhile { !it.startsWith("*") }
     }
@@ -81,7 +85,8 @@ internal object VitaGameData {
                     val volume = entry.substringBefore(":tai/")
                     val name = entry.substringAfter(":tai/", "")
                     volume in setOf("ux0", "ur0") && name.equals(plugin, ignoreCase = true) &&
-                        readable(File(vita, "$volume/tai/$name"))
+                        readable(File(vita, "$volume/tai/$name")) &&
+                        (plugin != "kubridge.skprx" || VitaDependencies.validBridge(vita, "$volume/tai/$name"))
                 }
             result +=
                 Requirement(
@@ -129,13 +134,59 @@ internal object VitaGameData {
         id: String,
     ): String? {
         if (id != GTA) return null
-        val missing = requirements(vita, id).filterNot { it.available }.map { it.name }
+        val missing =
+            requirements(vita, id).filterNot {
+                it.available
+            }.map { it.name } + gtaMissing(File(vita, "ux0/data/gtasa"))
         return if (missing.isEmpty()) {
             null
         } else {
             "GTA San Andreas cannot start. Missing or unconfigured: ${missing.joinToString()}. " +
                 "Open Manage dependencies in CARTVAULT. Engine compatibility remains unverified."
         }
+    }
+
+    private fun gtaMissing(folder: File) =
+        listOf(
+            "data/gta.dat",
+            "texdb/gta3.img",
+        ).filterNot { readable(File(folder, it)) }
+
+    private fun mediaReady(
+        vita: File,
+        id: String,
+        assets: File,
+    ): Boolean {
+        if (!assets.isDirectory || assets.canonicalFile != assets.absoluteFile) return false
+        if (id == GTA && (gtaMissing(assets).isNotEmpty() || !readable(File(assets, "libGTASA.so")))) return false
+        if (assets.name in maniaFolders) {
+            if (!readable(File(assets, "Data.rsdk"))) return false
+            if (assets.name == "Mania" &&
+                listOf("Game.suprx", "Settings.ini", "mods/modconfig.ini").any {
+                    !readable(File(assets, it))
+                }
+            ) {
+                return false
+            }
+        }
+        val root = vita.parentFile?.parentFile?.parentFile ?: return false
+        val index = inventory(root, id, assets.name, assets.parentFile?.name == "data")
+        if (index.isFile) {
+            return index.useLines { lines ->
+                var count = 0
+                lines.all { row ->
+                    val file = File(assets, row.substringAfter('\t'))
+                    count++
+                    file.canonicalFile == file.absoluteFile &&
+                        file.toPath().startsWith(assets.toPath()) &&
+                        file.isFile &&
+                        file.canRead()
+                } && count > 0
+            }
+        }
+        return assets.walkTopDown().maxDepth(32).onEnter {
+            it.canonicalFile == it.absoluteFile
+        }.any { readable(it) && it.name != "libGTASA.so" }
     }
 
     fun setupStatus(
@@ -147,18 +198,18 @@ internal object VitaGameData {
         val game = File(vita, "ux0/app/$id")
         val assets =
             when {
+                mania(nativeName) ->
+                    maniaFolders.map {
+                        File(vita, "ux0/data/$it")
+                    }.firstOrNull { mediaReady(vita, id, it) } ?: File(vita, "ux0/data/SonicMania")
                 id == GTA -> File(vita, "ux0/data/gtasa")
                 isDoom(nativeName) -> File(vita, "ux0/data/dhewm3")
                 else -> File(game, "Media")
             }
-        val sample =
-            assets.takeIf { it.isDirectory && it.absoluteFile == it.canonicalFile }
-                ?.walkTopDown()?.maxDepth(32)?.onEnter { it.absoluteFile == it.canonicalFile }
-                ?.firstOrNull { readable(it) && it.name != "libGTASA.so" }
         return SetupStatus(
             readable(File(game, "eboot.bin")),
-            sample != null && sample.inputStream().use { it.read() >= 0 },
-            id == GTA || id == DOUBLE_DRAGON || isDoom(nativeName),
+            mediaReady(vita, id, assets),
+            mania(nativeName) || id == GTA || id == DOUBLE_DRAGON || isDoom(nativeName),
             requirements(vita, id, nativeName),
         )
     }
@@ -205,7 +256,7 @@ internal object VitaGameData {
         id: String,
         name: String,
     ): File {
-        require(name == id || name == "dhewm3" || (id == GTA && name == "gtasa")) {
+        require(name in maniaFolders || name == id || name == "dhewm3" || (id == GTA && name == "gtasa")) {
             "Choose the title ID or a registered Vita data folder."
         }
         val root = File(app.parentFile!!.parentFile, "data")
@@ -249,6 +300,7 @@ internal object VitaGameData {
         source: File,
         name: String,
         id: String,
+        nativeName: String = "",
     ): Plan =
         ZipFile(source).use { zip ->
             val androidPackage = name.endsWith(".apk", true)
@@ -258,9 +310,9 @@ internal object VitaGameData {
                     require(zip.getEntry(GTA_LIBRARY) != null) { "Use the ARMv7 Android v2.00 game package." }
                 } else {
                     require(
-                        name.lowercase().matches(Regex("(main|patch)[.][0-9]+[.]com[.]rockstargames[.]gtasa[.]obb")),
+                        name.lowercase().matches(Regex("(main|patch)[.]8[.]com[.]rockstargames[.]gtasa[.]obb")),
                     ) {
-                        "Choose the original GTA San Andreas main or patch OBB."
+                        "Use main.8 or patch.8 from GTA San Andreas Android v2.00."
                     }
                 }
             }
@@ -287,7 +339,9 @@ internal object VitaGameData {
                                     "ux0/data/gtasa/libGTASA.so",
                                 )
                         )
-                if (gtaLibrary) {
+                if (mania(nativeName) && entry.name in setOf("Mania/Game.suprx", "data/Mania/Game.suprx")) {
+                    require(zip.getInputStream(entry).use(::shaderHeader)) { "Invalid Sonic Mania guest module" }
+                } else if (gtaLibrary) {
                     require(zip.getInputStream(entry).use(::libraryHeader)) {
                         "Use the ARMv7 libGTASA.so from your Android v2.00 copy."
                     }
@@ -309,6 +363,25 @@ internal object VitaGameData {
                 paths.add(path)
             }
             require(bytes > 0) { "No game data found in this ZIP." }
+            if (mania(nativeName)) {
+                val wrapper =
+                    listOf("SonicMania/", "data/SonicMania/", "Mania/", "data/Mania/").firstOrNull { prefix ->
+                        paths.all { it.joinToString("/").startsWith(prefix) }
+                    } ?: error("Select SonicMania or Mania without VPKs or optional plugins.")
+                require(zip.getEntry(wrapper + "Data.rsdk")?.size?.let { it > 0 } == true) { "Missing Data.rsdk" }
+                if (wrapper.endsWith("/Mania/") || wrapper == "Mania/") {
+                    require(
+                        listOf(
+                            "Game.suprx",
+                            "Settings.ini",
+                            "mods/modconfig.ini",
+                        ).all {
+                            (zip.getEntry(wrapper + it)?.size ?: 0) > 0
+                        },
+                    ) { "Include Game.suprx, Settings.ini and mods/modconfig.ini from the matching Vita port" }
+                }
+                return@use Plan(paths.size, bytes, wrapper, wrapper.dropLast(1).substringAfterLast('/'))
+            }
             if (id == GTA) {
                 val prefix =
                     listOf("ux0/data/gtasa/", "data/gtasa/", "gtasa/").firstOrNull { wrapper ->
@@ -418,7 +491,15 @@ internal object VitaGameData {
         val title =
             if (shared) {
                 require(
-                    destination == id || (id == GTA && destination == "gtasa") ||
+                    (
+                        mania(nativeName) &&
+                            destination in maniaFolders
+                    ) ||
+                        destination == id ||
+                        (
+                            id == GTA &&
+                                destination == "gtasa"
+                        ) ||
                         (destination == "dhewm3" && isDoom(nativeName)),
                 ) {
                     "This data folder is not registered to the selected title."
@@ -427,7 +508,16 @@ internal object VitaGameData {
             } else {
                 application
             }
-        val plan = inspect(source, name, id)
+        val plan = inspect(source, name, id, nativeName)
+        if (mania(nativeName)) require(shared && destination == plan.folder)
+        if (id == GTA && name.endsWith(".obb", true)) {
+            require(readable(File(title, "gtasa/libGTASA.so"))) {
+                "Install the Android v2.00 APK assets first"
+            }
+        }
+        if (id == GTA && name.startsWith("patch.", true) && name.endsWith(".obb", true)) {
+            require(readable(File(title, "gtasa/texdb/gta3.img"))) { "Install main.8 before patch.8" }
+        }
         val target = File(title, folder(destination))
         val skipRoot =
             ZipFile(source).use { zip ->
@@ -449,7 +539,7 @@ internal object VitaGameData {
             val buffer = ByteArray(128 * 1024)
             var done = 0L
             var count = 0
-            val installed = mutableMapOf<String, Long>()
+            val installed = mutableMapOf<String, Pair<Long, Long>>()
             val introduced = mutableMapOf<String, Long>()
             ZipFile(source).use { zip ->
                 for (entry in zip.entries()) {
@@ -482,10 +572,14 @@ internal object VitaGameData {
                         }
                     }
                     require(written == entry.size && crc.value == entry.crc) { "Damaged ZIP. Download it again." }
-                    installed[relative] = written
+                    installed[relative] = written to crc.value
                     // Record newly published assets, including unfamiliar port data, but never
                     // claim configuration files: even an unchanged config remains owner data.
-                    if (file.extension.lowercase() != "cfg") introduced[relative] = crc.value
+                    if (file.extension.lowercase() !in setOf("cfg", "ini", "sav") &&
+                        file.name != "controls.txt"
+                    ) {
+                        introduced[relative] = crc.value
+                    }
                     count++
                 }
             }
@@ -523,11 +617,13 @@ internal object VitaGameData {
                 }
                 // Open the published files through the same private ux0 tree used at launch.
                 // An intact archive alone does not establish readable installed media.
-                for ((relative, bytes) in installed) {
+                for ((relative, expected) in installed) {
                     val asset = File(target, relative)
                     check(
-                        asset.canonicalFile == asset && asset.isFile && asset.length() == bytes &&
-                            asset.inputStream().use { bytes == 0L || it.read() >= 0 },
+                        asset.canonicalFile == asset &&
+                            asset.isFile &&
+                            asset.length() == expected.first &&
+                            checksum(asset) == expected.second,
                     ) {
                         "Cannot read installed Vita data. Check storage and repair the installation."
                     }
@@ -578,6 +674,7 @@ internal object VitaGameData {
         val names =
             buildList {
                 add(id)
+                if (mania(nativeName)) addAll(maniaFolders)
                 if (id == GTA) add("gtasa")
                 if (isDoom(nativeName)) add("dhewm3")
             }
@@ -610,7 +707,21 @@ internal object VitaGameData {
         val game = app(root, id)
         val parent =
             if (shared) {
-                require(name == id || (id == GTA && name == "gtasa") || (name == "dhewm3" && isDoom(nativeName)))
+                require(
+                    (
+                        mania(nativeName) &&
+                            name in maniaFolders
+                    ) ||
+                        name == id ||
+                        (
+                            id == GTA &&
+                                name == "gtasa"
+                        ) ||
+                        (
+                            name == "dhewm3" &&
+                                isDoom(nativeName)
+                        ),
+                )
                 dataRoot(game, id, name)
             } else {
                 game

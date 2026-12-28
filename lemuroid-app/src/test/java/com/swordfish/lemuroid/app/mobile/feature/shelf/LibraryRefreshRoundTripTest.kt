@@ -100,6 +100,48 @@ class LibraryRefreshRoundTripTest {
             }
         }
 
+    @Test fun deferredArchiveDoesNotKeepDeletedNeighboursOrLoseMemberTracks() =
+        runBlocking {
+            withLibrary { library, db, provider ->
+                val missing = file("Paradise.gba", "420")
+                val other = file("Other.gba", "421")
+                val archive = file("Library.7z", "42")
+                val first = file("First.gba", "42")
+                val member =
+                    file("Second.gba", "42").copy(
+                        uri =
+                            com.swordfish.lemuroid.lib.storage.local.ArchiveReader.memberUri(
+                                archive.uri,
+                                "Second.gba",
+                                false,
+                            ),
+                    )
+                provider.files = listOf(missing, other, first, member)
+                library.indexLibrary()
+                val kept = db.gameDao().selectByFileUri(member.uri.toString())!!
+                val original = db.gameDao().selectByFileUri(missing.uri.toString())!!
+                val track = DataFile(0, kept.id, "Track.bin", member.uri.toString(), kept.lastIndexedAt, null)
+                db.dataFileDao().insert(track)
+                provider.failedArchive = archive.uri
+                provider.files = listOf(archive, file("New.gba", "new"))
+                val scan = library.indexLibrary()
+                assertEquals("1 × archive read failed · check access and retry", scan.deferredArchives)
+                assertEquals(archive.name, scan.localReview.single().first)
+                assertEquals(true, scan.localReview.single().second.contains("archive read failed"))
+                assertEquals(2, scan.removed)
+                assertEquals(1, scan.added)
+                assertEquals(null, db.gameDao().selectByFileUri(missing.uri.toString()))
+                assertEquals(true, db.retiredCartridgeDao().selectAll().any { it.cartridgeId == original.cartridgeId })
+                provider.archiveFailure = java.util.zip.ZipException("Invalid directory")
+                assertEquals("1 × archive integrity or structure", library.indexLibrary().deferredArchives)
+                assertEquals(0, library.indexLibrary().removed)
+                assertEquals(kept, db.gameDao().selectByFileUri(member.uri.toString()))
+                assertEquals("Track.bin", db.dataFileDao().selectDataFilesForGame(kept.id).single().fileName)
+                provider.files = listOf(file("New.gba", "new"))
+                assertEquals(2, library.indexLibrary().removed)
+            }
+        }
+
     @Test fun incompleteDirectoryEnumerationNeverPrunesPreviouslyIndexedGames() =
         runBlocking {
             withLibrary { library, db, provider ->
@@ -293,6 +335,14 @@ class LibraryRefreshRoundTripTest {
 
     private class FakeProvider : StorageProvider {
         var files = emptyList<BaseStorageFile>()
+        var failedArchive: Uri? = null
+        var archiveFailure: IOException = IOException("Read failed")
+
+        override fun expandArchiveEntries(baseStorageFile: BaseStorageFile): List<BaseStorageFile> {
+            if (baseStorageFile.uri == failedArchive) throw archiveFailure
+            return listOf(baseStorageFile)
+        }
+
         var failAfterEnumeration = false
         val contents = mutableMapOf<String, String>()
         override val id = "refresh-test"

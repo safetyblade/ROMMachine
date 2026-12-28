@@ -11,6 +11,7 @@ import androidx.core.view.isVisible
 import com.swordfish.lemuroid.R
 import com.swordfish.lemuroid.app.shared.game.engine.EngineSelectionPreferences
 import com.swordfish.lemuroid.app.shared.game.engine.NativeEngineRegistry
+import com.swordfish.lemuroid.app.shared.input.NativeDialogs
 import com.swordfish.lemuroid.app.shared.support.SupportDesign
 import com.swordfish.lemuroid.lib.library.GameSystem
 import com.swordfish.lemuroid.lib.library.SystemID
@@ -79,6 +80,7 @@ internal object Ps2Onboarding {
         dialog.setOnDismissListener { if (active === dialog) active = null }
         active = dialog
         dialog.show()
+        NativeDialogs.watch(dialog)
         SupportDesign.style(dialog)
         listOf(
             R.id.addPs2Bios,
@@ -128,7 +130,7 @@ internal object Ps2Onboarding {
                             runCatching { context.startActivity(Armsx2BiosRecovery.fromSettings(context)) }
                         }
                     }
-                    builder.show().also(SupportDesign::style)
+                    builder.show().also(SupportDesign::style).also(NativeDialogs::watch)
                 }
             }
         }
@@ -148,6 +150,6 @@ internal object Ps2Onboarding {
                 )
                 .setNegativeButton("Close", null)
         if (enhancedAvailable) builder.setPositiveButton("Add PS2 BIOS") { _, _ -> openImport(activity) }
-        builder.show().also(SupportDesign::style)
+        builder.show().also(SupportDesign::style).also(NativeDialogs::watch)
     }
 }

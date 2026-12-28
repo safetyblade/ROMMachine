@@ -148,6 +148,7 @@ int main() {
 # accepted-sample count and zero-fill contract, not Android's physical output.
 AUDIO_FIXTURE = r'''
 #include "cartdeck_gameplay_gain.h"
+#include "trilogy.h"
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -168,6 +169,7 @@ int32_t boundedStereoFrames(double requested, uint32_t capacity) {
 struct Fifo {
     int32_t available = 6;
     int32_t readable = 2;
+    int32_t getFullFramesAvailable() const { return readable; }
     uint32_t getBufferCapacityInFrames() const { return 8; }
     int32_t write(const int16_t*, int32_t samples) {
         return std::min(samples, available);
@@ -194,6 +196,7 @@ struct Audio {
     Resampler resampler;
     std::unique_ptr<Tuner> latencyTuner;
     double baseConversionFactor = 1.0, framesToSubmit = 0.0;
+    double inputSampleRate = 48000, contentRefreshRate = 60;
     std::atomic<double> playbackSpeed{1.0}, timingRatio{1.0};
     inline static std::atomic<bool> performanceCountersEnabled{true};
     inline static std::atomic<uint64_t> offeredFrames{0}, acceptedFrames{0},
@@ -267,6 +270,70 @@ int main() {
     assert(gameplayAudio.command(2, 100, true));
     assert(!gameplayAudio.command(1, -1, false));
     assert(gameplayAudio.percent() == 100);
+
+    // One partial field formerly escaped, followed by padding. Preserve it until primed.
+    audio.gameplayGain.reset(gameplayAudio.percent());
+    cartdeck::trilogy.start(true);
+    Audio::resetPerformanceCounters();
+    audio.onAudioReady(nullptr, output, 4);
+    assert(output[0] == 0 && cartdeck::trilogy.holds == 1);
+    assert(Audio::performanceCounters()[2] == 0);
+    audio.fifoBuffer->readable = 8;
+    audio.onAudioReady(nullptr, output, 4);
+    assert(!cartdeck::trilogy.priming);
+    audio.fifoBuffer->readable = 2;
+    audio.onAudioReady(nullptr, output, 4);
+    assert(!cartdeck::trilogy.priming && Audio::performanceCounters()[2] == 3);
+    output[0] = 0;
+    audio.onAudioReady(nullptr, output, 4);
+    assert(output[0] == 17 && cartdeck::trilogy.holds == 1 && Audio::performanceCounters()[2] == 6);
+    // Identical 48 kHz input bursts, 566 permille synthetic producer. Count
+    // withheld real PCM separately from empty producer slots. No new samples.
+    for (bool legacy : {true,false}) {
+        cartdeck::trilogy.start(true);
+        int queued = 0, withheld = 0, produced = 0, played = 0, longest = 0, gap = 0;
+        for (int tick=0; tick<11000; ++tick) {
+            const int target = tick * 192 * 566 / 1000 / 801 * 801;
+            queued += target - produced;
+            produced = target;
+            if (tick == 100) gap = longest = 0;
+            if (cartdeck::trilogy.hold(queued,6400,192,801)) {
+                if (queued >= 192) ++withheld;
+                longest = std::max(longest,++gap);
+                continue;
+            }
+            const int read = std::min(queued,192);
+            queued -= read;
+            played += read;
+            if (read) gap = 0; else longest = std::max(longest,++gap);
+            if (legacy && read < 192) cartdeck::trilogy.priming = true;
+        }
+        assert(played + queued == produced);
+        assert(legacy ? withheld > 100 : withheld < 10);
+        assert(legacy ? longest >= 10 : longest <= 3);
+        std::printf("566 permille burst fixture legacy=%d held_with_full_callback=%d longest_after_warmup_ms=%d played=%d\n",
+                    legacy, withheld, 4 * longest, played);
+    }
+    for (int request : {192, 1280}) {
+        // 60/1.001 Hz, 48 kHz. Sweep initial callback phase for 10 seconds.
+        for (int phase = 0; phase < 800; phase += 8) {
+            cartdeck::trilogy.start(true);
+            int available = 0, fields = 0, played = 0;
+            for (int t = phase; t < 480000; t += request) {
+                while (fields * 4004 <= t * 5) {
+                    ++fields;
+                    available = fields * 4004 / 5 - played;
+                }
+                if (cartdeck::trilogy.hold(available, 6400, request, 801)) continue;
+                assert(available >= request);
+                available -= request;
+                played += request;
+            }
+            assert(played > 475000);
+        }
+    }
+    cartdeck::trilogy.start(false);
+    assert(cartdeck::trilogy.report().empty());
 }
 '''
 
@@ -275,7 +342,7 @@ def main(source):
     cpp = pathlib.Path(source) / "libretrodroid/src/main/cpp"
     with tempfile.TemporaryDirectory(prefix="cartdeck-perf03-") as tmp:
         work = pathlib.Path(tmp)
-        for name in ("fpssync.cpp", "fpssync.h", "coreframesignal.h", "cartdeck_av_timing.h", "cartdeck_gameplay_gain.h"):
+        for name in ("trilogy.h", "fpssync.cpp", "fpssync.h", "coreframesignal.h", "cartdeck_av_timing.h", "cartdeck_gameplay_gain.h"):
             shutil.copy2(cpp / name, work / name)
         shutil.copytree(cpp / "resamplers", work / "resamplers")
         (work / "log.h").write_text("#pragma once\n#define LOGI(...) ((void)0)\n")

@@ -9,7 +9,7 @@ import java.util.UUID
 
 /** Private PNGs shared by the gameplay process and CARTVAULT, outside saves and support reports. */
 internal class ScreenshotLibrary(root: File, profileId: String) {
-    data class Shot(val file: File, val title: String, val takenAt: Long)
+    data class Shot(val file: File, val title: String, val takenAt: Long, val console: String? = null)
 
     private val directory =
         File(
@@ -21,16 +21,19 @@ internal class ScreenshotLibrary(root: File, profileId: String) {
     fun save(
         title: String,
         takenAt: Long,
+        console: String? = null,
         encode: (OutputStream) -> Boolean,
     ): Shot {
         check(directory.isDirectory || directory.mkdirs())
         val name = title.replace(Regex("[^\\p{L}\\p{N} ._'()-]"), " ").trim().take(48).ifBlank { "Game" }
-        val target = File(directory, "${takenAt}_${UUID.randomUUID()}_$name.png")
+        val system = console?.takeIf { it.matches(Regex("[a-zA-Z0-9-]{1,32}")) }
+        val suffix = system?.let { ".$it" }.orEmpty()
+        val target = File(directory, "${takenAt}_${UUID.randomUUID()}${suffix}_$name.png")
         val pending = File.createTempFile("capture-", ".pending", directory)
         try {
             check(pending.outputStream().buffered().use(encode))
             check(pending.length() > 0 && pending.renameTo(target))
-            return Shot(target, name, takenAt)
+            return Shot(target, name, takenAt, system)
         } finally {
             pending.delete()
         }
@@ -42,7 +45,8 @@ internal class ScreenshotLibrary(root: File, profileId: String) {
             if (!file.isFile || file.extension != "png") return@mapNotNull null
             val parts = file.nameWithoutExtension.split('_', limit = 3)
             if (parts.size != 3) return@mapNotNull null
-            Shot(file, parts[2], parts[0].toLongOrNull() ?: return@mapNotNull null)
+            val system = parts[1].substringAfter('.', "").ifBlank { null }
+            Shot(file, parts[2], parts[0].toLongOrNull() ?: return@mapNotNull null, system)
         }.sortedByDescending { it.takenAt }
     }
 

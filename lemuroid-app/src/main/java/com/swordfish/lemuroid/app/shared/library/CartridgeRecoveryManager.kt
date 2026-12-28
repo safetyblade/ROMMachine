@@ -63,6 +63,9 @@ class CartridgeRecoveryManager(
             check(ready.available.none { it.cartridgeId == original.cartridgeId }) {
                 "This cartridge identity is already active"
             }
+            check(ready.retired.none { it.cartridgeId == candidate.cartridgeId }) {
+                "Review this registration in Game Library first."
+            }
             requireUnusedCandidate(candidate)
             val candidateKey = shelfGameKey(candidate.systemId, candidate.fileUri)
             verifyDefaultShelfCandidate(shelf.read(), original, candidateKey)

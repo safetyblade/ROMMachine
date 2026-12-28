@@ -130,6 +130,22 @@ android {
 
     providers.gradleProperty("cartdeckNativeBundleDir").orNull?.let { bundle ->
         sourceSets.getByName("main") {
+            val patchLibs = layout.buildDirectory.dir("generated/cartpatch")
+            val compilePatch =
+                tasks.register<Exec>("compileCartpatch") {
+                    val source = project.file("src/main/cpp/cartpatch")
+                    val target = patchLibs.get().file("arm64-v8a/libcartpatch.so").asFile
+                    val compiler =
+                        System.getenv("ANDROID_HOME") +
+                            "/ndk/29.0.14206865/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang"
+                    inputs.dir(source)
+                    inputs.file(compiler)
+                    outputs.dir(patchLibs)
+                    doFirst { target.parentFile.mkdirs() }
+                    commandLine("bash", source.resolve("build.sh"), compiler, target)
+                }
+            jniLibs.srcDir(patchLibs)
+            tasks.matching { it.name.endsWith("JniLibFolders") }.configureEach { dependsOn(compilePatch) }
             jniLibs.srcDir("$bundle/jniLibs")
             assets.srcDir("$bundle/assets")
         }

@@ -369,6 +369,7 @@ class ProductSetupScreensTest {
             }
         }
         compose.onNodeWithText("SmartVisual").assertIsDisplayed()
+        openVisualSection("Graphics")
         compose.onNode(hasScrollAction()).performScrollToNode(hasText("Enhanced", substring = false))
         compose.onNodeWithText("Enhanced").assertIsDisplayed().performClick()
         compose.waitUntil(timeoutMillis = 5000) {
@@ -387,6 +388,7 @@ class ProductSetupScreensTest {
             }
         }
         compose.onNodeWithText("SmartVisual").assertIsDisplayed()
+        openVisualSection("Graphics")
         capture("smartvisual-landscape")
         val scroll = compose.onNode(hasScrollAction())
         scroll.performScrollToNode(hasText("Sharp Pixels", substring = false))
@@ -421,7 +423,15 @@ class ProductSetupScreensTest {
                 "Screen fit and surrounds" to "smartvisual-surrounds",
             )
         val scroll = compose.onNode(hasScrollAction())
+        var selected = "Display"
+        val layouts =
+            setOf("Precision scaling", "Screen position", "Aspect ratio and layout", "Screen fit and surrounds")
         for ((heading, image) in sections) {
+            val destination = if (heading in layouts) "Display" else "Graphics"
+            if (selected != destination) {
+                openVisualSection(destination)
+                selected = destination
+            }
             scroll.performScrollToNode(hasText(heading, substring = false))
             compose.onNodeWithText(heading).assertIsDisplayed()
             capture(image)
@@ -455,6 +465,7 @@ class ProductSetupScreensTest {
                 )
             }
         }
+        openVisualSection("Graphics")
         val scroll = compose.onNode(hasScrollAction())
         compose.waitUntil(5_000) {
             runCatching {
@@ -465,6 +476,11 @@ class ProductSetupScreensTest {
         compose.onNodeWithText("HD 3D").assertIsDisplayed()
         compose.onNodeWithText("2× native").assertIsDisplayed()
         capture("smartvisual-psx-modern-graphics")
+    }
+
+    private fun openVisualSection(name: String) {
+        compose.onNode(hasScrollAction()).performScrollToNode(hasText(name, substring = false))
+        compose.onNodeWithText(name).assertIsDisplayed().performClick()
     }
 
     private fun verifyWelcome(name: String) {

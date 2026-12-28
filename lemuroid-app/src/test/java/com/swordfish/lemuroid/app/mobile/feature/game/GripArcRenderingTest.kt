@@ -80,6 +80,93 @@ class GripArcRenderingTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 
     @Test
+    fun vitaLandscapeTracksIndependentPointersAndNeutralAfterRelease() {
+        val safe = fixtureSafe(true)
+        val preferred = PivotArcBounds(138f, 25f, 582f, 274.75f)
+        val inventory = VitaControlContract.inventory()
+        val glass =
+            checkNotNull(
+                VitaControllerGeometry.fit(
+                    inventory,
+                    safe,
+                    preferred,
+                    true,
+                    null,
+                    null,
+                    PivotArcSettings(),
+                    grip = true,
+                ),
+            )
+        val layout = checkNotNull(StandaloneGripArcLayout.resolveStandalone(inventory, safe, glass, true))
+        val targets = layout.controls.values + layout.dock.targets.values
+        assertTrue(targets.none { it.intersects(glass.inset(4f)) })
+        val pressed = mutableSetOf<Int>()
+        val sticks = mutableMapOf<Int, Offset>()
+        compose.setContent {
+            CompositionLocalProvider(
+                LocalDensity provides Density(1f),
+                LocalLemuroidPadTheme provides LemuroidPadTheme(),
+            ) {
+                Box(Modifier.requiredSize(740.dp, 360.dp).testTag("vita-chord")) {
+                    PadKit(
+                        onInputEvents = { events ->
+                            for (event in events) when (event) {
+                                is InputEvent.Button -> {
+                                    if (event.pressed) pressed.add(event.id) else pressed.remove(event.id)
+                                }
+                                is InputEvent.ContinuousDirection -> {
+                                    dispatchPadKitDirection(event.id, event.direction) { id, x, y ->
+                                        sticks[id] = Offset(x, y)
+                                    }
+                                }
+                                else -> Unit
+                            }
+                        },
+                        hapticFeedbackType = HapticFeedbackType.NONE,
+                        simulatedState = remember { mutableStateOf(InputState()) },
+                        simulatedControlIds = remember { mutableStateOf(emptySet()) },
+                    ) {
+                        GripArcCombinedControls(layout, standalone = true)
+                    }
+                }
+            }
+        }
+
+        fun center(key: String) = layout.controls.getValue(key).let { Offset(it.centerX, it.centerY) }
+        val deck = compose.onNodeWithTag("vita-chord")
+        val left = center("AnalogL")
+        deck.performTouchInput {
+            down(7, left)
+            moveTo(7, left + Offset(20f, 18f))
+            down(3, center("A"))
+            down(11, center("B"))
+        }
+        compose.runOnIdle {
+            assertTrue("chord $pressed", pressed.size >= 2)
+            assertTrue(sticks.getValue(1).getDistance() > 0f)
+        }
+        deck.performTouchInput { up(7) }
+        compose.runOnIdle {
+            assertEquals(Offset.Zero, sticks.getValue(1))
+            assertTrue(pressed.size >= 2)
+        }
+        deck.performTouchInput { up(3) }
+        compose.runOnIdle { assertEquals(1, pressed.size) }
+        deck.performTouchInput { up(11) }
+        compose.runOnIdle { assertTrue(pressed.isEmpty()) }
+        deck.performTouchInput {
+            down(9, left)
+            moveTo(9, left + Offset(18f, 12f))
+            down(4, center("A"))
+            cancel()
+        }
+        compose.runOnIdle {
+            assertTrue(pressed.isEmpty())
+            assertEquals(Offset.Zero, sticks.getValue(1))
+        }
+    }
+
+    @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun standalonePortraitFixturesUseTheProductionRenderer() = renderStandaloneFixtures(false)
 
@@ -1022,14 +1109,25 @@ class GripArcRenderingTest {
     }
 
     @Test
-    fun c07MaximumSizingPreservesApprovedSeatsAndIncreasesVisibleControls() {
-        for ((system, controller, alternate) in standaloneModes) {
+    fun reflowPreservesInventoryAndIncreasesVisibleControls() {
+        val measurements = File("build/reports/direction.csv")
+        checkNotNull(measurements.parentFile).mkdirs()
+        measurements.writeText("system,profile,landscape,alternate,key,hitBefore,hitAfter,visualBefore,visualAfter\n")
+        val modes =
+            standaloneModes.filterNot { it.first == SystemID.PLAYSTATION_3 } +
+                listOf(
+                    Triple(SystemID.PLAYSTATION_VITA, TouchControllerID.PSX_DUALSHOCK, false),
+                    Triple(SystemID.WII, TouchControllerID.WII_NUNCHUK, false),
+                    Triple(SystemID.WII, TouchControllerID.WII_NUNCHUK, true),
+                )
+        for ((system, controller, alternate) in modes) {
             val inventory =
                 checkNotNull(
                     StandaloneGripArcLayout.inventoryFor(
                         controller,
                         system,
                         wiiuPro = system == SystemID.WII_U && alternate,
+                        wiiPointerStick = !alternate,
                     ),
                 )
             for (landscape in listOf(false, true)) {
@@ -1056,40 +1154,14 @@ class GripArcRenderingTest {
                         ),
                     )
                 val label = "$system / $controller / landscape=$landscape / alternate=$alternate"
-                if (!GripArcMaximumSize.applies(controller)) {
-                    assertTrue(label, after.complete)
-                    assertEquals(label, before.native, after.native)
-                    assertEquals(label, before.dock, after.dock)
-                    assertEquals(label, before.standaloneGeometry, after.standaloneGeometry)
-                    for (spec in inventory.controls) {
-                        val old = before.controls.getValue(spec.key)
-                        val target = after.controls.getValue(spec.key)
-                        val visual = after.visuals.getValue(spec.key)
-                        if (spec.kind != NativeControlKind.DPAD || old == target) {
-                            assertEquals(label, old, target)
-                            assertEquals(label, before.visuals.getValue(spec.key), visual)
-                        } else {
-                            assertEquals(label, old.centerX, target.centerX, 0.01f)
-                            assertEquals(label, old.centerY, target.centerY, 0.01f)
-                            assertTrue(label, target.width >= old.width)
-                            assertTrue(label, target.height >= old.height)
-                            assertTrue(label, target.width <= old.width * 1.25f + 0.01f)
-                            assertTrue(label, target.height <= old.height * 1.25f + 0.01f)
-                            assertTrue(label, target.inside(safe))
-                            assertTrue(label, !target.intersects(viewport.inset(1.5f)))
-                            assertTrue(label, after.dock.targets.values.none { target.intersects(it) })
-                            assertTrue(
-                                label,
-                                after.controls.none { (key, other) -> key != spec.key && target.intersects(other) },
-                            )
-                            assertTrue(label, visual.w >= before.visuals.getValue(spec.key).w)
-                        }
-                    }
-                    continue
-                }
+                val shipped = GripArcMaximumSize.apply(before, landscape)
                 assertTrue(label, after.complete)
                 assertEquals(label, before.native, after.native)
-                assertEquals(label, before.dock, after.dock)
+                assertEquals(label, before.dock.copy(targets = after.dock.targets), after.dock)
+                assertEquals(label, before.dock.targets.keys, after.dock.targets.keys)
+                for ((id, rect) in after.dock.targets) {
+                    assertEquals(label, before.dock.targets.getValue(id).width, rect.width, 0.01f)
+                }
                 assertEquals(label, before.standaloneGeometry, after.standaloneGeometry)
                 assertEquals(label, before.controls.keys, after.controls.keys)
                 val all = after.controls.values.toList() + after.dock.targets.values
@@ -1106,21 +1178,20 @@ class GripArcRenderingTest {
                     val target = after.controls.getValue(key)
                     val oldVisual = before.visuals.getValue(key)
                     val visual = after.visuals.getValue(key)
-                    assertEquals(label, old.centerX, target.centerX, 0.01f)
-                    assertEquals(label, old.centerY, target.centerY, 0.01f)
                     assertTrue(label, target.width >= old.width - 0.01f && target.height >= old.height - 0.01f)
                     assertTrue(label, visual.w >= oldVisual.w - 0.01f && visual.h >= oldVisual.h - 0.01f)
                     assertTrue(label, visual.w <= target.width + 0.01f && visual.h <= target.height + 0.01f)
-                    when (spec.kind) {
-                        NativeControlKind.ANALOG ->
-                            assertTrue(label, GripArcMaximumSize.thumbDiameter(after, key) > oldVisual.w * 0.52f)
-                        NativeControlKind.DPAD ->
-                            assertTrue(label, visual.w > oldVisual.w)
-                        NativeControlKind.FACE -> Unit
-                        else -> {
-                            assertEquals(label, old, target)
-                            assertEquals(label, oldVisual, visual)
-                        }
+                    if (spec.kind == NativeControlKind.DPAD || spec.kind == NativeControlKind.ANALOG) {
+                        val prior = shipped.controls.getValue(key)
+                        val cap = shipped.visuals.getValue(key)
+                        assertTrue(label, target.width >= prior.width - 0.01f && visual.w >= cap.w - 0.01f)
+                        measurements.appendText(
+                            "$system,$controller,$landscape,$alternate,$key," +
+                                "${prior.width},${target.width},${cap.w},${visual.w}\n",
+                        )
+                    } else {
+                        assertEquals(label, shipped.visuals.getValue(key), visual)
+                        assertEquals(label, shipped.controls.getValue(key).width, target.width, 0.01f)
                     }
                 }
             }

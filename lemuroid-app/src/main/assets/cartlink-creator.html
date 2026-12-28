@@ -1,0 +1,747 @@
+<!doctype html>
+<html lang="en"><head><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"><style>#export,.manifest .actions,section[aria-labelledby="publishing-title"],.validation .muted{display:none!important}body>header{position:static!important}</style><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="dark"><title>CARTLINK Creator</title><style>:root{font-family:system-ui,sans-serif;color-scheme:dark;background:#10151d;color:#edf1f7;--panel:#1a2230;--line:#394659;--muted:#aebace;--accent:#a5d5f6}*{box-sizing:border-box}body{margin:0}header{padding:24px clamp(16px,3vw,44px);display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;border-bottom:1px solid var(--line);background:#151e2b}h1{font-size:clamp(28px,4vw,42px);margin:4px 0}h2{font-size:1.06rem;margin:0}h3{font-size:.98rem;margin:10px 0 4px}p{margin:6px 0 12px;line-height:1.45}.eyebrow{font-size:.73rem;letter-spacing:.13em;color:var(--accent);font-weight:700}header p,.muted,footer{color:var(--muted);font-size:.85rem}main{max-width:1700px;margin:auto;padding:20px clamp(12px,2.5vw,36px);display:grid;gap:14px}.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:15px;min-width:0}.section-head,.actions{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}.section-head{margin-bottom:13px}.actions{justify-content:flex-start}.fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:14px}.workbench{display:grid;grid-template-columns:minmax(190px,.8fr) minmax(300px,1.4fr) minmax(260px,1fr);gap:14px;align-items:start}label{display:grid;gap:5px;font-size:.82rem;color:var(--muted);min-width:0;margin-bottom:8px}input,textarea,select,button,.file-button{font:inherit;color:inherit;min-width:0;background:#101923;border:1px solid #52617a;border-radius:7px;padding:9px;min-height:40px}input,textarea,select{width:100%}textarea{resize:vertical;min-height:76px}button,.file-button{cursor:pointer;line-height:1.15;font-size:.84rem;font-weight:650}button:disabled{opacity:.42;cursor:not-allowed}button.primary{background:#a5d5f6;color:#102336;border-color:#a5d5f6}button.secondary,.file-button{background:#233144}.file-button{position:relative;display:inline-flex;align-items:center;margin:0;overflow:hidden;color:#edf1f7}.file-button input{position:absolute;inset:0;opacity:0;cursor:pointer}button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible,.file-button:focus-within{outline:3px solid #f4cf7a;outline-offset:2px}.record{width:100%;text-align:left;display:block;margin:6px 0;background:#15202c;overflow-wrap:anywhere}.record.active{border-color:var(--accent);background:#263a50}.record small{display:block;color:var(--muted);margin-top:4px}.field-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(90px,1fr));gap:7px;align-items:end}.item-row{padding:8px;border:1px solid var(--line);border-radius:8px;margin:7px 0}.stage{min-height:300px;background:#0b1018;border:1px solid #52617a;border-radius:15px;padding:9px;display:flex;flex-direction:column;gap:8px;overflow:hidden}.stage.side{flex-direction:row}.stage.side .game-card{order:2;width:57%;max-height:420px}.stage.float{position:relative;padding-top:35px}.stage.float .game-card{position:relative;z-index:1;width:90%;align-self:flex-end;max-height:270px}.stage.full .game-placeholder{display:none}.stage.full .game-card{max-height:650px}.game-card{background:#253346;border:1px solid #7a8ea5;border-radius:10px;padding:11px;max-height:240px;overflow:auto;overflow-wrap:anywhere;font-size:.85rem}.game-card h3{margin-top:0;font-size:1rem}.game-placeholder{flex:1;min-height:125px;display:flex;align-items:center;justify-content:center;flex-direction:column;border:1px dashed #384456;border-radius:8px;color:#a1afc3;font-size:.68rem;letter-spacing:.06em;text-align:center}.game-placeholder span+span{letter-spacing:0;margin:4px}.game-card label.check{display:flex;align-items:center;gap:7px;color:inherit}.check input{width:18px;min-height:18px}.bar{background:#101923;height:7px;border-radius:4px;overflow:hidden;margin:7px 0}.bar>span{display:block;height:100%;background:#a5d5f6}.map{display:block;width:100%;height:100px;background:#111b28;border-radius:6px}.validation ul{padding-left:20px;max-height:230px;overflow:auto}.validation li{margin:5px 0;color:#ffce9f}.valid{color:#a8e2b4}.invalid{color:#ffce9f}#notice{margin:0;color:var(--accent);white-space:pre-wrap;overflow-wrap:anywhere}footer{padding:12px 24px 24px;text-align:center}#draft-state{font-size:.78rem;color:var(--muted)}@media(max-width:1000px){.workbench{grid-template-columns:minmax(190px,.8fr) minmax(280px,1.2fr)}.preview{grid-column:1/-1}.stage{max-width:560px;margin:auto}}@media(max-width:640px){.fields,.workbench{grid-template-columns:1fr}.preview{grid-column:auto}.stage{max-width:none}.library #records{max-height:260px;overflow:auto}.field-row{grid-template-columns:repeat(auto-fit,minmax(100px,1fr))}header{padding:18px 14px}}
+:root{--accent:#7ce5ca;--panel:#171e2c;--line:#344157;background:#0c111c}
+header{background:linear-gradient(105deg,#162837,#182037 52%,#202642);padding-block:18px}
+header h1{font-size:34px;letter-spacing:-1.4px}
+header h1:before{content:"◈";margin-right:10px;color:var(--accent)}
+.eyebrow{color:var(--accent);font-size:11px}
+header p{margin:3px 0}
+button.primary{background:var(--accent);color:#082c27;font-weight:700}
+.start{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;background:linear-gradient(115deg,#152e34,#17202f);border-color:#32585b;padding:16px 21px}
+.start h2{font-size:21px;letter-spacing:-.4px;margin:4px 0}
+.start p{margin:0;color:#c1d2dd;font-size:14px}
+.start select{width:auto;min-width:205px}
+.panel{box-shadow:0 6px 18px #0001;min-width:0}
+.instrument summary{cursor:pointer;padding:9px;font-weight:bold;color:var(--accent)}
+.instrument[open] summary{border-bottom:1px solid var(--line)}
+.sample{padding:9px;border-top:1px solid var(--line)}
+.sample strong{display:block;color:var(--accent);font-size:17px;margin:7px 0}
+.sample button{margin:2px}
+.preview .stage{max-height:74vh;overflow:auto}
+#card-preview{overflow:auto;overflow-wrap:anywhere}
+@media(min-width:1001px){.preview{position:sticky;top:10px;align-self:start}.library{position:sticky;top:10px;align-self:start}}
+@media(max-width:640px){.start select,.start .actions,.start .primary{width:100%}header h1{font-size:26px}.section-head{flex-wrap:wrap}}
+.stage:is(.micro,.portrait,.landscape){display:flex;flex-direction:column;align-items:center;gap:10px}
+.stage:is(.micro,.portrait,.landscape) .game-card{width:100%;max-height:none}
+.stage.portrait{max-width:380px;margin:auto;min-height:460px}
+.mini-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.landscape .mini-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+.float .mini-grid{grid-template-columns:1fr}
+.mini-grid .sample{margin:0;padding:7px;overflow-wrap:anywhere}
+.mini-grid .sample strong{display:block}
+.mini-grid button,.mini-nav button{padding:6px;min-width:40px;min-height:42px}
+.mini-nav{display:flex;align-items:center;justify-content:space-between;margin-top:6px}
+</style></head>
+<body><header><div><span class="eyebrow">POSSIBLY SO   /   COMMUNITY TOOLS</span><h1>CARTLINK Creator</h1><p>by Possibly So · Offline companion workshop</p></div><div class="actions"><button id="new-pack" class="secondary">New pack</button><button id="load-example" class="secondary">Load examples</button><button id="export" class="primary">Export plugin</button></div></header>
+<main><section class="start panel"><div><span class="eyebrow">01  /  START HERE</span><h2>What are you building?</h2><p>Set your games below, then add a template. All examples are editable.</p></div><div class="actions"><select aria-label="Template" id="template"></select><button class="primary" id="apply-template">Add template</button></div></section><section class="manifest panel" aria-labelledby="manifest-title"><div class="section-head"><h2 id="manifest-title">02 · Plugin details</h2><span id="draft-state" role="status">Unsaved draft</span></div><div id="manifest-fields" class="fields"></div><div class="actions"><label class="file-button">Restore JSON<input id="import-json" type="file" accept=".json,application/json"></label><label class="file-button">Append CSV<input id="import-csv" type="file" accept=".csv,text/csv"></label><button id="csv-template" class="secondary">CSV template</button></div><p class="muted">JSON replaces the current draft after confirmation. CSV adds reference records using title, body and optional id, category columns. No files are uploaded.</p></section>
+<div class="workbench"><section class="panel library"><div class="section-head"><h2>03 · Database</h2><button id="add-record" class="primary">+ Record</button></div><label>Find records<input id="search" type="search" placeholder="Title, category or content"></label><label>Category<select id="filter"></select></label><p id="record-count" class="muted"></p><div id="records" aria-label="Records"></div><div class="actions"><button id="prev" class="secondary">Previous</button><button id="next" class="secondary">Next</button></div></section>
+<section class="panel editor"><div class="section-head"><h2>04 · Record editor</h2><div class="actions"><button id="duplicate" class="secondary">Duplicate</button><button id="delete" class="secondary">Delete</button></div></div><div id="record-editor"></div></section>
+<section class="panel preview"><div class="section-head"><h2>05 · Preview</h2><select id="mode" aria-label="Preview layout"><option value="micro">Micro strip</option><option value="portrait">Portrait Mini</option><option value="landscape">Landscape Mini</option><option value="top">Top dock</option><option value="side">Side dock</option><option value="float">Floating</option><option value="full">Full card</option></select></div><p class="muted">Browser layout preview. Timers and dice are illustrative. Verify on Android.</p><div id="preview-stage" class="stage top"><div id="card-preview" class="game-card"></div><div class="game-placeholder"><span>GAMEPLAY VIEWPORT</span><span>Layout simulation</span></div></div><p class="muted">Browser simulation, not an Android screenshot. Interactive preview state does not alter exported defaults.</p></section></div>
+<section class="panel validation"><div class="section-head"><h2>06 · Validation</h2><button id="validate" class="secondary">Check pack</button></div><p id="validation-summary" role="status"></p><ul id="errors"></ul><p class="muted">Install exported JSON in CARTDECK → CARTLINK → Import plugin pack, approve the requested instruments, then assign it to a cartridge. Requires a compatible CARTLINK build.</p></section><section class="panel validation" aria-labelledby="publishing-title"><div class="section-head"><h2 id="publishing-title">Prepare a release</h2><span class="muted">Contract validation · publisher declaration</span></div><p class="muted">Create a versioned release candidate with the original installable pack and SHA-256 integrity digest. Publisher signing and independent review are separate. Publishing requires a major.minor.patch version.</p><div id="publisher-fields" class="fields"></div><label class="check"><input id="rights-confirmed" type="checkbox">I confirm I have rights to distribute this content.</label><div class="actions"><button id="prepare-release" class="primary">Export release candidate</button><label class="file-button">Inspect release<input id="inspect-release" type="file" accept=".json,application/json"></label></div><p id="publishing-status" role="status" aria-live="polite"></p><p class="muted">Inspect checks structure and payload hash only; signature authenticity requires a trusted publisher key. Use the publishing CLI to sign, verify and extract installable files.</p></section><p id="notice" role="status" aria-live="polite"></p></main>
+<footer>Local-first authoring · data only · no accounts, scripts, ROM access or publishing required.</footer><script>// CARTLINK v2 web provider SDK. No dependencies, no emulator privileges.
+const kindPattern=/^[-a-z0-9]{1,32}$/;
+const idPattern=/^[-a-z0-9]{1,100}$/;
+const clean=(value,max)=>String(value??"").replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g," ").trim().slice(0,max);
+const bytes=value=>new TextEncoder().encode(value).length;
+const instrumentFields={
+ stopwatch:{},countdown:{presets:[30,60,120]},split:{points:["Start area","Finish"]},lap:{},sector:{points:["Sector 1","Sector 2"]},
+ counter:{initial:0,min:0,max:9999,step:1,down:1,target:100,unit:"points"},
+ health:{initial:20,min:0,max:20,step:1,down:1,unit:"HP"},
+ resource:{initial:10,min:0,max:10,step:1,down:1,unit:"MP"},
+ score:{initial:0,min:0,max:99999,step:1,down:1,players:["Player 1","Player 2"]},
+ turn:{players:["Player 1","Player 2"]},status:{turns:3,targetName:"Player 1"},notes:{},
+ dice:{sides:6,count:1,modifier:0},checklist:{points:["Prepare","Complete"]},calculator:{operation:"multiply",unit:"units"}
+}
+const instrumentNames=Object.keys(instrumentFields);
+function newInstrument(type,id=type,label=type[0].toUpperCase()+type.slice(1)){
+ if(!instrumentNames.includes(type))throw Error("Unknown instrument")
+ return {id,type,label,revision:1,scope:"cartridge",reset:"initial",collapsed:false,...JSON.parse(JSON.stringify(instrumentFields[type]))}
+}
+function validateTool(x){
+ const fail=()=>{throw Error("Invalid panel instrument "+(x?.id||""))}
+ if(!x||!instrumentNames.includes(x.type)||typeof x.id!=="string"||!/^[a-z0-9][a-z0-9-]{0,63}$/.test(x.id))fail()
+ const fields=instrumentFields[x.type]
+ const allowed=["id","type","label","revision","scope","reset","collapsed","shortLabel","icon","compact","group","presentation",...Object.keys(fields)]
+ if("initial" in fields)allowed.push("target","unit","down")
+ if(Object.keys(x).some(k=>!allowed.includes(k)))fail()
+ function number(v,min,max){if(!Number.isInteger(v)||v<min||v>max)fail()}
+ function text(v,n){if(typeof v!=="string"||!v.trim()||v.length>n||/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/.test(v))fail()}
+ text(x.label,40)
+ if("shortLabel" in x)text(x.shortLabel,18)
+ for(const [key,options] of Object.entries({icon:["time","health","score","goal"],group:["A","B","C"],compact:["read","actions"],presentation:["micro","mini","expanded"]})){
+   if(key in x&&!options.includes(x[key]))fail()
+ }
+ if("scope" in x&&x.scope!=="cartridge"||"reset" in x&&!["initial","confirm"].includes(x.reset)||"collapsed" in x&&typeof x.collapsed!=="boolean")fail()
+ if("revision"in x)number(x.revision,1,9999)
+ if("unit"in x)text(x.unit,16)
+ if("initial"in fields){
+ number(x.min,-1000000,999999);number(x.max,x.min+1,1000000);number(x.initial,x.min,x.max);number(x.step,1,1000000)
+ if("down"in x)number(x.down,1,1000000)
+ if("target"in x)number(x.target,x.min,x.max)
+ }
+ for(const [k,min,max,n] of [["presets",1,6,0],["points",1,16,64],["players",2,4,24]])if(k in fields){
+ if(!Array.isArray(x[k])||x[k].length<min||x[k].length>max)fail()
+ for(const v of x[k])n?text(v,n):number(v,1,86400)
+ }
+ if(x.type==="status"){number(x.turns,1,9999);text(x.targetName,32)}
+ if(x.type==="dice"){number(x.sides,2,1000);number(x.count,1,20);number(x.modifier,-10000,10000)}
+ if(x.type==="calculator"&&!["add","subtract","multiply","divide","percent"].includes(x.operation))fail()
+ return {...x}
+}
+
+// Universal native card extension. Validate instead of silently clipping structured content.
+function validateInteractive(card){
+  const fail=()=>{throw Error("Invalid interactive card")};
+  const object=(o,keys)=>{if(!o||typeof o!=="object"||Array.isArray(o)||Object.keys(o).some(k=>!keys.includes(k)))fail()};
+  const str=(v,max,optional=false)=>{if(optional&&v===undefined)return "";if(typeof v!=="string"||v.length>max||(!optional&&!v.trim())||/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/.test(v))fail();return v};
+  const id=v=>{if(typeof v!=="string"||! /^[a-z0-9][a-z0-9-]{0,63}$/.test(v))fail();return v};
+  const num=v=>{if(typeof v!=="number"||!Number.isFinite(v)||Math.abs(v)>1000000)fail();return v};
+  const list=(v,max,fn)=>{if(!Array.isArray(v)||v.length<1||v.length>max)fail();return v.map(fn)};
+  const unique=v=>{if(new Set(v.map(x=>x.id)).size!==v.length)fail();return v};
+  if(!card||typeof card!=="object")fail();
+  const base={id:id(card.id),kind:card.kind};
+  let result;
+  switch(card.kind){
+    case "panel":
+      object(card,["id","kind","tools"]);result={...base,tools:unique(list(card.tools,8,validateTool))};break;
+    case "combo":
+      object(card,["id","kind","steps"]);result={...base,steps:list(card.steps,24,x=>{object(x,["input","note"]);return {input:str(x.input,32),note:str(x.note,64,true)}})};break;
+    case "checklist":
+      object(card,["id","kind","entries"]);result={...base,entries:unique(list(card.entries,16,x=>{object(x,["id","label"]);return {id:id(x.id),label:str(x.label,80)}}))};break;
+    case "map":
+      object(card,["id","kind","region","markers"]);result={...base,region:str(card.region,64),markers:unique(list(card.markers,16,x=>{object(x,["id","label","x","y"]);const a=num(x.x),b=num(x.y);if(a<0||a>1||b<0||b>1)fail();return {id:id(x.id),label:str(x.label,64),x:a,y:b}}))};break;
+    case "progress":
+      object(card,["id","kind","label","target","initial"]);if(!Number.isInteger(card.target)||card.target<1||card.target>1000000||!Number.isInteger(card.initial)||card.initial<0||card.initial>card.target)fail();result={...base,label:str(card.label,64),target:card.target,initial:card.initial};break;
+    case "calculator":
+      object(card,["id","kind","operation","left","right","unit","initialLeft","initialRight"]);if(!["add","subtract","multiply","divide","percent"].includes(card.operation))fail();result={...base,operation:card.operation,left:str(card.left,32),right:str(card.right,32),unit:str(card.unit,16,true),initialLeft:num(card.initialLeft),initialRight:num(card.initialRight)};break;
+    case "comparison":
+      object(card,["id","kind","unit","values"]);result={...base,unit:str(card.unit,16,true),values:list(card.values,8,x=>{object(x,["label","value"]);return {label:str(x.label,48),value:num(x.value)}})};break;
+    default:fail();
+  }
+  if(bytes(JSON.stringify(result))>3000)fail();
+  return result;
+}
+function buildReference(nonce,companionId,card){
+  const message={v:2,type:"reference",nonce,companionId,title:clean(card.title,80),body:clean(card.body,400)};
+  if(!message.title)throw Error("Card title required");
+  if(card.subtitle)message.subtitle=clean(card.subtitle,80);
+  if(card.attributes)message.attributes=card.attributes.slice(0,8).map(({k,v})=>({k:clean(k,36),v:clean(v,96)})).filter(x=>x.k&&x.v);
+  if(card.items)message.items=card.items.slice(0,8).map(x=>clean(x,96)).filter(Boolean);
+  if(card.sequences)message.sequences=card.sequences.slice(0,6).map(({name,input})=>({name:clean(name,40),input:clean(input,64)})).filter(x=>x.name&&x.input);
+  if(card.interactive){
+    message.interactive=validateInteractive(card.interactive);
+    if(!message.body)message.body=clean("Open the "+message.interactive.kind+" card in a compatible CARTLINK host.",400);
+  }
+  if(!message.body&&!message.attributes?.length&&!message.items?.length&&!message.sequences?.length)throw Error("Card content required");
+  if(bytes(JSON.stringify(message))>4096)throw Error("Card exceeds 4096 bytes");
+  return message;
+}
+function createProvider({id,kinds,search,open,onConnected=()=>{},initialQuery="",initialKind},env=globalThis){
+  if(!kindPattern.test(id)||!Array.isArray(kinds)||kinds.length<1||kinds.length>8||kinds.some(k=>!kindPattern.test(k.id)||!clean(k.label,32))||new Set(kinds.map(k=>k.id)).size!==kinds.length)throw Error("Invalid provider definition");
+  const allowed=new Set(kinds.map(k=>k.id));
+  let kind=allowed.has(initialKind)?initialKind:kinds[0].id,query=clean(initialQuery,100),port=null,native=false,token=0,lastIds=new Set();
+  const win=env.window??env;
+  const params=new URLSearchParams(win.location.search),nonce=win.location.hash.slice(1);
+  if(win.top!==win||params.get("cartlink")!=="1"||params.get("embed")!=="1"||! /^[a-f0-9-]{36}$/.test(nonce))return {connected:false,pin:()=>false,close:()=>{}};
+  function send(message){const raw=JSON.stringify(message);if(bytes(raw)>4096)throw Error("Message too large");port.postMessage(raw);}
+  function state(){send({v:2,type:"search-state",nonce,query,kind,kinds:kinds.map(k=>({id:k.id,label:clean(k.label,32)}))});}
+  async function receive(event){
+    if(typeof event.data!=="string"||bytes(event.data)>2048)return;
+    let m;try{m=JSON.parse(event.data)}catch{return}
+    if(m.v!==2||m.nonce!==nonce)return;
+    if(m.type==="search-init"){native=true;state();return}
+    if(!native)return;
+    if(m.type==="search"&&allowed.has(m.kind)&&typeof m.query==="string"&&m.query.length<=100&&Number.isInteger(m.requestId)&&m.requestId>0&&Number.isInteger(m.offset)&&m.offset>=0&&m.offset<=10000){
+      const t=++token;kind=m.kind;query=m.query;lastIds.clear();
+      const response={v:2,type:"search-results",nonce,requestId:m.requestId,query,kind,offset:m.offset,total:0,results:[],error:""};
+      try{
+        const result=await search({kind,query,offset:m.offset,limit:12});
+        if(t!==token||!port)return;
+        if(!Number.isInteger(result.total)||result.total<0||result.total>100000||!Array.isArray(result.results))throw Error("Invalid search result");
+        const hits=result.results.slice(0,12).map(x=>({id:String(x.id),title:clean(x.title,80)}));
+        if(hits.some(x=>!idPattern.test(x.id)||!x.title)||new Set(hits.map(x=>x.id)).size!==hits.length||(hits.length&&m.offset+hits.length>result.total))throw Error("Invalid records");
+        response.total=result.total;response.results=hits;lastIds=new Set(hits.map(x=>x.id));send(response);
+      }catch{
+        if(t!==token||!port)return;
+        response.total=0;response.results=[];response.error="Search unavailable. Retry.";lastIds.clear();send(response);
+      }
+    }else if(m.type==="open-record"&&m.kind===kind&&lastIds.has(m.id)){
+      try{await open({kind,id:m.id})}catch{/* provider owns its detail error state */}
+    }
+  }
+  function close(){++token;win.removeEventListener("message",connect);port?.close();port=null;}
+  function connect(event){
+    if(port||event.data!=="cartlink/1/"+nonce||event.ports?.length!==1)return;
+    port=event.ports[0];win.removeEventListener("message",connect);port.onmessage=receive;port.postMessage("ready/2/"+nonce);onConnected();
+  }
+  win.addEventListener("message",connect);win.addEventListener("pagehide",close,{once:true});
+  return {get connected(){return !!port},pin(card){if(!port)return false;send(buildReference(nonce,id,card));return true;},close};
+}
+
+
+const MAX_BYTES=2*1024*1024;
+const cardKinds=["reference","combo","checklist","map","progress","calculator","comparison"];
+const packBytes=s=>new TextEncoder().encode(s).length;
+const safe=(v,max)=>typeof v==="string"&&v.trim().length>0&&v.length<=max&&!/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/.test(v);
+const exact=(o,keys)=>o&&typeof o==="object"&&!Array.isArray(o)&&Object.keys(o).every(k=>keys.includes(k));
+const slug=s=>String(s).toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g,"-").replace(/^-+|-+$/g,"").slice(0,64)||"record";
+function newPack(){
+  return {schemaVersion:1,type:"data",id:"pack-my-guide",name:"My game guide",version:"1.0.0",games:["Example Game"],license:"Original content; replace with your source and rights declaration",records:[]};
+}
+function newRecord(id="record-1"){
+  return {id,category:"Reference",title:"New record",body:"Add your reference information.",attributes:[]};
+}
+function nextId(records,seed="record"){
+  let id=slug(seed),n=2;const used=new Set(records.map(r=>r.id));
+  while(used.has(id))id=slug(seed).slice(0,56)+"-"+n++;
+  return id;
+}
+function newInteractive(kind,id){
+  switch(kind){
+    case "panel":return {id,kind,tools:[newInstrument("counter")]};
+    case "reference":return undefined;
+    case "combo":return {id,kind,steps:[{input:"A",note:"First input"}]};
+    case "checklist":return {id,kind,entries:[{id:"task-1",label:"First objective"}]};
+    case "map":return {id,kind,region:"Region",markers:[{id:"point-1",label:"Destination",x:.5,y:.5}]};
+    case "progress":return {id,kind,label:"Objectives",target:10,initial:0};
+    case "calculator":return {id,kind,operation:"multiply",left:"Base",right:"Factor",unit:"",initialLeft:1,initialRight:2};
+    case "comparison":return {id,kind,unit:"",values:[{label:"Option A",value:1},{label:"Option B",value:2}]};
+    default:throw Error("Unknown card type");
+  }
+}
+function validatePack(pack,{draft=false}={}){
+  const errors=[];
+  const check=(ok,where,message)=>{if(!ok)errors.push({where,message})};
+  if(!exact(pack,["schemaVersion","type","id","name","version","games","license","records","description","release","instruments"]))return [{where:"Pack",message:"Unknown fields or invalid pack object."}];
+  check(pack.schemaVersion===1&&pack.type==="data","Pack","Expected data schema version 1.");
+  check(typeof pack.id==="string"&&/^pack-[a-z0-9][a-z0-9-]{1,47}$/.test(pack.id),"Pack ID","Use pack- followed by 2–48 lowercase letters, digits or hyphens.");
+  for(const [key,max] of [["name",64],["version",32],["license",160]])check(safe(pack[key],max),key,"Required plain text; maximum "+max+" characters.");
+  check(Array.isArray(pack.games)&&pack.games.length>=1&&pack.games.length<=100&&pack.games.every(g=>safe(g,100)),"Games","Provide 1–100 exact game titles, each at most 100 characters.");
+  if(!Array.isArray(pack.records))return [...errors,{where:"Records",message:"Expected an array."}];
+  check(pack.records.length<=(5000)&&(draft||pack.records.length>0),"Records","A pack requires 1–5,000 records.");
+  if("description"in pack)check(safe(pack.description,240),"Description","Use 1–240 characters.")
+  if("release"in pack){
+    const m=pack.release
+    check(exact(m,["provider","exportedAt","minimumContract","sourceRevision"])&&safe(m.provider,64)&&/^[a-z0-9][a-z0-9-]{0,63}$/.test(m.provider)&&m.minimumContract==="CL-OPEN-01"&&safe(m.sourceRevision,80)&&safe(m.exportedAt,40)&&/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d{1,9})?Z$/.test(m.exportedAt)&&Number.isFinite(Date.parse(m.exportedAt)),"Release","Check provider, revision, contract and UTC export time.")
+  }
+  const used=new Set()
+  const ids=new Set(),cardIds=new Set();
+  for(const [i,r] of pack.records.entries()){
+    const at="Record "+(i+1);
+    if(!exact(r,["id","category","title","body","attributes","interactive","gameId","editionId"])){errors.push({where:at,message:"Unknown fields or invalid record."});continue}
+    for(const k of ["gameId","editionId"])if(k in r)check(safe(r[k],100),at,"Invalid "+k);
+    check(typeof r.id==="string"&&/^[-a-z0-9]{1,100}$/.test(r.id),at,"Invalid record ID.");
+    check(!ids.has(r.id),at,"Duplicate record ID: "+r.id);ids.add(r.id);
+    for(const [key,max] of [["category",32],["title",80],["body",400]])check(safe(r[key],max),at+" "+key,"Required plain text; maximum "+max+" characters.");
+    if(r.attributes!==undefined)check(Array.isArray(r.attributes)&&r.attributes.length<=8&&r.attributes.every(a=>exact(a,["k","v"])&&safe(a.k,36)&&safe(a.v,96)),at,"Attributes: up to 8 pairs, label ≤36, value ≤96 characters.");
+    if(r.interactive!==undefined){
+      try{
+        const card=validateInteractive(r.interactive);
+        if(card.kind==="panel")card.tools.forEach(t=>used.add(t.type));
+        check(!cardIds.has(card.id),at,"Duplicate interactive card ID: "+card.id);cardIds.add(card.id);
+        check(packBytes(JSON.stringify(r.interactive))<=3000,at,"Interactive payload exceeds 3,000 bytes.");
+      }catch{errors.push({where:at,message:"Invalid interactive card. Check required fields, ID uniqueness and numeric limits."})}
+    }
+  }
+  if(used.size||"instruments"in pack)check(Array.isArray(pack.instruments)&&used.size>0&&used.size===pack.instruments.length&&new Set(pack.instruments).size===used.size&&pack.instruments.every(k=>used.has(k)&&instrumentNames.includes(k)),"Permissions","Declare exactly the panel instruments used.")
+  check(packBytes(JSON.stringify(pack))<=MAX_BYTES,"Pack size","Export exceeds 2 MiB.");
+  return errors;
+}
+function serializePack(pack){
+  const errors=validatePack(pack);
+  if(errors.length)throw Error(errors.map(e=>e.where+": "+e.message).join("\n"));
+  return JSON.stringify(pack);
+}
+function parsePack(raw,{draft=false}={}){
+  if(packBytes(raw)>MAX_BYTES)throw Error("File exceeds 2 MiB.");
+  const pack=JSON.parse(raw);
+  const errors=validatePack(pack,{draft});
+  if(errors.length)throw Error(errors.map(e=>e.where+": "+e.message).join("\n"));
+  return pack;
+}
+// RFC 4180-style quoted fields, embedded commas, escaped quotes and CRLF.
+function parseCsv(raw){
+  if(packBytes(raw)>MAX_BYTES)throw Error("CSV exceeds 2 MiB.");
+  raw=raw.replace(/^\uFEFF/,"");
+  const rows=[];let row=[],field="",quoted=false,closed=false;
+  const endField=()=>{row.push(field);field="";closed=false};
+  const endRow=()=>{endField();if(row.some(v=>v!==""))rows.push(row);row=[];if(rows.length>5001)throw Error("CSV exceeds 5,000 data rows.")};
+  for(let i=0;i<raw.length;i++){
+    const c=raw[i];
+    if(quoted){if(c==='"'){if(raw[i+1]==='"'){field+='"';i++}else{quoted=false;closed=true}}else field+=c;continue}
+    if(closed&&c!==","&&c!=="\r"&&c!=="\n")throw Error("Unexpected character after quoted CSV field.");
+    if(c==='"'){if(field!=="")throw Error("Unexpected quote in CSV.");quoted=true}
+    else if(c===",")endField();
+    else if(c==="\r"||c==="\n"){if(c==="\r"&&raw[i+1]==="\n")i++;endRow()}
+    else field+=c;
+  }
+  if(quoted)throw Error("Unclosed CSV quote.");
+  if(field!==""||row.length||closed)endRow();
+  return rows;
+}
+function importCsv(raw,existing=[]){
+  const rows=parseCsv(raw);if(rows.length<2)throw Error("CSV needs a header and at least one record.");
+  const header=rows.shift().map(s=>s.trim().toLowerCase());
+  if(new Set(header).size!==header.length||header.some(h=>!["id","category","title","body"].includes(h))||!["title","body"].every(h=>header.includes(h)))throw Error("CSV headers must be title,body and optional id,category.");
+  if(existing.length+rows.length>5000)throw Error("Total records exceed 5,000.");
+  const out=[],ids=new Set(existing.map(r=>r.id));
+  for(const [i,row] of rows.entries()){
+    if(row.length!==header.length)throw Error("CSV row "+(i+2)+" has an incorrect column count.");
+    const get=k=>header.includes(k)?row[header.indexOf(k)].trim():"";
+    const title=get("title"),body=get("body").replace(/\r?\n/g," "),category=get("category")||"Reference";
+    let id=get("id");
+    if(!id){let seed=slug(title),n=2;id=seed;while(ids.has(id))id=seed.slice(0,56)+"-"+n++}
+    if(ids.has(id)||!/^[-a-z0-9]{1,100}$/.test(id)||!safe(title,80)||!safe(body,400)||!safe(category,32))throw Error("CSV row "+(i+2)+": invalid fields or duplicate ID.");
+    ids.add(id);out.push({id,category,title,body,attributes:[]});
+  }
+  return out;
+}
+function filterRecords(records,query,category=""){
+  const q=query.trim().toLowerCase();
+  return records.filter(r=>(!category||r.category===category)&&(!q||[r.id,r.title,r.body,r.category].some(x=>String(x).toLowerCase().includes(q))));
+}
+function duplicateRecord(record,records){
+  const copy=JSON.parse(JSON.stringify(record));copy.id=nextId(records,record.id+"-copy");copy.title=(record.title+" copy").slice(0,80);
+  if(copy.interactive){const used=new Set(records.map(r=>r.interactive?.id));let id=copy.id.slice(0,64),n=2;while(used.has(id))id=copy.id.slice(0,56)+"-"+n++;copy.interactive.id=id}
+  return copy;
+}
+function calculate(operation,a,b){
+  if(!Number.isFinite(a)||!Number.isFinite(b)||Math.abs(a)>1e6||Math.abs(b)>1e6)return null;
+  switch(operation){case "add":return a+b;case "subtract":return a-b;case "multiply":return a*b;case "divide":return b===0?null:a/b;case "percent":return a*b/100;default:return null}
+}
+
+const templates={
+ "Driver Dashboard":["countdown","counter","counter","notes","checklist","calculator"],
+ "General companion":["notes","counter"],
+ "Fighting combos":"combo",
+ "RPG battle":["health","resource","turn","status","checklist"],
+ "Card game":["health","resource","dice","turn"],
+ "Racing":["lap","sector","counter","calculator","notes"],
+ "Speedrunning":["stopwatch","countdown","split","counter","notes"],
+ "Arcade scorekeeper":["score","counter","stopwatch","countdown"],
+ "Collectible tracker":"progress",
+ "Achievement checklist":"checklist",
+ "Strategy guide":"reference",
+ "Custom calculator":"calculator",
+ "Schematic map":"map"
+}
+function templateRecord(name,records=[]){
+ const r=newRecord(nextId(records,name)),types=templates[name]
+ if(!types)throw Error("Choose a template")
+ r.title=name;r.category=Array.isArray(types)?"Panel":"Guide";r.body="Illustrative example · edit these settings for your game."
+ if(Array.isArray(types)){
+  r.interactive={kind:"panel",id:r.id,tools:types.map(type=>newInstrument(type,type,({resource:"Mana",health:"Health",turn:"Turn",checklist:"Encounter",split:"Route splits",lap:"Lap timer",score:"Scorekeeper"})[type]))}
+  if(name==="Driver Dashboard"){
+   const [clock,drops,fare,note,checks,calc]=r.interactive.tools
+   Object.assign(clock,{label:"Time left",presets:[90,120,180]})
+   Object.assign(drops,{id:"drop-offs",label:"Drop-offs",target:10,unit:""})
+   Object.assign(fare,{id:"fare",label:"Fare",max:999999,step:10,down:10,target:500,unit:"$"})
+   delete drops.unit
+   Object.assign(checks,{label:"Challenges",points:["Complete a drop-off","Reach the fare goal"]})
+   note.label="Driver notes";calc.label="Fare calculator"
+   r.body="Track time, drop-offs and fares during a run."
+  }
+ }else if(types!=="reference")r.interactive=newInteractive(types,r.id)
+ return r
+}
+function declareTools(p){
+ const tools=[...new Set(p.records.flatMap(r=>r.interactive?.kind==="panel"?r.interactive.tools.map(t=>t.type):[]))]
+ if(tools.length)p.instruments=tools;else delete p.instruments
+ return p
+}
+function releasePack(p){
+ const next=declareTools(JSON.parse(JSON.stringify(p)))
+ next.release={provider:p.release?.provider||p.id,sourceRevision:p.release?.sourceRevision||p.version,exportedAt:new Date().toISOString(),minimumContract:"CL-OPEN-01"}
+ return next
+}
+
+
+
+const RELEASE_FORMAT="cartlink-release-v1";
+const MAX_RELEASE_BYTES=16*1024*1024;
+const textBytes=s=>new TextEncoder().encode(s).length;
+const plain=(v,max)=>typeof v==="string"&&v.trim().length>0&&v.length<=max&&!/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/.test(v);
+const fields=(v,keys)=>v&&typeof v==="object"&&!Array.isArray(v)&&Object.keys(v).length===keys.length&&keys.every(k=>Object.hasOwn(v,k));
+const fail=m=>{throw Error(m)};
+const publisherPattern=/^[a-z0-9][a-z0-9-]{1,47}$/;
+const versionPattern=/^(0|[1-9]\d{0,8})\.(0|[1-9]\d{0,8})\.(0|[1-9]\d{0,8})$/;
+function compareVersions(a,b){
+ if(!versionPattern.test(a)||!versionPattern.test(b))fail("Publishing requires numeric major.minor.patch versions.");
+ const x=a.split(".").map(Number),y=b.split(".").map(Number);
+ for(let i=0;i<3;i++){if(x[i]!==y[i])return x[i]>y[i]?1:-1}
+ return 0;
+}
+function validateWebManifest(m){
+ const errors=[],check=(v,msg)=>{if(!v)errors.push(msg)};
+ if(m && Object.hasOwn(m,"instruments")){
+   const a=m.instruments;
+   if(!Array.isArray(a)||!a.length||a.length>instrumentNames.length||new Set(a).size!==a.length||!a.every(k=>instrumentNames.includes(k)))return ["Invalid instrument declarations."];
+   m={...m};delete m.instruments;
+ }
+ if(!fields(m,["schemaVersion","type","id","name","version","entryUrl","games","capabilities","license"]))return ["Invalid or unknown web manifest fields."];
+ check(m.schemaVersion===1&&m.type==="web","Expected web manifest v1.");
+ check(typeof m.id==="string"&&/^[a-z0-9][a-z0-9-]{1,31}$/.test(m.id)&&!m.id.startsWith("pack-")&&m.id!=="pokedeck","Invalid or reserved provider ID.");
+ for(const [k,max] of [["name",64],["version",32],["license",160]])check(plain(m[k],max),"Invalid "+k+".");
+ check(Array.isArray(m.games)&&m.games.length>=1&&m.games.length<=100&&m.games.every(x=>plain(x,100)),"Invalid game titles.");
+ check(Array.isArray(m.capabilities)&&m.capabilities.length<=4&&new Set(m.capabilities).size===m.capabilities.length&&m.capabilities.every(x=>["search","pin","reference","commands"].includes(x))&&m.capabilities.includes("search")&&m.capabilities.includes("pin"),"Search and pin capabilities required; unknown capabilities rejected.");
+ const match=typeof m.entryUrl==="string"&&m.entryUrl.length<=512&&m.entryUrl.match(/^https:\/\/([a-z0-9.-]+\.(?:vercel\.app|netlify\.app|pages\.dev|github\.io))(\/[a-zA-Z0-9._~/-]*)$/);
+ check(match&&match[1]!=="pokecartdex.vercel.app"&&match[1].split(".").every(s=>/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/.test(s))&&!match[2].split("/").some(s=>s==="."||s===".."),"Entry URL must use an approved HTTPS hosting tenant; no query, fragment, port, credentials or traversal.");
+ return errors;
+}
+function validatePayload(raw){
+ if(typeof raw!=="string"||textBytes(raw)>MAX_BYTES)fail("Payload exceeds 2 MiB.");
+ const p=JSON.parse(raw);
+ const errors=p?.type==="web"?validateWebManifest(p):validatePack(p).map(e=>e.where+": "+e.message);
+ if(p?.type==="web"&&textBytes(raw)>65536)errors.push("Web manifest exceeds 64 KiB.");
+ if(errors.length)fail(errors.join("\n"));
+ if(!versionPattern.test(p.version))fail("Publishing requires numeric major.minor.patch versions.");
+ return p;
+}
+function validateDeclaration(d){
+ if(!fields(d,["id","name","source","rightsConfirmed","notes"]))fail("Invalid publisher declaration.");
+ if(typeof d.id!=="string"||!publisherPattern.test(d.id)||!plain(d.name,80)||!plain(d.source,200)||!plain(d.notes,400)||d.rightsConfirmed!==true)fail("Publisher ID, name, provenance, release notes and explicit rights confirmation required.");
+ return d;
+}
+function canonical(value){
+ if(value===null||typeof value==="string"||typeof value==="boolean")return JSON.stringify(value);
+ if(typeof value==="number"&&Number.isFinite(value))return JSON.stringify(value);
+ if(Array.isArray(value))return "["+value.map(canonical).join(",")+"]";
+ if(value&&typeof value==="object")return "{"+Object.keys(value).sort().map(k=>JSON.stringify(k)+":"+canonical(value[k])).join(",")+"}";
+ fail("Unsupported canonical value.");
+}
+function unsignedRelease(raw,publisher,sha256){
+ const p=validatePayload(raw);validateDeclaration(publisher);
+ if(typeof sha256!=="string"||!/^[a-f0-9]{64}$/.test(sha256))fail("SHA-256 digest required.");
+ return {format:RELEASE_FORMAT,publisher,plugin:{id:p.id,version:p.version,type:p.type,name:p.name,games:p.games,license:p.license},compatibility:{schemaVersion:1,protocolVersion:2,interactive:p.type==="data"&&p.records.some(r=>r.interactive!==undefined)},validation:{level:"contract-validated",deviceAccepted:false,webRuntimeReviewed:false},payload:{filename:p.id+".json",bytes:textBytes(raw),sha256,content:raw},signature:null};
+}
+function inspectRelease(r){
+ if(!fields(r,["format","publisher","plugin","compatibility","validation","payload","signature"])||r.format!==RELEASE_FORMAT||!fields(r.payload,["filename","bytes","sha256","content"]))fail("Invalid release envelope.");
+ const rebuilt=unsignedRelease(r.payload.content,r.publisher,r.payload.sha256);
+ for(const k of ["plugin","compatibility","validation","payload"])if(canonical(r[k])!==canonical(rebuilt[k]))fail("Release metadata does not match payload: "+k);
+ if(r.signature!==null&&(!fields(r.signature,["algorithm","keyId","value"])||r.signature.algorithm!=="Ed25519"||typeof r.signature.keyId!=="string"||!/^[a-f0-9]{64}$/.test(r.signature.keyId)||typeof r.signature.value!=="string"||!/^[A-Za-z0-9+/]{86}==$/.test(r.signature.value)))fail("Invalid signature envelope.");
+ return r;
+}
+function signingText(r,keyId){
+ inspectRelease(r);
+ if(!/^[a-f0-9]{64}$/.test(keyId))fail("Invalid key fingerprint.");
+ const {signature,...unsigned}=r;
+ return canonical({...unsigned,signing:{algorithm:"Ed25519",keyId}});
+}
+function checkUpgrade(previous,next){
+ inspectRelease(previous);inspectRelease(next);
+ if(previous.plugin.id!==next.plugin.id||previous.plugin.type!==next.plugin.type||previous.publisher.id!==next.publisher.id)fail("Publisher or plugin identity mismatch.");
+ if(compareVersions(next.plugin.version,previous.plugin.version)<=0)fail("Release version must increase.");
+ if(previous.signature&&(!next.signature||previous.signature.keyId!==next.signature.keyId))fail("Signing key changed; manual trust review required.");
+ return true;
+}
+
+const bundledExample={"schemaVersion":1,"type":"data","id":"pack-interactive-example","name":"Interactive card examples","version":"1.0","games":["Example Game"],"license":"CC0-1.0 original examples; not real game data","records":[{"id":"sample-combo","category":"combo","title":"Practice combo","body":"Original demonstration data.","interactive":{"id":"sample-combo","kind":"combo","steps":[{"input":"↓","note":"Manual example"},{"input":"↘"},{"input":"→ + A"}]}},{"id":"sample-checklist","category":"checklist","title":"Objective checklist","body":"Original demonstration data.","interactive":{"id":"sample-checklist","kind":"checklist","entries":[{"id":"first","label":"First objective"},{"id":"second","label":"Second objective"}]}},{"id":"sample-map","category":"map","title":"Destination selector","body":"Original demonstration data.","interactive":{"id":"sample-map","kind":"map","region":"Example region","markers":[{"id":"a","label":"First destination","x":0.2,"y":0.3},{"id":"b","label":"Second destination","x":0.8,"y":0.6}]}},{"id":"sample-progress","category":"progress","title":"Practice progress","body":"Original demonstration data.","interactive":{"id":"sample-progress","kind":"progress","label":"Practice repetitions","target":10,"initial":2}},{"id":"sample-calculator","category":"calculator","title":"Example calculator","body":"Original demonstration data.","interactive":{"id":"sample-calculator","kind":"calculator","operation":"multiply","left":"Base value","right":"Multiplier","unit":"points","initialLeft":5,"initialRight":2}},{"id":"sample-comparison","category":"comparison","title":"Compare options","body":"Original demonstration data.","interactive":{"id":"sample-comparison","kind":"comparison","unit":"points","values":[{"label":"Option A","value":5},{"label":"Option B","value":10}]}}]};
+
+
+
+
+
+const $=id=>document.getElementById(id);
+const storageKey="cartlink.creator.draft.v1";
+let pack=newPack(),selected=0,page=0,previewState={},previewRecord=null,storageWarning=false;
+const pageSize=25;
+try{
+  const raw=null;
+  if(raw&&new TextEncoder().encode(raw).length<=MAX_BYTES){
+    const draft=JSON.parse(raw);
+    // A draft may contain invalid text or numbers. Recover it for editing, not installation.
+    if(draft?.schemaVersion===1&&draft.type==="data"&&Array.isArray(draft.records)&&draft.records.length<=5000&&Array.isArray(draft.games)&&draft.records.every(r=>r&&typeof r==="object"&&!Array.isArray(r)&&typeof r.id==="string"&&(!r.attributes||Array.isArray(r.attributes))))pack=draft;
+  }
+}catch{storageWarning=true}
+function element(tag,text,cls){const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e}
+function button(text,click){const b=element("button",text,"secondary");b.type="button";b.onclick=click;return b}
+function notice(text){$("notice").textContent=text}
+function persist(){
+  try{const raw=JSON.stringify(pack);if(new TextEncoder().encode(raw).length>MAX_BYTES)throw Error("Draft exceeds local size limit");$("draft-state").textContent="Editing · export or review before leaving"}
+  catch{$("draft-state").textContent="Draft not saved · export to preserve work";storageWarning=true}
+}
+function field(label,value,onChange,{type="text",max,options,step,min,maxNumber}={}){
+  const wrap=element("label",label);let input;
+  if(options){input=element("select");for(const opt of options){const o=element("option",typeof opt==="string"?opt:opt.label);o.value=typeof opt==="string"?opt:opt.value;input.append(o)}}
+  else {input=element(type==="textarea"?"textarea":"input");if(type!=="textarea")input.type=type;if(max)input.maxLength=max;if(step!==undefined)input.step=step;if(min!==undefined)input.min=min;if(maxNumber!==undefined)input.max=maxNumber}
+  input.value=value??"";
+  input.addEventListener(options?"change":"input",()=>onChange(type==="number"?(input.value===""?null:Number(input.value)):input.value));
+  wrap.append(input);return wrap;
+}
+function changed({list=false,reset=true}={}){
+  if(reset)previewState={};
+  declareTools(pack);persist();if(list)renderLibrary();renderPreview();renderValidation();
+}
+function renderManifest(){
+  const root=$("manifest-fields");root.replaceChildren();
+  for(const [key,label,max] of [["name","Plugin name",64],["id","Plugin ID (pack-…)",53],["version","Version",32],["license","Source / rights declaration",160]]){
+    root.append(field(label,pack[key],v=>{pack[key]=v;changed({reset:false})},{max}));
+  }
+  if(pack.release)root.append(field("Source revision",pack.release.sourceRevision,v=>{pack.release.sourceRevision=v;changed({reset:false})},{max:80}))
+  root.append(field("Description",pack.description||"",v=>{if(v)pack.description=v;else delete pack.description;changed()},{max:240}))
+  root.append(field("Supported game titles (one per line)",pack.games.join("\n"),v=>{pack.games=v.split(/\r?\n/).map(s=>s.trim()).filter(Boolean);changed({reset:false})},{type:"textarea"}));
+}
+function renderLibrary(){
+  const filter=$("filter"),old=filter.value;filter.replaceChildren();for(const c of ["",...new Set(pack.records.map(r=>r.category).filter(Boolean))].sort((a,b)=>a.localeCompare(b))){const o=element("option",c||"All categories");o.value=c;filter.append(o)}filter.value=[...filter.options].some(o=>o.value===old)?old:"";
+  const found=filterRecords(pack.records,$("search").value,filter.value);const pages=Math.max(1,Math.ceil(found.length/pageSize));page=Math.min(page,pages-1);
+  $("record-count").textContent=found.length+" of "+pack.records.length+" records · page "+(page+1)+"/"+pages;
+  $("prev").disabled=page===0;$("next").disabled=page>=pages-1;
+  const root=$("records");root.replaceChildren();for(const r of found.slice(page*pageSize,(page+1)*pageSize)){
+    const i=pack.records.indexOf(r),b=element("button",r.title||"Untitled","record"+(i===selected?" active":""));b.type="button";b.setAttribute("aria-pressed",String(i===selected));b.append(element("small",(r.category||"Uncategorised")+" · "+(r.interactive?.kind||"reference")));b.onclick=()=>{selected=i;previewState={};renderLibrary();renderEditor();renderPreview()};root.append(b);
+  }
+  if(!found.length)root.append(element("p","No matching records.","muted"));
+}
+function numeric(label,object,key,opts={}){
+  return field(label,object[key],v=>{object[key]=v;changed()},{type:"number",step:"any",...opts});
+}
+function textField(label,object,key,max,opts={}){
+  return field(label,object[key],v=>{object[key]=v;changed({list:key==="title"||key==="category"})},{max,...opts});
+}
+function rowEditor(root,label,rows,limit,create,draw){
+  root.append(element("h3",label));
+  for(const [i,row] of rows.entries()){
+    const card=element("div",undefined,"item-row");card.append(element("small",label+" "+(i+1),"muted"));
+    const fields=element("div",undefined,"field-row");draw(fields,row);card.append(fields);
+    const actions=element("div",undefined,"actions");
+    const up=button("↑",()=>{[rows[i-1],rows[i]]=[rows[i],rows[i-1]];changed();renderEditor()});up.disabled=i===0;up.setAttribute("aria-label","Move "+label+" "+(i+1)+" up");
+    const down=button("↓",()=>{[rows[i+1],rows[i]]=[rows[i],rows[i+1]];changed();renderEditor()});down.disabled=i===rows.length-1;down.setAttribute("aria-label","Move "+label+" "+(i+1)+" down");
+    actions.append(up,down,button("Remove",()=>{rows.splice(i,1);changed();renderEditor()}));card.append(actions);root.append(card);
+  }
+  const add=button("Add "+label.toLowerCase(),()=>{rows.push(create());changed();renderEditor()});add.disabled=rows.length>=limit;root.append(add);
+}
+function instrumentEditor(root,c){
+ const names={min:"Minimum",max:"Maximum",step:"Increase",down:"Decrease",target:"Goal",initial:"Starting value",turns:"Duration in turns",count:"Dice count",sides:"Sides",modifier:"Modifier",revision:"Configuration revision"}
+ const change=()=>{changed();renderEditor()}
+ const add=element("select");add.id="instrument-type";add.setAttribute("aria-label","Instrument type")
+ for(const k of instrumentNames)add.append(new Option(k,k))
+ const append=button("Add instrument",()=>{
+ const type=add.value
+ c.tools.push(newInstrument(type,nextId(c.tools,type)));change()
+ })
+ append.disabled=c.tools.length>=8
+ root.append(element("p","Up to eight instruments. Each stores its state for the assigned cartridge and profile. Changing operating settings starts fresh state.","muted"),add,append)
+ c.tools.forEach((x,i)=>{
+ const box=element("details",undefined,"item-row instrument");box.open=i===0
+ box.append(element("summary",(i+1)+"  ·  "+x.label+"  /  "+x.type))
+ const actions=element("div",undefined,"actions")
+ if(i>0)actions.append(button("Make primary",()=>{c.tools.splice(i,1);c.tools.unshift(x);change()}))
+ const hints=element("details")
+ hints.append(element("summary","Mini presentation · optional"))
+ hints.append(field("Short label",x.shortLabel||"",v=>{if(v.trim())x.shortLabel=v;else delete x.shortLabel;changed()},{max:18}))
+ for(const [key,name,options] of [["icon","Icon",["time","health","score","goal"]],["group","Group",["A","B","C"]],["compact","Mini controls",["actions","read"]],["presentation","Preferred view (primary)",["micro","mini","expanded"]]]){
+   hints.append(field(name,x[key]||"Automatic",v=>{if(v==="Automatic")delete x[key];else x[key]=v;changed()},{options:["Automatic",...options]}))
+ }
+ box.append(hints)
+ for(const [name,delta] of [["Earlier",-1],["Later",1],["Remove",0]]){
+ const b=button(name,()=>{c.tools.splice(i,1);if(delta)c.tools.splice(i+delta,0,x);change()})
+ b.disabled=i+delta<0||i+delta>=c.tools.length;actions.append(b)
+ }
+ box.append(actions,textField("Display name",x,"label",40),textField("Instrument ID",x,"id",64))
+ const controls=element("div",undefined,"field-row")
+ for(const [k,label] of Object.entries(names))if(k in x||k==="revision"){
+ if(k==="revision")x.revision??=1
+ controls.append(numeric(label,x,k))
+ }
+ box.append(controls)
+ if("initial"in x){
+ for(const key of ["target","down","unit"]){
+ if(key in x)box.append(button("Clear "+key,()=>{delete x[key];change()}))
+ else box.append(button("Set "+key,()=>{x[key]=key==="unit"?"points":key==="target"?x.max:x.step;change()}))
+ }
+ }
+ for(const k of ["players","points","presets"])if(k in x)box.append(field(({players:"Players",points:"Ordered entries",presets:"Seconds"})[k]+" · one per line",x[k].join("\n"),v=>{x[k]=v.split(/\r?\n/).map(t=>t.trim()).filter(Boolean).map(t=>k==="presets"?Number(t):t);changed()},{type:"textarea"}))
+ if("unit"in x||x.type==="calculator")box.append(field("Unit",x.unit||"",v=>{if(v)x.unit=v;else delete x.unit;changed()},{max:16}))
+ if("targetName"in x)box.append(textField("Target name",x,"targetName",32))
+ if(x.type==="calculator")box.append(field("Operation",x.operation,v=>{x.operation=v;changed()},{options:["add","subtract","multiply","divide","percent"]}))
+ box.append(field("Reset",x.reset||"initial",v=>{x.reset=v;changed()},{options:["initial","confirm"]}),field("Initially",x.collapsed?"collapsed":"expanded",v=>{x.collapsed=v==="collapsed";changed()},{options:["expanded","collapsed"]}))
+ root.append(box)
+ })
+}
+function previewPanel(root,c){
+ previewState.instruments??=Object.create(null)
+ const mode=$("mode").value, compact=["portrait","landscape","float","micro"].includes(mode)
+ const columns=mode==="landscape"?3:mode==="float"?1:2
+ const groups=new Map()
+ for(const x of c.tools){const k=x.group||"A";if(!groups.has(k))groups.set(k,[]);groups.get(k).push(x)}
+ const pages=[]
+ for(const items of groups.values())for(let i=0;i<items.length;i+=columns)pages.push(items.slice(i,i+columns))
+ const n=Math.min(previewState.page||0,Math.max(0,pages.length-1))
+ const grid=element("div",undefined,compact?"mini-grid":"")
+ root.append(grid)
+ for(const x of compact?pages[n]||[]:c.tools){
+ const box=element("section",undefined,"sample")
+ const state=previewState.instruments[x.id]??={fold:x.collapsed}
+ const label=({time:"◷ ",health:"♥ ",score:"★ ",goal:"✓ "})[x.icon]||""
+ if(compact)box.append(element("strong",label+(x.shortLabel||x.label)))
+ else box.append(previewAction((state.fold?"▸ ":"▾ ")+x.label,()=>state.fold=!state.fold))
+ if(compact&&(mode==="micro"||state.fold||x.compact==="read")){
+ const value="initial" in x?state[0]??x.initial:x.points?x.points[0]:x.presets?x.presets[0]+" s":x.type==="notes"?state.note||"Notes":x.type==="turn"?"Turn "+((state.turn||0)+1):x.type==="dice"?x.count+"d"+x.sides:x.type==="status"?x.turns+" turns":x.type==="calculator"?"0":"0:00.00"
+ box.append(element("p",value))
+ }else if(!state.fold){
+ if("initial"in x){
+ for(const [i,label] of (x.players||[x.label]).entries()){
+ const n=state[i]??x.initial
+ box.append(element("strong",(compact&&!x.players?"":label+" · ")+n+" "+(x.unit||"")),previewAction("−"+(x.down??x.step),()=>state[i]=Math.max(x.min,n-(x.down??x.step))),previewAction("+"+x.step,()=>state[i]=Math.min(x.max,n+x.step)))
+ }
+ }else if(x.type==="turn"){
+ const n=state.turn||0
+ box.append(element("p","Turn "+(n+1)+" · "+x.players[n%x.players.length]),previewAction("Next turn",()=>state.turn=n+1))
+ }else if(x.type==="checklist")x.points.forEach((p,i)=>box.append(previewAction((state[i]?"✓ ":"○ ")+p,()=>state[i]=!state[i])))
+ else if(x.type==="status")box.append(element("p",x.targetName+" · "+x.turns+" turns"))
+ else if(x.type==="notes")box.append(field("Preview note",state.note,v=>state.note=v))
+ else if(x.type==="dice")box.append(element("p",x.count+"d"+x.sides+" + "+x.modifier))
+ else if(x.type==="calculator")box.append(element("p","Left · "+x.operation+" · Right"))
+ else if(compact)box.append(element("p",x.presets?x.presets[0]+" s":"0:00.00"),previewAction(state.run?"Pause":"Start",()=>state.run=!state.run))
+ else box.append(element("strong",x.presets?x.presets.join(" / ")+" seconds":"0:00.00"),element("p",x.points?.join(" → ")||"Start · Pause · Reset"))
+ }
+ grid.append(box)
+ }
+ if(compact&&pages.length>1){
+ const nav=element("div",undefined,"mini-nav")
+ nav.append(previewAction("‹",()=>previewState.page=(n+pages.length-1)%pages.length),element("span",(n+1)+" / "+pages.length),previewAction("›",()=>previewState.page=(n+1)%pages.length))
+ root.append(nav)
+ }
+}
+
+function renderEditor(){
+  const root=$("record-editor"),r=pack.records[selected];root.replaceChildren();$("duplicate").disabled=$("delete").disabled=!r;
+  if(!r){root.append(element("p","Add a record or load an example pack.","muted"));return}
+  root.append(textField("Record ID",r,"id",100),textField("Category",r,"category",32),textField("Title",r,"title",80),textField("Reference body (plain text)",r,"body",400,{type:"textarea"}));
+  for(const [k,label] of [["gameId","Game ID"],["editionId","Platform / edition ID"]])root.append(field(label,r[k]||"",v=>{if(v)r[k]=v;else delete r[k];changed()},{max:100}))
+  root.append(field("Card type",r.interactive?.kind||"reference",v=>{
+    if(r.interactive&&!confirm("Replace this card's structured fields?")){renderEditor();return}
+    let id=slug(r.id);const used=new Set(pack.records.filter(x=>x!==r).map(x=>x.interactive?.id));let n=2,seed=id;while(used.has(id))id=seed.slice(0,56)+"-"+n++;
+    if(v==="reference")delete r.interactive;else r.interactive=newInteractive(v,id);changed({list:true});renderEditor();
+  },{options:[...cardKinds,"panel"].map(k=>({value:k,label:k[0].toUpperCase()+k.slice(1)}))}));
+  if(!Array.isArray(r.attributes))r.attributes=[];
+  rowEditor(root,"Attribute",r.attributes,8,()=>({k:"Label",v:"Value"}),(f,a)=>f.append(textField("Label",a,"k",36),textField("Value",a,"v",96)));
+  const c=r.interactive;if(!c)return;
+  root.append(element("h3","Interactive card"),textField("Stable card ID",c,"id",64));
+  switch(c.kind){
+    case "panel":instrumentEditor(root,c);break;
+    case "combo":
+      if(!Array.isArray(c.steps))c.steps=[];
+      rowEditor(root,"Step",c.steps,24,()=>({input:"A",note:""}),(f,a)=>f.append(textField("Input",a,"input",32),textField("Note (optional)",a,"note",64)));break;
+    case "checklist":
+      if(!Array.isArray(c.entries))c.entries=[];
+      rowEditor(root,"Objective",c.entries,16,()=>({id:nextId(c.entries,"task"),label:"New objective"}),(f,a)=>f.append(textField("ID",a,"id",64),textField("Objective",a,"label",80)));break;
+    case "map":
+      if(!Array.isArray(c.markers))c.markers=[];
+      root.append(textField("Region",c,"region",64),element("p","Coordinates run from 0 to 1, top-left origin.","muted"));
+      rowEditor(root,"Marker",c.markers,16,()=>({id:nextId(c.markers,"point"),label:"Destination",x:.5,y:.5}),(f,a)=>f.append(textField("ID",a,"id",64),textField("Label",a,"label",64),numeric("X",a,"x",{min:0,maxNumber:1}),numeric("Y",a,"y",{min:0,maxNumber:1})));break;
+    case "progress":
+      root.append(textField("Progress label",c,"label",64),numeric("Target",c,"target",{step:1,min:1,maxNumber:1e6}),numeric("Starting count",c,"initial",{step:1,min:0,maxNumber:c.target}));break;
+    case "calculator":
+      root.append(field("Operation",c.operation,v=>{c.operation=v;changed()},{options:["add","subtract","multiply","divide","percent"]}),textField("Left label",c,"left",32),textField("Right label",c,"right",32),textField("Unit (optional)",c,"unit",16),numeric("Initial left",c,"initialLeft"),numeric("Initial right",c,"initialRight"));break;
+    case "comparison":
+      if(!Array.isArray(c.values))c.values=[];
+      root.append(textField("Unit (optional)",c,"unit",16));
+      rowEditor(root,"Option",c.values,8,()=>({label:"Option",value:0}),(f,a)=>f.append(textField("Label",a,"label",48),numeric("Value",a,"value")));break;
+  }
+}
+function bar(fraction){const box=element("div",undefined,"bar"),fill=element("span");fill.style.width=Math.max(0,Math.min(100,Number(fraction)*100||0))+"%";box.append(fill);return box}
+function previewAction(text,fn){return button(text,()=>{fn();renderPreview()})}
+function renderPreview(){
+  const root=$("card-preview"),r=pack.records[selected];root.replaceChildren();if(!r){root.append(element("p","Select a record to preview."));return}
+  if(previewRecord!==r){previewRecord=r;previewState={}}
+  if(r.interactive?.kind==="panel"&&["portrait","landscape","float","micro"].includes($("mode").value)){previewPanel(root,r.interactive);return}
+  root.append(element("h3",r.title||"Untitled"),element("small",r.category||"Reference","muted"),element("p",r.body||"Reference text"));
+  for(const a of r.attributes||[])root.append(element("p",String(a.k??"")+": "+String(a.v??"")));
+  const c=r.interactive;if(!c)return;
+  const actions=element("div",undefined,"actions");
+  switch(c.kind){
+    case "panel":previewPanel(root,c);break;
+    case "combo":{
+      const steps=c.steps||[],i=Math.min(previewState.step||0,steps.length);root.append(element("p","Practice steps · "+i+"/"+steps.length),element("h3",i===steps.length?"Sequence complete":steps[i]?.input),element("p",steps[i]?.note||"Manual practice guide","muted"));
+      const prev=previewAction("Previous",()=>previewState.step=Math.max(0,i-1));prev.disabled=i===0;const next=previewAction("Next",()=>previewState.step=Math.min(steps.length,i+1));next.disabled=i===steps.length;actions.append(prev,next,previewAction("Reset",()=>previewState.step=0));break;
+    }
+    case "checklist":{
+      const entries=c.entries||[],done=previewState.done||(previewState.done=new Set());root.append(element("p",entries.filter(e=>done.has(e.id)).length+"/"+entries.length+" complete"),bar(entries.length?entries.filter(e=>done.has(e.id)).length/entries.length:0));
+      for(const e of entries){const label=element("label",undefined,"check"),input=element("input");input.type="checkbox";input.checked=done.has(e.id);input.onchange=()=>{if(input.checked)done.add(e.id);else done.delete(e.id);renderPreview()};label.append(input,document.createTextNode(e.label||"Objective"));root.append(label)}
+      actions.append(previewAction("Reset checklist",()=>previewState.done=new Set()));break;
+    }
+    case "map":{
+      const markers=c.markers||[],i=Math.min(previewState.marker||0,Math.max(0,markers.length-1));root.append(element("p",c.region||"Region"));const svg=document.createElementNS("http://www.w3.org/2000/svg","svg");svg.setAttribute("viewBox","0 0 200 100");svg.setAttribute("class","map");svg.setAttribute("role","img");svg.setAttribute("aria-label","Schematic marker preview");
+      for(const [j,m] of markers.entries()){const dot=document.createElementNS(svg.namespaceURI,"circle");dot.setAttribute("cx",String(8+184*Math.max(0,Math.min(1,Number(m.x)||0))));dot.setAttribute("cy",String(8+84*Math.max(0,Math.min(1,Number(m.y)||0))));dot.setAttribute("r",i===j?"6":"3");dot.setAttribute("fill",i===j?"#f4cf7a":"#a5d5f6");svg.append(dot)}
+      root.append(svg,element("p","Destination: "+(markers[i]?.label||"None")),element("small","Schematic only · no live location","muted"));
+      if(markers.length){actions.append(previewAction("Previous",()=>previewState.marker=(i+markers.length-1)%markers.length),previewAction("Next destination",()=>previewState.marker=(i+1)%markers.length))}break;
+    }
+    case "progress":{
+      const target=Math.max(1,Number(c.target)||1),initial=Math.max(0,Math.min(target,Number(c.initial)||0)),count=previewState.count??initial;root.append(element("p",(c.label||"Progress")+": "+count+"/"+target),bar(count/target));
+      actions.append(previewAction("−1",()=>previewState.count=Math.max(0,count-1)),previewAction("+1",()=>previewState.count=Math.min(target,count+1)),previewAction("Reset",()=>previewState.count=initial));break;
+    }
+    case "calculator":{
+      const result=element("p",undefined,"valid");const update=()=>{const a=("a" in previewState?previewState.a:c.initialLeft),b=("b" in previewState?previewState.b:c.initialRight),v=calculate(c.operation,a,b);result.textContent=v===null?"Enter valid numbers":Number(v.toFixed(4))+" "+(c.unit||"")};
+      root.append(element("p",c.operation==="percent"?"Right percent of left":c.operation||"Operation"),field(c.left||"Left",("a" in previewState?previewState.a:c.initialLeft),v=>{previewState.a=v;update()},{type:"number",step:"any"}),field(c.right||"Right",("b" in previewState?previewState.b:c.initialRight),v=>{previewState.b=v;update()},{type:"number",step:"any"}),result);update();actions.append(previewAction("Reset",()=>{delete previewState.a;delete previewState.b}));break;
+    }
+    case "comparison":{
+      const rows=c.values||[],sorted=previewState.rank?[...rows].sort((a,b)=>b.value-a.value):rows,max=Math.max(1,...rows.map(v=>Math.abs(v.value)||0));
+      for(const v of sorted)root.append(element("p",v.label+": "+v.value+" "+(c.unit||"")),bar(Math.abs(v.value)/max));
+      actions.append(previewAction(previewState.rank?"Original order":"Sort highest first",()=>previewState.rank=!previewState.rank));break;
+    }
+  }
+  root.append(actions);
+}
+function renderValidation(){
+  const errors=validatePack(releasePack(pack)),summary=$("validation-summary"),root=$("errors");summary.className=errors.length?"invalid":"valid";summary.textContent=errors.length?errors.length+" issue(s) — export blocked.":"Valid data pack · ready to export.";
+  root.replaceChildren();for(const e of errors.slice(0,100))root.append(element("li",e.where+": "+e.message));if(errors.length>100)root.append(element("li","Additional issues: "+(errors.length-100)));
+  $("export").disabled=errors.length>0;
+  if(pack.instruments?.length)summary.textContent+=" Requested tools · "+pack.instruments.join(", ");
+}
+function renderAll(){renderManifest();renderLibrary();renderEditor();renderPreview();renderValidation()}
+function replacePack(next){pack=next;selected=0;page=0;previewState={};$("search").value="";$("filter").value="";persist();renderAll()}
+function download(filename,content,mime){const url=URL.createObjectURL(new Blob([content],{type:mime}));const a=element("a");a.href=url;a.download=filename;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000)}
+async function readFile(input,fn){const file=input.files?.[0];if(!file)return;try{if(file.size>MAX_BYTES)throw Error("File exceeds 2 MiB.");await fn(await file.text());}catch(e){notice(e.message)}finally{input.value=""}}
+$("new-pack").onclick=()=>{if(confirm("Replace your current draft? Export it first if needed.")){replacePack(newPack());notice("New local draft created.")}};
+$("load-example").onclick=async()=>{if(!confirm("Replace the draft with original example cards?"))return;try{replacePack(parsePack(JSON.stringify(bundledExample)));notice("Six original example cards loaded.")}catch(e){notice(e.message)}};
+$("export").onclick=()=>{try{download(pack.id+".json",serializePack(releasePack(pack)),"application/json");notice("Exported "+pack.records.length+" records. Import the JSON into CARTLINK.")}catch(e){notice(e.message);renderValidation()}};
+$("import-json").onchange=e=>readFile(e.target,raw=>{const next=parsePack(raw);if(confirm("Replace the draft with "+next.name+"?")){replacePack(next);notice("JSON pack imported.")}});
+$("import-csv").onchange=e=>readFile(e.target,raw=>{const added=importCsv(raw,pack.records),next={...pack,records:[...pack.records,...added]};if(new TextEncoder().encode(JSON.stringify(next)).length>MAX_BYTES)throw Error("Combined pack exceeds 2 MiB.");selected=pack.records.length;pack=next;page=Math.floor(selected/pageSize);previewState={};$("search").value="";$("filter").value="";persist();renderAll();notice("Imported "+added.length+" CSV records.")});
+$("csv-template").onclick=()=>download("cartlink-records.csv",'id,category,title,body\r\nexample,Reference,Example record,"Original reference information"\r\n',"text/csv");
+$("search").oninput=$("filter").onchange=()=>{page=0;renderLibrary()};$("prev").onclick=()=>{page--;renderLibrary()};$("next").onclick=()=>{page++;renderLibrary()};
+$("add-record").onclick=()=>{if(pack.records.length>=5000){notice("Maximum 5,000 records.");return}const r=newRecord(nextId(pack.records,"record"));pack.records.push(r);selected=pack.records.length-1;page=Math.floor(selected/pageSize);$("search").value="";$("filter").value="";changed({list:true});renderEditor()};
+$("duplicate").onclick=()=>{if(!pack.records[selected]||pack.records.length>=5000)return;pack.records.push(duplicateRecord(pack.records[selected],pack.records));selected=pack.records.length-1;page=Math.floor(selected/pageSize);$("search").value="";$("filter").value="";changed({list:true});renderEditor()};
+$("delete").onclick=()=>{if(pack.records[selected]&&confirm("Delete this record?")){pack.records.splice(selected,1);selected=Math.max(0,Math.min(selected,pack.records.length-1));changed({list:true});renderEditor()}};
+$("mode").onchange=()=>{$("preview-stage").className="stage "+$("mode").value;previewState.page=0;renderPreview()};
+$("validate").onclick=()=>{renderValidation();notice($("validation-summary").textContent)};
+for(const name of Object.keys(templates))$("template").append(new Option(name,name))
+$("apply-template").onclick=()=>{
+ if(pack.records.length>=5000)return notice("Pack full")
+ pack.records.push(templateRecord($("template").value,pack.records))
+ selected=pack.records.length-1;page=Math.floor(selected/pageSize);$("search").value="";$("filter").value=""
+ changed({list:true});renderEditor();$("record-editor").scrollIntoView({block:"start"})
+}
+renderAll();if(storageWarning)notice("Local storage may be unavailable. Export a copy to retain your work.");
+
+// Publisher data is intentionally not included in plugin drafts or persisted.
+const publisher={id:"",name:"",source:"",rightsConfirmed:false,notes:""};
+for(const [key,label,max] of [["id","Publisher ID",48],["name","Publisher display name",80],["source","Content source / provenance",200],["notes","Release notes",400]]){
+ $("publisher-fields").append(field(label,publisher[key],v=>{publisher[key]=v},{max}));
+}
+$("rights-confirmed").onchange=e=>{publisher.rightsConfirmed=e.target.checked};
+async function digestPayload(raw){
+ if(!globalThis.crypto?.subtle)throw Error("Secure browser cryptography unavailable. Use the publishing CLI.");
+ const hash=await globalThis.crypto.subtle.digest("SHA-256",new TextEncoder().encode(raw));
+ return Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,"0")).join("");
+}
+const releaseStatus=message=>{$("publishing-status").textContent=message};
+$("prepare-release").onclick=async()=>{
+ const button=$("prepare-release");button.disabled=true;
+ try{
+  const raw=serializePack(releasePack(pack));
+  const declaration={...publisher};
+  const r=unsignedRelease(raw,declaration,await digestPayload(raw));
+  download(r.plugin.id+"-"+r.plugin.version+".release.json",JSON.stringify(r,null,2),"application/json");
+  releaseStatus("Unsigned release candidate exported. Sign with the publisher key and submit for independent review.");
+ }catch(e){releaseStatus(e.message)}finally{button.disabled=false}
+};
+$("inspect-release").onchange=async e=>{
+ const input=e.target,file=input.files?.[0];if(!file)return;
+ try{
+  if(file.size>MAX_RELEASE_BYTES)throw Error("Release exceeds 16 MiB.");
+  const release=inspectRelease(JSON.parse(await file.text()));
+  if(await digestPayload(release.payload.content)!==release.payload.sha256)throw Error("SHA-256 mismatch.");
+  releaseStatus(release.plugin.name+" v"+release.plugin.version+": contract and digest valid. "+(release.signature?"Signature present, not authenticated in Creator.":"Unsigned; publisher not authenticated.")+" Device acceptance not established.");
+ }catch(err){releaseStatus(err.message)}finally{input.value=""}
+};
+</script></body></html>

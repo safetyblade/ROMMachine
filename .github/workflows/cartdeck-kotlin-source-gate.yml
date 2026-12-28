@@ -35,6 +35,12 @@ jobs:
           # Same-repository PRs may reuse their own merge-ref cache on subsequent runs.
           # Fork PRs remain read-only; the default-branch cache is still isolated by GitHub.
           cache-read-only: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
+      - name: Check offline design generation and artwork bindings
+        run: |
+          python3 -m pip install jsonschema==4.23.0
+          python3 design/custom-shelf-02/catalogue.py
+          python3 design/custom-06/raster.py
+          python3 -m unittest discover -s design/custom-shelf-02
       - name: Install pinned Gradle
         run: bash scripts/ci/bootstrap_gradle.sh
       - name: Check all Kotlin source sets
