@@ -4,14 +4,23 @@ import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Surface
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.height
+import com.swordfish.lemuroid.app.mobile.shared.compose.ui.CartridgeLibraryTheme
+import com.swordfish.lemuroid.app.shared.profile.CartProfileIdentity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -28,6 +37,109 @@ import java.io.File
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class FinishQa01StudioUsabilityTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp-xxhdpi")
+    fun motionFromOverviewAndSelectedShelf() {
+        val sections = listOf(ShelfSection("amber", "Amber"), ShelfSection("cool", "Glacier"))
+        val amber = studioCollection(ShelfAppearance(), "c06-ascension")
+        var saved = ShelfAppearance().scoped(setOf("amber"), amber)
+        compose.setContent {
+            CustomisationStudioScreen(saved, {}, { saved = it }, sections = sections)
+        }
+        compose.onNodeWithText("Motion & Effects").performScrollTo().performClick()
+        compose.onNodeWithText("Environment").performScrollTo().performClick()
+        compose.onNodeWithText("Energy layer").performScrollTo().assertIsDisplayed()
+        savePng("custom13-environment")
+        compose.onNodeWithText("Shelf appearance · Global").performScrollTo().performClick()
+        compose.onNodeWithText("Editing · Amber · Independent").assertExists()
+        compose.onNodeWithText("Glacier").performScrollTo().performClick()
+        compose.onNodeWithText("Copy · Amber").performScrollTo().performClick()
+        compose.onNodeWithText("Edit selected (1)").performClick()
+        compose.onNodeWithText("Apply · 1").performClick()
+        compose.runOnIdle { assertEquals(amber, saved.forSection("cool")) }
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp-xxhdpi")
+    fun appliedAscensionUsesThePublishedSectionAndClock() {
+        val first =
+            com.swordfish.lemuroid.lib.library.db.entity.Game(
+                id = 1,
+                title = "Atlas",
+                systemId = "gb",
+                fileName = "atlas.gb",
+                fileUri = "content://test/atlas",
+                developer = null,
+                coverFrontUrl = null,
+                lastIndexedAt = 0,
+            )
+        val games = listOf(first, first.copy(id = 2, title = "Orbit", fileUri = "content://test/orbit"))
+        val data =
+            ShelfLayout().reconcile(games.associate { shelfGameKey(it.systemId, it.fileUri) to it.title })
+                .setFacing("game:" + shelfGameKey(first.systemId, first.fileUri), CartridgeFacing.FRONT)
+        val id = data.sections.single().id
+        val amber = studioCollection(ShelfAppearance(), "c06-ascension")
+        val app = ShelfAppearance().scoped(setOf(id), amber)
+        val restored = decode(encode(data.copy(appearance = app)))
+        val clock = StudioClock()
+        compose.setContent {
+            CartridgeLibraryTheme(app) {
+                androidx.compose.runtime.CompositionLocalProvider(LocalStudioClock provides clock) {
+                    SectionSurface(restored.appearance, id) { resolved ->
+                        check(resolved == amber && resolved.lighting.active(CartdeckLighting.SHELF_RAIL))
+                        ShelfBoard(restored.copy(appearance = resolved), games, {}, {}, drawRoomBackdrop = false)
+                    }
+                }
+            }
+        }
+        compose.onNodeWithContentDescription("Atlas, GB, front facing").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Orbit, GB, spine facing").assertIsDisplayed()
+        compose.runOnIdle { clock.time.longValue = 1100 }
+        savePng("custom13-ascension-applied")
+        compose.runOnIdle { clock.time.longValue = 3900 }
+        savePng("custom13-ascension-rise")
+        val directory = "build/reports/finish-qa-01"
+        val before = android.graphics.BitmapFactory.decodeFile("$directory/custom13-ascension-applied.png")
+        val after = android.graphics.BitmapFactory.decodeFile("$directory/custom13-ascension-rise.png")
+        assertFalse(before.sameAs(after))
+        before.recycle()
+        after.recycle()
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp-xxhdpi")
+    fun installationCueRequiresSuccessAndDemoReplays() {
+        val clock = StudioClock()
+        val complete = androidx.compose.runtime.mutableStateOf(false)
+        compose.setContent {
+            androidx.compose.runtime.CompositionLocalProvider(LocalStudioClock provides clock) {
+                Celebration(complete.value, CartEvent.INSTALL)
+                Surface(Modifier.fillMaxSize()) {
+                    Column(Modifier.verticalScroll(rememberScrollState())) {
+                        com.swordfish.lemuroid.app.shared.profile.CartyMotionEditor(CartProfileIdentity(), true) {}
+                    }
+                }
+            }
+        }
+        compose.runOnIdle {
+            assertEquals(CartEvent.HELLO, clock.cue)
+            clock.time.longValue = 73
+            complete.value = true
+        }
+        compose.runOnIdle {
+            assertEquals(CartEvent.INSTALL, clock.cue)
+            assertEquals(73L, clock.cueTime)
+        }
+        repeat(2) { i ->
+            compose.runOnIdle { clock.time.longValue = 140L + i }
+            compose.onNodeWithText("Demonstrate personality").performScrollTo().performClick()
+            compose.runOnIdle {
+                assertEquals(CartEvent.DEMO, clock.cue)
+                assertEquals(140L + i, clock.cueTime)
+            }
+        }
+    }
 
     private fun savePng(name: String) {
         compose.waitForIdle()
