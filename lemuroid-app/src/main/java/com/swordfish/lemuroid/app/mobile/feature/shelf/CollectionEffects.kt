@@ -31,7 +31,7 @@ internal class CollectionEffects(
     private val h = bounds.height
     private val u = bounds.minDimension
     private val particles =
-        List(if (mode in 2..14) (density * 36).toInt() else 0) { i ->
+        List(if (mode in 2..17) (density * 36).toInt() else 0) { i ->
             Offset(((i * 37 + 13) % 101) / 101f, ((i * 53 + 5) % 97) / 97f)
         }
     private val frame = Stroke((u * .048f).coerceAtLeast(1f))
@@ -111,9 +111,26 @@ internal class CollectionEffects(
             val flicker = .55f + .35f * sin(phase + i)
             val fall = ((p.y + t * (1 + i % 2)) % 1f) * h
             val x = w * (p.x + .032f * sin(phase + i) * depth)
-            val point = Offset(x, fall)
+            val point = Offset(x, if (vertical) h - fall else fall)
             val alpha = amount * flicker
             when (mode) {
+                15 ->
+                    if (i < 3) {
+                        val ring = (t + i / 3f) % 1f
+                        drawCircle(ink, u * (.08f + ring * .68f), center, amount * (1f - ring) * .14f, style = frame)
+                    }
+                16 -> {
+                    val d = i.toFloat() / particles.size
+                    val offset = .5f + .25f * depth * sin(phase + d * TAU)
+                    val a = if (vertical) Offset(offset * w, (1f - d) * h) else Offset(d * w, offset * h)
+                    drawCircle(ink, u * .065f, a, alpha * .07f)
+                }
+                17 -> {
+                    val spark = if (vertical) point else Offset(w * fall / h.coerceAtLeast(1f), p.y * h)
+                    val fade = sin(3.14159f * fall / h.coerceAtLeast(1f)).coerceAtLeast(0f)
+                    drawCircle(ink, r * 3f, spark, alpha * .11f * fade)
+                    drawCircle(ink, r, spark, alpha * .8f * fade)
+                }
                 2 -> if (i < 3)drawCircle(ink, u * .35f, Offset(x, h * p.y), alpha * .12f)
                 3 -> drawCircle(ink, r, Offset(x, h * p.y), alpha)
                 4 -> if (i == 0)drawRect(ink, Offset(t * w, 0f), Size(w * .06f, h), alpha * .22f)
@@ -287,12 +304,23 @@ internal fun DrawScope.railCadence(
             style.cycle(
                 time,
                 when (mode) {
-                    3, 5, 6, 7 -> rowIndex * (if (style.direction == 3)-.15f else .15f)
+                    3, 5, 6, 7 -> style.rowOffset(rowIndex)
                     4 -> (rowIndex % 2) * .5f
                     else -> 0f
                 },
             )
-        illuminate(style.rail, track, phase(style.rail), level, tint, reaction)
-        illuminate(lower, Rect(0f, 0f, size.width, track.height), phase(lower), level, tint, reaction)
+        if (style.direction == 3 && style.rail == 5) {
+            val amount = .5f - .5f * cos(TAU * phase(5))
+            drawRect(lerp(tint, Color.White, amount * .6f), track.topLeft, track.size, level * amount)
+        } else {
+            illuminate(style.rail, track, phase(style.rail), level, tint, reaction)
+        }
+        val second = Rect(0f, 0f, size.width, track.height)
+        if (style.direction == 3 && lower == 5) {
+            val glow = .5f - .5f * cos(TAU * (phase(5) - .055f))
+            drawRect(tint, second.topLeft, second.size, level * glow)
+        } else {
+            illuminate(lower, second, phase(lower), level, tint, reaction)
+        }
     }
 }

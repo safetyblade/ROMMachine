@@ -63,7 +63,8 @@ internal fun MiniatureCartAvatar(
         }
     // The approved legacy stack starts with four shared arm planes, then feet and shell.
     val arms = remember(layers) { layers[2].take(4) }
-    val shellLayers = remember(layers) { layers[2].drop(4) }
+    val feet = remember(layers) { layers[2].drop(4).take(1) }
+    val shellLayers = remember(layers) { layers[2].drop(5) }
     Canvas(modifier.semantics { contentDescription = description }) {
         if (clock == null && legacyLayers.isNotEmpty() &&
             drawApprovedCartArtwork(resources, legacyLayers)
@@ -118,9 +119,13 @@ internal fun MiniatureCartAvatar(
         val idle = personal.active(0)
         val wave = if (idle) sin(beat) else 0f
         val leap = wave.coerceAtLeast(0f)
-        val lean = track?.sample(phase, 0) ?: 0f
+        val accentPhase = if (track == null) 0f else phase
+        val look = CharacterCues.accent(character, accentPhase, 3)
+        val nod = CharacterCues.accent(character, accentPhase, 2)
+        val step = CharacterCues.accent(character, accentPhase, 1) * strength
+        val lean = (track?.sample(phase, 0) ?: 0f) + if (reacting) look * .6f else 0f
         val bounce = (track?.sample(phase, 1) ?: 0f) + if (reacting || demo)0f else wave * .6f
-        val tilt = (track?.sample(phase, 2) ?: 0f) * strength
+        val tilt = ((track?.sample(phase, 2) ?: 0f) + nod * .55f) * strength
         val blink =
             if (!personal.active(
                     1,
@@ -173,7 +178,7 @@ internal fun MiniatureCartAvatar(
                 center,
             )
         }) {
-            withTransform({ rotate(swing, center) }) {
+            withTransform({ rotate(swing + if (personal.active(3)) nod * strength else 0f, center) }) {
                 // 2. Rear accessory plane
                 if (identity.accessory.rearPlane) {
                     val rearBitmap = layers[1]
@@ -201,13 +206,20 @@ internal fun MiniatureCartAvatar(
                     emptyList()
                 }
             val armPose = (track?.sample(phase, 3) ?: 0f) * strength
+            val leftArm = CharacterCues.accent(character, accentPhase, 0) * strength
             val usedLegacyBodyBitmap =
                 when {
                     bodyBitmap.isEmpty() -> false
-                    armPose < .1f -> drawApprovedCartArtwork(resources, bodyBitmap)
+                    armPose < .1f && leftArm < .1f && kotlin.math.abs(step) < .1f ->
+                        drawApprovedCartArtwork(
+                            resources,
+                            bodyBitmap,
+                        )
                     else -> {
-                        val cheering = character == 11 || (reacting && cue == CartEvent.ACHIEVEMENT)
-                        val leftArm = if (cheering) armPose else -wave * strength * 6f
+                        withTransform({
+                            rotate(step * 2f, Offset(center.x, top + unit * 83f))
+                            translate(0f, -kotlin.math.abs(step) * unit * .45f)
+                        }) { drawApprovedCartArtwork(resources, feet) }
                         withTransform({
                             rotate(leftArm, Offset(left + unit * 25f, top + unit * 48f))
                             clipRect(0f, 0f, center.x, size.height)
@@ -243,7 +255,8 @@ internal fun MiniatureCartAvatar(
                         1,
                     )
                 ) {
-                    translate((lean * .5f + greeting) * strength * unit, -greeting * strength * unit)
+                    rotate(nod * strength, Offset(center.x, top + unit * 43f))
+                    translate((look + greeting) * strength * unit, -greeting * strength * unit)
                 }
                 scale(1f, 1f - blink * .92f, Offset(center.x, top + unit * 43f))
             }) {

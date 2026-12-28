@@ -29,7 +29,6 @@ import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.isActive
@@ -118,6 +117,7 @@ internal fun LivingCollection(
     val currentSection = remember { mutableStateOf<String?>(null) }
     CompositionLocalProvider(
         LocalSectionFocus provides currentSection,
+        LocalShelfEditor provides remember { mutableStateOf(false) },
         LocalStudioClock provides if (enabled && allowed) clock else null,
     ) {
         com.swordfish.lemuroid.app.mobile.shared.compose.ui.CartridgeLibraryTheme(appearance, content)
@@ -227,6 +227,7 @@ internal class MotionStyle(a: ShelfAppearance) {
     val world = Adjustment.World.read(a).takeIf { it != 0 } ?: edition?.colours?.get("studio.Source")?.toInt() ?: 0
     private val recipe = MotionLibrary.find(collection)
     val ascension = collection == "c06-ascension"
+    val flow = Adjustment.Flow.read(a).takeIf { it != 0 } ?: if (ascension) 4 else 1
     val trace =
         if (Adjustment.Trace.key in a.custom) {
             Adjustment.Trace.factor(a)
@@ -256,6 +257,9 @@ internal class MotionStyle(a: ShelfAppearance) {
         }
     val speed = Adjustment.Tempo.factor(a)
     val period = 6800 + (collection.orEmpty().hashCode() and 4095)
+
+    // Positive offsets peak earlier. Higher row indices are physically lower.
+    fun rowOffset(row: Int) = row * if (direction == 3) .15f else -.15f
 
     fun cycle(
         time: Long,
@@ -287,9 +291,16 @@ internal fun Modifier.livingFinish(
             else -> style.finish
         }
     val wide = layer == 1
-    val scenery = wide && (style.world in 1..5 || style.second != null)
+    val scenery = wide && (style.world in 1..5 || style.second != null || style.flow > 1)
     if (a.highContrast || (mode == 1 && !active && !scenery && (layer != 0 || style.trace == 0f)))return this
-    val clock = if (mode == 1 && !active && style.trace == 0f && style.second == null) null else studioClock(a)
+    val clock =
+        if (mode == 1 && !active && style.trace == 0f && style.second == null && !scenery) {
+            null
+        } else {
+            studioClock(
+                a,
+            )
+        }
     val expanded = if (wide)mode >= 6 else mode >= 8
     if (clock == null && !expanded && !scenery)return this
     val ink =
@@ -318,9 +329,23 @@ internal fun Modifier.livingFinish(
                         0,
                         Adjustment.Density.factor(a) * .7f,
                         Adjustment.Depth.factor(a),
-                        false,
+                        style.direction == 3,
                     )
                 }
+            } else {
+                null
+            }
+        val energy =
+            if (wide && style.flow > 1) {
+                CollectionEffects(
+                    size,
+                    13 + style.flow,
+                    ink,
+                    0,
+                    Adjustment.Density.factor(a),
+                    Adjustment.Depth.factor(a),
+                    style.direction == 3,
+                )
             } else {
                 null
             }
@@ -371,6 +396,7 @@ internal fun Modifier.livingFinish(
                 with(contour) { paint(if (drift)t else .25f, if (clock == null).43f else style.amount, active) }
                 return@onDrawWithContent
             }
+            if (energy != null) with(energy) { room(t, if (clock == null) .2f else style.amount) }
             if (extra != null)with(extra) { room((t + .37f) % 1f, if (clock == null).28f else style.amount * .68f) }
             if (fx != null) {
                 val power = (if (clock == null) .43f else style.amount).coerceAtMost(1f)
@@ -461,27 +487,22 @@ internal fun MotionControls(
     change: (Map<String, Long>) -> Unit,
     reset: (String) -> Unit,
 ) {
-    var open by remember { mutableStateOf(false) }
-    TextButton(onClick = { open = !open }) { Text(if (open) "Close Motion & Effects" else "Motion & Effects") }
-    if (!open) return
-    Text("Choose a collection rhythm, then tune individual effects. Still pauses all decorative motion.")
-    val sample = LocalDraftCart.current
-    CompositionLocalProvider(LocalShelfAppearance provides a) {
-        com.swordfish.lemuroid.app.shared.profile.MiniatureCartAvatar(
-            sample.cart,
-            "CARTY motion preview",
-            Modifier.size(100.dp),
-            sample.motion,
-        )
-    }
-    Text("Personal movement follows My CARTY → Motion.")
+    Text("Combine effects on this design. Still pauses all motion. Personal movement lives in My CARTY.")
+    val style = remember(a) { MotionStyle(a) }
+    Text(
+        listOf(
+            Adjustment.Atmosphere.options[style.sky],
+            Adjustment.Sheen.options[style.finish],
+            Adjustment.Direction.options[style.direction],
+        ).joinToString(" · "),
+    )
     val groups =
         remember {
             mapOf(
                 "Rhythm" to listOf(Adjustment.Motion, Adjustment.Energy, Adjustment.Tempo, Adjustment.Direction),
                 "Environment" to
                     listOf(
-                        Adjustment.World, Adjustment.Atmosphere, Adjustment.Layer, Adjustment.Tint,
+                        Adjustment.World, Adjustment.Atmosphere, Adjustment.Layer, Adjustment.Tint, Adjustment.Flow,
                         Adjustment.Density, Adjustment.Depth,
                     ),
                 "Materials" to listOf(Adjustment.Sheen, Adjustment.Trace, Adjustment.Drift),

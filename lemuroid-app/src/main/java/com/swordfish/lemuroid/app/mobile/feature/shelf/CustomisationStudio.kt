@@ -8,6 +8,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -42,6 +43,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -105,6 +107,7 @@ enum class CreatorDomain(val title: String) {
     LIGHTING("Lighting"),
     INTERFACE("Interface"),
     TYPE("Typography"),
+    MOTION("Motion & Effects"),
 }
 
 enum class StudioPreviewMode(val title: String) {
@@ -325,7 +328,7 @@ internal fun PlayerBannerCard(
     }
 }
 
-private val creatorDomainRoles: Map<CreatorDomain, List<Pair<String, String>>> =
+internal val creatorDomainRoles: Map<CreatorDomain, List<Pair<String, String>>> =
     mapOf(
         CreatorDomain.HARDWARE to
             listOf(
@@ -679,7 +682,9 @@ internal fun CustomisationStudioScreen(
         history.visit(destination, next)
         destination = next
     }
-    var showScope by remember { mutableStateOf(false) }
+    val entry = LocalShelfEditor.current
+    var showScope by remember { mutableStateOf(entry?.value == true && playerKind != ProfileKind.JUNIOR) }
+    LaunchedEffect(Unit) { entry?.value = false }
     var targets by remember { mutableStateOf(emptySet<String>()) }
     var inherit by remember { mutableStateOf(false) }
     var navigate by remember { mutableStateOf(false) }
@@ -864,7 +869,7 @@ internal fun CustomisationStudioScreen(
             decal = null
             lighting = CartdeckLighting()
         } else {
-            val applied = CartdeckCuratedDesigns.apply(draft, id)
+            val applied = studioCollection(draft, id, retain)
             edition = applied.edition
             overrides.clear()
             overrides.putAll(applied.custom)
@@ -888,7 +893,7 @@ internal fun CustomisationStudioScreen(
         val authored =
             CartdeckCuratedDesigns.byId(
                 originalDesignId,
-            )?.let { CartdeckCuratedDesigns.apply(before, it.id) }
+            )?.let { studioCollection(before, it.id) }
         selectFactoryQuick(design.id)
         clock?.signal(CartEvent.COLLECTION)
         if (retain) {
@@ -1017,10 +1022,13 @@ internal fun CustomisationStudioScreen(
             appliedAssets = appliedAssets + toKeep
             val updated = appliedBaseline.scoped(targets, if (inherit)null else saved)
             onSave(updated)
-            val count = targets.size
             appliedBaseline = updated
+            val names = sections.filter { it.id in targets }.joinToString { it.title }
+            val pendingIdentity = cartyDraft
             discardUnapplied()
-            statusMessage = "Updated $count Shelves. Global design unchanged."
+            cartyDraft = pendingIdentity
+            statusMessage = "Updated $names · Global design unchanged."
+
             if (closeAfter)onDismiss()
             return true
         }
@@ -1058,6 +1066,12 @@ internal fun CustomisationStudioScreen(
     if (navigate) {
         AlertDialog(onDismissRequest = { navigate = false }, title = { Text("Studio menu") }, text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
+                WorkshopTabs(CreatorDomain.entries, creatorDomain, { it.title }) {
+                    creatorDomain = it
+                    previewMode = it.preview()
+                    visit(StudioDestination.CREATOR)
+                    navigate = false
+                }
                 StudioDestination.entries.filter {
                     it != StudioDestination.DESIGN_DETAILS && it != StudioDestination.FULL_PREVIEW
                 }.forEach { next ->
@@ -1085,8 +1099,13 @@ internal fun CustomisationStudioScreen(
                 finishId = look.finishId
                 decal = look.decal
                 lettering = look.lettering
+                bannerId = look.bannerId
                 lighting = look.lighting
                 modified = false
+            }
+            if (ids.isNotEmpty()) {
+                creatorDomain = CreatorDomain.SHELF
+                visit(StudioDestination.CREATOR)
             }
             targets = ids
             inherit = false
@@ -1096,13 +1115,14 @@ internal fun CustomisationStudioScreen(
             targets = ids
             inherit = true
             showScope = false
+            commitDraft()
         })
     }
 
     val sectionAction =
         targets.isNotEmpty() && destination != StudioDestination.FULL_PREVIEW &&
             destination != StudioDestination.MY_CARTY
-    val scopeTitle = if (targets.isEmpty()) "Scope · Global" else "Shelves · ${targets.size}"
+    val scopeTitle = if (targets.isEmpty()) "Shelf appearance · Global" else "Shelf appearance · ${targets.size}"
     val mixTitle = if (retain) "Keep personal adjustments" else "Use collection defaults"
     val primaryActionLabel =
         when (destination) {
@@ -1301,7 +1321,8 @@ internal fun CustomisationStudioScreen(
                                     statusMessage = "Restored ${design.title} in preview. Apply to keep."
                                 },
                                 onResetCategory = {
-                                    val baseline = appliedBaseline
+                                    val baseline =
+                                        targets.firstOrNull()?.let { appliedBaseline.forSection(it) } ?: appliedBaseline
                                     Adjustment.entries.filter {
                                         it.group == creatorDomain && it !in setOf(Adjustment.Source, Adjustment.Origin)
                                     }.forEach {
@@ -1666,6 +1687,9 @@ internal fun CustomisationStudioScreen(
                                 verticalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
                                 statusMessage?.let { msg ->
+                                    val pending =
+                                        appliedBaseline != appearance &&
+                                            (msg.startsWith("Updated ") || msg.startsWith("Applied "))
                                     Surface(
                                         modifier = Modifier.fillMaxWidth(),
                                         shape = RoundedCornerShape(10.dp),
@@ -1677,7 +1701,7 @@ internal fun CustomisationStudioScreen(
                                             ),
                                     ) {
                                         Text(
-                                            msg,
+                                            if (pending) "Waiting for Shelf confirmation…" else msg,
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
@@ -1685,7 +1709,7 @@ internal fun CustomisationStudioScreen(
                                     }
                                 }
                                 if (destination != StudioDestination.FULL_PREVIEW) {
-                                    Row {
+                                    Row(Modifier.horizontalScroll(rememberScrollState())) {
                                         TextButton(onClick = { navigate = true }) { Text("Studio menu") }
                                         if (sections.isNotEmpty() && playerKind != ProfileKind.JUNIOR) {
                                             TextButton(onClick = { showScope = true }) {
@@ -1693,6 +1717,16 @@ internal fun CustomisationStudioScreen(
                                                     scopeTitle,
                                                 )
                                             }
+                                        }
+                                        if (destination != StudioDestination.CREATOR) {
+                                            TextButton(onClick = {
+                                                creatorDomain = CreatorDomain.MOTION
+                                                previewMode = StudioPreviewMode.SHELF
+                                                visit(StudioDestination.CREATOR)
+                                            }) { Text("Motion & Effects") }
+                                        }
+                                        if (destination != StudioDestination.HOME) {
+                                            TextButton(onClick = { visit(StudioDestination.HOME) }) { Text("Overview") }
                                         }
                                     }
                                     if (targets.isNotEmpty()) {
@@ -1790,7 +1824,17 @@ internal fun CustomisationStudioScreen(
                             },
                             modifier = Modifier.heightIn(min = 48.dp),
                         ) { Text("Cancel", maxLines = 1, softWrap = false) }
-                        Spacer(Modifier.weight(1f))
+                        if (sectionAction) {
+                            TextButton(onClick = { showScope = true }, modifier = Modifier.weight(1f)) {
+                                Text(
+                                    sections.filter { it.id in targets }.joinToString { it.title },
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        } else {
+                            Spacer(Modifier.weight(1f))
+                        }
                         Button(
                             onClick = {
                                 when (destination) {
@@ -2227,7 +2271,7 @@ private fun StudioQuickEditionsContent(
                 val title = curated?.title ?: id.replaceFirstChar { it.uppercase() }
                 val preview =
                     if (curated != null) {
-                        CartdeckCuratedDesigns.apply(ShelfAppearance(), curated.id)
+                        studioCollection(ShelfAppearance(), curated.id)
                     } else {
                         ShelfAppearance(edition = id)
                     }
@@ -2395,7 +2439,7 @@ private fun StudioDesignerCollectionsContent(
     filtered.chunked(tileColumns).forEach { row ->
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             row.forEach { design ->
-                val preview = CartdeckCuratedDesigns.apply(ShelfAppearance(), design.id)
+                val preview = studioCollection(ShelfAppearance(), design.id)
                 val isSelected = draftAppearance.curatedDesignId == design.id && draftAppearance.activeProfileId == null
                 val isApplied =
                     appliedAppearance.curatedDesignId == design.id && appliedAppearance.activeProfileId == null
@@ -2491,7 +2535,7 @@ private fun StudioDesignDetailsContent(
     match: String?,
     onMatch: (CartProfileIdentity) -> Unit,
 ) {
-    val preview = CartdeckCuratedDesigns.apply(ShelfAppearance(), design.id)
+    val preview = studioCollection(ShelfAppearance(), design.id)
     Text(design.title, style = MaterialTheme.typography.headlineSmall)
     Text(design.description, style = MaterialTheme.typography.bodyMedium)
     match?.let {
@@ -2810,6 +2854,7 @@ private fun StudioCreatorWorkshopContent(
             }
         }
 
+        CreatorDomain.MOTION -> Unit
         CreatorDomain.TYPE -> {
             var area by remember { mutableStateOf(TypeArea.Headings) }
             WorkshopTabs(TypeArea.entries, area, { it.title }) {
@@ -3497,10 +3542,29 @@ internal fun <T> cataloguePage(
     return matches.drop(active * count).take(count)
 }
 
+// Only choosing the authored defaults opts in. Loading a stored look never rewrites its light switches.
+internal fun studioCollection(
+    base: ShelfAppearance,
+    id: String,
+    retain: Boolean = false,
+): ShelfAppearance {
+    val selected = CartdeckCuratedDesigns.apply(base, id)
+    if (id != "c06-ascension" || retain) return selected
+    return selected.copy(
+        lighting =
+            CartdeckLighting(
+                mode = CartdeckLighting.MODE_STATIC,
+                colour = 0xFFFF8426L,
+                intensity = 82,
+                zones = setOf(CartdeckLighting.SHELF_RAIL, "ambient", "cartridge-edge"),
+            ),
+    )
+}
+
 private fun CreatorDomain.preview() =
     when (this) {
         CreatorDomain.INTERFACE, CreatorDomain.TYPE -> StudioPreviewMode.APPLICATION
-        CreatorDomain.SHELF, CreatorDomain.CARTRIDGES -> StudioPreviewMode.SHELF
+        CreatorDomain.SHELF, CreatorDomain.CARTRIDGES, CreatorDomain.MOTION -> StudioPreviewMode.SHELF
         else -> StudioPreviewMode.HANDHELD
     }
 

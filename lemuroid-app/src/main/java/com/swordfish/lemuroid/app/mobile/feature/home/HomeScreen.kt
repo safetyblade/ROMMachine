@@ -584,10 +584,16 @@ internal fun FloatingShelfActionPill(
                         softWrap = false,
                     )
                 }
+                val editor = com.swordfish.lemuroid.app.mobile.feature.shelf.LocalShelfEditor.current
                 DropdownMenu(
                     expanded = manageExpanded,
                     onDismissRequest = { manageExpanded = false },
                 ) {
+                    DropdownMenuItem(text = { Text("Shelf appearance") }, enabled = shelfAvailable, onClick = {
+                        manageExpanded = false
+                        editor?.value = true
+                        onCustomisationStudio()
+                    })
                     DropdownMenuItem(text = { Text("Section Appearance") }, enabled = shelfAvailable, onClick = {
                         manageExpanded = false
                         onBanners()
@@ -737,10 +743,16 @@ internal fun CompactShelfActionBar(
                     onClick = { manageExpanded = true },
                     modifier = Modifier.fillMaxWidth(),
                 )
+                val editor = com.swordfish.lemuroid.app.mobile.feature.shelf.LocalShelfEditor.current
                 DropdownMenu(
                     expanded = manageExpanded,
                     onDismissRequest = { manageExpanded = false },
                 ) {
+                    DropdownMenuItem(text = { Text("Shelf appearance") }, enabled = shelfAvailable, onClick = {
+                        manageExpanded = false
+                        editor?.value = true
+                        onCustomisationStudio()
+                    })
                     DropdownMenuItem(text = { Text("Section Appearance") }, enabled = shelfAvailable, onClick = {
                         manageExpanded = false
                         onBanners()

@@ -12,6 +12,8 @@ internal enum class CartEvent(val label: String) {
     CLEAN("Cleanup"),
     RETURN("Return from game"),
     DEMO("Demonstrate personality"),
+    LAUNCH("Launch game"),
+    APPLIED("Apply design"),
 }
 
 // A pose is horizontal travel, rise, bank in degrees and arm lift. Hold repeated keys intentionally.
@@ -60,6 +62,34 @@ internal object CharacterCues {
             16 to wave,
             17 to pose(-3, -2, -6, 5, 0, 4, -3, 50, 3, 3, 5, 65, 3, -1, 6, 15),
         )
+
+    // Opposing arm, foot travel, head tilt and gaze. These keys complement the original torso tracks.
+    private val accents =
+        mapOf(
+            1 to pose(15, 0, 2, -1, 0, 0, -2, 1),
+            2 to pose(75, 3, -6, -3, 5, -3, 3, 2, 20, 3, 8, 3),
+            3 to pose(0, 0, -5, 0, 4, 0, -5, 0, 0, 0, 1, 0),
+            4 to pose(75, 3, 0, -3, 75, 0, 0, -3, 0, -3, 0, 3, 0, 0, 0, 3),
+            5 to pose(65, 3, 0, -3, 65, 3, 0, -3, 0, 0, 0, 3, 0, 0, 0, 3, 65, -3, 0, 0),
+            6 to pose(25, 0, 4, -2, 42, 1, 0, 0, 25, 0, -4, 2),
+            8 to pose(35, 2, -4, 2, 35, 0, -4, 2, 10, 0, -4, 2, 10, 0, -4, 2),
+            9 to pose(12, 0, -9, -4, 12, 0, -9, -4, 4, 1, 9, 4, 4, 1, 9, 4, 42, 0, 0, 0),
+            10 to pose(0, 0, 0, 3, 85, 2, 9, 4, 85, 2, 9, 4, 0, -2, -9, -4, 0, 0, 0, 2),
+            11 to pose(10, 0, 0, 0, 112, 3, -5, 0, 100, -3, 5, 0, 100, 0, 0, 0),
+            12 to pose(92, 2, -3, -4, 92, 0, -3, -4, 80, 0, 0, 0, 12, -2, 4, 4, 12, 0, 4, 4),
+            13 to pose(8, 0, -6, -2, 24, 0, -8, -1, 35, 0, -6, 0, 18, 0, -3, 1),
+            14 to pose(0, 4, 6, 3, 80, -3, -4, -3, 0, 4, 6, 3, 80, -3, -4, -3, 110, 2, 0, 0),
+            15 to pose(54, 1, 4, -2, 27, 0, 2, 0, 8, -1, -3, 2, 30, 1, 6, 0),
+            16 to pose(18, 0, -3, 1, 30, 1, 3, -1, 18, 0, -3, 1, 30, 1, 3, -1),
+            17 to pose(75, -4, 0, -3, 10, 3, -5, 2, 50, -3, 4, 3, 0, 3, 0, 3),
+        )
+
+    fun accent(
+        personality: Int,
+        phase: Float,
+        channel: Int,
+    ) = accents[personality]?.sample(phase, channel) ?: 0f
+
     val events =
         mapOf(
             CartEvent.HELLO to wave,
@@ -70,6 +100,8 @@ internal object CharacterCues {
             CartEvent.PATCH to pose(-2, -1, -5, 45, 2, 2, 6, 78, 2, 2, 6, 78),
             CartEvent.ACHIEVEMENT to cheer,
             CartEvent.CLEAN to pose(-3, 0, -6, 30, 3, 0, 7, 60, 0, 1, 0, 12),
+            CartEvent.LAUNCH to pose(0, -3, 6, 5, 2, 0, 8, 35, 4, 6, -8, 90),
+            CartEvent.APPLIED to pose(-3, 0, -7, 12, 0, 3, 0, 90, 3, 0, 7, 12, 0, -1, 0, 0),
             CartEvent.RETURN to pose(1, 3, -5, 80, 1, 2, 2, 40, 0, 2, -2, 82),
         )
 }

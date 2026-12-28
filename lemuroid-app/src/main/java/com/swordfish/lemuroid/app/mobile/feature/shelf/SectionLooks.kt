@@ -58,6 +58,62 @@ internal fun SectionSurface(
     }
 }
 
+internal val LocalShelfEditor = staticCompositionLocalOf<MutableState<Boolean>?> { null }
+
+internal enum class ShelfPart(val label: String) {
+    ROOM("Shelf and colours"),
+    ART("Background and details"),
+    CART("Cartridge and material"),
+    LIGHT("Lighting"),
+    MOTION("Motion and atmosphere"),
+    TYPE("Typography"),
+}
+
+internal fun ShelfAppearance.copyParts(
+    from: ShelfAppearance,
+    parts: Set<ShelfPart>,
+): ShelfAppearance {
+    if (parts.size == ShelfPart.entries.size) return from
+    if (parts.isEmpty()) return this
+    val keys = mutableSetOf<String>()
+
+    fun domain(d: CreatorDomain) {
+        creatorDomainRoles[d].orEmpty().forEach { keys.add(it.first) }
+        Adjustment.entries.filter { it.group == d }.forEach { keys.add(it.key) }
+    }
+    if (ShelfPart.ROOM in parts) domain(CreatorDomain.SHELF)
+    if (ShelfPart.LIGHT in parts) domain(CreatorDomain.LIGHTING)
+    if (ShelfPart.CART in parts) domain(CreatorDomain.CARTRIDGES)
+    if (ShelfPart.MOTION in parts) domain(CreatorDomain.MOTION)
+    keys.removeAll(setOf(Adjustment.Source.key, Adjustment.Origin.key, Adjustment.Character.key))
+    val palette = (custom - keys + from.custom.filterKeys { it in keys }).toMutableMap()
+    curatedDesignId?.let { palette[Adjustment.Origin.key] = it.motionKey().toLong() }
+    val animation = MotionStyle(from)
+    if (ShelfPart.MOTION in parts) {
+        palette[Adjustment.Atmosphere.key] = animation.sky.toLong()
+        palette[Adjustment.Direction.key] = animation.direction.toLong()
+        palette[Adjustment.Flow.key] = animation.flow.toLong()
+        palette[Adjustment.World.key] = animation.world.toLong()
+    }
+    val material = MotionStyle(if (ShelfPart.CART in parts) from else this)
+    palette[Adjustment.Sheen.key] = material.finish.toLong()
+    palette[Adjustment.Trace.key] = (material.trace * 100).toLong()
+    palette[Adjustment.Pulse.key] = (if (ShelfPart.LIGHT in parts) animation else MotionStyle(this)).rail.toLong()
+    val art = if (ShelfPart.ART in parts) from else this
+    return copy(
+        custom = palette,
+        curatedDesignId = null,
+        activeProfileId = null,
+        patternId = art.patternId,
+        stampId = art.stampId,
+        decal = art.decal,
+        finishId = art.finishId,
+        cartridgeStyle = if (ShelfPart.CART in parts) from.cartridgeStyle else cartridgeStyle,
+        lighting = if (ShelfPart.LIGHT in parts) from.lighting else lighting,
+        lettering = if (ShelfPart.TYPE in parts) from.lettering else lettering,
+    )
+}
+
 @Composable
 internal fun ShelfScopeDialog(
     all: List<ShelfSection>,
@@ -69,44 +125,75 @@ internal fun ShelfScopeDialog(
     inherit: (Set<String>) -> Unit,
 ) {
     val current = LocalSectionFocus.current?.value
-    var chosen by remember {
-        mutableStateOf(
-            targets.ifEmpty {
-                setOfNotNull(
-                    current?.takeIf {
-                            key ->
-                        all.any { it.id == key }
-                    } ?: all.firstOrNull()?.id,
-                )
-            },
-        )
-    }
+    val ids = all.map { it.id }
+    var primary by remember { mutableStateOf(targets.firstOrNull() ?: current?.takeIf { it in ids } ?: ids.first()) }
+    var chosen by remember { mutableStateOf(targets.ifEmpty { setOf(primary) }) }
     var source by remember { mutableStateOf<String?>(null) }
-    val look = source?.let { baseline.forSection(it) } ?: draft
-    AlertDialog(onDismissRequest = dismiss, title = { Text("Shelf designs") }, text = {
+    var useDraft by remember { mutableStateOf(targets.isNotEmpty()) }
+    var parts by remember { mutableStateOf(ShelfPart.entries.toSet()) }
+    val target = all.first { it.id == primary }
+    val base = baseline.forSection(primary)
+    val look =
+        when {
+            useDraft -> draft
+            source == null -> base
+            else -> base.copyParts(baseline.forSection(requireNotNull(source)), parts)
+        }
+    AlertDialog(onDismissRequest = dismiss, title = { Text("Shelf appearance") }, text = {
         Column(Modifier.verticalScroll(rememberScrollState())) {
-            Text("Start with")
-            FilterChip(source == null, { source = null }, { Text("Current draft") })
-            all.forEach { s ->
-                FilterChip(source == s.id, {
-                    source = s.id
-                }, { Text(s.title + if (s.id in baseline.sectionLooks)" · Custom" else " · Global") })
-            }
-            CompositionLocalProvider(LocalShelfMaterials provides shelfMaterials(look)) {
+            Text(
+                "Editing · " + target.title +
+                    if (primary in baseline.sectionLooks) " · Independent" else " · Inherited",
+            )
+            CompositionLocalProvider(
+                LocalShelfAppearance provides look,
+                LocalShelfMaterials provides shelfMaterials(look),
+            ) {
                 CartdeckAppearancePreview(look)
             }
-            Text("Apply to selected Shelves")
-            Text("Choose one Shelf to edit or several to copy this look. Banners and games stay in place.")
-            all.forEach { s ->
-                FilterChip(s.id in chosen, {
-                    chosen = if (s.id in chosen)chosen - s.id else chosen + s.id
-                }, { Text(s.title + if (s.id == current)" · Current" else "") }, modifier = Modifier.fillMaxWidth())
+            Text("Choose a Shelf")
+            WorkshopTabs(ids, primary, { key -> all.first { it.id == key }.title }) {
+                primary = it
+                chosen = setOf(it)
+                source = null
+                useDraft = false
             }
-            TextButton(onClick = { edit(emptySet(), null) }) { Text("Use draft globally") }
-            TextButton(enabled = chosen.isNotEmpty(), onClick = { inherit(chosen) }) { Text("Inherit global on Apply") }
+            Text("Start with")
+            FilterChip(!useDraft && source == null, {
+                useDraft = false
+                source = null
+            }, { Text("Saved appearance") })
+            FilterChip(useDraft, {
+                useDraft = true
+                source = null
+            }, { Text("Studio draft") })
+            Text("Copy from another Shelf")
+            all.filter { it.id != primary }.forEach { section ->
+                FilterChip(source == section.id, {
+                    source = section.id
+                    useDraft = false
+                }, { Text("Copy · " + section.title) })
+            }
+            if (source != null) {
+                Text("Copy selected components into " + target.title)
+                ShelfPart.entries.forEach { part ->
+                    FilterChip(part in parts, {
+                        parts = if (part in parts) parts - part else parts + part
+                    }, { Text(part.label) })
+                }
+            }
+            Text("Also apply the complete result to")
+            all.filter { it.id != primary }.forEach { section ->
+                FilterChip(section.id in chosen, {
+                    chosen = if (section.id in chosen) chosen - section.id else chosen + section.id
+                }, { Text("Include · " + section.title) }, modifier = Modifier.fillMaxWidth())
+            }
+            Text("Only these Shelves change · " + all.filter { it.id in chosen }.joinToString { it.title })
+            TextButton(onClick = { inherit(chosen) }) { Text("Restore global inheritance now") }
+            TextButton(onClick = { edit(emptySet(), null) }) { Text("Edit Studio draft globally") }
         }
     }, confirmButton = {
-        TextButton(enabled = chosen.isNotEmpty(), onClick = { edit(chosen, source?.let { look }) }) {
+        TextButton(onClick = { edit(chosen, look) }, enabled = source == null || parts.isNotEmpty()) {
             Text("Edit selected (${chosen.size})")
         }
     }, dismissButton = { TextButton(onClick = dismiss) { Text("Cancel") } })

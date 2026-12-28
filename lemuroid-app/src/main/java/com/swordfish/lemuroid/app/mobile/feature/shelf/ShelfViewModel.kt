@@ -79,6 +79,14 @@ class ShelfViewModel(context: Context) : ViewModel() {
         recordUndo: Boolean = true,
         transform: (ShelfLayout) -> ShelfLayout,
     ) {
+        editConfirmed(recordUndo, {}, transform)
+    }
+
+    fun editConfirmed(
+        recordUndo: Boolean,
+        onPublished: (ShelfLayout) -> Unit,
+        transform: (ShelfLayout) -> ShelfLayout,
+    ) {
         viewModelScope.launch {
             serial.withLock {
                 if (mutableState.value.layout == null) return@withLock
@@ -88,6 +96,7 @@ class ShelfViewModel(context: Context) : ViewModel() {
                         while (undo.size > 10) undo.removeFirst()
                     }
                     mutableState.value = State(after, canUndo = undo.isNotEmpty())
+                    onPublished(after)
                 }.onFailure {
                         error ->
                     mutableState.value =

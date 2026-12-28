@@ -22,18 +22,37 @@ internal data class CartyMotion(
     val intensity: Int = 100,
     val parts: Int = 63,
     val reactions: Int = 511,
+    val extra: Int = 3,
 ) {
     init {
         require(
-            personality in -1..17 && speed in 25..175 && intensity in 0..125 && parts in 0..63 && reactions in 0..511,
+            personality in -1..17 && speed in 25..175 && intensity in 0..125 && parts in 0..63 &&
+                reactions in 0..511 && extra in 0..3,
         )
     }
 
     fun active(bit: Int) = parts and (1 shl bit) != 0
 
-    fun permits(event: CartEvent) = active(2) && (reactions and (1 shl event.ordinal)) != 0
+    fun permits(event: CartEvent) =
+        active(2) &&
+            when (event) {
+                CartEvent.LAUNCH -> extra and 1 != 0
+                CartEvent.APPLIED -> extra and 2 != 0
+                CartEvent.DEMO -> false
+                else -> reactions and (1 shl event.ordinal) != 0
+            }
 
-    fun encode() = "$personality,$speed,$intensity,$parts" + if (reactions == 511) "" else ",r$reactions"
+    fun toggle(event: CartEvent) =
+        when (event) {
+            CartEvent.LAUNCH -> copy(extra = extra xor 1)
+            CartEvent.APPLIED -> copy(extra = extra xor 2)
+            CartEvent.DEMO -> this
+            else -> copy(reactions = reactions xor (1 shl event.ordinal))
+        }
+
+    fun encode() =
+        "$personality,$speed,$intensity,$parts" +
+            (if (reactions == 511) "" else ",r$reactions") + (if (extra == 3) "" else ",x$extra")
 
     companion object {
         val names =
@@ -44,9 +63,10 @@ internal data class CartyMotion(
             )
 
         fun decode(s: String): CartyMotion {
-            val v = s.replace(",r", ",").split(',').map { it.toInt() }
+            val extra = s.substringAfter(",x", "3").toInt()
+            val v = s.substringBefore(",x").replace(",r", ",").split(',').map { it.toInt() }
             require(v.size in 4..5)
-            return CartyMotion(v[0], v[1], v[2], v[3], v.getOrElse(4) { 511 }).also { require(it.encode() == s) }
+            return CartyMotion(v[0], v[1], v[2], v[3], v.getOrElse(4) { 511 }, extra).also { require(it.encode() == s) }
         }
     }
 }
@@ -116,7 +136,7 @@ internal fun CartyMotionEditor(
         CartEvent.entries.filter { it != CartEvent.DEMO }.forEach { event ->
             Row(Modifier.fillMaxWidth()) {
                 FilterChip(motion.permits(event), {
-                    change(motion.copy(reactions = motion.reactions xor (1 shl event.ordinal)))
+                    change(motion.toggle(event))
                 }, { Text(event.label) }, modifier = Modifier.weight(1f), enabled = enabled)
                 TextButton(
                     onClick = { clock?.signal(event) },

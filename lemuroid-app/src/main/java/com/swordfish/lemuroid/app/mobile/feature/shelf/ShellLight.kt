@@ -10,8 +10,10 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.lerp
 import kotlin.math.cos
+import kotlin.math.sin
 
 internal fun cartridgeOutline(
     u: Float,
@@ -53,6 +55,7 @@ internal class ShellLight(
 ) {
     private val u = size.width / (if (front)320f else 94f)
     private val shell = cartridgeOutline(u, front)
+    private val height = size.height
     private val measure = PathMeasure().apply { setPath(shell, true) }
     private val segment = Path()
     private val band = Stroke(u * if (front)14f else 9f, join = StrokeJoin.Round)
@@ -119,6 +122,21 @@ internal class ShellLight(
                         if (mode == 11)band else line,
                     )
                 }
+            }
+            // Move opposite halves toward the crown together. A reversed loop still descends on one side.
+            if (style.direction == 3 && (mode != 1 || style.trace > 0)) {
+                val y = (1f - t) * height
+                val reach = height * .16f
+                val fade = sin(t * 3.14159f).coerceAtLeast(0f)
+                clipRect(0f, y - reach, size.width, y + reach) {
+                    if (mode != 1) drawPath(shell, Color.White, strength * fade * .78f, style = band)
+                    drawPath(shell, steel, strength * style.trace * fade, style = line)
+                }
+                clipRect(0f, y - reach * .25f, size.width, y + reach * .25f) {
+                    val gain = if (mode == 1) style.trace else 1f
+                    drawPath(shell, Color.White, strength * fade * gain, style = line)
+                }
+                return@clipPath
             }
             if (mode != 1 && mode != 7) {
                 val glint =

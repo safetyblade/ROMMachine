@@ -588,6 +588,11 @@ class MainActivity :
 
             val returnRevision = achievementReturn.collectAsState().value
             val reactionClock = com.swordfish.lemuroid.app.mobile.feature.shelf.LocalStudioClock.current
+            LaunchedEffect(reactionClock) {
+                if (reactionClock != null && reactionClock.time.longValue == 0L) {
+                    reactionClock.signal(com.swordfish.lemuroid.app.mobile.feature.shelf.CartEvent.HELLO)
+                }
+            }
             LaunchedEffect(returnRevision) {
                 if (returnRevision > 0) {
                     reactionClock?.signal(
@@ -764,6 +769,7 @@ class MainActivity :
                                         .approvedFor(active.profileId)
                             }
                         if (allowed) {
+                            reactionClock?.signal(com.swordfish.lemuroid.app.mobile.feature.shelf.CartEvent.LAUNCH)
                             if (restart) gameInteractor.onGameRestart(game) else gameInteractor.onGamePlay(game)
                         } else {
                             refreshMessages.showSnackbar(
@@ -772,6 +778,7 @@ class MainActivity :
                         }
                     }
                 } else {
+                    reactionClock?.signal(com.swordfish.lemuroid.app.mobile.feature.shelf.CartEvent.LAUNCH)
                     if (restart) gameInteractor.onGameRestart(game) else gameInteractor.onGamePlay(game)
                 }
             }
@@ -1628,7 +1635,11 @@ class MainActivity :
                         incomingDesign.value = null
                     },
                     onSave = { newAppearance ->
-                        shelfViewModel.edit(recordUndo = false) { it.copy(appearance = newAppearance) }
+                        shelfViewModel.editConfirmed(false, { published ->
+                            if (published.appearance == newAppearance) {
+                                reactionClock?.signal(com.swordfish.lemuroid.app.mobile.feature.shelf.CartEvent.APPLIED)
+                            }
+                        }) { it.copy(appearance = newAppearance) }
                     },
                     initialDestination = studioDestination.value,
                     playerName = activeProfile?.displayName ?: "Owner",

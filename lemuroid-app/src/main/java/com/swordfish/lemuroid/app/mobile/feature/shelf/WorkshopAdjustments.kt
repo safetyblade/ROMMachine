@@ -32,24 +32,24 @@ internal enum class Adjustment(
     Sweep(CreatorDomain.LIGHTING, "Shelf rail motion", 0, 0..2, listOf("Still", "Right", "Left")),
     Speed(CreatorDomain.LIGHTING, "Sweep duration", 4, 2..8),
     Motion(
-        CreatorDomain.LIGHTING,
+        CreatorDomain.MOTION,
         "Motion preset",
         0,
         0..4,
         listOf("Collection", "Still", "Subtle", "Ambient", "Showcase"),
     ),
     Character(
-        CreatorDomain.LIGHTING,
+        CreatorDomain.MOTION,
         "CARTY",
         0,
         0..7,
         listOf("Collection", "Classic", "Playful", "Relaxed", "Arcade", "Robot", "Floating", "Still"),
     ),
-    Energy(CreatorDomain.LIGHTING, "Intensity", 75, 0..100),
-    Tempo(CreatorDomain.LIGHTING, "Speed", 100, 25..175),
-    Direction(CreatorDomain.LIGHTING, "Direction", 0, 0..3, listOf("Collection", "Right", "Left", "Up")),
+    Energy(CreatorDomain.MOTION, "Intensity", 75, 0..100),
+    Tempo(CreatorDomain.MOTION, "Speed", 100, 25..175),
+    Direction(CreatorDomain.MOTION, "Direction", 0, 0..3, listOf("Collection", "Right", "Left", "Up")),
     Atmosphere(
-        CreatorDomain.LIGHTING,
+        CreatorDomain.MOTION,
         "Backdrop",
         0,
         0..14,
@@ -72,7 +72,7 @@ internal enum class Adjustment(
         ),
     ),
     Sheen(
-        CreatorDomain.LIGHTING,
+        CreatorDomain.MOTION,
         "Cartridge finish",
         0,
         0..19,
@@ -100,7 +100,7 @@ internal enum class Adjustment(
         ),
     ),
     Pulse(
-        CreatorDomain.LIGHTING,
+        CreatorDomain.MOTION,
         "Upper rail",
         0,
         0..9,
@@ -118,7 +118,7 @@ internal enum class Adjustment(
         ),
     ),
     Lower(
-        CreatorDomain.LIGHTING,
+        CreatorDomain.MOTION,
         "Lower rail",
         0,
         0..9,
@@ -136,7 +136,7 @@ internal enum class Adjustment(
         ),
     ),
     HardwareFinish(
-        CreatorDomain.LIGHTING,
+        CreatorDomain.MOTION,
         "Hardware finish",
         0,
         0..19,
@@ -164,7 +164,7 @@ internal enum class Adjustment(
         ),
     ),
     World(
-        CreatorDomain.LIGHTING,
+        CreatorDomain.MOTION,
         "Scenery",
         0,
         0..6,
@@ -179,7 +179,7 @@ internal enum class Adjustment(
         ),
     ),
     Tint(
-        CreatorDomain.LIGHTING,
+        CreatorDomain.MOTION,
         "Ambient ink",
         0,
         0..5,
@@ -192,10 +192,10 @@ internal enum class Adjustment(
             "Coral",
         ),
     ),
-    Trace(CreatorDomain.LIGHTING, "Contour light", 0, 0..100),
-    Origin(CreatorDomain.LIGHTING, "Motion source", 0, 0..Int.MAX_VALUE),
+    Trace(CreatorDomain.MOTION, "Contour light", 0, 0..100),
+    Origin(CreatorDomain.MOTION, "Motion source", 0, 0..Int.MAX_VALUE),
     Layer(
-        CreatorDomain.LIGHTING,
+        CreatorDomain.MOTION,
         "Second atmosphere",
         0,
         0..14,
@@ -206,12 +206,13 @@ internal enum class Adjustment(
             if (i == 0)"None" else n
         },
     ),
-    Source(CreatorDomain.LIGHTING, "Edition origin", 0, 0..5),
-    Density(CreatorDomain.LIGHTING, "Particle density", 65, 0..100),
-    Depth(CreatorDomain.LIGHTING, "Layer depth", 55, 0..100),
-    Drift(CreatorDomain.LIGHTING, "Moving colour", 1, 0..1, listOf("Off", "On")),
-    Interface(CreatorDomain.LIGHTING, "Navigation", 1, 0..1, listOf("Still", "Lift")),
-    Hardware(CreatorDomain.LIGHTING, "Hardware glint", 1, 0..1, listOf("Off", "On")),
+    Source(CreatorDomain.MOTION, "Edition origin", 0, 0..5),
+    Density(CreatorDomain.MOTION, "Particle density", 65, 0..100),
+    Depth(CreatorDomain.MOTION, "Layer depth", 55, 0..100),
+    Flow(CreatorDomain.MOTION, "Energy layer", 0, 0..4, listOf("Collection", "Off", "Ripples", "Ribbons", "Embers")),
+    Drift(CreatorDomain.MOTION, "Moving colour", 1, 0..1, listOf("Off", "On")),
+    Interface(CreatorDomain.MOTION, "Navigation", 1, 0..1, listOf("Still", "Lift")),
+    Hardware(CreatorDomain.MOTION, "Hardware glint", 1, 0..1, listOf("Off", "On")),
     ;
 
     val key get() = "studio.$name"
@@ -237,14 +238,18 @@ internal fun WorkshopAdjustments(
     reset: (String) -> Unit,
 ) {
     val items = Adjustment.entries.filter { it.group == domain && it.ordinal < Adjustment.Motion.ordinal }
-    if (domain == CreatorDomain.LIGHTING) MotionControls(draft, change, reset)
+    if (domain == CreatorDomain.MOTION) MotionControls(draft, change, reset)
     if (items.isEmpty()) return
     var expanded by remember(domain) { mutableStateOf(false) }
     TextButton(onClick = { expanded = !expanded }) {
         Text(if (expanded) "Hide fine adjustments" else "Fine adjustments")
     }
     if (!expanded) return
-    if (domain == CreatorDomain.LIGHTING) Text("Motion needs active Shelf rails and reduced motion off.")
+    if (domain == CreatorDomain.LIGHTING) {
+        Text(
+            "Rail lighting requires an active zone. Find animation in Motion & Effects.",
+        )
+    }
     items.forEach { item ->
         val value = item.read(draft)
         val update: (Int) -> Unit = {

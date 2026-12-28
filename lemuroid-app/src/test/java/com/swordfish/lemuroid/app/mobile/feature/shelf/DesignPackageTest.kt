@@ -62,7 +62,17 @@ class DesignPackageTest {
 
         fun signature(p: PoseTrack) = (0..30).map { i -> (0..3).map { p.sample(i / 30f, it) } }
         assertEquals(16, tracks.values.map(::signature).distinct().size)
-        assertEquals(9, CharacterCues.events.values.map(::signature).distinct().size)
+        assertEquals(11, CharacterCues.events.values.map(::signature).distinct().size)
+        assertEquals(
+            16,
+            tracks.keys.map { p ->
+                (0..24).map { n -> (0..3).map { CharacterCues.accent(p, n / 24f, it) } }
+            }.distinct().size,
+        )
+        val custom = identity.motion.toggle(CartEvent.APPLIED)
+        assertTrue(custom.permits(CartEvent.LAUNCH) && !custom.permits(CartEvent.APPLIED))
+        val modified = identity.copy(motion = custom)
+        assertEquals(modified, CartProfileIdentity.decode(modified.encode()))
         val a = identity.copy(motion = identity.motion.copy(personality = 9, reactions = 45))
         val pack = sample().copy(identity = a)
         assertEquals(a, DesignPackage.read(DesignPackage.write(pack).inputStream()).identity)
@@ -79,6 +89,27 @@ class DesignPackageTest {
         assertEquals(StudioDestination.DESIGN_DETAILS, h.back())
         h.visit(StudioDestination.DESIGN_DETAILS, StudioDestination.HOME)
         assertEquals(null, h.back())
+    }
+
+    @Test fun selectiveTransferPreservesDestinationAndSurvivesRestart() {
+        val global = CartdeckCuratedDesigns.defaultAppearance()
+        val source = CartdeckCuratedDesigns.apply(global, "c06-ascension")
+        val original = CartdeckCuratedDesigns.apply(global, "c06-phantom-spirit")
+        val result = original.copyParts(source, setOf(ShelfPart.CART, ShelfPart.MOTION))
+        assertEquals(original.patternId, result.patternId)
+        assertEquals(original.lighting, result.lighting)
+        assertEquals(8, MotionStyle(result).finish)
+        assertEquals(3, MotionStyle(result).direction)
+        assertTrue(MotionStyle(result).rowOffset(2) > MotionStyle(result).rowOffset(1))
+        val sections = listOf(ShelfSection("one", "One"), ShelfSection("two", "Two"))
+        val saved = global.scoped(setOf("one"), source).scoped(setOf("two"), result)
+        val layout = ShelfLayout(sections = ShelfLayout().sections + sections, appearance = saved)
+        val read = decode(encode(layout)).appearance
+        assertEquals(saved, read)
+        assertEquals(source.patternId, read.forSection("one").patternId)
+        assertEquals(result, read.forSection("two"))
+        assertEquals(4, MotionStyle(read.forSection("one")).flow)
+        assertEquals(read.scoped(setOf("two"), null).forSection("one"), read.forSection("one"))
     }
 
     private fun sample() =

@@ -775,6 +775,103 @@ class CustomisationStudioVerificationTest {
         compose.onNodeWithText("Apply draft").assertIsDisplayed()
     }
 
+    @Test
+    fun motionFromOverviewAndSelectedShelf() {
+        val sections = listOf(ShelfSection("amber", "Amber"), ShelfSection("cool", "Glacier"))
+        val amber = studioCollection(ShelfAppearance(), "c06-ascension")
+        var saved = ShelfAppearance().scoped(setOf("amber"), amber)
+        compose.setContent {
+            CustomisationStudioScreen(saved, {}, { saved = it }, sections = sections)
+        }
+        compose.onNodeWithText("Motion & Effects").performScrollTo().performClick()
+        compose.onNodeWithText("Environment").performScrollTo().performClick()
+        compose.onNodeWithText("Energy layer").performScrollTo().assertIsDisplayed()
+        capture("custom13-environment").recycle()
+        compose.onNodeWithText("Shelf appearance · Global").performScrollTo().performClick()
+        compose.onNodeWithText("Editing · Amber · Independent").assertExists()
+        compose.onNodeWithText("Glacier").performScrollTo().performClick()
+        compose.onNodeWithText("Copy · Amber").performScrollTo().performClick()
+        compose.onNodeWithText("Edit selected (1)").performClick()
+        compose.onNodeWithText("Apply · 1").performClick()
+        compose.runOnIdle { assertEquals(amber, saved.forSection("cool")) }
+    }
+
+    @Test
+    fun appliedAscensionUsesThePublishedSectionAndClock() {
+        val first =
+            com.swordfish.lemuroid.lib.library.db.entity.Game(
+                id = 1,
+                title = "Atlas",
+                systemId = "gb",
+                fileName = "atlas.gb",
+                fileUri = "content://test/atlas",
+                developer = null,
+                coverFrontUrl = null,
+                lastIndexedAt = 0,
+            )
+        val games = listOf(first, first.copy(id = 2, title = "Orbit", fileUri = "content://test/orbit"))
+        val data =
+            ShelfLayout().reconcile(games.associate { shelfGameKey(it.systemId, it.fileUri) to it.title })
+                .setFacing("game:" + shelfGameKey(first.systemId, first.fileUri), CartridgeFacing.FRONT)
+        val id = data.sections.single().id
+        val amber = studioCollection(ShelfAppearance(), "c06-ascension")
+        val app = ShelfAppearance().scoped(setOf(id), amber)
+        val restored = decode(encode(data.copy(appearance = app)))
+        val clock = StudioClock()
+        compose.setContent {
+            CartridgeLibraryTheme(app) {
+                androidx.compose.runtime.CompositionLocalProvider(LocalStudioClock provides clock) {
+                    SectionSurface(restored.appearance, id) { resolved ->
+                        check(resolved == amber && resolved.lighting.active(CartdeckLighting.SHELF_RAIL))
+                        ShelfBoard(restored.copy(appearance = resolved), games, {}, {}, drawRoomBackdrop = false)
+                    }
+                }
+            }
+        }
+        compose.onNodeWithContentDescription("Atlas, GB, front facing").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Orbit, GB, spine facing").assertIsDisplayed()
+        compose.runOnIdle { clock.time.longValue = 1100 }
+        val before = capture("custom13-ascension-applied")
+        compose.runOnIdle { clock.time.longValue = 3900 }
+        val after = capture("custom13-ascension-rise")
+        assertFalse(before.sameAs(after))
+        before.recycle()
+        after.recycle()
+    }
+
+    @Test
+    fun installationCueRequiresSuccessAndDemoReplays() {
+        val clock = StudioClock()
+        val complete = androidx.compose.runtime.mutableStateOf(false)
+        compose.setContent {
+            androidx.compose.runtime.CompositionLocalProvider(LocalStudioClock provides clock) {
+                Celebration(complete.value, CartEvent.INSTALL)
+                Surface(Modifier.fillMaxSize()) {
+                    Column(Modifier.verticalScroll(rememberScrollState())) {
+                        com.swordfish.lemuroid.app.shared.profile.CartyMotionEditor(CartProfileIdentity(), true) {}
+                    }
+                }
+            }
+        }
+        compose.runOnIdle {
+            assertEquals(CartEvent.HELLO, clock.cue)
+            clock.time.longValue = 73
+            complete.value = true
+        }
+        compose.runOnIdle {
+            assertEquals(CartEvent.INSTALL, clock.cue)
+            assertEquals(73L, clock.cueTime)
+        }
+        repeat(2) { i ->
+            compose.runOnIdle { clock.time.longValue = 140L + i }
+            compose.onNodeWithText("Demonstrate personality").performScrollTo().performClick()
+            compose.runOnIdle {
+                assertEquals(CartEvent.DEMO, clock.cue)
+                assertEquals(140L + i, clock.cueTime)
+            }
+        }
+    }
+
     private fun capture(name: String): Bitmap {
         lateinit var captured: Bitmap
         compose.runOnIdle {
