@@ -1874,10 +1874,11 @@ internal enum class StandardCartPreset(
 internal data class CartProfileIdentity(
     val cart: MiniatureCartIdentity = MiniatureCartIdentity(),
     val icon: CartIllustratedIcon? = null,
+    val motion: CartyMotion = CartyMotion(),
 ) {
     fun encode(): String =
         listOf(
-            "cart-v1",
+            if (motion == CartyMotion()) "cart-v1" else "cart-v2",
             cart.body.name,
             cart.expression.name,
             cart.colours.name,
@@ -1885,12 +1886,12 @@ internal data class CartProfileIdentity(
             cart.decal.name,
             cart.background.name,
             icon?.name ?: "-",
-        ).joinToString(":")
+        ).joinToString(":") + if (motion == CartyMotion()) "" else ":" + motion.encode()
 
     companion object {
         fun decode(value: String): CartProfileIdentity? {
             val parts = value.split(':')
-            if (parts.size != 8 || parts[0] != "cart-v1") return null
+            if (!(parts.size == 8 && parts[0] == "cart-v1" || parts.size == 9 && parts[0] == "cart-v2")) return null
             return runCatching {
                 CartProfileIdentity(
                     MiniatureCartIdentity(
@@ -1902,6 +1903,7 @@ internal data class CartProfileIdentity(
                         CartBackground.valueOf(parts[6]),
                     ),
                     if (parts[7] == "-") null else CartIllustratedIcon.valueOf(parts[7]),
+                    if (parts.size == 9) CartyMotion.decode(parts[8]) else CartyMotion(),
                 )
             }.getOrNull()
         }

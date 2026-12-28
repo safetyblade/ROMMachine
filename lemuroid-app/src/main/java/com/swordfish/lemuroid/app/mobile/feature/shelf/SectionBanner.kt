@@ -57,6 +57,17 @@ internal fun SectionBanner(
     selected: Boolean = false,
 ) {
     if (banner == null || !banner.enabled) return
+    val a = LocalShelfAppearance.current
+    val effect =
+        remember(a, banner.effect) {
+            if (banner.effect == 0) {
+                a
+            } else {
+                a.copy(
+                    custom = a.custom + mapOf(Adjustment.Atmosphere.key to banner.effect.toLong()),
+                )
+            }
+        }
     val color = accents[banner.accent]
     val scheme = MaterialTheme.colorScheme
     Box(
@@ -74,6 +85,18 @@ internal fun SectionBanner(
                 )
             }
         ).clip(if (tab)MaterialTheme.shapes.small else androidx.compose.ui.graphics.RectangleShape)
+            .then(
+                if (highContrast || (tab && !selected)) {
+                    Modifier
+                } else {
+                    Modifier.livingFinish(
+                        effect,
+                        false,
+                        title.hashCode(),
+                        1,
+                    )
+                },
+            )
             .background(color ?: scheme.primaryContainer),
         contentAlignment = Alignment.CenterStart,
     ) {
@@ -217,6 +240,20 @@ internal fun BannerOptions(
     }
     if (banner == null) return
     if (banner.enabled) {
+        var motion by remember { mutableStateOf(false) }
+        TextButton(onClick = { motion = !motion }) {
+            Text(
+                "Nameplate motion · " +
+                    if (banner.effect == 0)"Inherit" else Adjustment.Atmosphere.options[banner.effect],
+            )
+        }
+        if (motion) {
+            WorkshopTabs(
+                Adjustment.Atmosphere.options.indices.toList(),
+                banner.effect,
+                { if (it == 0)"Inherit" else Adjustment.Atmosphere.options[it] },
+            ) { change(banner.copy(effect = it)) }
+        }
         Text("Pattern")
         Row(Modifier.horizontalScroll(rememberScrollState())) {
             CartdeckSurfaceDesign.patterns.forEach {

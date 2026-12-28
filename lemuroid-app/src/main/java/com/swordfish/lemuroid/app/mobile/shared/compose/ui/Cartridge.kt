@@ -77,6 +77,7 @@ import com.swordfish.lemuroid.app.mobile.feature.shelf.CartdeckLighting
 import com.swordfish.lemuroid.app.mobile.feature.shelf.CartdeckSurfaceDesign
 import com.swordfish.lemuroid.app.mobile.feature.shelf.LocalShelfAppearance
 import com.swordfish.lemuroid.app.mobile.feature.shelf.LocalShelfMaterials
+import com.swordfish.lemuroid.app.mobile.feature.shelf.MotionStyle
 import com.swordfish.lemuroid.app.mobile.feature.shelf.OverlayRecipe
 import com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfAppearance
 import com.swordfish.lemuroid.app.mobile.feature.shelf.ambientTint
@@ -85,10 +86,12 @@ import com.swordfish.lemuroid.app.mobile.feature.shelf.detailInk
 import com.swordfish.lemuroid.app.mobile.feature.shelf.drawCartdeckSurfaceDesign
 import com.swordfish.lemuroid.app.mobile.feature.shelf.drawNeonRail
 import com.swordfish.lemuroid.app.mobile.feature.shelf.livingFinish
+import com.swordfish.lemuroid.app.mobile.feature.shelf.railCadence
 import com.swordfish.lemuroid.app.mobile.feature.shelf.railMotion
 import com.swordfish.lemuroid.app.mobile.feature.shelf.railShine
 import com.swordfish.lemuroid.app.mobile.feature.shelf.readableColor
 import com.swordfish.lemuroid.app.mobile.feature.shelf.shelfMaterials
+import com.swordfish.lemuroid.app.mobile.feature.shelf.studioClock
 import com.swordfish.lemuroid.app.mobile.feature.shelf.zone
 import com.swordfish.lemuroid.lib.library.db.entity.Game
 import java.util.Locale
@@ -508,6 +511,16 @@ fun CartdeckAppearancePreview(
 ) {
     val materials = shelfMaterials(appearance)
     val motion = railMotion(appearance)
+    val style = remember(appearance) { MotionStyle(appearance) }
+    val lower = Adjustment.Lower.read(appearance).takeIf { it != 0 } ?: style.rail
+    val pulse =
+        if (appearance.lighting.active(CartdeckLighting.SHELF_RAIL, appearance.highContrast) &&
+            (style.rail != 1 || lower != 1)
+        ) {
+            studioClock(appearance)
+        } else {
+            null
+        }
     val railHeight = (4 + Adjustment.Rail.read(appearance)).dp
     val palette = rememberCartridgePalette(appearance, appearance.edition)
     val scale = (height.value / 152f).coerceIn(0.45f, 1.55f)
@@ -593,19 +606,21 @@ fun CartdeckAppearancePreview(
                         title = "Atlas Edition",
                         systemId = "md",
                         artwork = null,
-                        modifier = Modifier.size(frontW, frontH),
+                        modifier = Modifier.size(frontW, frontH).livingFinish(appearance, false, 0),
                         pink = appearance.edition == "pink",
                         cataloguePreview = false,
                         showWordmark = true,
                     )
                 }
                 spineSystems.forEach { sys ->
-                    CartridgeSpineVisual(
-                        palette = palette,
-                        title = if (showFrontShowcase) "$sys Classic" else null,
-                        systemLabel = sys,
-                        width = spineWidth,
-                    )
+                    Box(Modifier.livingFinish(appearance, false, sys.hashCode())) {
+                        CartridgeSpineVisual(
+                            palette = palette,
+                            title = if (showFrontShowcase) "$sys Classic" else null,
+                            systemLabel = sys,
+                            width = spineWidth,
+                        )
+                    }
                 }
             }
             Box(
@@ -619,6 +634,7 @@ fun CartdeckAppearancePreview(
                 if (light.active(CartdeckLighting.SHELF_RAIL, appearance.highContrast)) {
                     drawNeonRail(rail, Rect(Offset.Zero, size), light, materials.interactionAccent)
                     railShine(rail, motion?.value, light)
+                    railCadence(style, lower, pulse, rail, light, materials.interactionAccent, 0)
                 }
             }
         }

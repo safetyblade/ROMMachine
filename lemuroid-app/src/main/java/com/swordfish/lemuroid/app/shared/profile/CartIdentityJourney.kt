@@ -40,6 +40,7 @@ private enum class IdentityPage {
     CHOOSE,
     QUICK,
     BUILD,
+    MOTION,
     ICON,
     COLOUR,
     JUNIOR_SETUP,
@@ -53,7 +54,7 @@ internal fun ProfileIdentityArtwork(
 ) {
     val icon = identity.icon
     if (icon == null) {
-        MiniatureCartAvatar(identity.cart, description, modifier)
+        MiniatureCartAvatar(identity.cart, description, modifier, identity.motion)
     } else {
         StandaloneCartIcon(icon, modifier, identity.cart.colours)
     }
@@ -120,7 +121,7 @@ internal fun CartIdentityJourney(
 
     fun navigate(next: IdentityPage) {
         if (!busy) {
-            if (next == IdentityPage.BUILD) encoded = identity.copy(icon = null).encode()
+            if (next == IdentityPage.BUILD || next == IdentityPage.MOTION) encoded = identity.copy(icon = null).encode()
             pageName = next.name
         }
     }
@@ -128,7 +129,9 @@ internal fun CartIdentityJourney(
     fun back() {
         if (busy) return
         when (page) {
-            IdentityPage.QUICK, IdentityPage.BUILD, IdentityPage.ICON, IdentityPage.COLOUR, IdentityPage.JUNIOR_SETUP ->
+            IdentityPage.MOTION,
+            IdentityPage.QUICK, IdentityPage.BUILD, IdentityPage.ICON, IdentityPage.COLOUR, IdentityPage.JUNIOR_SETUP,
+            ->
                 navigate(IdentityPage.CHOOSE)
             IdentityPage.CHOOSE -> {
                 when {
@@ -169,12 +172,12 @@ internal fun CartIdentityJourney(
         CartOptionPicker(
             CartBuilderCategory.valueOf(categoryName),
             identity.cart,
-            { if (!busy) encoded = CartProfileIdentity(it).encode() },
+            { if (!busy) encoded = identity.copy(cart = it, icon = null).encode() },
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             TextButton(
                 enabled = !busy,
-                onClick = { encoded = CartProfileIdentity(MiniatureCartIdentity.randomise()).encode() },
+                onClick = { encoded = identity.copy(cart = MiniatureCartIdentity.randomise(), icon = null).encode() },
             ) { Text("Randomise") }
             TextButton(
                 enabled = !busy,
@@ -218,6 +221,7 @@ internal fun CartIdentityJourney(
                         IdentityPage.ADD -> "Add a player"
                         IdentityPage.CHOOSE -> "Choose your identity"
                         IdentityPage.QUICK -> "Quick Pick"
+                        IdentityPage.MOTION -> "Motion"
                         IdentityPage.BUILD -> "Build Your CARTY"
                         IdentityPage.ICON -> if (kind == ProfileKind.JUNIOR) "Pick a fun icon" else "Choose an icon"
                         IdentityPage.COLOUR -> "Profile colour"
@@ -290,6 +294,7 @@ internal fun CartIdentityJourney(
                             Text("Make your own CARTY or choose a ready-made favourite.")
                             JourneyAction("Quick Pick", busy) { navigate(IdentityPage.QUICK) }
                             JourneyAction("Build Your CARTY", busy) { navigate(IdentityPage.BUILD) }
+                            JourneyAction("Motion", busy) { navigate(IdentityPage.MOTION) }
                             JourneyAction("Choose an icon", busy) { navigate(IdentityPage.ICON) }
                             JourneyAction("Profile colour", busy) { navigate(IdentityPage.COLOUR) }
                         }
@@ -307,7 +312,15 @@ internal fun CartIdentityJourney(
                                             StandardQuickPickPresetCard(
                                                 preset,
                                                 identity.icon == null && identity.cart == preset.identity,
-                                                { if (!busy) encoded = CartProfileIdentity(preset.identity).encode() },
+                                                {
+                                                    if (!busy) {
+                                                        encoded =
+                                                            identity.copy(
+                                                                cart = preset.identity,
+                                                                icon = null,
+                                                            ).encode()
+                                                    }
+                                                },
                                                 Modifier.weight(1f),
                                             )
                                         }
@@ -327,7 +340,15 @@ internal fun CartIdentityJourney(
                                         QuickPickPresetCard(
                                             preset,
                                             identity.icon == null && identity.cart == preset.identity,
-                                            { if (!busy) encoded = CartProfileIdentity(preset.identity).encode() },
+                                            {
+                                                if (!busy) {
+                                                    encoded =
+                                                        identity.copy(
+                                                            cart = preset.identity,
+                                                            icon = null,
+                                                        ).encode()
+                                                }
+                                            },
                                             Modifier.weight(1f),
                                         )
                                     }
@@ -339,6 +360,7 @@ internal fun CartIdentityJourney(
 
                             JourneyAction("Customise this CARTY", busy) { navigate(IdentityPage.BUILD) }
                         }
+                        IdentityPage.MOTION -> CartyMotionEditor(identity, !busy) { encoded = it.encode() }
                         IdentityPage.BUILD -> {
                             builderControls(if (fontScale > 1.2f) 1 else 2)
                         }
@@ -362,6 +384,7 @@ internal fun CartIdentityJourney(
                 }
             }
             when (page) {
+                IdentityPage.MOTION -> JourneyAction("Save identity", busy, saveCart)
                 IdentityPage.BUILD -> JourneyAction("Save CARTY", busy, saveCart)
                 IdentityPage.QUICK -> JourneyAction("Use this identity", busy) { commit() }
                 IdentityPage.COLOUR -> JourneyAction("Save colour", busy) { commit() }

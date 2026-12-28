@@ -391,6 +391,7 @@ internal fun CartdeckApplicationUiPreview(
                 modifier
                     .fillMaxWidth()
                     .height(height)
+                    .livingFinish(appearance, false, 0, 2)
                     .clip(RoundedCornerShape(12.dp))
                     .border(1.dp, scheme.outline, RoundedCornerShape(12.dp)),
             color = scheme.background,
@@ -819,6 +820,10 @@ internal fun CustomisationStudioScreen(
     }
 
     fun selectFactoryQuick(id: String) {
+        val previous = Adjustment.Character.read(draft)
+        if (canEditIdentity && cartyDraft.motion.personality < 0 && previous > 0) {
+            cartyDraft = cartyDraft.copy(motion = cartyDraft.motion.copy(personality = previous))
+        }
         originalDesignId = CartdeckCuratedDesigns.byId(id)?.id
         if (id in listOf("original", "pink", "green")) {
             edition = id
@@ -1137,7 +1142,7 @@ internal fun CustomisationStudioScreen(
                                 },
                                 match = if (canEditIdentity) Studio06.matches[design.id] else null,
                                 onMatch = { identity ->
-                                    cartyDraft = identity
+                                    cartyDraft = identity.copy(motion = cartyDraft.motion)
                                     modified = true
                                     statusMessage = "Matching CARTY selected. Apply to keep."
                                 },
@@ -1207,7 +1212,9 @@ internal fun CustomisationStudioScreen(
                                 },
                                 onResetCategory = {
                                     val baseline = appliedBaseline
-                                    Adjustment.entries.filter { it.group == creatorDomain }.forEach {
+                                    Adjustment.entries.filter {
+                                        it.group == creatorDomain && it != Adjustment.Source
+                                    }.forEach {
                                         overrides.remove(it.key)
                                         baseline.custom[it.key]?.let { value -> overrides[it.key] = value }
                                     }
@@ -1503,7 +1510,7 @@ internal fun CustomisationStudioScreen(
                         )
                     }
                     androidx.compose.runtime.CompositionLocalProvider(
-                        LocalDraftCart provides cartyDraft.cart,
+                        LocalDraftCart provides cartyDraft,
                         LocalShelfAppearance provides draft,
                     ) {
                         com.swordfish.lemuroid.app.shared.profile.IdentityWorkspace(
@@ -2220,9 +2227,14 @@ private fun StudioDesignerCollectionsContent(
         singleLine = true,
         modifier = Modifier.fillMaxWidth(),
     )
-    WorkshopTabs(listOf("All", "Bright Editions", "Console Heritage", "Classic", "Gaming Worlds", "Heritage"), filter, {
-        it
-    }, onFilter)
+    WorkshopTabs(
+        listOf("All", "Living Worlds", "Bright Editions", "Console Heritage", "Classic", "Gaming Worlds", "Heritage"),
+        filter,
+        {
+            it
+        },
+        onFilter,
+    )
     val query = search.trim().lowercase()
     val filtered =
         CartdeckCuratedDesigns.designerCollections.filter { design ->
@@ -2236,6 +2248,7 @@ private fun StudioDesignerCollectionsContent(
                                 CartdeckCuratedDesigns.ARCANA_GILDED_ID,
                                 CartdeckCuratedDesigns.WILDBOUND_FORGE_ID,
                             )
+                    "Living Worlds" -> design.id.startsWith("c11-")
                     "Bright Editions" -> design.id in Studio06.details
                     "Console Heritage" -> design.id in Studio06.platforms
                     "Heritage" -> design.heritage
@@ -3074,17 +3087,12 @@ private fun StudioMyCartyContent(
             Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
         }
     }
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        listOf("Presets", "Build", "Icons").forEach { tab ->
-            FilterChip(
-                selected = selectedTab == tab,
-                onClick = { onTab(tab) },
-                label = { Text(tab) },
-                modifier = Modifier.weight(1f),
-            )
-        }
+    WorkshopTabs(listOf("Presets", "Build", "Motion", "Icons"), selectedTab, { it }) {
+        onTab(it)
+        if (it == "Motion" && canEdit && identity.icon != null) onUpdate(identity.copy(icon = null))
     }
     when (selectedTab) {
+        "Motion" -> com.swordfish.lemuroid.app.shared.profile.CartyMotionEditor(identity, canEdit, onUpdate)
         "Presets" -> {
             if (playerKind != ProfileKind.JUNIOR) {
                 Text(
@@ -3106,7 +3114,13 @@ private fun StudioMyCartyContent(
                             StandardQuickPickPresetCard(
                                 preset = preset,
                                 selected = identity.icon == null && identity.cart == preset.identity,
-                                onSelect = { if (canEdit) onUpdate(CartProfileIdentity(preset.identity)) },
+                                onSelect = {
+                                    if (canEdit) {
+                                        onUpdate(
+                                            identity.copy(cart = preset.identity, icon = null),
+                                        )
+                                    }
+                                },
                                 modifier = Modifier.weight(1f),
                             )
                         }
@@ -3130,7 +3144,7 @@ private fun StudioMyCartyContent(
                         QuickPickPresetCard(
                             preset = preset,
                             selected = identity.icon == null && identity.cart == preset.identity,
-                            onSelect = { if (canEdit) onUpdate(CartProfileIdentity(preset.identity)) },
+                            onSelect = { if (canEdit) onUpdate(identity.copy(cart = preset.identity, icon = null)) },
                             modifier = Modifier.weight(1f),
                         )
                     }
@@ -3145,12 +3159,12 @@ private fun StudioMyCartyContent(
                 category = selectedCategory,
                 query = query,
                 current = identity.cart,
-                onSelect = { if (canEdit) onUpdate(CartProfileIdentity(it)) },
+                onSelect = { if (canEdit) onUpdate(identity.copy(cart = it, icon = null)) },
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(
                     enabled = canEdit,
-                    onClick = { onUpdate(CartProfileIdentity(MiniatureCartIdentity.randomise())) },
+                    onClick = { onUpdate(identity.copy(cart = MiniatureCartIdentity.randomise(), icon = null)) },
                 ) { Text("Randomise") }
                 TextButton(enabled = canEdit, onClick = onReset) { Text("Reset") }
             }

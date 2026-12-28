@@ -99,6 +99,36 @@ class StorageBrowserCommissionVerificationTest {
 
     @Test
     @Config(qualifiers = "w390dp-h820dp-port")
+    fun customElevenFrames() {
+        val clock = StudioClock()
+        val page = androidx.compose.runtime.mutableIntStateOf(0)
+        compose.setContent {
+            val design = CartdeckCuratedDesigns.designerCollections.takeLast(5)[page.intValue]
+            val a = CartdeckCuratedDesigns.apply(ShelfAppearance(), design.id)
+            CartridgeLibraryTheme(a) {
+                androidx.compose.runtime.CompositionLocalProvider(LocalStudioClock provides clock) {
+                    Surface(Modifier.fillMaxSize()) {
+                        Column {
+                            androidx.compose.material3.Text(design.title)
+                            MiniatureCartAvatar(CartProfileIdentity().cart, "Preview", Modifier.size(128.dp))
+                            CartdeckAppearancePreview(a, height = 208.dp)
+                            com.swordfish.lemuroid.app.mobile.feature.shelf.CartdeckApplicationUiPreview(a)
+                        }
+                    }
+                }
+            }
+        }
+        repeat(5) { i ->
+            compose.runOnIdle {
+                page.intValue = i
+                clock.time.longValue = 1900L + i * 800
+            }
+            captureScreen("custom11-$i.png")
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w390dp-h820dp-port")
     fun livingCollectionFrames() {
         val clock = StudioClock()
         val identity = CartProfileIdentity()

@@ -993,8 +993,9 @@ fun ShelfRail(
     val thickness = Adjustment.Rail.read(appearance).dp
     val motion = railMotion(appearance)
     val style = remember(appearance) { MotionStyle(appearance) }
+    val lower = Adjustment.Lower.read(appearance).takeIf { it != 0 } ?: style.rail
     val pulse =
-        if (style.rail != 1 && lighting.active(CartdeckLighting.SHELF_RAIL, highContrast)) {
+        if ((style.rail != 1 || lower != 1) && lighting.active(CartdeckLighting.SHELF_RAIL, highContrast)) {
             studioClock(appearance)
         } else {
             null
@@ -1008,22 +1009,7 @@ fun ShelfRail(
                 val halo = Rect(0f, 2.dp.toPx(), size.width, size.height)
                 drawNeonRail(track, halo, lighting, colors.interactionAccent, rowIndex)
                 railShine(track, motion?.value, lighting)
-                if (pulse != null) {
-                    val shift =
-                        when (style.rail) {
-                            3 -> rowIndex * .15f
-                            4 -> (rowIndex % 2) * .5f
-                            else -> 0f
-                        }
-                    val t = style.cycle(pulse.time.longValue, shift)
-                    val level = lighting.zone(CartdeckLighting.SHELF_RAIL).intensity * .004f * style.amount
-                    drawRect(
-                        Color.White,
-                        track.topLeft,
-                        track.size,
-                        alpha = level * (.5f - .5f * kotlin.math.cos(t * 6.283f)),
-                    )
-                }
+                railCadence(style, lower, pulse, track, lighting, colors.interactionAccent, rowIndex)
             }
         }
         Box(

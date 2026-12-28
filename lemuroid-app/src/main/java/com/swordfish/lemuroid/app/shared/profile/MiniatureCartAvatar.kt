@@ -34,13 +34,20 @@ internal fun MiniatureCartAvatar(
     identity: MiniatureCartIdentity,
     description: String,
     modifier: Modifier = Modifier,
+    personal: CartyMotion = CartyMotion(),
 ) {
     val resources = LocalContext.current.resources
     val legacyLayers = remember(identity) { approvedCartLayers(identity) }
     val appearance = LocalShelfAppearance.current
     val motion = remember(appearance) { MotionStyle(appearance) }
-    val clock = if (motion.character == 7) null else studioClock(appearance)
-    val changed = remember(identity, clock) { clock?.time?.longValue ?: 0L }
+    val character =
+        when (personal.personality) {
+            -1 -> motion.character
+            0 -> motion.collectionCharacter
+            else -> personal.personality
+        }
+    val clock = if (character == 7 || personal.intensity == 0 || personal.parts == 0) null else studioClock(appearance)
+    val changed = remember(identity, personal, clock) { clock?.time?.longValue ?: 0L }
     val layers =
         remember(identity) {
             val accent = Color(identity.colours.accent)
@@ -76,43 +83,98 @@ internal fun MiniatureCartAvatar(
         }
 
         val now = clock?.time?.longValue ?: 0L
-        val strength = if (clock == null) 0f else motion.amount
-        val time = now * motion.speed
+        val strength = if (clock == null) 0f else (motion.amount * personal.intensity * .01f).coerceAtMost(1f)
+        val time = now * motion.speed * personal.speed * .01f
         val elapsed = (now - maxOf(changed, clock?.reaction ?: 0L))
-        val greeting = (1f - elapsed / 920f).coerceIn(0f, 1f) * sin(elapsed * .014f)
+        val greeting = if (!personal.active(2)) 0f else (1f - elapsed / 920f).coerceIn(0f, 1f) * sin(elapsed * .014f)
         val beat =
             time *
-                when (motion.character) {
+                when (character) {
                     2 -> .0034f
                     3 -> .0011f
                     4 -> .0028f
                     else -> .0019f
                 }
-        val wave = sin(beat)
+        val idle = personal.active(0)
+        val wave = if (idle) sin(beat) else 0f
+        val sway = if (idle) sin(beat * .5f) else 0f
+        val leap = wave.coerceAtLeast(0f)
+        val lean =
+            when (character) {
+                9 -> 2f * leap
+                10 -> 2f * wave * sway
+                12 -> 2.4f * sway
+                13 -> 2f * wave
+                14 -> 2f * wave
+                15 -> 2.5f * sway
+                17 -> 2f * wave * wave
+                else -> 0f
+            }
         val bounce =
-            when (motion.character) {
+            when (character) {
                 2 -> wave * wave * 4f
                 3 -> wave * .7f
                 4 -> kotlin.math.round(wave * 2f)
                 5 -> wave * wave * wave
                 6 -> wave * 4f
+                8 -> 2f * wave * wave
+                9 -> -2f * leap
+                10 -> 3f * wave * sway
+                11 -> 5f * leap * leap
+                12 -> kotlin.math.abs(wave) * 2f
+                13 -> 3f * sway - wave
+                14 -> kotlin.math.abs(wave) * 4f
+                15 -> sway * sway * 2f
+                16 -> 2f * leap
+                17 -> 4f * leap - 1.5f * wave
                 else -> wave * 1.5f
             }
         val tilt =
             (
-                when (motion.character) {
+                when (character) {
                     2 -> wave * 4f
                     5 -> kotlin.math.round(wave) * 1.2f
-                    6 -> sin(beat * .5f) * 3f
-                    else -> sin(beat * .4f)
+                    6 -> sway * 3f
+                    8 -> -3f * leap
+                    9 -> leap * 7f
+                    10 -> 6f * wave * wave * sway
+                    11 -> -4f * leap
+                    12 -> 3f * sway
+                    13 -> -2f * wave
+                    14 -> 5f * wave
+                    15 -> 2f * wave * sway
+                    16 -> 4f * wave + greeting * 6f
+                    17 -> -4f * wave * wave
+                    else -> if (idle) sin(beat * .4f) else 0f
                 } + greeting * 9f
             ) * strength
-        val blink = (1f - kotlin.math.abs(time % 4910f - 4700f) / 105f).coerceAtLeast(0f) * strength
-        val swing = (sin(beat + 1.2f) * 3f + greeting * 8f) * strength
+        val blink =
+            if (!personal.active(
+                    1,
+                )
+            ) {
+                0f
+            } else {
+                (1f - kotlin.math.abs(time % 4910f - 4700f) / 105f).coerceAtLeast(0f) * strength
+            }
+        val swing =
+            if (!personal.active(3)) {
+                0f
+            } else {
+                (sin(beat + 1.2f) + greeting * 2f) * strength *
+                    when (identity.accessory) {
+                        CartAccessory.ANTENNA -> 6f
+                        CartAccessory.CAPE -> 4f
+                        CartAccessory.WHEELS -> 1f
+                        CartAccessory.HEADPHONES -> 1.6f
+                        else -> 3f
+                    }
+            }
+        val background = if (personal.active(4)) strength else 0f
         withTransform({
-            val zoom = 1f + .025f * strength
+            val zoom = 1f + .025f * background
             scale(zoom, zoom, center)
-            translate(wave * unit * strength, 0f)
+            translate(sin(beat) * unit * background, 0f)
         }) {
             // 1. Background plane
             val bgBitmap = layers[0]
@@ -130,9 +192,13 @@ internal fun MiniatureCartAvatar(
             }
         }
         withTransform({
-            translate(0f, -(bounce + greeting*5f) * unit * strength)
+            translate(lean * unit * strength, -(bounce + greeting*5f) * unit * strength)
             rotate(tilt, center)
-            scale(1f, 1f + wave * .017f * strength, center)
+            scale(
+                1f + (if (character == 11 || character == 8) .045f * leap * strength else 0f),
+                1f + wave * .017f * strength,
+                center,
+            )
         }) {
             withTransform({ rotate(swing, center) }) {
                 // 2. Rear accessory plane
@@ -173,7 +239,23 @@ internal fun MiniatureCartAvatar(
                 }
             }
 
-            withTransform({ scale(1f, 1f - blink * .92f, Offset(center.x, top + unit * 43f)) }) {
+            if (personal.active(5) && strength > 0f) {
+                drawCircle(
+                    light,
+                    unit * 2f,
+                    Offset(left + unit * (25f + sin(beat) * 4f), top + unit * 26f),
+                    strength * (.28f + .2f * sin(beat)),
+                )
+            }
+            withTransform({
+                if (personal.active(
+                        1,
+                    )
+                ) {
+                    translate((lean * .5f + greeting) * strength * unit, -greeting * strength * unit)
+                }
+                scale(1f, 1f - blink * .92f, Offset(center.x, top + unit * 43f))
+            }) {
                 // 4. Expression plane
                 val exprBitmap =
                     if (usedLegacyBodyBitmap && identity.expression.legacyApproved) {

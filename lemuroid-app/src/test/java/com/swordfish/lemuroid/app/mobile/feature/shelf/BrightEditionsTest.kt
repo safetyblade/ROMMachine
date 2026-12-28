@@ -14,7 +14,7 @@ import org.robolectric.annotation.Config
 class BrightEditionsTest {
     @Test fun everyRecipeAndDetailSurvivesExportAndProfileReopen() {
         val designs = CartdeckCuratedDesigns.designerCollections
-        check(designs.size == 82 && CartdeckCuratedDesigns.quickEditionIds.size == 12)
+        check(designs.size == 87 && CartdeckCuratedDesigns.quickEditionIds.size == 12)
         val bright = designs.filter { it.id in Studio06.details }
         check(bright.size == 12)
         val lights = Studio06.lighting.filter { it.first.startsWith("c08-") }

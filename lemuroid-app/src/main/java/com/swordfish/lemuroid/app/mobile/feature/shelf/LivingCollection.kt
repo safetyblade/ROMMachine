@@ -37,7 +37,7 @@ import kotlin.math.sin
 
 internal val LocalDraftCart =
     staticCompositionLocalOf {
-        com.swordfish.lemuroid.app.shared.profile.CartProfileIdentity().cart
+        com.swordfish.lemuroid.app.shared.profile.CartProfileIdentity()
     }
 
 @Composable
@@ -139,28 +139,47 @@ internal object MotionLibrary {
             ) {
                 ids.split(" ").forEach { put(it, Choreography(sky, finish, character, rail, direction)) }
             }
-            group("ascension", 4, 3, 1, 3, 3)
-            group("phantom-spirit", 2, 6, 6, 2, 2)
-            group("roxy-retro-lounge", 5, 4, 2, 4, 1)
-            group("ring-general", 4, 5, 1, 4, 3)
-            group("speed-foundry", 4, 2, 5, 3, 1)
-            group("three-kingdoms relic-archive relic-kingdom arcana-gilded-002 duel-archive", 3, 5, 3, 2, 3)
-            group("thunder thunder-circuit mecha-hangar fusion-sentinel emerald-reactor", 5, 7, 5, 3, 3)
-            group("ocean tidal-pearl mermaid-cove beach-league coral-horizon", 2, 6, 6, 2, 1)
-            group("orange street-five fare-rush kart-workshop rally-roadbook circuit-grand-prix", 4, 3, 4, 3, 1)
-            group("crimson ember-carbon final-round impact-yard boss-rush", 4, 7, 4, 4, 2)
-            group("violet orbital-vanguard orbit-navigator orbital-archive deep-signal aerial-ace", 3, 4, 6, 3, 3)
-            group("stealth-acid-001 night-recon carbon obsidian-theatre midnight-disc indigo-vault", 5, 2, 5, 2, 2)
-            group("ice glacier-chrome crystal-eternity crystal-portable moon-prism", 3, 6, 6, 2, 1)
-            group("wildbound-forge-003 pocket-expedition creature-sanctuary dungeon-rest fairy-garden", 3, 5, 3, 2, 1)
-            group("rhythm-district remix-lab neon-hearts starlight-stage ribbon-tempo", 2, 4, 2, 4, 3)
-            group("rose-gold petal-circuit peach-court sweet-quest sunbeam-social", 2, 5, 2, 2, 1)
-            group("strawberry-sprint glitter-arena buzzer-beater baseline-rival counter-attack", 4, 4, 2, 4, 1)
-            group("last-over oval-legends city-sandbox survivor-academy signature-005 light-004", 1, 3, 1, 2, 1)
-            group("evolution-lab polygon-playground motion-studio disc-dawn dual-deck twin-pocket", 2, 3, 5, 3, 2)
-            group("velocity-cobalt street-pocket pocket-advance circuit-ring", 4, 2, 4, 3, 2)
-            group("retro-1989 pixel-museum eight-bit-revival sixteen-bit-dream dos-workshop", 5, 5, 4, 3, 1)
-            group("arcade-strafe pocket-chromatic", 5, 4, 4, 4, 2)
+            group("ascension", 4, 8, 8, 5, 3)
+            group("phantom-spirit", 9, 16, 13, 6, 2)
+            group("roxy-retro-lounge", 5, 10, 2, 7, 1)
+            group("ring-general", 4, 18, 11, 9, 3)
+            group("speed-foundry", 14, 14, 14, 5, 1)
+            group("three-kingdoms relic-archive relic-kingdom", 12, 18, 8, 5, 3)
+            group("arcana-gilded-002 duel-archive", 13, 18, 10, 8, 3)
+            group("thunder thunder-circuit mecha-hangar", 14, 14, 5, 5, 3)
+            group("fusion-sentinel emerald-reactor", 5, 13, 5, 6, 3)
+            group("ocean tidal-pearl mermaid-cove", 10, 9, 15, 6, 1)
+            group("beach-league coral-horizon", 10, 13, 16, 8, 1)
+            group("orange street-five fare-rush", 4, 15, 14, 5, 1)
+            group("kart-workshop rally-roadbook circuit-grand-prix", 14, 8, 17, 5, 1)
+            group("crimson ember-carbon final-round impact-yard boss-rush", 4, 18, 11, 9, 2)
+            group("violet orbital-vanguard orbit-navigator orbital-archive", 11, 11, 12, 8, 3)
+            group("deep-signal aerial-ace", 9, 16, 12, 6, 3)
+            group("stealth-acid-001 night-recon", 8, 14, 5, 5, 2)
+            group("carbon obsidian-theatre midnight-disc indigo-vault", 5, 15, 8, 6, 2)
+            group("ice glacier-chrome crystal-eternity", 7, 16, 13, 6, 1)
+            group("crystal-portable moon-prism", 13, 9, 15, 8, 1)
+            group("wildbound-forge-003 pocket-expedition creature-sanctuary", 6, 17, 17, 6, 1)
+            group("dungeon-rest fairy-garden", 6, 9, 9, 8, 1)
+            group("rhythm-district remix-lab", 14, 11, 14, 7, 3)
+            group("neon-hearts starlight-stage ribbon-tempo", 13, 10, 2, 7, 3)
+            group("rose-gold petal-circuit peach-court", 12, 9, 15, 6, 1)
+            group("sweet-quest sunbeam-social", 9, 17, 16, 8, 1)
+            group("strawberry-sprint glitter-arena", 13, 12, 14, 7, 1)
+            group("buzzer-beater baseline-rival counter-attack", 4, 19, 11, 9, 1)
+            group("last-over oval-legends", 9, 15, 8, 5, 1)
+            group("city-sandbox survivor-academy", 8, 16, 12, 6, 1)
+            group("signature-005 light-004", 1, 17, 1, 2, 1)
+            group("evolution-lab polygon-playground motion-studio", 14, 13, 9, 7, 2)
+            group("disc-dawn dual-deck twin-pocket", 14, 19, 5, 5, 2)
+            group("velocity-cobalt street-pocket pocket-advance circuit-ring", 4, 14, 4, 5, 2)
+            group("retro-1989 pixel-museum eight-bit-revival sixteen-bit-dream dos-workshop", 5, 18, 4, 5, 1)
+            group("arcade-strafe pocket-chromatic", 5, 11, 4, 7, 2)
+            group("c11-prism-palace", 14, 9, 15, 7, 3)
+            group("c11-enchanted-grove", 6, 13, 9, 6, 1)
+            group("c11-chrome-society", 4, 8, 8, 2, 2)
+            group("c11-midnight-aurora", 2, 16, 13, 8, 3)
+            group("c11-disco-dream", 13, 11, 14, 7, 2)
         }
 
     fun find(id: String?) =
@@ -173,13 +192,17 @@ internal object MotionLibrary {
 internal class MotionStyle(a: ShelfAppearance) {
     // Named variants preserve artwork IDs even when the curated collection ID is cleared.
     private val collection =
-        a.curatedDesignId ?: a.patternId.removeSuffix("-pattern").takeIf {
-            it.startsWith("c06-") || it.startsWith("c07-") || it.startsWith("c08-")
-        }
+        a.curatedDesignId ?: StudioEleven.designs.getOrNull(Adjustment.Source.read(a) - 1)?.id
+            ?: a.patternId.removeSuffix("-pattern").takeIf {
+                it.startsWith("c06-") || it.startsWith("c07-") || it.startsWith("c08-")
+            }
+    private val edition = StudioEleven.designs.firstOrNull { it.id == collection }
+    val world = Adjustment.World.read(a).takeIf { it != 0 } ?: edition?.colours?.get("studio.Source")?.toInt() ?: 0
     private val recipe = MotionLibrary.find(collection)
     val sky = Adjustment.Atmosphere.read(a).takeIf { it != 0 } ?: recipe?.sky ?: 1
     val finish = Adjustment.Sheen.read(a).takeIf { it != 0 } ?: recipe?.finish ?: 1
-    val character = Adjustment.Character.read(a).takeIf { it != 0 } ?: recipe?.character ?: 1
+    val collectionCharacter = recipe?.character ?: 1
+    val character = Adjustment.Character.read(a).takeIf { it != 0 } ?: collectionCharacter
     val rail = Adjustment.Pulse.read(a).takeIf { it != 0 } ?: recipe?.rail ?: 1
     val direction = Adjustment.Direction.read(a).takeIf { it != 0 } ?: recipe?.direction ?: 1
     val amount =
@@ -217,20 +240,50 @@ internal fun Modifier.livingFinish(
     val mode =
         when (layer) {
             1 -> style.sky
-            2 -> if (Adjustment.Hardware.read(a) == 1) 7 else 1
+            2 ->
+                if (Adjustment.Hardware.read(a) == 1) {
+                    Adjustment.HardwareFinish.read(a).takeIf { it != 0 } ?: style.finish.takeIf { it >= 8 } ?: 7
+                } else {
+                    1
+                }
             else -> style.finish
         }
-    if (mode == 1 && !active) return this
-    val clock = studioClock(a) ?: return this
-    val ink = LocalShelfMaterials.current.interactionAccent
+    val wide = layer == 1
+    val scenery = wide && style.world in 1..5
+    if (a.highContrast || (mode == 1 && !active && !scenery))return this
+    val clock = if (mode == 1 && !active) null else studioClock(a)
+    val expanded = if (wide)mode >= 6 else mode >= 8
+    if (clock == null && !expanded && !scenery)return this
+    val ink =
+        when (if (wide) Adjustment.Tint.read(a) else 0) {
+            1 -> Color(0xFFFFE3A2)
+            2 -> Color(0xFF88FFDD)
+            3 -> Color(0xFFE4A1FF)
+            4 -> Color(0xFFACEEFF)
+            5 -> Color(0xFFFF9787)
+            else -> LocalShelfMaterials.current.interactionAccent
+        }
     val drift = Adjustment.Drift.read(a) == 1
     return this.graphicsLayer {
-        if (active) {
+        if (active && clock != null) {
             val lift = style.amount * (1.3f + sin(clock.time.longValue * .002f))
             translationY = -lift
         }
     }.clipToBounds().drawWithCache {
-        val wide = layer == 1
+        val fx =
+            if (expanded || scenery) {
+                CollectionEffects(
+                    size,
+                    mode,
+                    ink,
+                    style.world,
+                    Adjustment.Density.factor(a),
+                    Adjustment.Depth.factor(a),
+                    style.direction == 3,
+                )
+            } else {
+                null
+            }
         val extent = if (style.direction == 3) size.height else size.width
         val strip = if (wide) extent * .52f else extent * .34f
         val tint = if (mode == 4 && !wide) Color(0xff77fff5) else ink
@@ -258,8 +311,14 @@ internal fun Modifier.livingFinish(
             }
         onDrawWithContent {
             drawContent()
-            if (mode == 1) return@onDrawWithContent
-            val t = style.cycle(clock.time.longValue, (seed and 15) / 16f)
+            val t = if (clock == null) .25f else style.cycle(clock.time.longValue, (seed and 15) / 16f)
+            if (fx != null) {
+                val power = (if (clock == null) .43f else style.amount).coerceAtMost(1f)
+                with(fx) {
+                    if (wide)room(t, power) else material(t, power * (if (active)1f else .74f))
+                }
+            }
+            if (mode == 1 || expanded || clock == null) return@onDrawWithContent
             val pulse = .52f - .45f * kotlin.math.cos(6.283f * t)
             val intensity = style.amount * if (active) 1f else .64f
             if (wide && mode == 2) {
@@ -349,12 +408,31 @@ internal fun MotionControls(
     val sample = LocalDraftCart.current
     CompositionLocalProvider(LocalShelfAppearance provides a) {
         com.swordfish.lemuroid.app.shared.profile.MiniatureCartAvatar(
-            sample,
+            sample.cart,
             "CARTY motion preview",
             Modifier.size(100.dp),
+            sample.motion,
         )
     }
-    Adjustment.entries.drop(Adjustment.Motion.ordinal).forEach { item ->
+    Text("Personal movement follows My CARTY → Motion.")
+    val groups =
+        remember {
+            mapOf(
+                "Rhythm" to listOf(Adjustment.Motion, Adjustment.Energy, Adjustment.Tempo, Adjustment.Direction),
+                "Environment" to
+                    listOf(
+                        Adjustment.World, Adjustment.Atmosphere, Adjustment.Tint,
+                        Adjustment.Density, Adjustment.Depth,
+                    ),
+                "Materials" to listOf(Adjustment.Sheen, Adjustment.Drift),
+                "Rails" to listOf(Adjustment.Pulse, Adjustment.Lower),
+                "Hardware" to listOf(Adjustment.Hardware, Adjustment.HardwareFinish),
+                "Navigation" to listOf(Adjustment.Interface),
+            )
+        }
+    var page by remember { mutableStateOf("Rhythm") }
+    WorkshopTabs(groups.keys.toList(), page, { it }) { page = it }
+    groups.getValue(page).forEach { item ->
         val value = item.read(a)
         Text(item.title + if (item.options.isEmpty()) " · $value%" else "")
         if (item.options.isEmpty()) {

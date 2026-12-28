@@ -25,6 +25,7 @@ data class ShelfBanner(
     val compact: Boolean = true,
     val pattern: String = "none",
     val artId: String? = null,
+    val effect: Int = 0,
 )
 
 data class ShelfSection(

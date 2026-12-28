@@ -217,17 +217,17 @@ object CartdeckCuratedDesigns {
     val quickFactoryDesigns: List<CartdeckCuratedDesign> =
         listOf(legacyDesigns.first { it.id == LIGHT_ID }) + CartdeckApprovedCatalogue.factoryEditionDesigns
 
-    /** All 15 Designer collections (4 existing + 5 CUSTOM-03 + 6 CUSTOM-03B Heritage). */
+    /** Curated collections in stable catalogue order. */
     val designerCollections: List<CartdeckCuratedDesign> =
         legacyDesigns.filter { it.id != LIGHT_ID } + CartdeckApprovedCatalogue.designerCollectionDesigns +
-            ProductionRecipes.designers
+            ProductionRecipes.designers + StudioEleven.designs
 
-    /** All 24 immutable curated/factory designs addressable by curatedDesignId. */
+    /** All immutable curated/factory designs addressable by curatedDesignId. */
     val designs: List<CartdeckCuratedDesign> =
         legacyDesigns +
             CartdeckApprovedCatalogue.factoryEditionDesigns +
             CartdeckApprovedCatalogue.designerCollectionDesigns +
-            ProductionRecipes.designers
+            ProductionRecipes.designers + StudioEleven.designs
 
     /** Ordered list of all 12 Quick edition IDs (3 legacy base editions + Light + 8 CUSTOM-02 editions). */
     val quickEditionIds: List<String> =
@@ -262,7 +262,14 @@ object CartdeckCuratedDesigns {
                 }?.first,
             decal = null,
             lighting =
-                if (design.id in Studio06.scenes) {
+                if (design.id.startsWith("c11-")) {
+                    CartdeckLighting(
+                        mode = CartdeckLighting.MODE_STATIC,
+                        colour = design.colours.getValue("accent"),
+                        intensity = 48,
+                        finish = CartdeckLighting.FINISH_GLOW,
+                    )
+                } else if (design.id in Studio06.scenes) {
                     appearance.lighting
                 } else if (design.id == SIGNATURE_ID) {
                     CartdeckLighting(

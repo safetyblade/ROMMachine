@@ -201,6 +201,7 @@ internal fun encode(layout: ShelfLayout): String =
                                         put("icon", banner.icon)
                                         put("compact", banner.compact)
                                         put("pattern", banner.pattern)
+                                        if (banner.effect != 0)put("effect", banner.effect)
                                         banner.artId?.let { put("art", it) }
                                         banner.image?.let { put("image", it) }
                                     },
@@ -345,6 +346,7 @@ internal fun decode(json: String): ShelfLayout {
                                         id ->
                                     id in Studio06.shelfArt
                                 },
+                                it.optInt("effect").takeIf { n -> n in Adjustment.Atmosphere.bounds } ?: 0,
                             )
                         },
                     presentation = CartridgeFacing.entries.firstOrNull { it.name == section.optString("presentation") },

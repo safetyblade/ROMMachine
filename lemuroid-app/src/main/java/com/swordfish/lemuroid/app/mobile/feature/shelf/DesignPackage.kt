@@ -17,7 +17,10 @@ internal fun styleJson(b: ShelfBanner) =
     ).put(
         "accent",
         b.accent,
-    ).put("compact", b.compact).put("pattern", b.pattern).apply { b.artId?.let { put("art", it) } }
+    ).put("compact", b.compact).put("pattern", b.pattern).apply {
+        b.artId?.let { put("art", it) }
+        if (b.effect != 0)put("effect", b.effect)
+    }
 
 internal fun readStyle(o: JSONObject) =
     ShelfBanner(
@@ -25,6 +28,7 @@ internal fun readStyle(o: JSONObject) =
         accent = o.getString("accent"),
         compact = o.getBoolean("compact"),
         pattern = o.getString("pattern"),
+        effect = o.optInt("effect").also { require(it in Adjustment.Atmosphere.bounds) },
         artId =
             o.optString("art").takeIf {
                 it.isNotEmpty()

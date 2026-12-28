@@ -36,6 +36,30 @@ class DesignPackageTest {
             SectionDesigns.styles.getValue("Arcade"),
         )
 
+    @Test fun collectionAndPersonalMotionSurviveRecipeAndPortableRoundTrips() {
+        val legacy = identity.encode()
+        assertTrue(legacy.startsWith("cart-v1:"))
+        assertEquals(legacy, CartProfileIdentity.decode(legacy)?.encode())
+        val source = sample()
+        for (i in 0..17) {
+            val personal = com.swordfish.lemuroid.app.shared.profile.CartyMotion(i, 150, 82, 37)
+            val avatar = identity.copy(motion = personal)
+            assertEquals(avatar, CartProfileIdentity.decode(avatar.encode()))
+            assertEquals(null, CartProfileIdentity.decode(avatar.encode() + ",0"))
+            val id = StudioEleven.designs[i % 5].id
+            val a = CartdeckCuratedDesigns.apply(ShelfAppearance(), id)
+            val draft = source.copy(appearance = a, identity = avatar, style = ShelfBanner(effect = 9))
+            val result = DesignPackage.read(DesignPackage.write(draft).inputStream())
+            assertEquals(avatar, result.identity)
+            assertEquals(draft.style, result.style)
+            val named = result.saved()
+            val reopened = ShelfAppearance(profiles = listOf(named)).selectProfile(named.id)
+            assertEquals(MotionStyle(a).finish, MotionStyle(reopened).finish)
+            assertEquals(MotionStyle(a).sky, MotionStyle(reopened).sky)
+            assertEquals(avatar, CartProfileIdentity.decode(requireNotNull(named.carty)))
+        }
+    }
+
     @Test fun livingCollectionRoundTripAndAccessibility() {
         val settings =
             Adjustment.entries.drop(
