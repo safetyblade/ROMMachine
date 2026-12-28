@@ -2212,10 +2212,6 @@ private fun StudioQuickEditionsContent(
     onFullPreview: () -> Unit,
     onSelectQuick: (String) -> Unit,
 ) {
-    Text(
-        "Twelve factory colour editions. Thunder pairs electric-yellow hardware with a dark readable interface.",
-        style = MaterialTheme.typography.bodyMedium,
-    )
     if (showInlinePreview) {
         CoordinatedLivePreview(
             appearance = draftAppearance,

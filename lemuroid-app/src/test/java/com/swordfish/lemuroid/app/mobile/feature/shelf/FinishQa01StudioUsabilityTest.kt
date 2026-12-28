@@ -10,6 +10,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.height
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -125,13 +126,15 @@ class FinishQa01StudioUsabilityTest {
         compose.onNodeWithText("Applied Thunder for Owner.").assertIsDisplayed()
 
         // Select Ocean as a new unapplied draft, inspect in Full Preview, then Return to editor.
-        compose.onNodeWithText("Ocean").performClick()
+        compose.onNodeWithText("Ocean").performScrollTo().assertIsDisplayed().performClick()
         compose.waitForIdle()
-        compose.onNodeWithText("Full preview").performClick()
+        compose.onNodeWithText("✓ Ocean").assertIsDisplayed()
+        compose.onNodeWithText("Full preview").performScrollTo().assertIsDisplayed().performClick()
         compose.waitForIdle()
         compose.onNodeWithText("Return to editor").assertIsDisplayed().performClick()
         compose.waitForIdle()
         // Draft Ocean is still active in Quick; Cancel discards unapplied Ocean back to applied Thunder.
+        compose.onNodeWithText("✓ Ocean").assertExists()
         compose.onNodeWithText("Cancel").performClick()
         compose.waitForIdle()
         assertFalse("Cancel on dirty draft discards changes without dismissing Studio", dismissed)
