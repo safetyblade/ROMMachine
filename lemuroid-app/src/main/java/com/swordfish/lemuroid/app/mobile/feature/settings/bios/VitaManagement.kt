@@ -140,6 +140,7 @@ internal fun VitaManagement(
     var section by rememberSaveable {
         mutableStateOf(previewState?.initialSection ?: initialSection)
     }
+    var dataPage by rememberSaveable { mutableStateOf(false) }
     var activeTarget by rememberSaveable { mutableStateOf<VitaComponentTarget?>(null) }
     var lastAttemptedTarget by rememberSaveable { mutableStateOf<VitaComponentTarget?>(null) }
     var busy by rememberSaveable { mutableStateOf(previewState?.activeOperationName != null) }
@@ -680,11 +681,7 @@ internal fun VitaManagement(
         listOf(
             StatusPill("Supported console", StatusTone.POSITIVE),
             StatusPill(
-                if (unavailable == null) "Vita3K included" else "Engine unavailable",
-                if (unavailable == null) StatusTone.INFO else StatusTone.ERROR,
-            ),
-            StatusPill(
-                if (setupReady) "Ready to attempt gameplay" else "Setup required",
+                if (setupReady) "Ready" else installedCountLabel,
                 if (setupReady) StatusTone.POSITIVE else StatusTone.WARNING,
             ),
         )
@@ -699,29 +696,42 @@ internal fun VitaManagement(
             consoleName = "PlayStation Vita",
             subtitle =
                 unavailable
-                    ?: "Setup progress · $completedSteps of 6 ready",
+                    ?: if (setupReady) installedCountLabel else "Setup progress · $completedSteps/6",
             iconRes = com.swordfish.lemuroid.lib.R.drawable.game_system_vita,
             statusPills = headerPills,
             onOpenHelp = onOpenHelp?.let { open -> { open("vita_setup") } },
         )
 
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (section != ConsoleManagementSection.GAMES) {
-                Button(enabled = !busy && actionsEnabled, onClick = {
-                    section = if (setupReady) ConsoleManagementSection.GAMES else ConsoleManagementSection.SETUP
-                    if (setupReady) startOperation(VitaComponentTarget.INSTALL_GAME)
-                }) { Text("Install Game") }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(enabled = !busy && actionsEnabled, onClick = {
+                dataPage = false
+                section = if (setupReady) ConsoleManagementSection.GAMES else ConsoleManagementSection.SETUP
+                if (setupReady) startOperation(VitaComponentTarget.INSTALL_GAME)
+            }) { Text(if (setupReady) "Install Game or Port" else "Install Game") }
+            if (setupReady) {
+                TextButton(enabled = !busy && actionsEnabled, onClick = {
+                    dataPage = false
+                    section = ConsoleManagementSection.GAMES
+                    startOperation(VitaComponentTarget.INSTALL_GAME, true)
+                }) { Text("Choose folder") }
             }
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf(
                 ConsoleManagementSection.GAMES to "Installed Games",
-                ConsoleManagementSection.SETUP to "Firmware and Dependencies",
+                ConsoleManagementSection.GAMES to "Additional Data",
                 ConsoleManagementSection.ADVANCED to "Storage Management",
+                ConsoleManagementSection.SETUP to "Firmware and Dependencies",
                 ConsoleManagementSection.OVERVIEW to "Overview",
-            ).forEach { (destination, label) ->
+            ).forEachIndexed { index, (destination, label) ->
+                val data = index == 1
                 androidx.compose.material3.FilterChip(
-                    selected = section == destination,
+                    selected = section == destination && dataPage == data,
                     enabled = !busy,
-                    onClick = { section = destination },
+                    onClick = {
+                        dataPage = data
+                        section = destination
+                    },
                     label = { Text(label) },
                 )
             }
@@ -782,8 +792,6 @@ internal fun VitaManagement(
                     hasNativeReceipt = hasNativeReceipt,
                     setupReady = setupReady,
                     completedSteps = completedSteps,
-                    installedCountLabel = installedCountLabel,
-                    catalogueStatus = catalogueStatus,
                     onOpenSetup = { section = ConsoleManagementSection.SETUP },
                     onOpenGames = { section = ConsoleManagementSection.GAMES },
                     onOpenAdvanced = { section = ConsoleManagementSection.ADVANCED },
@@ -827,139 +835,150 @@ internal fun VitaManagement(
             }
 
             ConsoleManagementSection.GAMES -> {
-                VitaGamesSection(
-                    unavailable = unavailable,
-                    setupReady = setupReady,
-                    firmwareReadiness = firmwareReadiness,
-                    fontsReadiness = fontsReadiness,
-                    busy = busy,
-                    actionsEnabled = actionsEnabled,
-                    freeStorageMiB = freeStorageMiB,
-                    catalogueStatus = catalogueStatus,
-                    nativeTitles = nativeTitles,
-                    lastRefreshTime = lastRefreshTime,
-                    games = games,
-                    needsLicense = needsLicense,
-                    hasRetryPackage = retryPackage != null,
-                    onInstallGame = { startOperation(VitaComponentTarget.INSTALL_GAME) },
-                    onInstallFolder = { startOperation(VitaComponentTarget.INSTALL_GAME, true) },
-                    manageTitle = { id ->
-                        if (titleDatabase != null) {
-                            androidx.compose.runtime.key(id) {
-                                var expanded by remember { mutableStateOf(false) }
-                                TextButton(onClick = { expanded = !expanded }) {
-                                    Text(if (expanded) "Close management" else "Manage Game")
-                                }
-                                if (expanded) {
-                                    VitaTitleActions(
-                                        id,
-                                        titleDatabase,
-                                        authorise,
-                                        !busy && actionsEnabled,
-                                        stateRevision,
-                                        dataContent = { enabled ->
-                                            VitaDataAction(id, authorise, enabled) {
-                                                onCatalogueChanged(false)
-                                                stateRevision++
-                                            }
-                                        },
-                                        onManageSaves = onOpenSafeSave,
-                                    ) {
-                                        nativeTitles = VitaInstalledCatalogue.read(context)
-                                        if (it && selectedTitle == id) selectedTitle = null
-                                        onCatalogueChanged(!it)
-                                        stateRevision++
+                if (dataPage) {
+                    VitaResourceBrowser(
+                        nativeTitles.orEmpty(),
+                        !busy && actionsEnabled,
+                        authorise,
+                        onRefresh = { startOperation(VitaComponentTarget.REFRESH_TITLES) },
+                        onChanged = {
+                            onCatalogueChanged(false)
+                            stateRevision++
+                        },
+                    )
+                } else {
+                    VitaGamesSection(
+                        freeStorageMiB = freeStorageMiB,
+                        unavailable = unavailable,
+                        setupReady = setupReady,
+                        busy = busy,
+                        actionsEnabled = actionsEnabled,
+                        catalogueStatus = catalogueStatus,
+                        nativeTitles = nativeTitles,
+                        lastRefreshTime = lastRefreshTime,
+                        games = games,
+                        needsLicense = needsLicense,
+                        hasRetryPackage = retryPackage != null,
+                        manageTitle = { id ->
+                            if (titleDatabase != null) {
+                                androidx.compose.runtime.key(id) {
+                                    var expanded by remember { mutableStateOf(false) }
+                                    TextButton(onClick = { expanded = !expanded }) {
+                                        Text(if (expanded) "Close management" else "Manage Game")
                                     }
-                                }
-                            }
-                        }
-                    },
-                    supplementary = {
-                        if (folderError.isNotEmpty()) Text(folderError)
-                        if (completedPackage && (siblings.isNotEmpty() || selectedTitle != null)) {
-                            Text("Application installed · Review data and dependencies")
-                            if (selectedTitle == com.swordfish.lemuroid.app.shared.game.vita.VitaGameData.GTA) {
-                                VitaDependencyManager(
-                                    authorise,
-                                    !busy && actionsEnabled,
-                                    selectedTitle,
-                                ) { stateRevision++ }
-                            }
-                            if (selectedTitle == null) {
-                                nativeTitles.orEmpty().forEach { title ->
-                                    TextButton(
-                                        onClick = { selectedTitle = title.id },
-                                    ) { Text("${title.name} · ${title.id}") }
-                                }
-                            } else {
-                                TextButton(onClick = {
-                                    selectedTitle = null
-                                }) {
-                                    Text(
-                                        "Change title · " +
-                                            nativeTitles?.firstOrNull { it.id == selectedTitle }?.name.orEmpty(),
-                                    )
-                                }
-                                selectedTitle?.let { id ->
-                                    androidx.compose.runtime.key(id) {
-                                        VitaDataAction(id, authorise, !busy && actionsEnabled, siblings) {
-                                            onCatalogueChanged(false)
+                                    if (expanded) {
+                                        VitaTitleActions(
+                                            id,
+                                            titleDatabase,
+                                            authorise,
+                                            !busy && actionsEnabled,
+                                            stateRevision,
+                                            dataContent = { enabled ->
+                                                VitaDataAction(id, authorise, enabled) {
+                                                    onCatalogueChanged(false)
+                                                    stateRevision++
+                                                }
+                                            },
+                                            onManageSaves = onOpenSafeSave,
+                                        ) {
+                                            nativeTitles = VitaInstalledCatalogue.read(context)
+                                            if (it && selectedTitle == id) selectedTitle = null
+                                            onCatalogueChanged(!it)
                                             stateRevision++
                                         }
                                     }
                                 }
                             }
-                        }
-                    },
-                    onRefreshTitles = { startOperation(VitaComponentTarget.REFRESH_TITLES) },
-                    onImportLicense = { startOperation(VitaComponentTarget.IMPORT_LICENSE) },
-                    onRetryPackage = {
-                        val selected = retryPackage ?: return@VitaGamesSection
-                        busy = true
-                        activeTarget = VitaComponentTarget.INSTALL_GAME
-                        scope.launch {
-                            try {
-                                if (authorise()) {
-                                    val uri = Uri.parse(selected)
-                                    val summary =
-                                        withContext(Dispatchers.IO) {
-                                            inspectVitaSelection(context, uri, VitaLaunchContract.GAME)
-                                        }
-                                    authorisedForPending = true
-                                    pendingUri = selected
-                                    inspection = summary
+                        },
+                        supplementary = {
+                            if (folderError.isNotEmpty()) Text(folderError)
+                            if (completedPackage && (siblings.isNotEmpty() || selectedTitle != null)) {
+                                Text("Application installed · Review data and dependencies")
+                                if (selectedTitle == com.swordfish.lemuroid.app.shared.game.vita.VitaGameData.GTA) {
+                                    VitaDependencyManager(
+                                        authorise,
+                                        !busy && actionsEnabled,
+                                        selectedTitle,
+                                    ) { stateRevision++ }
+                                }
+                                if (selectedTitle == null) {
+                                    nativeTitles.orEmpty().forEach { title ->
+                                        TextButton(
+                                            onClick = { selectedTitle = title.id },
+                                        ) { Text("${title.name} · ${title.id}") }
+                                    }
                                 } else {
+                                    TextButton(onClick = {
+                                        selectedTitle = null
+                                    }) {
+                                        Text(
+                                            "Change title · " +
+                                                nativeTitles?.firstOrNull {
+                                                    it.id == selectedTitle
+                                                }?.name.orEmpty(),
+                                        )
+                                    }
+                                    selectedTitle?.let { id ->
+                                        androidx.compose.runtime.key(id) {
+                                            VitaDataAction(id, authorise, !busy && actionsEnabled, siblings) {
+                                                onCatalogueChanged(false)
+                                                stateRevision++
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        },
+                        onRefreshTitles = { startOperation(VitaComponentTarget.REFRESH_TITLES) },
+                        onImportLicense = { startOperation(VitaComponentTarget.IMPORT_LICENSE) },
+                        onRetryPackage = {
+                            val selected = retryPackage ?: return@VitaGamesSection
+                            busy = true
+                            activeTarget = VitaComponentTarget.INSTALL_GAME
+                            scope.launch {
+                                try {
+                                    if (authorise()) {
+                                        val uri = Uri.parse(selected)
+                                        val summary =
+                                            withContext(Dispatchers.IO) {
+                                                inspectVitaSelection(context, uri, VitaLaunchContract.GAME)
+                                            }
+                                        authorisedForPending = true
+                                        pendingUri = selected
+                                        inspection = summary
+                                    } else {
+                                        busy = false
+                                        activeTarget = null
+                                    }
+                                } catch (_: Exception) {
+                                    retryPackage = null
                                     busy = false
                                     activeTarget = null
+                                    lastOutcome =
+                                        ConsoleOperationOutcome(
+                                            operationId = UUID.randomUUID().toString().take(8),
+                                            operationName = VitaComponentTarget.INSTALL_GAME.operationLabel,
+                                            consoleName = "PlayStation Vita",
+                                            succeeded = false,
+                                            started = false,
+                                            stage = "DOCUMENT_ACCESS",
+                                            headline = "Select the game package again.",
+                                            plainExplanation =
+                                                "Android file access expired for the previously selected package.",
+                                            canRetry = true,
+                                        )
                                 }
-                            } catch (_: Exception) {
-                                retryPackage = null
-                                busy = false
-                                activeTarget = null
-                                lastOutcome =
-                                    ConsoleOperationOutcome(
-                                        operationId = UUID.randomUUID().toString().take(8),
-                                        operationName = VitaComponentTarget.INSTALL_GAME.operationLabel,
-                                        consoleName = "PlayStation Vita",
-                                        succeeded = false,
-                                        started = false,
-                                        stage = "DOCUMENT_ACCESS",
-                                        headline = "Select the game package again.",
-                                        plainExplanation =
-                                            "Android file access expired for the previously selected package.",
-                                        canRetry = true,
-                                    )
                             }
-                        }
-                    },
-                    onCompleteSetup = { section = ConsoleManagementSection.SETUP },
-                    onOpenGuest = onOpenGuest,
-                    onOpenCartridge = onOpenCartridge,
-                    onOpenSafeSave = onOpenSafeSave,
-                    onOpenStorageBrowser = onOpenStorageBrowser,
-                    onOpenShelf = onOpenShelf,
-                )
-                library(!busy && setupReady)
+                        },
+                        onCompleteSetup = { section = ConsoleManagementSection.SETUP },
+                        onOpenGuest = onOpenGuest,
+                        onOpenCartridge = onOpenCartridge,
+                        onOpenSafeSave = onOpenSafeSave,
+                        onOpenStorageBrowser = onOpenStorageBrowser,
+                        onOpenShelf = onOpenShelf,
+                    )
+                    library(!busy && setupReady)
+                }
             }
 
             ConsoleManagementSection.ADVANCED -> {
@@ -1012,75 +1031,25 @@ private fun VitaOverviewSection(
     hasNativeReceipt: Boolean,
     setupReady: Boolean,
     completedSteps: Int,
-    installedCountLabel: String,
-    catalogueStatus: VitaCatalogueStatus,
     onOpenSetup: () -> Unit,
     onOpenGames: () -> Unit,
     onOpenAdvanced: () -> Unit,
     onOpenShelf: (() -> Unit)?,
 ) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
-    ) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(
-                "Console status",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-            )
-            StatusMetricRow("Classification", "Supported", StatusTone.POSITIVE)
-            StatusMetricRow(
-                "Engine",
-                unavailable ?: "Emulator installed",
-                if (unavailable == null) StatusTone.INFO else StatusTone.ERROR,
-            )
-            StatusMetricRow("Main firmware (PSVUPDAT.PUP)", firmwareReadiness.label, firmwareReadiness.tone)
-            StatusMetricRow("System fonts (PSP2UPDAT.PUP)", fontsReadiness.label, fontsReadiness.tone)
-            StatusMetricRow("Installed games", installedCountLabel, catalogueStatus.tone)
-            if (!hasNativeReceipt) {
-                Text(
-                    "Installation not confirmed yet. Verify or install firmware and fonts in Setup.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+    Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
+        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            StatusMetricRow("Firmware", firmwareReadiness.label, firmwareReadiness.tone)
+            StatusMetricRow("Fonts", fontsReadiness.label, fontsReadiness.tone)
+            if (!setupReady && unavailable == null && hasNativeReceipt) {
+                Text("Already installed? Refresh installed games to check this device.")
             }
-            HorizontalDivider()
-            val recommendedNext =
-                when {
-                    unavailable != null -> "Check engine availability under Advanced."
-                    !setupReady -> "Complete Setup to install and verify both firmware and fonts."
-                    else -> "Install a PlayStation Vita game package (VPK, ZIP or PKG) in Games."
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (!setupReady) {
+                    TextButton(onClick = onOpenSetup) { Text("Complete Setup ($completedSteps/6)") }
                 }
-            Text(
-                "Recommended next action: $recommendedNext",
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Medium,
-            )
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Button(
-                    onClick = if (setupReady) onOpenGames else onOpenSetup,
-                    modifier = Modifier.heightIn(min = 48.dp),
-                ) {
-                    Text(if (setupReady) "Install or Manage Games" else "Complete Setup ($completedSteps/6)")
-                }
-                TextButton(
-                    onClick = onOpenAdvanced,
-                    modifier = Modifier.heightIn(min = 44.dp),
-                ) {
-                    Text("Advanced & diagnostics")
-                }
-                if (onOpenShelf != null) {
-                    TextButton(
-                        onClick = onOpenShelf,
-                        modifier = Modifier.heightIn(min = 44.dp),
-                    ) {
-                        Text("Return to Shelf")
-                    }
-                }
+                TextButton(onClick = onOpenGames) { Text(if (setupReady) "View library" else "Check installed games") }
+                TextButton(onClick = onOpenAdvanced) { Text("Diagnostics") }
+                if (onOpenShelf != null) TextButton(onClick = onOpenShelf) { Text("Return to Shelf") }
             }
         }
     }
@@ -1308,21 +1277,17 @@ private fun VitaSetupSection(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun VitaGamesSection(
+    freeStorageMiB: Long,
     unavailable: String?,
     setupReady: Boolean,
-    firmwareReadiness: ConsoleReadinessState,
-    fontsReadiness: ConsoleReadinessState,
     busy: Boolean,
     actionsEnabled: Boolean,
-    freeStorageMiB: Long,
     catalogueStatus: VitaCatalogueStatus,
     nativeTitles: List<VitaInstalledCatalogue.Title>?,
     lastRefreshTime: String?,
     games: List<Game>,
     needsLicense: Boolean,
     hasRetryPackage: Boolean,
-    onInstallGame: () -> Unit,
-    onInstallFolder: () -> Unit,
     manageTitle: @Composable (String) -> Unit,
     supplementary: @Composable () -> Unit,
     onRefreshTitles: () -> Unit,
@@ -1336,90 +1301,13 @@ private fun VitaGamesSection(
     onOpenShelf: (() -> Unit)?,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(14.dp),
-        ) {
-            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    "Install a game",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Text(
-                    "Choose a VPK, ZIP, or PKG package to check space, install, and add it to your Shelf.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(
-                    "Available storage: $freeStorageMiB MiB free " +
-                        "(installing needs up to 2× the package size plus 256 MiB spare).",
-                    style = MaterialTheme.typography.bodySmall,
-                )
-                val blockingRequirement =
-                    when {
-                        unavailable != null -> "Blocked: $unavailable."
-                        firmwareReadiness != ConsoleReadinessState.VERIFIED &&
-                            fontsReadiness != ConsoleReadinessState.VERIFIED ->
-                            "Blocked: Main firmware (PSVUPDAT.PUP) and system fonts (PSP2UPDAT.PUP) are not verified."
-                        firmwareReadiness != ConsoleReadinessState.VERIFIED ->
-                            "Blocked: Main system firmware (PSVUPDAT.PUP) is not verified."
-                        fontsReadiness != ConsoleReadinessState.VERIFIED ->
-                            "Blocked: System fonts (PSP2UPDAT.PUP) are not verified."
-                        else -> null
-                    }
-                if (blockingRequirement != null) {
-                    Text(
-                        blockingRequirement,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
-                        fontWeight = FontWeight.Medium,
-                    )
-                }
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    if (setupReady) {
-                        Text(
-                            "Select a VPK, PKG, game ZIP or ZIP/7z bundle with one VPK and related data.",
-                        )
-                        Button(
-                            onClick = onInstallGame,
-                            enabled = !busy,
-                            modifier = Modifier.heightIn(min = 48.dp),
-                        ) {
-                            Text("Install Game")
-                        }
-                        TextButton(onClick = onInstallFolder, enabled = !busy) {
-                            Text("Choose a folder with a VPK and ZIP, 7z or extracted data")
-                        }
-                    } else {
-                        Button(
-                            onClick = onCompleteSetup,
-                            enabled = !busy,
-                            modifier = Modifier.heightIn(min = 48.dp),
-                        ) {
-                            Text("Complete Setup")
-                        }
-                    }
-                    OutlinedButton(
-                        onClick = onImportLicense,
-                        enabled = !busy && unavailable == null,
-                        modifier = Modifier.heightIn(min = 48.dp),
-                    ) {
-                        Text(if (needsLicense) "Select matching licence" else "Import licence (RIF/BIN)")
-                    }
-                    supplementary()
-                    if (hasRetryPackage && setupReady && !needsLicense && !busy) {
-                        OutlinedButton(
-                            onClick = onRetryPackage,
-                            modifier = Modifier.heightIn(min = 48.dp),
-                        ) {
-                            Text("Retry selected package")
-                        }
-                    }
-                }
+        supplementary()
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            TextButton(onClick = onImportLicense, enabled = !busy && unavailable == null) {
+                Text(if (needsLicense) "Select matching licence" else "Import licence")
+            }
+            if (hasRetryPackage && setupReady && !needsLicense && !busy) {
+                OutlinedButton(onClick = onRetryPackage) { Text("Retry selected package") }
             }
         }
 
@@ -1434,7 +1322,7 @@ private fun VitaGamesSection(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        "Installed Vita catalogue",
+                        "Library",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
                     )
@@ -1674,8 +1562,7 @@ private fun VitaAdvancedSection(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Text(
-                "Recovery policy: CARTDECK never deletes lock files, terminates active installations, " +
-                    "or resets Vita storage automatically. Existing games, saves and licences stay protected.",
+                "Recovery preserves installed games, saves and licences.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -1866,5 +1753,50 @@ private fun inspectVitaSelection(
         appendLine("Available storage · ${context.filesDir.usableSpace / 1048576} MiB")
         if (extension == "pkg") appendLine("We’ll check for a matching licence before installing.")
         append("Native installation validates content before admission to Shelf.")
+    }
+}
+
+@Composable
+private fun VitaResourceBrowser(
+    titles: List<VitaInstalledCatalogue.Title>,
+    enabled: Boolean,
+    authorise: suspend () -> Boolean,
+    onRefresh: () -> Unit,
+    onChanged: suspend () -> Unit,
+) {
+    var chosen by rememberSaveable { mutableStateOf<String?>(null) }
+    var query by rememberSaveable { mutableStateOf("") }
+    val current = titles.firstOrNull { it.id == chosen }
+    if (current != null) {
+        androidx.activity.compose.BackHandler { chosen = null }
+        TextButton(onClick = { chosen = null }) { Text("‹ All titles") }
+        Text(current.name, style = MaterialTheme.typography.titleMedium)
+        Text(current.id, style = MaterialTheme.typography.labelMedium)
+        androidx.compose.runtime.key(current.id) {
+            VitaDataAction(current.id, authorise, enabled, onInstalled = onChanged)
+        }
+    } else if (titles.isEmpty()) {
+        Text("Install a game first or refresh the Vita library.")
+        TextButton(onClick = onRefresh, enabled = enabled) { Text("Refresh games") }
+    } else {
+        androidx.compose.material3.OutlinedTextField(
+            value = query,
+            onValueChange = { query = it },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            label = { Text("Find an installed title") },
+        )
+        val matches = titles.filter { it.name.contains(query, true) || it.id.contains(query, true) }
+        if (matches.isEmpty()) Text("No titles match this search.")
+        var limit by remember(query) { mutableStateOf(12) }
+        matches.take(limit).forEach { title ->
+            OutlinedButton(
+                onClick = { chosen = title.id },
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+            ) {
+                Text(title.name + " · " + title.id)
+            }
+        }
+        if (matches.size > limit) TextButton(onClick = { limit += 12 }) { Text("Show more") }
     }
 }

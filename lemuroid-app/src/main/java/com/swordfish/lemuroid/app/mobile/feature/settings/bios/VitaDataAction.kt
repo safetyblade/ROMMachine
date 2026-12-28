@@ -38,6 +38,7 @@ import com.swordfish.lemuroid.app.shared.game.StorageOperationKind
 import com.swordfish.lemuroid.app.shared.game.vita.VitaDependencies
 import com.swordfish.lemuroid.app.shared.game.vita.VitaGameData
 import com.swordfish.lemuroid.app.shared.game.vita.VitaPort
+import com.swordfish.lemuroid.app.shared.game.vita.VitaPortMapping
 import com.swordfish.lemuroid.app.shared.game.vita.VitaTitleFiles
 import com.swordfish.lemuroid.lib.storage.local.ArchiveReader
 import kotlinx.coroutines.Dispatchers
@@ -108,7 +109,17 @@ internal fun vitaFolder(
     return selectVitaPackage(files)
 }
 
-internal fun selectInstallSet(files: List<VitaDocument>): Pair<VitaDocument, List<VitaDocument>> {
+// Some stores append their own extension to the ZIP. This is a routing hint only.
+// The ordinary resource inspector still verifies the central directory and rejects application code.
+private fun resourceName(raw: String): String {
+    val suffix = Regex("[.]zip(?:_[a-zA-Z0-9_-]+)?[.]vpk$", RegexOption.IGNORE_CASE)
+    return raw.replace(suffix, ".zip")
+}
+
+private fun VitaDocument.route() = if (directory == null) copy(name = resourceName(name)) else this
+
+internal fun selectInstallSet(selection: List<VitaDocument>): Pair<VitaDocument, List<VitaDocument>> {
+    val files = selection.map { it.route() }
     val packages = files.filter { it.name.substringAfterLast('.').lowercase() in setOf("pkg", "vpk") }
     val game =
         requireNotNull(packages.singleOrNull() ?: files.singleOrNull()?.takeIf { it.name.endsWith(".zip", true) }) {
@@ -121,7 +132,8 @@ internal fun selectInstallSet(files: List<VitaDocument>): Pair<VitaDocument, Lis
     return game to archives
 }
 
-internal fun selectVitaPackage(files: List<VitaDocument>): Pair<VitaDocument, List<VitaDocument>> {
+internal fun selectVitaPackage(selection: List<VitaDocument>): Pair<VitaDocument, List<VitaDocument>> {
+    val files = selection.map { it.route() }
     val vpk =
         requireNotNull(files.singleOrNull { it.directory == null && it.name.endsWith(".vpk", true) }) {
             "Choose a folder with exactly one VPK, or use Install Game and add the ZIP from Cartridge management."
@@ -146,6 +158,7 @@ private fun explanation(error: Throwable): String =
         else -> error.message ?: "Check storage and choose a valid data ZIP."
     }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun VitaDataAction(
     id: String,
@@ -178,6 +191,33 @@ internal fun VitaDataAction(
     }
 
     val recipe = VitaPort.recipe(id)
+    val flexible = recipe == null && !sonic && !doom && id != VitaGameData.GTA && id != VitaGameData.DOUBLE_DRAGON
+    var custom by remember(id) { mutableStateOf<VitaPortMapping?>(null) }
+    var subfolder by remember(id) { mutableStateOf("") }
+    var keep by remember(id) { mutableStateOf(false) }
+    var advanced by remember(id) { mutableStateOf(false) }
+    val recipePicker =
+        rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri != null && !busy && enabled) {
+                busy = true
+                scope.launch {
+                    try {
+                        custom =
+                            withContext(Dispatchers.IO) {
+                                requireNotNull(context.contentResolver.openInputStream(uri)).use {
+                                    VitaPortMapping.read(it, id)
+                                }
+                            }
+                        status = "Recipe ready. Choose resources to review."
+                    } catch (e: Exception) {
+                        custom = null
+                        status = "Invalid recipe. Check the version, title ID and resource paths."
+                    } finally {
+                        busy = false
+                    }
+                }
+            }
+        }
     var task by remember(id) { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     var locations by remember(id) { mutableStateOf(emptyList<File>()) }
     androidx.compose.runtime.LaunchedEffect(id, busy) {
@@ -204,7 +244,7 @@ internal fun VitaDataAction(
                 try {
                     val ready =
                         withContext(Dispatchers.IO) {
-                            val name =
+                            val rawName =
                                 if (document.directory != null) {
                                     document.name + ".zip"
                                 } else {
@@ -212,6 +252,7 @@ internal fun VitaDataAction(
                                         DocumentFile.fromSingleUri(context, document.uri)?.name.orEmpty()
                                     }
                                 }
+                            val name = resourceName(rawName)
                             val androidData = name.substringAfterLast('.').lowercase() in setOf("apk", "obb")
                             require(ArchiveReader.isArchiveName(name) || (id == VitaGameData.GTA && androidData)) {
                                 "Choose supported game data for this title."
@@ -268,8 +309,13 @@ internal fun VitaDataAction(
                             }
                             Review(document.copy(name = name), zip, VitaGameData.inspect(zip, name, id, nativeName))
                         }
-                    destination = ready.plan.folder
-                    shared = ready.plan.shared || sonic || id == VitaGameData.GTA || (doom && destination == "dhewm3")
+                    val prior = locations.singleOrNull()?.takeIf { loose.isNotEmpty() && flexible }
+                    val proposal = if (flexible && loose.isNotEmpty()) "" else ready.plan.folder
+                    destination = custom?.folder ?: prior?.name ?: proposal
+                    shared = custom?.shared ?: prior?.let { it.parentFile?.name == "data" }
+                        ?: (ready.plan.shared || sonic || id == VitaGameData.GTA || (doom && destination == "dhewm3"))
+                    subfolder = custom?.subfolder.orEmpty()
+                    keep = false
                     review = ready
                     status = ""
                 } catch (error: Exception) {
@@ -335,7 +381,24 @@ internal fun VitaDataAction(
             TextButton(enabled = enabled && !busy, onClick = {
                 resources.launch(arrayOf("*/*"))
             }) { Text("Add loose files or keep a ZIP intact") }
-            Text("Open ZIP or 7z to extract its outer layer. Use loose files to preserve an archive as game data.")
+            if (flexible) {
+                TextButton(enabled = enabled && !busy, onClick = { advanced = !advanced }) {
+                    Text(if (advanced) "Hide recipes" else "Installation recipe")
+                }
+                if (advanced) {
+                    Text("Load a VITA-DATA-1 file for $id. Review the destination before installing.")
+                    TextButton(enabled = enabled && !busy, onClick = { recipePicker.launch(arrayOf("*/*")) }) {
+                        Text("Load recipe")
+                    }
+                }
+                custom?.let {
+                    Text(it.guest)
+                    TextButton(enabled = !busy, onClick = {
+                        custom = null
+                        status = ""
+                    }) { Text("Clear recipe") }
+                }
+            }
             recipe?.let { Text("Required · ux0:/data/" + it.folder + "/" + it.archive + " · Keep compressed") }
             locations.forEach {
                     file ->
@@ -457,8 +520,21 @@ internal fun VitaDataAction(
             Column(Modifier.padding(12.dp)) {
                 Text("Review additional game data")
                 Text("${selected.document.name} · ${selected.plan.fileCount} · ${selected.plan.bytes} bytes")
-                selected.plan.wrapper?.let { Text("Contents inside $it will be installed once.") }
-                if (recipe == null && !sonic && id != VitaGameData.GTA && id != VitaGameData.DOUBLE_DRAGON) {
+                (custom?.strip ?: selected.plan.wrapper)?.let { Text("Source folder · $it") }
+                val route =
+                    if (flexible) {
+                        runCatching {
+                            custom ?: VitaPortMapping(id, shared, destination, subfolder)
+                        }.getOrNull()
+                    } else {
+                        null
+                    }
+                custom?.let { spec ->
+                    Text("Recipe · " + spec.guest)
+                    if (spec.required.isNotEmpty()) Text("Required · " + spec.required.joinToString())
+                    TextButton(onClick = { custom = null }) { Text("Use manual mapping instead") }
+                }
+                if (custom == null && (flexible || doom)) {
                     OutlinedTextField(
                         value = destination,
                         onValueChange = { destination = it },
@@ -467,27 +543,60 @@ internal fun VitaDataAction(
                     )
                     TextButton(onClick = {
                         shared = !shared
-                        destination =
-                            if (shared) {
-                                if (doom) "dhewm3" else destination
-                            } else {
-                                selected.plan.folder
-                            }
+                        if (doom) destination = if (shared) "dhewm3" else selected.plan.folder
                     }) { Text(if (shared) "Use application folder" else "Use ux0:data") }
                 }
-                Text("$parent/$destination")
+                if (flexible && custom == null) {
+                    if (locations.isNotEmpty()) {
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            locations.forEach { file ->
+                                TextButton(onClick = {
+                                    destination = file.name
+                                    shared = file.parentFile?.name == "data"
+                                }) { Text("Use " + file.name) }
+                            }
+                        }
+                    }
+                    OutlinedTextField(
+                        value = subfolder,
+                        onValueChange = { subfolder = it },
+                        singleLine = true,
+                        label = { Text("Optional subfolder") },
+                        placeholder = { Text("iwads or pwads/doom") },
+                    )
+                }
+                if (flexible && route == null) {
+                    Text("Choose a dedicated game folder and a safe relative subfolder.")
+                } else {
+                    Text(route?.guest ?: "$parent/$destination")
+                }
+                if (flexible) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(checked = keep, onCheckedChange = {
+                            keep = it
+                            if (it) replaceMedia = false
+                        })
+                        Text("Keep existing files and add only missing resources")
+                    }
+                }
                 recipe?.let { Text("Keep " + it.archive + " intact · Internal checksums verified during import.") }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(checked = replaceMedia, onCheckedChange = { replaceMedia = it })
+                    Checkbox(checked = replaceMedia, onCheckedChange = {
+                        replaceMedia = it
+                        if (it) keep = false
+                    })
                     Text("Replace unchanged media previously imported by CARTDECK")
                 }
                 Text("Saves, modified files and untracked content are protected.")
                 Row {
                     TextButton(onClick = ::cancel) { Text("Cancel") }
                     TextButton(
-                        enabled = enabled && !busy && runCatching { VitaGameData.folder(destination) }.isSuccess,
+                        enabled =
+                            enabled && !busy && (!flexible || route != null) &&
+                                runCatching { VitaGameData.folder(destination) }.isSuccess,
                         onClick = {
                             val folder = destination
+                            var kept = 0
                             review = null
                             busy = true
                             task =
@@ -503,35 +612,44 @@ internal fun VitaDataAction(
                                                     StorageOperationKind.GAME_INSTALL,
                                                 ) {
                                                     var percent = -1
-                                                    VitaGameData.install(
-                                                        context.filesDir.canonicalFile,
-                                                        id,
-                                                        selected.zip,
-                                                        selected.document.name,
-                                                        folder,
-                                                        shared,
-                                                        nativeName,
-                                                        replaceMedia,
-                                                    ) { bytes, total ->
-                                                        job.ensureActive()
-                                                        val next = (bytes * 100 / total).toInt()
-                                                        if (percent != next) {
-                                                            percent = next
-                                                            status =
-                                                                if (next == 100) {
-                                                                    "Verifying resources…"
-                                                                } else {
-                                                                    "Installing $id · $next%"
-                                                                }
+                                                    val published =
+                                                        VitaGameData.install(
+                                                            context.filesDir.canonicalFile,
+                                                            id,
+                                                            selected.zip,
+                                                            selected.document.name,
+                                                            folder,
+                                                            shared,
+                                                            nativeName,
+                                                            replaceMedia,
+                                                            mapping = route,
+                                                            keepExisting = keep,
+                                                        ) { bytes, total ->
+                                                            job.ensureActive()
+                                                            val next = (bytes * 100 / total).toInt()
+                                                            if (percent != next) {
+                                                                percent = next
+                                                                status =
+                                                                    if (next == 100) {
+                                                                        "Verifying resources…"
+                                                                    } else {
+                                                                        "Installing $id · $next%"
+                                                                    }
+                                                            }
                                                         }
-                                                    }
+                                                    kept = published.kept
                                                 }
                                             check(result == MaintenanceLeaseOutcome.ACQUIRED) {
                                                 "A game, SafeSave or another install is active. Finish it and retry."
                                             }
                                         }
+                                        val location = route?.guest ?: "$parent/$folder"
                                         val installed =
-                                            "Verified ${selected.plan.fileCount} in $parent/$folder."
+                                            if (kept > 0) {
+                                                "Added ${selected.plan.count - kept} · Kept $kept in $location"
+                                            } else {
+                                                "Verified ${selected.plan.fileCount} in $location."
+                                            }
                                         status = installed
                                         done = done + selected.document.uri
                                         runCatching { onInstalled() }.onFailure {

@@ -42,6 +42,8 @@ internal object VitaPort {
             "save",
             "savedata",
             "screenshots",
+            "screenshot",
+            "autosave",
             "profiles",
             "progress",
             "config",
@@ -62,6 +64,9 @@ internal object VitaPort {
                 "bak",
                 "save",
                 "sqlite",
+                "savegame",
+                "dsg",
+                "esv",
                 "db",
             ) ||
             path.substringAfterLast('/').lowercase() in setOf("controls.txt", "settings.json", "config.json")
@@ -184,7 +189,30 @@ internal object VitaPort {
             }
         }
         require(paths.none { "ux0" in it })
-        if (first.first() == "data" && first.size >= 3 && paths.all { it.first() == "data" }) return plan(1, true)
+        if (r == null) {
+            val common =
+                first.dropLast(1).indices.takeWhile { i ->
+                    paths.all { it.lastIndex > i && it[i] == first[i] }
+                }
+            // A port may itself contain data/textures. Strip only distribution wrappers here.
+            val wrappers = setOf("release", "bundle", "package", "distribution", "download")
+            val dataRoot =
+                common.firstOrNull { n ->
+                    first[n] == "data" && n <= 2 && first.take(n).all { it.lowercase() in wrappers }
+                }
+            if (dataRoot != null && dataRoot + 1 in common) {
+                val n = dataRoot + 1
+                if (n == 1 || first.first() != first[n]) return plan(n, true)
+            }
+            // A single top-level directory is a proposal only. Keep application Media conventions.
+            if (common.isNotEmpty() && first.first() != id &&
+                first.first().lowercase() !in
+                setOf("media", "data", "assets", "resources", "files", "mods", "textures") &&
+                runCatching { destination(id, first.first()) }.isSuccess
+            ) {
+                return plan(0, true)
+            }
+        }
         if (r != null) {
             val asset =
                 paths.singleOrNull {

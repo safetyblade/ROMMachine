@@ -9,6 +9,16 @@ import java.util.zip.ZipFile
 internal object VitaGameData {
     private const val LIMIT = 8L * 1024 * 1024 * 1024
     const val RESERVE = 256L * 1024 * 1024
+
+    fun requireSpace(
+        available: Long,
+        expanded: Long,
+    ) {
+        require(expanded in 1..LIMIT && available >= expanded + RESERVE) {
+            "Free space for the expanded data plus 256 MiB."
+        }
+    }
+
     private val reserved = setOf("sce_sys", "sce_module", "sce_pfs", "eboot.bin", "savedata", "license", "ux0")
     private val executable =
         setOf(
@@ -40,6 +50,7 @@ internal object VitaGameData {
         val wrapper: String?,
         val folder: String,
         val shared: Boolean = false,
+        val kept: Int = 0,
     )
 
     fun mania(name: String) = Regex("sonic[ _-]*mania", RegexOption.IGNORE_CASE).containsMatchIn(name)
@@ -569,6 +580,8 @@ internal object VitaGameData {
         shared: Boolean = false,
         nativeName: String = "",
         replaceMedia: Boolean = false,
+        mapping: VitaPortMapping? = null,
+        keepExisting: Boolean = false,
         progress: (Long, Long) -> Unit,
     ): Plan {
         recover(root, id)
@@ -589,7 +602,16 @@ internal object VitaGameData {
             require(shared && destination == it.folder) { "Use ux0:/data/" + it.folder + " for these resources." }
         }
         if (!shared && id != DOUBLE_DRAGON) VitaPort.destination(id, destination)
-        val plan = inspect(source, name, id, nativeName)
+        val automatic = inspect(source, name, id, nativeName)
+        if (mapping != null || keepExisting) {
+            require(
+                id != GTA && id != DOUBLE_DRAGON && !mania(nativeName) && !isDoom(nativeName) &&
+                    VitaPort.recipe(id) == null,
+            )
+            require(mapping == null || mapping.title == id && mapping.shared == shared && mapping.folder == destination)
+            require(!(keepExisting && replaceMedia))
+        }
+        val plan = mapping?.strip?.let { automatic.copy(wrapper = "$it/") } ?: automatic
         if (mania(nativeName)) require(shared && destination == plan.folder)
         if (id == GTA && name.endsWith(".obb", true)) {
             require(readable(File(title, "gtasa/libGTASA.so"))) {
@@ -601,18 +623,19 @@ internal object VitaGameData {
         }
         val target = File(title, folder(destination))
         val skipRoot =
-            ZipFile(source).use { zip ->
-                zip.entries().asSequence().filterNot { it.isDirectory }.all {
-                    it.name.removePrefix(plan.wrapper.orEmpty()).startsWith("$destination/", true)
+            mapping?.strip == null &&
+                ZipFile(source).use { zip ->
+                    zip.entries().asSequence().filterNot { it.isDirectory }.all {
+                        it.name.removePrefix(plan.wrapper.orEmpty()).startsWith("$destination/", true)
+                    }
                 }
-            }
         require(target.canonicalFile == target && !Files.isSymbolicLink(target.toPath())) {
             "This destination redirects outside the data folder. Choose a different folder."
         }
         require(title.list()?.none { it.equals(destination, true) && it != destination } == true) {
             "Use the existing data folder’s exact spelling."
         }
-        require(root.usableSpace >= plan.bytes + RESERVE) { "Free space for the expanded ZIP plus 256 MiB." }
+        requireSpace(root.usableSpace, plan.bytes)
         val dir = work(root, id)
         val stage = File(dir, "incoming")
         check(stage.mkdirs()) { "Cannot create private staging storage." }
@@ -620,6 +643,7 @@ internal object VitaGameData {
             val buffer = ByteArray(128 * 1024)
             var done = 0L
             var count = 0
+            var kept = 0
             val installed = mutableMapOf<String, Pair<Long, Long>>()
             val introduced = mutableMapOf<String, Long>()
             ZipFile(source).use { zip ->
@@ -630,8 +654,15 @@ internal object VitaGameData {
                         continue
                     }
                     val mapped = assetPath(name, entry.name) ?: continue
+                    if (mapping?.strip != null) {
+                        require(mapped.startsWith(plan.wrapper.orEmpty())) {
+                            "The recipe wrapper must contain every resource."
+                        }
+                    }
                     val contents = mapped.removePrefix(plan.wrapper.orEmpty())
-                    val relative = if (skipRoot) contents.substringAfter('/') else contents
+                    val prefix = mapping?.prefix.orEmpty()
+                    val inner = if (skipRoot) contents.substringAfter('/') else contents
+                    val relative = if (prefix.isNotEmpty() && !inner.startsWith(prefix)) prefix + inner else inner
                     require(relative.isNotBlank() && relative.split('/').none { it.lowercase() in reserved })
                     if (shared) {
                         require(
@@ -687,6 +718,12 @@ internal object VitaGameData {
                             } == recipe?.releaseDigest,
                         ) { "Resource checksum differs from the published release." }
                     }
+                    if (keepExisting && File(target, relative).isFile) {
+                        check(file.delete())
+                        kept++
+                        count++
+                        continue
+                    }
                     installed[relative] = written to crc.value
                     // Record newly published assets, including unfamiliar port data, but never
                     // claim configuration files: even an unchanged config remains owner data.
@@ -703,6 +740,25 @@ internal object VitaGameData {
                         progress(done, plan.bytes)
                     },
                 ) { "Missing or damaged " + r.archive + ". Select the original outer resource archive." }
+            }
+            // Preserve empty subdirectories supplied by ports (e.g. mod and save slots).
+            if (id != GTA && !mania(nativeName) && mapping?.subfolder.isNullOrEmpty()) {
+                ZipFile(source).use { zip ->
+                    for (entry in zip.entries()) {
+                        if (!entry.isDirectory || !entry.name.startsWith(plan.wrapper.orEmpty())) continue
+                        val tree = entry.name.removePrefix(plan.wrapper.orEmpty()).removeSuffix("/")
+                        if (tree.isEmpty() || tree.startsWith("__MACOSX")) continue
+                        val relative = if (skipRoot) tree.substringAfter('/', "") else tree
+                        if (relative.isEmpty()) continue
+                        relative.split('/').forEach {
+                            segment(it)
+                            require(it.lowercase() !in reserved)
+                        }
+                        val path = File(stage, relative)
+                        require(path.absoluteFile == path.canonicalFile && (path.isDirectory || path.mkdirs()))
+                        progress(done, plan.bytes)
+                    }
+                }
             }
             val index = inventory(root, id, destination, shared)
             if (target.exists()) {
@@ -726,12 +782,15 @@ internal object VitaGameData {
                         introduced.putIfAbsent(row.substringAfter('\t'), row.substringBefore('\t').toLong())
                     }
                 }
+                mapping?.validateStage(stage)
                 if (shared) check(File(dir, "shared").createNewFile())
                 File(dir, "destination").outputStream().use {
                     it.write(destination.toByteArray())
                     it.fd.sync()
                 }
                 check(target.renameTo(File(dir, "previous"))) { "Could not stage the existing data. Retry." }
+            } else {
+                mapping?.validateStage(stage)
             }
             val pendingIndex = File(dir, "assets")
             check(index.parentFile!!.isDirectory || index.parentFile!!.mkdirs())
@@ -767,7 +826,7 @@ internal object VitaGameData {
                 check(target.renameTo(stage)) { "Cannot roll back the published Vita folder. Check storage." }
                 throw error
             }
-            return plan
+            return plan.copy(kept = kept)
         } finally {
             recover(root, id)
         }

@@ -657,4 +657,97 @@ class VitaGameDataTest {
             assertTrue(media.resolve("options.ini").isFile)
             assertEquals(0, VitaGameData.restoreLocal(root, id))
         }
+
+    @Test fun generalPortsRespectCaseAndNestedModFolders() {
+        val vita = root.resolve("cartdeck/vita-owner/vita")
+        val title = "PORT00005"
+        val game = vita.resolve("ux0/app/$title")
+        game.mkdirs()
+        game.resolve("eboot.bin").writeText("application")
+        for ((entry, folder) in listOf(
+            "openttd/baseset/base.grf" to "openttd",
+            "OtherPort/data/textures/tile.png" to "OtherPort",
+            "release/data/chocolate/iwads/game.wad" to "chocolate",
+            "EDuke32/DUKE3D.GRP" to "EDuke32",
+        )) {
+            val archive = zip(entry)
+            val plan = VitaGameData.inspect(archive, "download.zip", title)
+            assertEquals(folder, plan.folder)
+            assertTrue(plan.shared)
+            VitaGameData.install(root, title, archive, "download.zip", plan.folder, true) { _, _ -> }
+            assertTrue(vita.resolve("ux0/data/" + entry.removePrefix("release/data/")).isFile)
+        }
+        val route = VitaPortMapping(title, true, "chocolate", "pwads/doom")
+        val extra = zip("addon.wad")
+        VitaGameData.install(root, title, extra, "Resources.zip", "chocolate", true, mapping = route) { _, _ -> }
+        val dir = vita.resolve("ux0/data/chocolate")
+        assertTrue(dir.resolve("iwads/game.wad").isFile)
+        val mod = dir.resolve("pwads/doom/addon.wad")
+        mod.writeText("user modification")
+        val update = zip("addon.wad", "second.wad")
+        val result =
+            VitaGameData.install(
+                root,
+                title,
+                update,
+                "Resources.zip",
+                "chocolate",
+                true,
+                mapping = route,
+                keepExisting = true,
+            ) { _, _ -> }
+        assertEquals(1, result.kept)
+        assertEquals("user modification", mod.readText())
+        assertTrue(dir.resolve("pwads/doom/second.wad").isFile)
+        assertEquals(2, VitaGameData.removeAssets(root, title, "chocolate", true, ""))
+        assertTrue(mod.isFile)
+    }
+
+    @Test fun reviewedRecipesValidateBeforePublication() {
+        val title = "PORT00004"
+        val vita = root.resolve("cartdeck/vita-owner/vita")
+        val game = vita.resolve("ux0/app/$title")
+        game.mkdirs()
+        game.resolve("eboot.bin").writeText("app")
+        val text =
+            "VITA-DATA-1\ntitle=$title\ntarget=ux0:/data/QuietForest/levels\n" +
+                "strip=release/assets\nrequire=base.dat"
+
+        fun read(value: String) = VitaPortMapping.read(value.byteInputStream(), title)
+        val route = read(text)
+
+        fun add(source: File) =
+            VitaGameData.install(
+                root,
+                title,
+                source,
+                "download.zip",
+                "QuietForest",
+                true,
+                mapping = route,
+            ) { _, _ -> }
+        assertTrue(runCatching { add(zip("release/assets/other.dat")) }.isFailure)
+        assertFalse(vita.resolve("ux0/data/QuietForest").exists())
+        add(zip("release/assets/base.dat"))
+        val base = vita.resolve("ux0/data/QuietForest/levels/base.dat")
+        assertEquals("data", base.readText())
+        assertTrue(runCatching { add(zip("wrong/base.dat")) }.isFailure)
+        assertEquals("data", base.readText())
+        for (invalid in listOf(
+            text.replace("DATA-1", "DATA-2"), text.replace(title, "OTHR00004"),
+            text.replace("QuietForest", "../user"), text.replace("levels", "screenshots"),
+            text.replace("data/", "app/OTHR00004/"), text.replace("data/", "license/"),
+            text + "\nexec=install.sh", text + "\nstrip=other", text.replace("base.dat", "../foo"),
+            text + "x".repeat(16400),
+        )) {
+            assertTrue(runCatching { read(invalid) }.isFailure)
+        }
+    }
+
+    @Test fun reserveIsEnforcedBeforePublishingData() {
+        val size = 50L shl 20
+        VitaGameData.requireSpace(size + VitaGameData.RESERVE, size)
+        assertTrue(runCatching { VitaGameData.requireSpace(size + VitaGameData.RESERVE - 1, size) }.isFailure)
+        assertTrue(runCatching { VitaGameData.requireSpace(Long.MAX_VALUE, Long.MAX_VALUE) }.isFailure)
+    }
 }
