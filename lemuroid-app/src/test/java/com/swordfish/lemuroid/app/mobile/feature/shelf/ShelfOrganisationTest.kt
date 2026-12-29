@@ -12,6 +12,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithText
@@ -421,7 +422,7 @@ class ShelfOrganisationTest {
         }
 
         fun tap(label: String) {
-            ui.onNodeWithText(label).performScrollTo().performClick()
+            ui.onNodeWithText(label).performScrollTo().assertIsDisplayed().performClick()
         }
 
         ui.onNodeWithText("Global").assertIsDisplayed().performClick()
@@ -431,7 +432,9 @@ class ShelfOrganisationTest {
         tap("Show banner")
         capture("appearance")
         tap("♥")
+        ui.onNodeWithText("♥").assertIsSelected()
         tap("Pine")
+        ui.onNodeWithText("Pine").assertIsSelected()
         tap("Use taller banner")
         capture("banner-editor")
         ui.onNodeWithText("Apply · 1").performClick()
