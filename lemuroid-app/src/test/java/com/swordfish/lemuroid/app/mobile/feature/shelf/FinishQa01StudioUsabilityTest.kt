@@ -299,6 +299,11 @@ class FinishQa01StudioUsabilityTest {
         compose.onNodeWithText("Shelf appearance").assertDoesNotExist()
         compose.onNodeWithText("Customisation Studio").performClick()
         compose.onNodeWithText("Global").assertIsDisplayed().performClick()
+        val anchor = compose.onNodeWithText("Global").fetchSemanticsNode().boundsInRoot
+        val option = compose.onNodeWithText("Edit global appearance").fetchSemanticsNode().boundsInRoot
+        assertTrue(option.top >= anchor.bottom)
+        compose.onNodeWithText("Cancel").performClick()
+        compose.onNodeWithText("Global").assertIsDisplayed().performClick()
         tap("Amber")
         savePng("custom14r-scope")
         compose.onNodeWithText("Edit selected (1)").performClick()

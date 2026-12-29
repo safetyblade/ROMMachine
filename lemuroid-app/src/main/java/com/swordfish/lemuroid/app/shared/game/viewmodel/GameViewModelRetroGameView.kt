@@ -108,7 +108,7 @@ class GameViewModelRetroGameView(
         data object Ready : GameState
     }
 
-    private var pspTextureOption: CoreVariable? = null
+    private var pspOptions = emptyList<CoreVariable>()
     private var launchedGame: Game? = null
     private var reportSession: LibretroReportSession? = null
 
@@ -258,7 +258,9 @@ class GameViewModelRetroGameView(
             .putString("$key.disc", patchIdentity.takeIf { matchedCode != null }).apply()
     }
 
-    private val observesPerformance = systemCoreConfig.coreID in setOf(CoreID.DOLPHIN_MODERN, CoreID.PLAY_MODERN)
+    private val observesPerformance =
+        systemCoreConfig.coreID in
+            setOf(CoreID.DOLPHIN_MODERN, CoreID.PLAY_MODERN, CoreID.PPSSPP_MODERN)
     private val perfProbe = com.swordfish.lemuroid.app.shared.game.GameplayPerformanceProbe()
 
     /** Snapshot only on menu invocation. Counters describe host delivery, not guest speed or display presentation. */
@@ -687,16 +689,24 @@ class GameViewModelRetroGameView(
                             } else {
                                 emptyList()
                             }
-                        pspTextureOption =
+                        val texture =
                             gameData.pspTextures?.let {
                                 CoreVariable("ppsspp_texture_replacement", if (it)"enabled" else "disabled")
                             }
+                        pspOptions =
+                            listOfNotNull(
+                                texture,
+                                systemCoreConfig.defaultSettings.firstOrNull {
+                                    it.key == "ppsspp_fast_memory" && it.value == "disabled" &&
+                                        systemCoreConfig.coreID == CoreID.PPSSPP_MODERN
+                                },
+                            )
                         val priorityKeys =
-                            (priorityOverrides + projectionOptions + shaderOptions + listOfNotNull(pspTextureOption))
+                            (priorityOverrides + projectionOptions + shaderOptions + pspOptions)
                                 .map { it.key }.toSet()
                         val startupOverrides =
                             smartVisualStartup.filterNot { it.key in priorityKeys } +
-                                priorityOverrides + projectionOptions + shaderOptions + listOfNotNull(pspTextureOption)
+                                priorityOverrides + projectionOptions + shaderOptions + pspOptions
                         val launchData =
                             if (startupOverrides.isEmpty() && !changedProjection) {
                                 gameData
@@ -780,6 +790,7 @@ class GameViewModelRetroGameView(
                 coreFilePath = currentState.gameData.coreLibrary,
                 sessionId = playSession ?: checkpointSession ?: java.util.UUID.randomUUID().toString(),
                 mediaRoute = mediaRoute,
+                pspEvidence = currentState.gameData.pspEvidence,
                 lowLatencyAudioRequested = currentState.retroViewData.preferLowLatencyAudio,
                 skipDuplicateFrames = systemCoreConfig.skipDuplicateFrames,
             )
@@ -1320,8 +1331,8 @@ class GameViewModelRetroGameView(
             CoreOptionRefresh.recoveryRefresh(
                 system.id,
                 desired.filterNot {
-                    it.key == pspTextureOption?.key
-                } + listOfNotNull(pspTextureOption),
+                    pspOptions.any { option -> option.key == it.key }
+                } + pspOptions,
             )
         val live =
             if (systemCoreConfig.coreID == CoreID.DOLPHIN_MODERN) {

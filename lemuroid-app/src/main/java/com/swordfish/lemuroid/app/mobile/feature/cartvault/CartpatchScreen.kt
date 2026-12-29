@@ -435,36 +435,7 @@ internal fun Cartpatch(
             Modifier.fillMaxSize().padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 6.dp),
         ) {
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                TextButton(onClick = home, enabled = !busy) { Text("‹ Back to CARTVAULT") }
-                Text(
-                    if (compact && step in 1..3) {
-                        "CARTPATCH · $step/3 · " + listOf("Game", "Patch", "Review")[step - 1]
-                    } else {
-                        "CARTPATCH"
-                    },
-                    style = type.titleMedium,
-                    color = colors.primary,
-                )
-            }
-            if (!compact && step in 1..3) {
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    listOf("1  Game", "2  Patch", "3  Review").forEachIndexed { i, title ->
-                        Surface(
-                            Modifier.weight(1f),
-                            shape = MaterialTheme.shapes.medium,
-                            color = if (step == i + 1) colors.primary else colors.surfaceVariant,
-                        ) {
-                            Text(title, Modifier.padding(10.dp), style = type.labelLarge)
-                        }
-                    }
-                }
-            }
-            if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+            InstallHeader("CARTPATCH", listOf("Game", "Patch", "Review"), step, "‹ Back to CARTVAULT", home, busy)
             Row(Modifier.weight(1f).verticalScroll(scroll), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 val summary: @Composable () -> Unit = {
                     Surface(shape = MaterialTheme.shapes.large, color = colors.primaryContainer) {
@@ -857,4 +828,38 @@ private fun PspActions(
             )
         }
     }
+}
+
+@Composable
+internal fun InstallHeader(
+    title: String,
+    labels: List<String>,
+    step: Int,
+    backLabel: String,
+    back: () -> Unit,
+    busy: Boolean,
+    cancel: (() -> Unit)? = null,
+) {
+    val compact = com.swordfish.lemuroid.app.mobile.feature.main.compactProductHeight()
+    val palette = MaterialTheme.colorScheme
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        TextButton(onClick = back, enabled = !busy) { Text(backLabel) }
+        val detail = if (compact && step in 1..3)" · $step/3 · " + labels[step - 1] else ""
+        Text(title + detail, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, color = palette.primary)
+        if (busy && cancel != null)TextButton(onClick = cancel) { Text("Cancel") }
+    }
+    if (!compact && step in 1..3) {
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            labels.forEachIndexed { i, label ->
+                Surface(
+                    Modifier.weight(1f),
+                    shape = MaterialTheme.shapes.medium,
+                    color = if (step == i + 1)palette.primary else palette.surfaceVariant,
+                ) {
+                    Text("${i + 1}  $label", Modifier.padding(10.dp), style = MaterialTheme.typography.labelLarge)
+                }
+            }
+        }
+    }
+    if (busy)LinearProgressIndicator(Modifier.fillMaxWidth())
 }

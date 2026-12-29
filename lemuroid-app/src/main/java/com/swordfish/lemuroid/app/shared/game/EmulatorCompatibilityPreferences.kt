@@ -59,6 +59,12 @@ class EmulatorCompatibilityPreferences(private val context: Context) {
         return requested && available(systemId)
     }
 
+    internal fun oldLegacyChoice(gameId: Int): Boolean {
+        val game = gamePreferenceKey(SystemID.PSP, gameId)
+        val key = if (preferences.contains(game))game else systemPreferenceKey(SystemID.PSP)
+        return preferences.contains(key) && !preferences.getBoolean(key, true)
+    }
+
     fun isUpdatedSelectedForGame(
         systemId: SystemID,
         gameId: Int,
@@ -105,6 +111,7 @@ class EmulatorCompatibilityPreferences(private val context: Context) {
      */
     fun recordConfirmedStartupFailure(game: Game): Boolean {
         val systemId = SystemID.values().firstOrNull { it.dbname == game.systemId } ?: return false
+        if (com.swordfish.lemuroid.lib.saves.PspEdition.managed(context, game))return false
         if (!isUpdatedRequested(systemId, game.id)) return false
         return preferences.edit()
             .putBoolean(gamePreferenceKey(systemId, game.id), false)

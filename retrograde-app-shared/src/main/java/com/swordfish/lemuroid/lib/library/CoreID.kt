@@ -56,7 +56,7 @@ enum class CoreID(
     ),
     PPSSPP(
         "ppsspp",
-        "PPSSPP",
+        "PPSSPP — Legacy Compatibility",
         "libppsspp_libretro_android.so",
     ),
 
@@ -69,7 +69,7 @@ enum class CoreID(
     ),
     PPSSPP_MODERN(
         "ppsspp_modern",
-        "Updated PSP engine",
+        "PPSSPP — Recommended",
         "libppsspp_modern_libretro_android.so",
     ),
     FBNEO(

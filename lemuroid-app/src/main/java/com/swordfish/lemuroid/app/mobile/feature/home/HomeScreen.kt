@@ -664,7 +664,13 @@ internal fun ManageShelfMenu(
     refresh: () -> Unit,
     studio: () -> Unit,
 ) {
-    DropdownMenu(expanded = expanded, onDismissRequest = dismiss) {
+    val height = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp
+    DropdownMenu(
+        expanded = expanded,
+        onDismissRequest = dismiss,
+        modifier = Modifier.heightIn(max = (height - 112).coerceAtLeast(72).dp),
+        properties = androidx.compose.ui.window.PopupProperties(focusable = true, clippingEnabled = true),
+    ) {
         val title = if (arranging) R.string.cartdeck_done_arranging else R.string.cartdeck_arrange_shelf
         DropdownMenuItem(
             text = { Text(stringResource(title)) },

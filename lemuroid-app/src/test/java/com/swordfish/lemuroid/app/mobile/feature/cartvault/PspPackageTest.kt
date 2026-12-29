@@ -142,8 +142,8 @@ class PspPackageTest {
             val other = folder()
             assertTrue(PspEdition.prepare(stick, other, dir))
             assertTrue(PspEdition.prepare(other, stick, dir))
-            File(stick, "PSP/SAVEDATA").mkdir()
-            assertTrue(!File(other, "PSP/SAVEDATA").exists())
+            File(stick, "PSP/SAVEDATA/LOCAL").mkdir()
+            assertTrue(!File(other, "PSP/SAVEDATA/LOCAL").exists())
             File(dir, "psp-disabled").createNewFile()
             assertTrue(!PspEdition.prepare(stick, other, dir))
             assertTrue(!File(stick, "PSP/TEXTURES").exists())
@@ -192,5 +192,56 @@ class PspPackageTest {
         }
         assertTrue(!File(dir, "psp-receipt").exists())
         plan.deploy(folder(), plan.disc) { _, _ -> }
+    }
+
+    @Test fun overlayRetainsRootAndOriginal() {
+        val disc = PspPackage(folder()) { _, _ -> }
+        disc.add("UMD_DATA.BIN", "ULUS-12345".byteInputStream())
+        disc.add("PSP_GAME/PARAM.SFO", sfo("DISC_ID" to "ULUS12345", "DISC_VERSION" to "1.02").inputStream())
+        disc.add("PSP_GAME/SYSDIR/EBOOT.BIN", "synthetic".byteInputStream())
+        disc.add("PSP_GAME/USRDIR/level.bin", "untouched".byteInputStream())
+        val image = disc.finish(null).image!!.file
+        val before = image.readBytes()
+        val pack = PspPackage(folder()) { _, _ -> }
+        pack.add("wrap/PSP_GAME/USRDIR/level.bin", "replacement".repeat(480).byteInputStream())
+        val plan = pack.finish(image)
+        assertTrue(plan.image!!.file.length() > image.length())
+        val result = plan.image.file.readBytes().toString(Charsets.ISO_8859_1)
+        assertTrue(result.contains("replacement") && result.contains("ULUS-12345") && result.contains("synthetic"))
+        assertEquals(1, plan.overlayCount)
+        assertTrue(before.contentEquals(image.readBytes()))
+        val absent = PspPackage(folder()) { _, _ -> }
+        absent.add("PSP_GAME/USRDIR/absent.bin", "abc".byteInputStream())
+        assertThrows(IllegalArgumentException::class.java) { absent.finish(image) }
+        val wrong = PspPackage(folder()) { _, _ -> }
+        wrong.add("PSP_GAME/PARAM.SFO", sfo("DISC_ID" to "ULES12345").inputStream())
+        assertThrows(IllegalArgumentException::class.java) { wrong.finish(image) }
+    }
+
+    @Test fun bareGroupSeedsEmptyStickOnceEvenWithOldMarker() {
+        val group = "ULUS12345PES"
+        val pack = PspPackage(folder()) { _, _ -> }
+        pack.add(
+            "roster.zip",
+            archive {
+                item("wrapper/$group/PARAM.SFO", sfo("CATEGORY" to "MS", "SAVEDATA_DIRECTORY" to group))
+                item("wrapper/$group/DATA.BIN", "roster".toByteArray())
+                item("wrapper/$group/ICON0.PNG")
+            }.inputStream(),
+        )
+        val plan = pack.finish(base())
+        assertTrue(plan.includeSave)
+        assertEquals(1, plan.groups.size)
+        val dir = folder()
+        plan.deploy(dir, plan.disc) { _, _ -> }
+        val stick = folder()
+        File(stick, "initial-progress").createNewFile()
+        File(stick, "PSP/SAVEDATA").mkdirs()
+        PspEdition.prepare(stick, folder(), dir)
+        val save = File(stick, "PSP/SAVEDATA/$group/DATA.BIN")
+        assertEquals("roster", save.readText())
+        save.writeText("progress")
+        PspEdition.prepare(stick, folder(), dir)
+        assertEquals("progress", save.readText())
     }
 }

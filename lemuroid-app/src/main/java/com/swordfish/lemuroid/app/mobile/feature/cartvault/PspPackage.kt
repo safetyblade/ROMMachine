@@ -22,6 +22,7 @@ internal data class PspPlan(
     val image: PspPart?,
     val ignored: Int,
     val includeSave: Boolean = false,
+    val overlayCount: Int = 0,
     val copyGroup: String = "",
     val enabled: Set<String> = parts.map { it.path.substringBefore('/') + "/" + it.path.split('/')[1] }.toSet(),
 ) {
@@ -91,6 +92,9 @@ internal data class PspPlan(
             total += part.bytes
             receipt += "${part.hash} ${part.bytes} ${part.path}"
         }
+        val code = actual.id.takeIf { it.matches(Regex("[A-Z]{4}[0-9]{5}")) } ?: "custom"
+        val version = actual.version?.takeIf { it.matches(Regex("[0-9.]{1,10}")) } ?: "unknown"
+        File(work, "psp-disc").writeText("disc=$code revision=$version replacements=$overlayCount")
         File(work, "psp-receipt").writeText(receipt.joinToString("\n") + "\n")
     }
 }
@@ -98,6 +102,7 @@ internal data class PspPlan(
 /** Never unpack archive paths directly. Each staged entry has an opaque local name. */
 internal class PspPackage(private val root: File, private val tick: (String, Long) -> Unit) {
     private val parts = linkedMapOf<String, PspPart>()
+    private val loose = mutableListOf<PspPart>()
     private val patches = mutableListOf<PatchChoice>()
     private var image: PspPart? = null
     private var ignored = 0
@@ -160,6 +165,10 @@ internal class PspPackage(private val root: File, private val tick: (String, Lon
         val magic = if (part.bytes < 4) 0 else RandomAccessFile(file, "r").use { it.readInt() }
         val index = nodes.indexOfFirst { it.uppercase() in setOf("TEXTURES", "GAME", "SAVEDATA") }
         when {
+            nodes.last().equals("UMD_DATA.BIN", true) -> {
+                val dest = "DISC/root/UMD_DATA.BIN"
+                require(parts.put(key(dest), part.copy(path = dest)) == null)
+            }
             nodes.any { it.equals("PSP_GAME", true) } -> {
                 val dest = (listOf("DISC", "root") + nodes.dropWhile { !it.equals("PSP_GAME", true) }).joinToString("/")
                 require(parts.put(key(dest), part.copy(path = dest)) == null) { "Duplicate disc path" }
@@ -214,7 +223,18 @@ internal class PspPackage(private val root: File, private val tick: (String, Lon
                 require(image == null) { "Choose a single PSP image." }
                 image = part
             }
+            index < 0 && nodes.any { it.uppercase() in setOf("USRDIR", "SYSDIR") } -> {
+                val tail = nodes.dropWhile { it.uppercase() !in setOf("USRDIR", "SYSDIR") }
+                val dest = "DISC/root/PSP_GAME/" + tail.joinToString("/")
+                require(parts.put(key(dest), part.copy(path = dest)) == null)
+            }
             else -> {
+                if (index < 0 && ext !in excluded && nodes.none { it.startsWith(".") || it == "__MACOSX" } &&
+                    magic !in setOf(0x7f454c46, 0x00504250, 0x7e505350)
+                ) {
+                    loose += part
+                    if (ext !in images && ext != "ini")return
+                }
                 val relative =
                     when {
                         index >= 0 && index + 2 < nodes.size -> listOf(nodes[index].uppercase()) + nodes.drop(index + 1)
@@ -255,11 +275,47 @@ internal class PspPackage(private val root: File, private val tick: (String, Lon
         input: InputStream,
     ) = stage(name, input)
 
+    private fun bareSaves() {
+        val groups = mutableMapOf<String, String>()
+        for (item in loose.filter { it.path.substringAfterLast('/').equals("PARAM.SFO", true) }) {
+            require(item.bytes in 20..1048576) { "Invalid save metadata." }
+            val fields = Ps3Metadata.fields(item.file.readBytes())
+            require(fields?.get("CATEGORY") == "MS") { "Choose a native PSP save folder or the complete PSP_GAME." }
+            val id = requireNotNull(fields?.get("SAVEDATA_DIRECTORY"))
+            require(id.matches(Regex("[A-Za-z0-9][A-Za-z0-9_-]{0,63}")))
+            val parent = item.path.substringBeforeLast('/', "")
+            require(
+                parent.isEmpty() || parent.substringAfterLast('/') == id,
+            ) { "Save directory and metadata disagree." }
+            require(groups.put(parent, id) == null)
+        }
+        for (item in loose) {
+            val parent = item.path.substringBeforeLast('/', "")
+            val id = groups[parent]
+            if (id == null) {
+                if (key("TEXTURES/@disc/" + item.path) !in parts)ignored++
+                continue
+            }
+            val leaf = item.path.substringAfterLast('/')
+            if (!item.file.isFile || leaf.endsWith(".txt", true))continue
+            parts.remove(key("TEXTURES/@disc/" + item.path))
+            val path = "SAVEDATA/$id/$leaf"
+            require(parts.put(key(path), item.copy(path = path)) == null) { "Duplicate native save file." }
+        }
+    }
+
     fun finish(base: File?): PspPlan {
+        bareSaves()
         val extracted = parts.values.filter { it.path.startsWith("DISC/") }
         if (extracted.isNotEmpty()) {
-            require(image == null)
-            image = buildPspImage(root, extracted, tick)
+            require(patches.isEmpty()) { "Apply a binary patch separately before using disc replacements." }
+            val original = image?.file ?: base
+            image =
+                if (original != null) {
+                    PspOverlay.apply(root, original, extracted, tick)
+                } else {
+                    buildPspImage(root, extracted, tick)
+                }
         }
         val source = requireNotNull(image?.file ?: base) { "Select the compatible PSP game first." }
         val disc = PspDisc.read(source)
@@ -283,7 +339,20 @@ internal class PspPackage(private val root: File, private val tick: (String, Lon
                 }
             }
         require(resolved.map { key(it.path) }.distinct().size == resolved.size) { "Conflicting texture destinations" }
-        val plan = PspPlan(disc, resolved, patches, image, ignored)
+        val onlySave =
+            resolved.isNotEmpty() && resolved.all { it.path.startsWith("SAVEDATA/") } &&
+                resolved.map { it.path.split('/')[1] }.distinct().size == 1 &&
+                resolved.first().path.split('/')[1].startsWith(disc.id) && patches.isEmpty()
+        val plan =
+            PspPlan(
+                disc,
+                resolved,
+                patches,
+                image,
+                ignored,
+                includeSave = onlySave,
+                overlayCount = if (base != null)extracted.size else 0,
+            )
         for ((group, files) in plan.groups) {
             if (group.startsWith("TEXTURES/")) {
                 require(

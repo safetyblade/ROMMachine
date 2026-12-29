@@ -128,4 +128,30 @@ class EngineSelectionPreferencesTest {
         }
         assertTrue("A confirmed failed engine must require explicit recovery", blocked)
     }
+
+    @Test fun pspHistoryAndManagedOverridesProtectOrdinaryCartridges() {
+        val preferences = EngineSelectionPreferences(context)
+        val psp = GameSystem.findById("psp")
+        val standard = game.copy(systemId = "psp", fileName = "ordinary.iso", fileUri = "content://games/one")
+        assertTrue(preferences.freshPsp(standard, false, false))
+        assertFalse(preferences.freshPsp(standard, true, false))
+        assertFalse(preferences.freshPsp(standard.copy(lastPlayedAt = 10L), false, false))
+        assertTrue(preferences.setPreferred(psp, "ppsspp", standard))
+        assertEquals("ppsspp", preferences.select(standard, psp.systemCoreConfigs.first()).engine.id)
+        val uuid = java.util.UUID.randomUUID().toString()
+        val folder = java.io.File(context.noBackupFilesDir, "cartpatch/$uuid")
+        check(folder.mkdirs())
+        try {
+            java.io.File(folder, "psp-receipt").writeText("PSP-1")
+            val mod = standard.copy(cartridgeId = uuid, fileName = "edition-$uuid.iso")
+            assertFalse(preferences.setPreferred(psp, "ppsspp", mod))
+            assertEquals("ppsspp_modern", preferences.preferred(SystemID.PSP, mod))
+            assertTrue(preferences.safeMemory(mod, true))
+            assertFalse(preferences.fastMemoryDisabled(standard))
+            assertTrue(EngineSelectionPreferences(context).fastMemoryDisabled(mod))
+            assertTrue(runCatching { preferences.select(mod, psp.systemCoreConfigs.first()) }.isFailure)
+        } finally {
+            folder.deleteRecursively()
+        }
+    }
 }

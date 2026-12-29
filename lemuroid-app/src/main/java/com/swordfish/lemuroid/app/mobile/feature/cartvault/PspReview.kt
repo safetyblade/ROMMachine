@@ -71,9 +71,14 @@ internal fun PspReview(
 ) {
     var details by remember(plan.parts) { mutableStateOf(false) }
     Text(
-        "PPSSPP Modern · ${plan.disc.id} · ${plan.disc.version ?: "Revision unknown"}",
+        "PPSSPP — Recommended · ${plan.disc.id} · ${plan.disc.version ?: "Revision unknown"}",
         style = MaterialTheme.typography.titleMedium,
     )
+    if (plan.overlayCount > 0) {
+        Text(
+            "ISO overlay · ${plan.overlayCount} files. Fixed-sector mods require a prebuilt ISO.",
+        )
+    }
     Text("Choose the folders for this edition. A matching ID alone cannot verify a modified base.")
     plan.groups.forEach { (group, parts) ->
         val picked = group in plan.enabled
@@ -90,8 +95,9 @@ internal fun PspReview(
         )
     }
     if (updating) {
-        Text("Replace installed resources with this selection. Existing progress stays on its own Memory Stick.")
-    } else {
+        Text("Replace resources. Included saves retry on an empty stick only. Use a new edition for other progress.")
+    }
+    if (!updating || plan.groups.keys.any { it.startsWith("SAVEDATA/") }) {
         Text("Starting progress", style = MaterialTheme.typography.titleMedium)
         TextButton(enabled = enabled, onClick = {
             onChange(plan.copy(includeSave = false, copyGroup = ""))
@@ -104,7 +110,7 @@ internal fun PspReview(
                 onChange(plan.copy(includeSave = true, copyGroup = ""))
             }) { Text(if (plan.includeSave)"✓ Included save" else "Use included save") }
         }
-        if (!plan.includeSave) {
+        if (!plan.includeSave && !updating) {
             OutlinedTextField(plan.copyGroup, {
                 onChange(plan.copy(copyGroup = it.take(64)))
             }, enabled = enabled, singleLine = true, label = { Text("Optional existing save group ID") })

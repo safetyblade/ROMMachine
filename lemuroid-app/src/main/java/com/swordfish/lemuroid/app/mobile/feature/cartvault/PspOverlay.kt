@@ -1,0 +1,209 @@
+package com.swordfish.lemuroid.app.mobile.feature.cartvault
+
+import java.io.File
+import java.io.RandomAccessFile
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.security.MessageDigest
+
+/** Preserve the original ISO filesystem and every unchanged LBA. Never repack an overlay. */
+internal object PspOverlay {
+    private const val SECTOR = 2048
+
+    private data class Entry(val record: Long, val start: Long, val bytes: Long)
+
+    private fun word(
+        b: ByteBuffer,
+        at: Int,
+    ): Long {
+        val value = b.order(ByteOrder.LITTLE_ENDIAN).getInt(at)
+        require(value == b.order(ByteOrder.BIG_ENDIAN).getInt(at + 4) && value >= 0) { "Invalid ISO extent." }
+        return value.toLong()
+    }
+
+    private fun index(
+        f: RandomAccessFile,
+        tick: (String, Long) -> Unit,
+    ): Map<String, Entry> {
+        val files = linkedMapOf<String, Entry>()
+        val protected = mutableListOf<LongRange>()
+        val dirs = mutableSetOf<Long>()
+        var visited = 0L
+
+        fun read(
+            at: Long,
+            n: Int,
+        ): ByteBuffer {
+            f.seek(at)
+            return ByteBuffer.wrap(ByteArray(n).also(f::readFully))
+        }
+        val header = read(16L * SECTOR, SECTOR)
+        require(
+            header.get(0).toInt() == 1 && String(header.array(), 1, 5, Charsets.US_ASCII) == "CD001" &&
+                header.getShort(130).toInt() == SECTOR && word(header, 80) * SECTOR <= f.length() &&
+                read(17L * SECTOR, 1).get(0).toInt() == -1 && f.length() % SECTOR == 0L,
+        ) {
+            "Use a single-volume PSP ISO. Compressed or alternate filesystem layouts cannot be overlaid."
+        }
+        val table = word(header, 132)
+        for (i in listOf(140, 144, 148, 152)) {
+            val order = if (i < 148)ByteOrder.LITTLE_ENDIAN else ByteOrder.BIG_ENDIAN
+            val start = header.order(order).getInt(i) * SECTOR.toLong()
+            if (start != 0L)protected += start until start + table
+        }
+
+        fun walk(
+            prefix: String,
+            dir: ByteBuffer,
+            offset: Int,
+            depth: Int,
+        ) {
+            val pos = word(dir, offset + 2) * SECTOR
+            val length = word(dir, offset + 10)
+            protected += pos until pos + length
+            visited += length
+            require(dirs.add(pos) && depth <= 24 && length in 1..1048576 && visited <= 32 * MB)
+            tick("Checking disc layout", visited)
+            val b = read(pos, length.toInt())
+            var i = 0
+            while (i < length) {
+                val n = b.get(i).toInt() and 255
+                if (n == 0) {
+                    i = (i / SECTOR + 1) * SECTOR
+                    continue
+                }
+                require(n >= 34 && i + n <= length && i % SECTOR + n <= SECTOR)
+                val count = b.get(i + 32).toInt() and 255
+                require(count in 1..n - 33)
+                val flags = b.get(i + 25).toInt() and 255
+                require(
+                    flags and 128 == 0 &&
+                        listOf(1, 26, 27).all {
+                            b.get(i + it).toInt() == 0
+                        },
+                ) { "Unsupported multi-extent or interleaved PSP image." }
+                if (count != 1 || b.get(i + 33).toInt() !in 0..1) {
+                    val name = String(b.array(), i + 33, count, Charsets.US_ASCII).removeSuffix(";1")
+                    require(name.isNotBlank() && name.all { it.code in 32..126 && it !in "/\\;" })
+                    val path = (prefix + name).uppercase()
+                    if (flags and 2 != 0) {
+                        walk("$path/", b, i, depth + 1)
+                    } else {
+                        val entry = Entry(pos + i, word(b, i + 2) * SECTOR, word(b, i + 10))
+                        require(
+                            entry.start + entry.bytes <= f.length() &&
+                                files.size < 100000 && files.put(path, entry) == null,
+                        )
+                    }
+                }
+                i += n
+            }
+        }
+        walk("", header, 156, 0)
+        require(listOf("PSP_GAME/PARAM.SFO", "PSP_GAME/SYSDIR/EBOOT.BIN").all { (files[it]?.bytes ?: 0) > 0 })
+        val ranges = protected.sortedBy { it.first }
+        var next = 0
+        for (file in files.values.filter { it.bytes > 0 }.sortedBy { it.start }) {
+            while (next < ranges.size && ranges[next].last < file.start)next++
+            require(
+                file.start >= 18L * SECTOR && (next == ranges.size || file.start + file.bytes <= ranges[next].first),
+            ) {
+                "Disc data overlaps filesystem metadata."
+            }
+        }
+        return files
+    }
+
+    fun apply(
+        root: File,
+        base: File,
+        parts: List<PspPart>,
+        tick: (String, Long) -> Unit,
+    ): PspPart {
+        val disc = PspDisc.read(base)
+        val original = RandomAccessFile(base, "r").use { index(it, tick) }
+        val changes = parts.associateBy { it.path.removePrefix("DISC/root/").uppercase() }
+        require(changes.size == parts.size && changes.keys.all { it in original }) {
+            "Replacement paths do not match the base ISO. Choose the matching game or a complete image."
+        }
+        val entries = original.values.filter { it.bytes > 0 }.sortedBy { it.start }
+        require(
+            entries.zipWithNext().all {
+                    (a, b) ->
+                a.start + a.bytes <= b.start
+            },
+        ) { "Shared disc extents cannot be replaced safely." }
+
+        fun padded(bytes: Long) = (bytes + SECTOR - 1) / SECTOR * SECTOR
+        val growth =
+            changes.entries.sumOf { (key, part) ->
+                if (part.bytes > padded(original.getValue(key).bytes))padded(part.bytes) else 0L
+            }
+        require(base.length() + growth <= Int.MAX_VALUE.toLong()) { "Overlay exceeds supported PSP image size." }
+        val output = File(root, "overlay.iso")
+        require(root.usableSpace > base.length() + growth + 70 * MB) { "Free space for an independent PSP image." }
+        val hash = base.inputStream().use { it.digestTo(output) { n -> tick("Copying original ISO", n) } }
+        require(output.inputStream().use { it.digestTo(null) { n -> tick("Checking original copy", n) } } == hash)
+        RandomAccessFile(output, "rw").use { out ->
+            val expected = original.toMutableMap()
+            var total = 0L
+            val buf = ByteArray(131072)
+            for ((name, part) in changes) {
+                val entry = original.getValue(name)
+                require(part.bytes in 1..Int.MAX_VALUE.toLong() && entry.bytes > 0)
+                val start =
+                    if (part.bytes > padded(entry.bytes)) {
+                        val appended = out.length()
+                        out.setLength(appended + padded(part.bytes))
+                        out.seek(entry.record + 2)
+                        val lba = (appended / SECTOR).toInt()
+                        out.writeInt(Integer.reverseBytes(lba))
+                        out.writeInt(lba)
+                        appended
+                    } else {
+                        entry.start
+                    }
+                expected[name] = entry.copy(start = start, bytes = part.bytes)
+                out.seek(start)
+                part.file.inputStream().use { input ->
+                    while (true) {
+                        val n = input.read(buf)
+                        if (n < 0)break
+                        total += n
+                        tick("Applying disc replacements", total)
+                        out.write(buf, 0, n)
+                    }
+                }
+                require(out.filePointer == start + part.bytes)
+                out.seek(entry.record + 10)
+                out.writeInt(Integer.reverseBytes(part.bytes.toInt()))
+                out.writeInt(part.bytes.toInt())
+                out.seek(start)
+                val digest = MessageDigest.getInstance("SHA-256")
+                var left = part.bytes
+                while (left > 0) {
+                    val n = minOf(left, buf.size.toLong()).toInt()
+                    out.readFully(buf, 0, n)
+                    digest.update(buf, 0, n)
+                    left -= n
+                    tick("Verifying replacements", total - left)
+                }
+                require(digest.digest().joinToString("") { "%02x".format(it) } == part.hash)
+            }
+            if (growth > 0) {
+                val sectors = (out.length() / SECTOR).toInt()
+                out.seek(16L * SECTOR + 80)
+                out.writeInt(Integer.reverseBytes(sectors))
+                out.writeInt(sectors)
+            }
+            val result = index(out, tick)
+            require(result == expected)
+        }
+        val after = PspDisc.read(output)
+        require(
+            after.id == disc.id && after.version == disc.version,
+        ) { "Disc ID or revision changed. Choose a matching base." }
+        val digest = output.inputStream().use { it.digestTo(null) { n -> tick("Verifying PSP ISO", n) } }
+        return PspPart(output.name, output, digest, output.length())
+    }
+}

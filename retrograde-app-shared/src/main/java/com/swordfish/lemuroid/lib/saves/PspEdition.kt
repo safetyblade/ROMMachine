@@ -13,6 +13,17 @@ import java.util.UUID
  * The two constant links contain no progress and are never taken from user input.
  */
 object PspEdition {
+    fun managed(
+        context: Context,
+        game: Game,
+    ): Boolean {
+        if (game.systemId != "psp" || !game.fileName.startsWith("edition-"))return false
+        val id = game.cartridgeId
+        if (runCatching { UUID.fromString(id).toString() }.getOrNull() != id)return false
+        val dir = File(context.noBackupFilesDir, "cartpatch/$id")
+        return File(dir, "psp-receipt").exists() || File(dir, "psp-content").exists()
+    }
+
     fun installation(
         context: Context,
         game: Game,
@@ -30,7 +41,7 @@ object PspEdition {
         }
         val receipt = File(dir, "psp-receipt")
         if (!receipt.exists() && !File(dir, "psp-content").exists()) return null
-        check(image.isFile || !File(dir, "psp-offloaded").exists()) { "Restore this PSP image in CARTPATCH." }
+        check(image.isFile) { "Restore this PSP image in CARTPATCH." }
         check(receipt.isFile && receipt.canonicalFile == receipt && dir.canonicalFile == dir) {
             "Repair this PSP edition in CARTPATCH."
         }
@@ -63,6 +74,9 @@ object PspEdition {
         check(content.isDirectory && content.canonicalFile == content)
         val psp = File(root, "PSP")
         check(psp.canonicalFile == psp && (psp.isDirectory || psp.mkdirs()))
+        val data = PspSavedataAdapter.savedataRoot(root)
+        require(data.isDirectory || data.mkdirs()) { "Unable to create PSP savedata folder." }
+        check(data.canWrite()) { "The edition Memory Stick is read-only." }
         val enabled = !File(installation, "psp-disabled").exists()
         for (kind in listOf("TEXTURES", "GAME")) {
             val target = File(content, "PSP/$kind")
@@ -83,7 +97,9 @@ object PspEdition {
             }
         }
         val marker = File(root, "initial-progress")
-        if (!marker.exists()) {
+        val live = PspSavedataAdapter.savedataRoot(root)
+        val unused = !live.exists() || live.list()?.isEmpty() == true
+        if (!marker.exists() || (marker.length() == 0L && unused)) {
             val seed = File(content, "PSP/SAVEDATA")
             val names =
                 if (plan.isNotBlank()) {
@@ -94,9 +110,25 @@ object PspEdition {
                     emptyList()
                 }
             seedProgress(if (plan.isNotBlank())owner else content, root, names)
-            check(marker.createNewFile())
+            if (names.isNotEmpty() && unused) {
+                marker.writeText("verified")
+            } else if (!marker.exists()) {
+                check(marker.createNewFile())
+            }
         }
         return enabled && File(content, "PSP/TEXTURES").isDirectory
+    }
+
+    fun evidence(
+        root: File,
+        installation: File,
+    ): String {
+        val data = PspSavedataAdapter.savedataRoot(root)
+        val file = File(installation, "psp-disc")
+        val disc = if (file.isFile && file.length() < 100)file.readText() else "disc=unrecorded"
+        val verified = File(root, "initial-progress").length() > 0
+        val state = if (data.list()?.isNotEmpty() == true)"populated" else "empty"
+        return "$disc scope=edition-player savedata=$state writable=${data.canWrite()} seedVerified=$verified"
     }
 
     /** Only seed an empty edition. Never merge with live groups, including after a failed launch. */
@@ -106,7 +138,7 @@ object PspEdition {
         names: List<String>,
     ) {
         val live = PspSavedataAdapter.savedataRoot(stick)
-        if (names.isEmpty() || live.exists())return
+        if (names.isEmpty() || (live.exists() && live.list()?.isEmpty() != true))return
         val temp = File(stick, "initial-staging")
         require(temp.canonicalFile == temp)
         if (temp.exists())check(temp.deleteRecursively())
@@ -133,6 +165,7 @@ object PspEdition {
         }
         val stage = PspSavedataAdapter.savedataRoot(temp)
         check(stage.list()?.toSet() == names.toSet())
+        if (live.exists())check(live.isDirectory && live.list()?.isEmpty() == true && live.delete())
         check(!live.exists() && stage.renameTo(live)) { "Could not activate the PSP save. Progress retained." }
     }
 }

@@ -32,6 +32,7 @@ data class LibretroReportSession(
     val geometryEvidence: String? = null,
     val displayEvidence: String? = null,
     val patchEvidence: String? = null,
+    val pspEvidence: String? = null,
 ) : Serializable
 
 object LibretroEngineReport {
@@ -183,6 +184,7 @@ object LibretroEngineReport {
             session?.patchEvidence?.let { appendLine("widescreen_patch=${safeField(it)}") }
             session?.controllerEvidence?.let { appendLine("controllers=${safeField(it)}") }
             session?.launchEvidence?.let { appendLine("launch_events=${safeField(it)}") }
+            session?.pspEvidence?.let { appendLine("psp_launch=${safeField(it)}") }
             appendLine("media_route=${safeField(session?.mediaRoute)}")
             appendLine("graphics=${safeField(session?.graphics)}")
             appendLine("core_video_callback_observed=${session?.coreFrameObserved?.toString() ?: UNAVAILABLE}")

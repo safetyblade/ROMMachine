@@ -14,7 +14,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -60,6 +59,7 @@ internal fun ArchiveInstallation(
     )
     var review by remember { mutableStateOf(false) }
     var document by remember { mutableStateOf("") }
+    var failed by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("") }
     var source by remember { mutableStateOf<Uri?>(null) }
     var destination by remember { mutableStateOf("") }
@@ -72,6 +72,7 @@ internal fun ArchiveInstallation(
     }
 
     fun start(uri: Uri?) {
+        failed = false
         if (job != null) return
         job =
             scope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
@@ -112,6 +113,7 @@ internal fun ArchiveInstallation(
                     status = "Cancelled"
                     throw e
                 } catch (e: Exception) {
+                    failed = true
                     status =
                         when (e) {
                             is ArchiveReader.Failure -> "Failed · ${e.stage}. Check file and space."
@@ -137,10 +139,14 @@ internal fun ArchiveInstallation(
             else -> "1 / 3 · Choose archive"
         }
     val list = androidx.compose.runtime.key(step) { androidx.compose.foundation.lazy.rememberLazyListState() }
-    androidx.compose.runtime.LaunchedEffect(busy, step) { if (busy) list.scrollToItem(0) }
+    androidx.compose.runtime.LaunchedEffect(busy, step) { list.scrollToItem(0) }
     val needed = chosen.keys.sumOf { it.bytes } + StoragePolicy(context).reserve
 
     fun size(bytes: Long) = android.text.format.Formatter.formatShortFileSize(context, bytes)
+
+    fun cancelPending() {
+        job?.cancel()
+    }
 
     fun previous() {
         if (review && installed.isEmpty()) review = false else back()
@@ -153,18 +159,44 @@ internal fun ArchiveInstallation(
         }
     }
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-            TextButton(onClick = ::previous, enabled = !busy) {
-                Text(if (review && installed.isEmpty()) "‹ Games" else "‹ Library")
-            }
-            Text(step, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-            if (busy && !publishing) TextButton(onClick = { job?.cancel() }) { Text("Cancel") }
-        }
-        if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+        InstallHeader(
+            if (installed.isEmpty())"Install from archive" else "Installed",
+            listOf("Archive", "Games", "Review"),
+            when {
+                installed.isNotEmpty() -> 4
+                review -> 3
+                options.isNotEmpty() -> 2
+                else -> 1
+            },
+            if (review && installed.isEmpty())"‹ Games" else "‹ Library",
+            ::previous,
+            busy,
+            if (publishing) null else ::cancelPending,
+        )
         LazyColumn(Modifier.weight(1f), state = list, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             item {
-                if (document.isNotBlank()) Text(document, style = MaterialTheme.typography.titleSmall)
-                if (status.isNotBlank()) Text(status, style = MaterialTheme.typography.bodyMedium)
+                if (document.isNotBlank()) {
+                    Card(
+                        Modifier.fillMaxWidth(),
+                        colors =
+                            androidx.compose.material3.CardDefaults.cardColors(
+                                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                            ),
+                    ) {
+                        Column(Modifier.padding(12.dp)) {
+                            Text("SELECTED ARCHIVE", style = MaterialTheme.typography.labelLarge)
+                            Text(document, style = MaterialTheme.typography.titleMedium)
+                            if (review)Text("Original archive retained · ${chosen.size} selected")
+                        }
+                    }
+                }
+                if (status.isNotBlank()) {
+                    Text(
+                        status,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (failed)MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                    )
+                }
             }
             if (installed.isNotEmpty()) {
                 item { Button(onClick = shelf) { Text("Show on Shelf") } }
@@ -177,7 +209,7 @@ internal fun ArchiveInstallation(
                 }
             } else if (options.isEmpty()) {
                 item {
-                    Text("Install from archive", style = MaterialTheme.typography.titleLarge)
+                    Text("Choose your archive", style = MaterialTheme.typography.titleLarge)
                     Text("Choose a ZIP or 7z. Keep each disc with its tracks. Your original archive stays unchanged.")
                     if (!busy) source?.let { uri -> TextButton(onClick = { start(uri) }) { Text("Retry inspection") } }
                 }
@@ -265,7 +297,10 @@ internal fun ArchiveInstallation(
                                     free = it.second
                                     review = true
                                     status = ""
-                                }.onFailure { status = it.message.orEmpty() }
+                                }.onFailure {
+                                    failed = true
+                                    status = it.message.orEmpty()
+                                }
                             }
                         },
                         enabled = chosen.isNotEmpty(),
@@ -277,7 +312,7 @@ internal fun ArchiveInstallation(
                             if (free < needed) {
                                 "Free " + size(needed - free) + " and review again"
                             } else {
-                                "Install · ${chosen.size}"
+                                if (failed)"Retry installation" else "Install · ${chosen.size}"
                             },
                         )
                     }

@@ -324,7 +324,18 @@ class GameLoader(
                     } else {
                         Riivolution.saveDirectory(savesRoot, game)
                     }
-                val textures = edition?.let { PspEdition.prepare(savesDirectory, savesRoot, it) }
+                val textures =
+                    edition?.let {
+                        try {
+                            PspEdition.prepare(savesDirectory, savesRoot, it)
+                        } catch (e: Exception) {
+                            if (e is kotlinx.coroutines.CancellationException)throw e
+                            val recovery =
+                                "Check free space and verify PSP resources in CARTPATCH. " +
+                                    "Repair with a matching save. Existing progress stays safe."
+                            throw GameLoaderException(GameLoaderError.DiscFamily(recovery), e)
+                        }
+                    }
                 if (edition == null && systemCoreConfig.coreID == CoreID.PPSSPP_MODERN) {
                     // The baseline has already been backed up above. Seed standard PSP
                     // savedata only; candidate progress and incompatible states stay isolated.
@@ -346,6 +357,7 @@ class GameLoader(
                             systemDirectory,
                             savesDirectory,
                             textures,
+                            edition?.let { PspEdition.evidence(savesDirectory, it) },
                         ),
                     ),
                 )
@@ -402,5 +414,6 @@ class GameLoader(
         val systemDirectory: File,
         val savesDirectory: File,
         val pspTextures: Boolean? = null,
+        val pspEvidence: String? = null,
     )
 }

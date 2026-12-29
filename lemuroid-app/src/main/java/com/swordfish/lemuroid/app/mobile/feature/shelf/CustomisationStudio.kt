@@ -21,8 +21,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -53,6 +53,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -1182,7 +1183,7 @@ internal fun CustomisationStudioScreen(
             BoxWithConstraints(
                 Modifier
                     .fillMaxSize()
-                    .navigationBarsPadding()
+                    .safeDrawingPadding()
                     .imePadding(),
             ) {
                 val isExpanded = maxWidth >= 840.dp
@@ -1569,7 +1570,7 @@ internal fun CustomisationStudioScreen(
                     }
                 }
 
-                Column(Modifier.fillMaxSize()) studio@{
+                Column(Modifier.fillMaxSize().clipToBounds()) studio@{
                     // Header bar
                     Row(
                         modifier =
@@ -1650,7 +1651,9 @@ internal fun CustomisationStudioScreen(
                         )
                     }
                     if (showScope && sections.isNotEmpty()) {
-                        scopePanel()
+                        Box(Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
+                            scopePanel()
+                        }
                         return@studio
                     }
                     if (fixedPreview) {
@@ -3618,7 +3621,7 @@ private fun StudioRail(
             }
         }
         Row(
-            Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+            Modifier.weight(1f).clipToBounds().horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             FilterChip(page == StudioDestination.HOME, { visit(StudioDestination.HOME) }, { Text("Overview") })

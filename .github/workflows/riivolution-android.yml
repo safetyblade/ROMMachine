@@ -49,7 +49,7 @@ jobs:
           sources=lemuroid-app/src/main/java/com/swordfish/lemuroid/app/mobile/feature/cartvault
           mkdir -p "$tests/java/cartpatch" "$tests/jniLibs/x86_64"
           cp "$sources"/{Cartpatch,PatchSession,PatchInputs,PatchDecoder,UpsDecoder,DiscPreparation,CisoFooter,RvzReader}.kt scripts/cartpatch/CartpatchAndroidTest.kt "$tests/java/cartpatch/"
-          cp "$sources"/{PspDisc,PspImage,PspPackage,PspLifecycle}.kt lemuroid-app/src/test/java/com/swordfish/lemuroid/app/mobile/feature/cartvault/PspPackageTest.kt "$tests/java/cartpatch/"
+          cp "$sources"/{PspDisc,PspImage,PspOverlay,PspPackage,PspLifecycle}.kt lemuroid-app/src/test/java/com/swordfish/lemuroid/app/mobile/feature/cartvault/PspPackageTest.kt "$tests/java/cartpatch/"
           compiler=$(find "$ANDROID_HOME/ndk" -name x86_64-linux-android26-clang | sort -V | tail -1)
           test -x "$compiler"
           bash lemuroid-app/src/main/cpp/cartpatch/build.sh "$compiler" "$PWD/$tests/jniLibs/x86_64/libcartpatch.so"
