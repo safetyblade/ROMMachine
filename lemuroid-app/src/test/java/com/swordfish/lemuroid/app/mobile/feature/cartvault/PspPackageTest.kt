@@ -17,6 +17,9 @@ import java.util.zip.ZipOutputStream
 class PspPackageTest {
     @get:Rule val temp = TemporaryFolder()
 
+    // Match Editions and PspEdition. Android may alias the process cache through /data/data.
+    private fun folder() = temp.newFolder().canonicalFile
+
     private fun sfo(vararg values: Pair<String, String>): ByteArray {
         val keys = 20 + values.size * 16
         val data = keys + values.sumOf { it.first.length + 1 }
@@ -51,7 +54,7 @@ class PspPackageTest {
     }
 
     internal fun base(id: String = "ULUS12345"): File {
-        val pack = PspPackage(temp.newFolder()) { _, _ -> }
+        val pack = PspPackage(folder()) { _, _ -> }
         pack.add("PSP_GAME/PARAM.SFO", sfo("DISC_ID" to id, "DISC_VERSION" to "1.02").inputStream())
         pack.add("PSP_GAME/SYSDIR/EBOOT.BIN", byteArrayOf(1, 2, 3).inputStream())
         return pack.finish(null).image!!.file
@@ -70,16 +73,16 @@ class PspPackageTest {
                 item("V3/PSP/TEXTURES/KOMO VALERI V7/Kit 1/é.png")
                 item("V3/creator", byteArrayOf())
             }
-        val pack = PspPackage(temp.newFolder()) { _, _ -> }
+        val pack = PspPackage(folder()) { _, _ -> }
         pack.add("pack.zip", mod.inputStream())
         val plan = pack.finish(base("KOMO VALERI V7")).copy(includeSave = true)
         assertEquals(4, plan.resources.size)
         assertEquals(2, plan.groups.size)
         assertTrue(plan.mismatch.isEmpty())
-        val dir = temp.newFolder()
+        val dir = folder()
         plan.deploy(dir, plan.disc) { _, _ -> }
         val seed = File(dir, "psp-content")
-        val live = temp.newFolder()
+        val live = folder()
         File(live, "PSP").mkdir()
         val names = listOf("KOMOFREE00001000")
         PspEdition.seedProgress(seed, live, names)
@@ -93,7 +96,7 @@ class PspPackageTest {
     }
 
     @Test fun largePackWithAdditionalDlcAndImage() {
-        val pack = PspPackage(temp.newFolder()) { _, _ -> }
+        val pack = PspPackage(folder()) { _, _ -> }
         val zip =
             archive {
                 repeat(1050) { item("PSP/TEXTURES/ULUS12345/kit/$it.png") }
@@ -110,18 +113,18 @@ class PspPackageTest {
     @Test fun unsafeMalformedAndIncompatibleContentBlocked() {
         listOf("../PSP/GAME/x/data", "PSP/GAME/../boot", "C:/PSP/SAVEDATA/name/file").forEach { path ->
             assertThrows(IllegalArgumentException::class.java) {
-                PspPackage(temp.newFolder()) { _, _ -> }.add(path, byteArrayOf(1).inputStream())
+                PspPackage(folder()) { _, _ -> }.add(path, byteArrayOf(1).inputStream())
             }
         }
-        val pack = PspPackage(temp.newFolder()) { _, _ -> }
+        val pack = PspPackage(folder()) { _, _ -> }
         pack.add("PSP/TEXTURES/ULES54321/asset.png", byteArrayOf(1).inputStream())
         assertThrows(IllegalArgumentException::class.java) {
             pack.add("psp/textures/ules54321/ASSET.png", byteArrayOf(1).inputStream())
         }
         val plan = pack.finish(base())
         assertEquals(1, plan.mismatch.size)
-        assertThrows(IllegalArgumentException::class.java) { plan.deploy(temp.newFolder(), plan.disc) { _, _ -> } }
-        val invalid = PspPackage(temp.newFolder()) { _, _ -> }
+        assertThrows(IllegalArgumentException::class.java) { plan.deploy(folder(), plan.disc) { _, _ -> } }
+        val invalid = PspPackage(folder()) { _, _ -> }
         invalid.add("PSP/SAVEDATA/ABC/PARAM.SFO", byteArrayOf(1).inputStream())
         assertThrows(IllegalArgumentException::class.java) { invalid.finish(base()) }
     }
@@ -129,14 +132,14 @@ class PspPackageTest {
     @Test fun independentSticksOffloadAndRepair() {
         kotlinx.coroutines.runBlocking {
             val source = base()
-            val pack = PspPackage(temp.newFolder()) { _, _ -> }
+            val pack = PspPackage(folder()) { _, _ -> }
             pack.add("PSP/TEXTURES/ULUS12345/a.png", byteArrayOf(42).inputStream())
             val plan = pack.finish(source)
-            val dir = temp.newFolder()
+            val dir = folder()
             plan.deploy(dir, plan.disc) { _, _ -> }
             verifyPsp(dir)
-            val stick = temp.newFolder()
-            val other = temp.newFolder()
+            val stick = folder()
+            val other = folder()
             assertTrue(PspEdition.prepare(stick, other, dir))
             assertTrue(PspEdition.prepare(other, stick, dir))
             File(stick, "PSP/SAVEDATA").mkdir()
@@ -167,7 +170,7 @@ class PspPackageTest {
         for (i in 0..count)bytes.putInt((start + 2048 * i) or Int.MIN_VALUE)
         val disc = temp.newFile().apply { writeBytes(bytes.put(original).array()) }
         assertEquals("ULUS12345", PspDisc.read(disc).id)
-        val pack = PspPackage(temp.newFolder()) { _, _ -> }
+        val pack = PspPackage(folder()) { _, _ -> }
         pack.add(
             "test.ips",
             ("PATCH".toByteArray() + byteArrayOf(0, 0, 1, 0, 1, 1) + "EOF".toByteArray()).inputStream(),
@@ -176,18 +179,18 @@ class PspPackageTest {
     }
 
     @Test fun saveOnlyAndCancelledDeployment() {
-        val pack = PspPackage(temp.newFolder()) { _, _ -> }
+        val pack = PspPackage(folder()) { _, _ -> }
         pack.add(
             "SAVEDATA/ULUS12345AA/PARAM.SFO",
             sfo("CATEGORY" to "MS", "SAVEDATA_DIRECTORY" to "ULUS12345AA").inputStream(),
         )
         pack.add("SAVEDATA/ULUS12345AA/DATA.BIN", byteArrayOf(1).inputStream())
         val plan = pack.finish(base()).copy(includeSave = true)
-        val dir = temp.newFolder()
+        val dir = folder()
         assertThrows(java.util.concurrent.CancellationException::class.java) {
             plan.deploy(dir, plan.disc) { _, _ -> throw java.util.concurrent.CancellationException() }
         }
         assertTrue(!File(dir, "psp-receipt").exists())
-        plan.deploy(temp.newFolder(), plan.disc) { _, _ -> }
+        plan.deploy(folder(), plan.disc) { _, _ -> }
     }
 }
