@@ -194,6 +194,7 @@ class DisplaySettingsStore(
         try {
             output.write(json.encodeToString(JsonObject(next)).toByteArray())
             target.finishWrite(output)
+            rendererWrites.value++
         } catch (error: Throwable) {
             target.failWrite(output)
             throw error
@@ -244,6 +245,7 @@ class DisplaySettingsStore(
         locked {
             document(cartridge) // Never erase an unreadable or newer preference document.
             AtomicFile(file(cartridge)).delete()
+            rendererWrites.value++
         }
 
     @Suppress("DEPRECATION")
