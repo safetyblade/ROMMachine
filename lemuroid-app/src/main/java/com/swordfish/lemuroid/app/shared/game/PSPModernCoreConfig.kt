@@ -13,6 +13,7 @@ object PSPModernCoreConfig {
         if (config.coreID != CoreID.PPSSPP_MODERN) return config
         val defaults =
             listOf(
+                CoreVariable("ppsspp_memstick_inserted", "enabled"),
                 CoreVariable("ppsspp_backend", "opengl"),
                 CoreVariable("ppsspp_cpu_core", "JIT"),
                 CoreVariable("ppsspp_frameskip", "disabled"),

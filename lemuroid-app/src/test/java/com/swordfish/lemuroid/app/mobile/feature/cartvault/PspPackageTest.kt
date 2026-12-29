@@ -129,6 +129,27 @@ class PspPackageTest {
         assertThrows(IllegalArgumentException::class.java) { invalid.finish(base()) }
     }
 
+    @Test fun ordinaryAndEditionMemorySticksSurviveReopenWithoutSharingProgress() {
+        val ordinary = folder()
+        val edition = folder()
+        for ((root, progress) in listOf(ordinary to "original", edition to "modified")) {
+            assertTrue(PspEdition.checkMemoryStick(root).contains("hostWrite=verified"))
+            val save = File(root, "PSP/SAVEDATA/ULUS12345PROFILE/DATA.BIN")
+            assertTrue(save.parentFile!!.mkdir())
+            save.writeText(progress)
+        }
+        for ((root, progress) in listOf(ordinary to "original", edition to "modified")) {
+            PspEdition.checkMemoryStick(root)
+            val data = File(root, "PSP/SAVEDATA")
+            assertEquals("ULUS12345PROFILE", data.list()!!.single())
+            assertEquals(progress, File(data, "ULUS12345PROFILE/DATA.BIN").readText())
+        }
+        val blocked = folder()
+        File(blocked, "PSP").writeText("protected")
+        assertTrue(runCatching { PspEdition.checkMemoryStick(blocked) }.isFailure)
+        assertEquals("protected", File(blocked, "PSP").readText())
+    }
+
     @Test fun independentSticksOffloadAndRepair() {
         kotlinx.coroutines.runBlocking {
             val source = base()

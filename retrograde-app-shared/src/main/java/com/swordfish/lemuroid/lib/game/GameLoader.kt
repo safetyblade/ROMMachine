@@ -336,7 +336,7 @@ class GameLoader(
                             throw GameLoaderException(GameLoaderError.DiscFamily(recovery), e)
                         }
                     }
-                if (edition == null && systemCoreConfig.coreID == CoreID.PPSSPP_MODERN) {
+                if (edition == null && profileRuntime == null && systemCoreConfig.coreID == CoreID.PPSSPP_MODERN) {
                     // The baseline has already been backed up above. Seed standard PSP
                     // savedata only; candidate progress and incompatible states stay isolated.
                     com.swordfish.lemuroid.lib.saves.PSPSavedataSeed.seedIfAbsent(
@@ -344,6 +344,31 @@ class GameLoader(
                         savesDirectory,
                     )
                 }
+
+                val stickEvidence =
+                    if (system.id == SystemID.PSP) {
+                        try {
+                            val result = PspEdition.checkMemoryStick(savesDirectory)
+                            val details =
+                                when {
+                                    edition != null -> PspEdition.evidence(savesDirectory, edition)
+                                    profileRuntime != null -> "scope=profile"
+                                    systemCoreConfig.coreID == CoreID.PPSSPP_MODERN -> "scope=modern"
+                                    else -> "scope=legacy"
+                                }
+                            "$result $details"
+                        } catch (failure: Exception) {
+                            if (failure is kotlinx.coroutines.CancellationException) throw failure
+                            throw GameLoaderException(
+                                GameLoaderError.DiscFamily(
+                                    "Check PSP Memory Stick access and free space, then reopen the game.",
+                                ),
+                                failure,
+                            )
+                        }
+                    } else {
+                        null
+                    }
 
                 emit(
                     LoadingState.Ready(
@@ -357,7 +382,7 @@ class GameLoader(
                             systemDirectory,
                             savesDirectory,
                             textures,
-                            edition?.let { PspEdition.evidence(savesDirectory, it) },
+                            stickEvidence,
                         ),
                     ),
                 )

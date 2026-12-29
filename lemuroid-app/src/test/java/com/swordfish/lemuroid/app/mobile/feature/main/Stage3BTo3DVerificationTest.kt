@@ -752,6 +752,7 @@ class Stage3BTo3DVerificationTest {
             awaitLibrary()
             compose.onNodeWithText("Install from archive").performScrollTo().performClick()
             compose.onNodeWithText("Choose ZIP or 7z").assertIsDisplayed()
+            compose.onNodeWithText("ORIGINAL ARCHIVE").assertIsDisplayed()
             capture("graphics-archive")
             compose.onNodeWithText("‹ Library").performClick()
             awaitLibrary()

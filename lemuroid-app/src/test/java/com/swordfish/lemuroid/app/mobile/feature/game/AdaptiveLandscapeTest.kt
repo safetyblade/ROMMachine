@@ -32,6 +32,14 @@ class AdaptiveLandscapeTest {
     private fun tenInchTablet(threeDS: Boolean) = DualGlass(true, true, 824f, 720f, true).sideBySide(threeDS, "Auto")
 
     @Test
+    fun defaultDeckReservesGlassWithoutDisplacingSpecialisedOrPhysicalControls() {
+        assertTrue(GameScreenLayout.defaultHardwareDeck(true, false, false))
+        assertFalse(GameScreenLayout.defaultHardwareDeck(false, false, false))
+        assertFalse(GameScreenLayout.defaultHardwareDeck(true, true, false))
+        assertFalse(GameScreenLayout.defaultHardwareDeck(true, false, true))
+    }
+
+    @Test
     fun dedicatedTouchFallbackDoesNotOverlayDualScreenGlass() {
         assertFalse(GameScreenLayout.useFullLandscapeViewport(false, true, false, true))
         assertTrue(GameScreenLayout.useFullLandscapeViewport(true, false, false, true))

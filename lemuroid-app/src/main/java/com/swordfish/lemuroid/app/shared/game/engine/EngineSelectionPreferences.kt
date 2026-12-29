@@ -47,6 +47,19 @@ class EngineSelectionPreferences(
         game.systemId == "psp" && game.lastPlayedAt == null && !history &&
             (automatic || !EmulatorCompatibilityPreferences(context).oldLegacyChoice(game.id))
 
+    // A failed launch writes lastSelected and may update play history before a single guest frame.
+    internal fun automaticPsp(
+        game: Game,
+        last: String?,
+        stable: String?,
+        preference: String?,
+    ): Boolean {
+        if (game.systemId != "psp" || stable != null || preference != null && preference != AUTOMATIC) return false
+        if (preference == AUTOMATIC) return true
+        if (last == null) return freshPsp(game, false, false)
+        return !EmulatorCompatibilityPreferences(context).oldLegacyChoice(game.id)
+    }
+
     fun fastMemoryDisabled(game: Game) = preferences.getBoolean("safeMemory_${game.cartridgeId}", false)
 
     fun safeMemory(
@@ -210,10 +223,14 @@ class EngineSelectionPreferences(
                 }?.id
         val default =
             when {
-                freshPsp(game, event.containsKey("lastSelected"), savedPreference == AUTOMATIC) &&
-                    compatibility.available(system.id) &&
+                automaticPsp(game, event.getProperty("lastSelected"), stable, savedPreference) &&
                     engines.any {
-                        it.id == modern && NativeEngineRegistry.eligibility(context, it).eligible
+                        val format =
+                            game.fileName.substringAfterLast('.', "").lowercase().takeUnless {
+                                    ext ->
+                                ext == "zip"
+                            }
+                        it.id == modern && NativeEngineRegistry.eligibility(context, it, format).eligible
                     }
                 -> modern
                 ps2 -> ps2AutomaticEngine(playDefault, configuredArmsx2, biosReady)

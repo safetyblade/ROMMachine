@@ -300,6 +300,8 @@ class FinishQa01StudioUsabilityTest {
         compose.onNodeWithText("Customisation Studio").performClick()
         compose.onNodeWithText("Global").assertIsDisplayed().performClick()
         val anchor = compose.onNodeWithText("Global").fetchSemanticsNode().boundsInRoot
+        val categories = compose.onNodeWithText("Overview").fetchSemanticsNode().boundsInRoot
+        assertTrue(categories.top >= anchor.bottom)
         val option = compose.onNodeWithText("Edit global appearance").fetchSemanticsNode().boundsInRoot
         assertTrue(option.top >= anchor.bottom)
         compose.onNodeWithText("Cancel").performClick()

@@ -3600,12 +3600,12 @@ private fun StudioRail(
     visit: (StudioDestination) -> Unit,
     category: (CreatorDomain) -> Unit,
 ) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
         if (scope != null) {
             TextButton(
                 onClick = choose,
                 modifier =
-                    Modifier.width(116.dp).heightIn(min = 48.dp).semantics {
+                    Modifier.fillMaxWidth().heightIn(min = 48.dp).semantics {
                         contentDescription = "Change appearance scope · $scope"
                     },
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp),
@@ -3620,8 +3620,9 @@ private fun StudioRail(
                 Text(" ▾")
             }
         }
+        val scroll = rememberScrollState()
         Row(
-            Modifier.weight(1f).clipToBounds().horizontalScroll(rememberScrollState()),
+            Modifier.fillMaxWidth().clipToBounds().horizontalScroll(scroll),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             FilterChip(page == StudioDestination.HOME, { visit(StudioDestination.HOME) }, { Text("Overview") })
@@ -3631,6 +3632,25 @@ private fun StudioRail(
             }
             FilterChip(page == StudioDestination.MY_CARTY, { visit(StudioDestination.MY_CARTY) }, { Text("CARTY") })
             TextButton(onClick = { visit(StudioDestination.MY_DESIGNS) }) { Text("Saved") }
+        }
+        val palette = MaterialTheme.colorScheme
+        Canvas(Modifier.fillMaxWidth().height(4.dp)) {
+            val range = scroll.maxValue
+            if (range > 0 && range != Int.MAX_VALUE) {
+                val thumb =
+                    (size.width * size.width / (size.width + range)).coerceAtLeast(
+                        24.dp.toPx(),
+                    ).coerceAtMost(size.width)
+                val fraction = scroll.value.toFloat() / range
+                val rtl = layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl
+                val position = if (rtl) 1f - fraction else fraction
+                drawRect(palette.surfaceVariant)
+                drawRect(
+                    palette.primary,
+                    androidx.compose.ui.geometry.Offset((size.width - thumb) * position, 0f),
+                    androidx.compose.ui.geometry.Size(thumb, size.height),
+                )
+            }
         }
     }
 }

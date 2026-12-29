@@ -119,6 +119,30 @@ object PspEdition {
         return enabled && File(content, "PSP/TEXTURES").isDirectory
     }
 
+    /** Probe the same filesystem operations as a native group, without opening any existing save. */
+    fun checkMemoryStick(root: File): String {
+        require(root.isAbsolute)
+        val data = PspSavedataAdapter.savedataRoot(root)
+        val system = File(data.parentFile, "SYSTEM")
+        for (directory in listOf(data, system)) {
+            check(directory.canonicalFile == directory && (directory.isDirectory || directory.mkdirs()))
+        }
+        val group = File(data, ".cartdeck-check-" + UUID.randomUUID())
+        check(group.mkdir())
+        val probe = File(group, "test.tmp")
+        val published = File(group, "test.bin")
+        try {
+            val payload = byteArrayOf(0x50, 0x53, 0x50)
+            probe.writeBytes(payload)
+            check(probe.renameTo(published) && published.readBytes().contentEquals(payload))
+        } finally {
+            probe.delete()
+            published.delete()
+            check(group.delete())
+        }
+        return "hostWrite=verified freeMiB=" + data.usableSpace / 1048576
+    }
+
     fun evidence(
         root: File,
         installation: File,

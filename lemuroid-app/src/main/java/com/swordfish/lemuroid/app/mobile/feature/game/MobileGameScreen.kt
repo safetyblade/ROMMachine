@@ -1143,11 +1143,19 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
                     effectiveArcMode == ArcControlMode.STANDARD_GRIPARC &&
                     (!dualTouch || dualPad != null) &&
                     (standaloneGripSelected || (maxWidth >= 680.dp && maxHeight >= 320.dp))
+            val defaultDeck =
+                GameScreenLayout.defaultHardwareDeck(
+                    unset = display.effective.landscapeBorder == null,
+                    specialisedLayout =
+                        selectedPivot || standaloneGripSelected || motionArc ||
+                            dualTouch || measuredWiiStandard != null || combinedPlacement != null,
+                    physical = fullscreenWithGamepad,
+                )
             val dedicatedHardwareLayout =
                 isLandscape && activePanel == null && touchControlsVisible &&
                     currentControllerConfig != null &&
                     (
-                        effectiveArcMode == ArcControlMode.STANDARD || gripArcLandscape ||
+                        defaultDeck || effectiveArcMode == ArcControlMode.STANDARD || gripArcLandscape ||
                             (dualTouch && pivotPlacement == null && combinedPlacement == null)
                     )
             val useFullLandscapeViewport =
@@ -1155,7 +1163,7 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
                     activePanel = activePanel != null,
                     dedicatedHardwareLayout = dedicatedHardwareLayout,
                     fullscreenWithGamepad = fullscreenWithGamepad,
-                    allowTouchOverlay = currentControllerConfig?.allowTouchOverlay ?: true,
+                    allowTouchOverlay = currentControllerConfig?.allowTouchOverlay ?: !defaultDeck,
                 )
             ConstraintLayout(
                 modifier =
