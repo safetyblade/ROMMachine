@@ -325,7 +325,8 @@ internal class Editions(context: Context, val db: RetrogradeDatabase) {
             val upsDigest =
                 if (resources) {
                     // The snapshot is app-owned and immutable. Never link the user's original.
-                    if (runCatching { android.system.Os.link(input.path, out.path) }.isFailure) {
+                    runCatching { android.system.Os.link(input.path, out.path) }
+                    if (!out.exists()) {
                         input.inputStream().use {
                             require(
                                 it.digestTo(out) { n -> tick("Copying PSP game", n) } == src,
@@ -372,6 +373,7 @@ internal class Editions(context: Context, val db: RetrogradeDatabase) {
             val digest =
                 upsDigest ?: out.inputStream().use { it.digestTo(null) { n -> tick("Verifying output", n) } }
             require(resources || digest != src) { "Patch made no changes" }
+            require(!resources || digest == src) { "PSP snapshot changed. Select the source again." }
             if (psp != null) {
                 val actual = PspDisc.read(out)
                 if (previous != null) {
