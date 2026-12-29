@@ -49,6 +49,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.nio.file.Files
 
 private fun sizeLabel(n: Long) = if (n < MB) "$n bytes" else "%.1f MiB".format(n.toDouble() / MB)
 
@@ -143,6 +144,8 @@ internal fun Cartpatch(
     val requested = patchBaseId
     var step by remember { mutableStateOf(if (requested == null) 0 else 1) }
     var info by remember { mutableStateOf<PatchBase?>(null) }
+    var psp by remember { mutableStateOf<PspPlan?>(null) }
+    var refresh by remember { mutableStateOf(0) }
     var choices by remember { mutableStateOf(emptyList<PatchChoice>()) }
     var choice by remember { mutableStateOf<PatchChoice?>(null) }
     var query by remember { mutableStateOf("") }
@@ -204,6 +207,37 @@ internal fun Cartpatch(
         job?.start()
     }
 
+    var transfer by remember { mutableStateOf<Pair<Game, Boolean>?>(null) }
+    val backupImage =
+        rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            val request = transfer
+            transfer = null
+            if (uri != null && request != null) {
+                val (row, restore) = request
+                operation("Checking recovery image", true) {
+                    check(database.gameDao().selectByCartridgeId(row.cartridgeId)?.fileUri == row.fileUri)
+                    require(
+                        restore ||
+                            (
+                                uri.authority == "com.android.externalstorage.documents" &&
+                                    !StoragePolicy(context).protected(row)
+                            ),
+                    ) {
+                        "Choose a separately stored local image. Protected games cannot be offloaded."
+                    }
+                    transferPspImage(
+                        editions.file(row),
+                        restore,
+                        { requireNotNull(resolver.openInputStream(uri)) },
+                    ) { n ->
+                        status = "Checking image · ${n / MB} MiB"
+                    }
+                    refresh++
+                    status = if (restore)"Restored · Progress kept" else "Offloaded · Progress kept"
+                }
+            }
+        }
+
     fun select(
         uri: Uri,
         game: Game?,
@@ -241,6 +275,9 @@ internal fun Cartpatch(
                     task.ensureActive()
                     if (it % MB < 131072) status = "$phase · $fileName · ${it / MB} MiB"
                 }
+            psp = null
+            choice = null
+            choices = emptyList()
             info = original
             ext = suffix
             system = detected
@@ -262,6 +299,55 @@ internal fun Cartpatch(
         failed = false
         step = 3
     }
+
+    fun inspectPsp(
+        uris: List<Uri>,
+        folder: Boolean = false,
+    ) {
+        if (uris.isEmpty())return
+        operation("Inspecting PSP modification") {
+            val task = currentCoroutineContext()
+            val primary = uris.first()
+            val entries =
+                if (folder) {
+                    pspFolder(resolver, primary) {
+                        task.ensureActive()
+                    }
+                } else {
+                    uris.asSequence().map { label(it) to it }
+                }
+            val (plan, original) =
+                session.stagePsp(primary, entries, step == 2) { action, n ->
+                    task.ensureActive()
+                    val message = "$action · ${n / MB} MiB"
+                    if (status != message)status = message
+                }
+            psp = plan
+            if (plan.image != null) {
+                source = primary
+                base = null
+            }
+            info = original
+            ext = File(original.name).extension.lowercase()
+            system = "psp"
+            delta = primary
+            choices = plan.patches
+            status = ""
+            step = 2
+            if (choices.size == 1) {
+                choose(choices.single())
+                if (choice?.format == "PSP") {
+                    val title = plan.disc.title ?: base?.displayName() ?: "PSP"
+                    name = previous?.displayName() ?: title.take(78) + " · Modified"
+                }
+            }
+        }
+    }
+    val pspFiles = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { inspectPsp(it) }
+    val pspTree =
+        rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) {
+            if (it != null)inspectPsp(listOf(it), true)
+        }
     val patch =
         rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
             if (uri != null) {
@@ -296,6 +382,7 @@ internal fun Cartpatch(
 
     fun start(old: Game?) {
         session.close()
+        psp = null
         previous = old
         info = null
         base = null
@@ -328,7 +415,17 @@ internal fun Cartpatch(
     val busy = job != null
     val warning = if (selected != null && original != null) selected.mismatch(original) else null
     val available = remember(step, failed, busy) { context.noBackupFilesDir.usableSpace }
-    val need = if (selected != null && original != null) selected.needed(original) else 0L
+    val need = (if (selected != null && original != null) selected.needed(original) else 0L) + (psp?.bytes ?: 0)
+    val compatible =
+        psp?.let { plan ->
+            (
+                selected?.format != "PSP" || (
+                    plan.mismatch.isEmpty() &&
+                        (plan.resources.isNotEmpty() || plan.image != null)
+                )
+            ) &&
+                (plan.copyGroup.isEmpty() || plan.copyGroup.matches(Regex("[A-Za-z0-9][A-Za-z0-9_-]{0,63}")))
+        } ?: true
     val colors = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -407,12 +504,31 @@ internal fun Cartpatch(
                             Text(
                                 "Create an offline copy from Xdelta, IPS, BPS or UPS. ZIP and 7z packages welcome.",
                             )
+                            Text("PSP editions also support textures, DLC and native saves.")
                             val installed = remember(games, done) { games.filter(editions::owns) }
                             Text("Installed · ${installed.size}", style = type.titleMedium)
                             installed.forEach { game ->
                                 Surface(shape = MaterialTheme.shapes.large, color = colors.surfaceVariant) {
                                     Column(Modifier.fillMaxWidth().padding(12.dp)) {
                                         Text(game.displayName(), style = type.titleMedium)
+                                        if (game.systemId == "psp") {
+                                            PspActions(
+                                                game, editions, busy, refresh, transfer?.first == game,
+                                                { value -> transfer = value?.let { game to it } },
+                                                { backupImage.launch(arrayOf("*/*")) },
+                                                { block ->
+                                                    operation("Changing PSP resources", true) {
+                                                        block()
+                                                        status = "PSP resource setting saved"
+                                                    }
+                                                },
+                                                {
+                                                    val row = database.gameDao().selectById(game.id)
+                                                    row?.fileUri == game.fileUri
+                                                },
+                                                { refresh++ },
+                                            )
+                                        }
                                         TextButton(onClick = { view(game) }, enabled = !busy) { Text("View Cartridge") }
                                         TextButton(enabled = !busy, onClick = {
                                             operation("Verifying", true) {
@@ -426,6 +542,7 @@ internal fun Cartpatch(
                                                 ) {
                                                     "Checksum changed. Repair this edition."
                                                 }
+                                                if (game.systemId == "psp")verifyPsp(file.parentFile!!)
                                                 status = "Verified · ${game.displayName()}"
                                             }
                                         }) { Text("Verify installation") }
@@ -440,8 +557,25 @@ internal fun Cartpatch(
                                                 operation("Removing edition", true) {
                                                     val dao = database.gameDao()
                                                     check(dao.selectById(game.id)?.fileUri == game.fileUri)
-                                                    dao.delete(listOf(game))
-                                                    check(editions.file(game).parentFile!!.deleteRecursively())
+                                                    if (game.systemId == "psp") {
+                                                        check(
+                                                            !StoragePolicy(context).protected(game),
+                                                        ) { "Unprotect this edition in Storage Manager first." }
+                                                        val dir = editions.file(game).parentFile!!
+                                                        check(
+                                                            dir.canonicalFile == dir &&
+                                                                dir.walkTopDown().all {
+                                                                    !Files.isSymbolicLink(it.toPath())
+                                                                },
+                                                        )
+                                                    }
+                                                    val receipt = File(editions.file(game).parentFile, "psp-receipt")
+                                                    if (game.systemId == "psp" && receipt.isFile) {
+                                                        editions.removePsp(game)
+                                                    } else {
+                                                        dao.delete(listOf(game))
+                                                        check(editions.file(game).parentFile!!.deleteRecursively())
+                                                    }
                                                     status = "Edition removed · Saves retained"
                                                 }
                                             }
@@ -455,6 +589,11 @@ internal fun Cartpatch(
                             }
                         }
                         1 -> {
+                            TextButton(
+                                enabled = !busy,
+                                onClick = { pspFiles.launch(arrayOf("*/*")) },
+                            ) { Text("PSP image or complete mod package") }
+                            TextButton(enabled = !busy, onClick = { pspTree.launch(null) }) { Text("PSP game folder") }
                             Text("From your library", style = type.titleLarge)
                             OutlinedTextField(
                                 query,
@@ -494,7 +633,17 @@ internal fun Cartpatch(
                         }
                         2 -> {
                             Text("Select modification", style = type.titleLarge)
-                            Text("Open a ZIP, 7z or a single Xdelta, IPS, UPS or BPS file. Only patch data is used.")
+                            if (system == "psp") {
+                                Text("Choose PSP patches, textures, saves or DLC together. ZIP and 7z supported.")
+                                TextButton(
+                                    enabled = !busy,
+                                    onClick = { pspTree.launch(null) },
+                                ) { Text("Choose PSP folder") }
+                            } else {
+                                Text(
+                                    "Open a ZIP, 7z or a single Xdelta, IPS, UPS or BPS file. Only patch data is used.",
+                                )
+                            }
                             if (choices.size > 1) Text("Choose an edition", style = type.titleMedium)
                             choices.forEach { item ->
                                 Surface(
@@ -525,6 +674,10 @@ internal fun Cartpatch(
                                     singleLine = true,
                                     label = { Text("Cartridge name") },
                                 )
+                                psp?.let {
+                                        plan ->
+                                    PspReview(plan, previous != null, selected.format != "PSP", !busy) { psp = it }
+                                }
                                 Text("${selected.format} · ${selected.entry ?: selected.label}")
                                 val ambiguous = original.detected == null && base == null && previous == null
                                 if (console == null || (ambiguous && systems(ext).size > 1)) {
@@ -538,6 +691,7 @@ internal fun Cartpatch(
                                 Text("$target · .$ext · Managed storage", style = type.titleMedium)
                                 Text(
                                     warning ?: when {
+                                        selected.format == "PSP" -> "Disc recognised. Check in game."
                                         selected.akaneia -> "Melee USA Rev 2 · CRC32 and SHA-1 verified"
                                         selected.remix != null -> "USA v1.0 verified · 8 MB Expansion Pak required"
                                         selected.sourceCrc != null -> "Source size and CRC32 verified."
@@ -574,18 +728,26 @@ internal fun Cartpatch(
                 } else {
                     if (step in 1..3) TextButton(onClick = { back() }) { Text("Back") }
                     val ready =
-                        step != 3 || (console != null && name.isNotBlank() && warning == null && need <= available)
+                        step != 3 ||
+                            (compatible && console != null && name.isNotBlank() && warning == null && need <= available)
                     Button(modifier = Modifier.weight(1f), enabled = ready, onClick = {
                         when (step) {
                             0 -> start(null)
                             1 -> pick.launch(arrayOf("*/*"))
-                            2 -> patch.launch(arrayOf("*/*"))
+                            2 -> if (system == "psp")pspFiles.launch(arrayOf("*/*")) else patch.launch(arrayOf("*/*"))
                             3 ->
                                 operation("Installing", true) {
+                                    if (psp != null) {
+                                        previous?.let {
+                                            check(
+                                                !StoragePolicy(context).protected(it),
+                                            ) { "Unprotect this edition in Storage Manager first." }
+                                        }
+                                    }
                                     result =
                                         editions.publish(
                                             source!!, delta!!, ext, system, name, base, previous, session,
-                                            { status = it }, checkNotNull(selected), checkNotNull(original),
+                                            { status = it }, checkNotNull(selected), checkNotNull(original), psp,
                                         )
                                     status = ""
                                     session.close()
@@ -598,7 +760,7 @@ internal fun Cartpatch(
                             listOf(
                                 "Create patched cartridge",
                                 "Choose base file",
-                                "Choose patch or package",
+                                if (system == "psp")"Choose PSP files or package" else "Choose patch or package",
                                 if (failed) {
                                     "Retry installation"
                                 } else if (previous == null) {
@@ -612,6 +774,87 @@ internal fun Cartpatch(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun PspActions(
+    game: Game,
+    editions: Editions,
+    busy: Boolean,
+    refresh: Int,
+    confirming: Boolean,
+    request: (Boolean?) -> Unit,
+    choose: () -> Unit,
+    change: (suspend () -> Unit) -> Unit,
+    isCurrent: suspend () -> Boolean,
+    changed: () -> Unit,
+) {
+    var offloaded by remember(game, refresh) { mutableStateOf(false) }
+    var manifest by remember(
+        game,
+        refresh,
+    ) { mutableStateOf<Pair<Boolean, String>?>(null) }
+    LaunchedEffect(game, refresh) {
+        manifest =
+            withContext(Dispatchers.IO) {
+                val dir = editions.file(game).parentFile!!
+                offloaded = File(dir, "psp-offloaded").isFile && !editions.file(game).exists()
+                val receipt = File(dir, "psp-receipt")
+                if (!receipt.isFile) {
+                    null
+                } else {
+                    !File(dir, "psp-disabled").exists() to
+                        receipt.useLines { lines ->
+                            lines.drop(3).map {
+                                it.substringAfter(" ").substringAfter(" ").substringBefore("/")
+                            }.groupingBy { it }.eachCount().entries.joinToString { "${it.key} · ${it.value}" }
+                        }
+                }
+            }
+    }
+    manifest?.let { (active, summary) ->
+        Text(summary.ifBlank { "PSP edition" })
+        if (confirming) {
+            Text(
+                if (offloaded) {
+                    "Restore the exact image you kept."
+                } else {
+                    "Offload for all players. Keep a separate identical image to restore. Saves and add-ons stay."
+                },
+            )
+            TextButton(enabled = !busy, onClick = {
+                choose()
+            }) {
+                Text(
+                    if (offloaded)"Select recovery image" else "Verify copy and offload",
+                )
+            }
+            TextButton(onClick = { request(null) }) { Text("Cancel") }
+        } else {
+            TextButton(enabled = !busy, onClick = {
+                request(offloaded)
+            }) {
+                Text(
+                    if (offloaded)"Restore PSP image" else "Offload PSP image…",
+                )
+            }
+        }
+        TextButton(enabled = !busy, onClick = {
+            change {
+                val dir = editions.file(game).parentFile!!
+                check(
+                    isCurrent() && File(dir, "psp-receipt").isFile,
+                )
+                val flag = File(dir, "psp-disabled")
+                check(if (active)flag.createNewFile() else flag.delete())
+                changed()
+            }
+        }) {
+            Text(
+                if (active)"Disable textures and DLC" else "Enable textures and DLC",
+            )
         }
     }
 }

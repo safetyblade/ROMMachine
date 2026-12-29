@@ -39,6 +39,7 @@ import com.swordfish.lemuroid.lib.library.db.entity.Game
 import com.swordfish.lemuroid.lib.migration.DesmumeMigrationHandler
 import com.swordfish.lemuroid.lib.saves.EmulatorMigrationBackup
 import com.swordfish.lemuroid.lib.saves.ProfileRuntimeSaves
+import com.swordfish.lemuroid.lib.saves.PspEdition
 import com.swordfish.lemuroid.lib.saves.SaveState
 import com.swordfish.lemuroid.lib.saves.SavesCoherencyEngine
 import com.swordfish.lemuroid.lib.saves.SavesManager
@@ -313,9 +314,18 @@ class GameLoader(
                         directoriesManager.getSavesDirectory()
                     }
 
-                val savesDirectory = Riivolution.saveDirectory(savesRoot, game)
-
-                if (systemCoreConfig.coreID == CoreID.PPSSPP_MODERN) {
+                val edition = PspEdition.installation(appContext, game)
+                val savesDirectory =
+                    if (edition != null) {
+                        require(
+                            systemCoreConfig.coreID == CoreID.PPSSPP_MODERN,
+                        ) { "Choose PPSSPP Modern for this independent edition." }
+                        PspEdition.stick(appContext, game, savesRoot)
+                    } else {
+                        Riivolution.saveDirectory(savesRoot, game)
+                    }
+                val textures = edition?.let { PspEdition.prepare(savesDirectory, savesRoot, it) }
+                if (edition == null && systemCoreConfig.coreID == CoreID.PPSSPP_MODERN) {
                     // The baseline has already been backed up above. Seed standard PSP
                     // savedata only; candidate progress and incompatible states stay isolated.
                     com.swordfish.lemuroid.lib.saves.PSPSavedataSeed.seedIfAbsent(
@@ -335,6 +345,7 @@ class GameLoader(
                             coreVariables,
                             systemDirectory,
                             savesDirectory,
+                            textures,
                         ),
                     ),
                 )
@@ -390,5 +401,6 @@ class GameLoader(
         val coreVariables: Array<CoreVariable>,
         val systemDirectory: File,
         val savesDirectory: File,
+        val pspTextures: Boolean? = null,
     )
 }

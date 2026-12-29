@@ -108,6 +108,7 @@ class GameViewModelRetroGameView(
         data object Ready : GameState
     }
 
+    private var pspTextureOption: CoreVariable? = null
     private var launchedGame: Game? = null
     private var reportSession: LibretroReportSession? = null
 
@@ -686,11 +687,16 @@ class GameViewModelRetroGameView(
                             } else {
                                 emptyList()
                             }
+                        pspTextureOption =
+                            gameData.pspTextures?.let {
+                                CoreVariable("ppsspp_texture_replacement", if (it)"enabled" else "disabled")
+                            }
                         val priorityKeys =
-                            (priorityOverrides + projectionOptions + shaderOptions).map { it.key }.toSet()
+                            (priorityOverrides + projectionOptions + shaderOptions + listOfNotNull(pspTextureOption))
+                                .map { it.key }.toSet()
                         val startupOverrides =
                             smartVisualStartup.filterNot { it.key in priorityKeys } +
-                                priorityOverrides + projectionOptions + shaderOptions
+                                priorityOverrides + projectionOptions + shaderOptions + listOfNotNull(pspTextureOption)
                         val launchData =
                             if (startupOverrides.isEmpty() && !changedProjection) {
                                 gameData
@@ -1310,7 +1316,13 @@ class GameViewModelRetroGameView(
         val desired =
             options.filterNot { it.key in keys || it.key == pointerOverride?.key } +
                 overrides.filterNot { it.key == pointerOverride?.key } + listOfNotNull(pointerOverride)
-        val refresh = CoreOptionRefresh.recoveryRefresh(system.id, desired)
+        val refresh =
+            CoreOptionRefresh.recoveryRefresh(
+                system.id,
+                desired.filterNot {
+                    it.key == pspTextureOption?.key
+                } + listOfNotNull(pspTextureOption),
+            )
         val live =
             if (systemCoreConfig.coreID == CoreID.DOLPHIN_MODERN) {
                 val projection =

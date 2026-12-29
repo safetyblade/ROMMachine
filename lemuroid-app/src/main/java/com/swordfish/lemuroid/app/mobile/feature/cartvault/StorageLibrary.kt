@@ -232,7 +232,13 @@ internal suspend fun storageLibrary(
         val access = if (origin == StorageOrigin.ARCHIVE) installationAccess(game, volumes) else null
         val dir = access?.directory
         val absent = dir != null && java.nio.file.Files.notExists(dir.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS)
-        val offline = absent && policy.offline(id)
+        val offloadedPsp =
+            origin == StorageOrigin.PATCH && game.systemId == "psp" &&
+                editions.file(game).let { image ->
+                    !image.exists() && File(image.parentFile, "psp-offloaded").isFile &&
+                        File(image.parentFile, "psp-receipt").isFile
+                }
+        val offline = offloadedPsp || (absent && policy.offline(id))
         val stats = receipts[id].orEmpty()
         val vita = VitaLaunchContract.titleId(game.systemId, game.fileUri)
         var proof = ""
@@ -279,9 +285,18 @@ internal suspend fun storageLibrary(
                                     when (uri.scheme) {
                                         "file", null -> {
                                             val file = File(requireNotNull(uri.path))
-                                            if (file.isFile && file.canRead()) {
+                                            val pspImage =
+                                                origin == StorageOrigin.PATCH &&
+                                                    game.systemId == "psp" && path == key(game.fileUri)
+                                            val offlineImage = offloadedPsp && pspImage
+                                            if ((file.isFile && file.canRead()) || offlineImage) {
                                                 stamps[path] = file.lastModified().toString()
                                                 length = file.length()
+                                                if (pspImage) {
+                                                    val extra = pspExtras(file)
+                                                    length = file.length() + extra.first
+                                                    proof = extra.second
+                                                }
                                                 MediaHealth.AVAILABLE
                                             } else {
                                                 MediaHealth.MISSING
@@ -351,6 +366,7 @@ internal suspend fun storageLibrary(
         val source = policy.source(id) ?: RetainedInstallers(policy).source(id)
         val recovery =
             when {
+                offloadedPsp -> "Open CARTPATCH to restore the matching PSP image."
                 state == MediaHealth.CONFLICT -> "Review cartridge ownership in Game Library before removal."
                 state == MediaHealth.DENIED -> "Restore permission to the original folder and refresh."
                 origin == StorageOrigin.RII && state !in setOf(MediaHealth.AVAILABLE, MediaHealth.UNKNOWN) ->
@@ -386,4 +402,19 @@ internal suspend fun storageLibrary(
             shared, location, recovery, absent && !offline, origin, state, evidence, saved == evidence,
         )
     }
+}
+
+private suspend fun pspExtras(image: File): Pair<Long, String> {
+    val owner = image.parentFile!!
+    val receipt = File(owner, "psp-receipt")
+    if (!receipt.isFile)return 0L to ""
+    val content = File(owner, "psp-content")
+    check(content.isDirectory && content.canonicalFile == content)
+    val extra =
+        content.walkTopDown().onFail { _, e -> throw e }.sumOf { part ->
+            currentCoroutineContext().ensureActive()
+            check(part.canonicalFile == part.absoluteFile)
+            if (part.isFile) part.length() else 0L
+        }
+    return (extra + receipt.length() + File(owner, "receipt").length()) to receipt.lastModified().toString()
 }

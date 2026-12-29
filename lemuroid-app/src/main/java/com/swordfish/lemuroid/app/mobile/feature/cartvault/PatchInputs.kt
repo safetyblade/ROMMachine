@@ -169,7 +169,10 @@ internal object PatchInputs {
         require(header.getInt(24) != 0x5d1c9ea3) { "Wii images are unsupported. Use Wii — Riivolution." }
         require(ext != "iso" || gc || iso) { "Expected an uncompressed ISO 9660 or GameCube disc image." }
         require(ext != "gcm" || gc) { "The GameCube header is missing. Use an uncompressed disc." }
-        require(header.getInt(0) !in listOf(0x504b0304, 0x377abcaf, 0x4349534f, 0x01c00bb1, 0x52565a01, 0x57424653)) {
+        require(
+            (ext == "cso" && header.getInt(0) == 0x4349534f) ||
+                header.getInt(0) !in listOf(0x504b0304, 0x377abcaf, 0x4349534f, 0x01c00bb1, 0x52565a01, 0x57424653),
+        ) {
             "Extract or convert the original to an uncompressed single game file first."
         }
         val n64 = header.getInt(0) == 0x80371240.toInt()
@@ -255,7 +258,9 @@ internal object PatchInputs {
                 ) { "ZIP contains an unsafe or duplicate path." }
                 if (e.isDirectory) continue
                 if (path.substringAfterLast('.', "").lowercase() in
-                    setOf("exe", "bat", "cmd", "sh", "com", "dll", "app", "ps1", "js", "py")
+                    setOf(
+                        "exe", "bat", "cmd", "sh", "com", "dll", "app", "ps1", "js", "py",
+                    )
                 ) {
                     continue
                 }
@@ -298,7 +303,7 @@ internal object PatchInputs {
         return results.sortedBy { it.label.contains("PAL60", true) }
     }
 
-    private val signatures =
+    internal val signatures =
         mapOf(
             0xd6c3c400.toInt() to "Xdelta",
             0x50415443 to "IPS",
@@ -306,7 +311,7 @@ internal object PatchInputs {
             0x55505331 to "UPS",
         )
 
-    private fun inspect(
+    internal fun inspect(
         file: File,
         label: String,
         path: String?,

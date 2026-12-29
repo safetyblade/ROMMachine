@@ -43,11 +43,13 @@ private val formats =
         "wsc",
         "gcm",
         "iso",
+        "cso",
     )
 
 internal fun systems(ext: String) =
     GameSystem.all().filter {
-        ext in formats && ext in it.supportedExtensions && NativeGameSystems.active(it.id.dbname) &&
+        ext in formats && (ext != "cso" || it.id.dbname == "psp") &&
+            ext in it.supportedExtensions && NativeGameSystems.active(it.id.dbname) &&
             (ext != "iso" || it.id.dbname in setOf("gc", "ps2", "psp", "psx", "scd"))
     }
 
@@ -159,6 +161,22 @@ internal class Editions(context: Context, val db: RetrogradeDatabase) {
                 check(dir.deleteRecursively())
                 continue
             }
+            if (dir.name.endsWith(".removing")) {
+                val key = dir.name.removeSuffix(".removing")
+                if (runCatching { UUID.fromString(key).toString() }.getOrNull() != key ||
+                    !File(dir, "psp-receipt").isFile
+                ) {
+                    continue
+                }
+                val prior = dao.selectByCartridgeId(key)
+                if (prior == null) {
+                    check(dir.deleteRecursively())
+                } else {
+                    val original = file(prior).parentFile!!
+                    check(!original.exists() && dir.renameTo(original))
+                }
+                continue
+            }
             val id = dir.name.removeSuffix(".old")
             if (runCatching { UUID.fromString(id).toString() }.getOrNull() != id) continue
             val row = dao.selectByCartridgeId(id)
@@ -174,6 +192,24 @@ internal class Editions(context: Context, val db: RetrogradeDatabase) {
         }
     }
 
+    suspend fun removePsp(game: Game) {
+        val dir = file(game).parentFile!!
+        check(game.systemId == "psp" && File(dir, "psp-receipt").isFile)
+        val pending = File(root, game.cartridgeId + ".removing")
+        check(!pending.exists() && dir.renameTo(pending))
+        try {
+            db.withTransaction {
+                check(dao.selectByCartridgeId(game.cartridgeId)?.fileUri == game.fileUri)
+                dao.delete(listOf(game))
+                check(dao.selectByCartridgeId(game.cartridgeId) == null)
+            }
+        } catch (e: Throwable) {
+            if (!dir.exists())pending.renameTo(dir)
+            throw e
+        }
+        check(pending.deleteRecursively()) { "Edition removed. Open CARTPATCH again to finish cleanup." }
+    }
+
     suspend fun publish(
         source: Uri,
         delta: Uri,
@@ -186,10 +222,11 @@ internal class Editions(context: Context, val db: RetrogradeDatabase) {
         report: (String) -> Unit,
         selected: PatchChoice,
         original: PatchBase,
+        psp: PspPlan? = null,
     ): Game {
         report("Checking cartridge settings")
         require(title.isNotBlank() && systems(ext).any { it.id.dbname == system }) { "Check the title and console." }
-        require(source != delta) { "Choose a separate patch file." }
+        require(source != delta || psp?.image != null) { "Choose a separate patch file." }
         if (base != null) {
             val current = dao.selectByCartridgeId(base.cartridgeId)
             check(current?.fileUri == source.toString() && current.systemId == system && patchable(current)) {
@@ -229,6 +266,9 @@ internal class Editions(context: Context, val db: RetrogradeDatabase) {
                 val actual = file.inputStream().use { it.digestTo(null) { n -> tick(stage, n) } }
                 check(actual == hash) { missing }
             }
+            val resources = selected.format == "PSP"
+            require(psp == null || (system == "psp" && selected in psp.patches))
+            require(!resources || psp != null)
             val ups = selected.format == "UPS"
             if (ups) {
                 check(input.length() == original.size && patch.length() == selected.bytes) {
@@ -237,10 +277,10 @@ internal class Editions(context: Context, val db: RetrogradeDatabase) {
             } else {
                 verify(input, original.name, original.size, original.sha256)
             }
-            checkRaw(input)
-            if (!ups) verify(patch, selected.label, selected.bytes, selected.hash)
+            if (!resources || ext != "cso") checkRaw(input)
+            if (!ups && !resources) verify(patch, selected.label, selected.bytes, selected.hash)
             val src = original.sha256
-            val diff = selected.hash
+            val diff = psp?.fingerprint(selected.hash) ?: selected.hash
             report("Matching ${selected.label} to ${original.name}")
             val problem = selected.mismatch(original)
             require(problem == null) { problem.orEmpty() }
@@ -264,6 +304,11 @@ internal class Editions(context: Context, val db: RetrogradeDatabase) {
                     lastIndexedAt = System.currentTimeMillis(),
                     cartridgeId = id,
                 )
+            if (previous != null && File(live, "psp-receipt").exists()) {
+                require(psp != null) {
+                    "Select a complete PSP modification to update this edition."
+                }
+            }
             check(file(game).name == name && game.systemId == system) { "Choose the original console and file type" }
             check(dao.selectByCartridgeId(id)?.id == previous?.id) { "Edition already installed or changed" }
             check(
@@ -278,8 +323,18 @@ internal class Editions(context: Context, val db: RetrogradeDatabase) {
             val out = File(work, name)
             report("Applying ${selected.label}")
             val upsDigest =
-                if (ups) {
-                    UpsDecoder.decode(input, patch, out, 8L shl 30, src, diff, ::tick)
+                if (resources) {
+                    // The snapshot is app-owned and immutable. Never link the user's original.
+                    if (runCatching { android.system.Os.link(input.path, out.path) }.isFailure) {
+                        input.inputStream().use {
+                            require(
+                                it.digestTo(out) { n -> tick("Copying PSP game", n) } == src,
+                            )
+                        }
+                    }
+                    null
+                } else if (ups) {
+                    UpsDecoder.decode(input, patch, out, 8L shl 30, src, selected.hash, ::tick)
                 } else {
                     PatchDecoder().decode(input, patch, out) { offset ->
                         tick("Applying ${selected.label}", offset)
@@ -288,7 +343,7 @@ internal class Editions(context: Context, val db: RetrogradeDatabase) {
                     null
                 }
             report("Verifying output")
-            checkRaw(out)
+            if (!resources || ext != "cso") checkRaw(out)
             require(selected.format == "IPS" || out.length() == selected.target) { "Incomplete output image." }
             java.io.RandomAccessFile(out, "r").use { f ->
                 if (system == "gc") {
@@ -316,7 +371,20 @@ internal class Editions(context: Context, val db: RetrogradeDatabase) {
             }
             val digest =
                 upsDigest ?: out.inputStream().use { it.digestTo(null) { n -> tick("Verifying output", n) } }
-            require(digest != src) { "Patch made no changes" }
+            require(resources || digest != src) { "Patch made no changes" }
+            if (psp != null) {
+                val actual = PspDisc.read(out)
+                if (previous != null) {
+                    val old = File(live, "psp-receipt")
+                    require(
+                        old.isFile && old.useLines {
+                            it.drop(1).firstOrNull()
+                        } == actual.id,
+                    ) { "Different PSP identity. Install a separate edition to protect existing progress." }
+                }
+                psp.deploy(work, actual, ::tick)
+                if (File(live, "psp-disabled").exists()) check(File(work, "psp-disabled").createNewFile())
+            }
             report("Writing cartridge receipt · $title")
             File(work, "receipt").writeText(listOf(system, src, diff, digest).joinToString("\n"))
             if (previous == null) File(work, "registering").writeText(id)

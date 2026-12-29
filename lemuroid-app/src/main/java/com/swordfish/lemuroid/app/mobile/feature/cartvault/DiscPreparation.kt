@@ -37,7 +37,7 @@ internal object DiscPreparation {
                 0x52565a01 -> "RVZ"
                 else -> null
             }
-        if (format == null) {
+        if (format == null || (format == "CISO" && name.endsWith(".cso", true))) {
             return file.outputStream().buffered().use { PatchInputs.base(name, input, it, tick = tick) }
         }
         val folder = file.parentFile!!

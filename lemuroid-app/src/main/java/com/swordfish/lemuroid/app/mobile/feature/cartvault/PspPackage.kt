@@ -1,0 +1,350 @@
+package com.swordfish.lemuroid.app.mobile.feature.cartvault
+
+import com.swordfish.lemuroid.lib.storage.local.ArchiveReader
+import com.swordfish.lemuroid.lib.storage.ps3.Ps3Metadata
+import java.io.File
+import java.io.InputStream
+import java.io.RandomAccessFile
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.security.MessageDigest
+import java.text.Normalizer
+import java.util.zip.CRC32
+import java.util.zip.CheckedInputStream
+import java.util.zip.ZipFile
+
+internal data class PspPart(val path: String, val file: File, val hash: String, val bytes: Long)
+
+internal data class PspPlan(
+    val disc: PspDisc,
+    val parts: List<PspPart>,
+    val patches: List<PatchChoice>,
+    val image: PspPart?,
+    val ignored: Int,
+    val includeSave: Boolean = false,
+    val copyGroup: String = "",
+    val enabled: Set<String> = parts.map { it.path.substringBefore('/') + "/" + it.path.split('/')[1] }.toSet(),
+) {
+    val groups get() = parts.groupBy { it.path.split('/').take(2).joinToString("/") }
+    val resources get() =
+        groups.filterKeys {
+            it in enabled && (includeSave || !it.startsWith("SAVEDATA/"))
+        }.values.flatten()
+    val bytes get() = resources.sumOf { it.bytes }
+    val mismatch get() = enabled.filter { it.startsWith("TEXTURES/") && it.substringAfter('/') != disc.id }
+
+    fun fingerprint(patch: String): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        digest.update("PSP-1\n$patch\n".toByteArray())
+        resources.sortedBy { it.path }.forEach { digest.update("${it.hash} ${it.path}\n".toByteArray()) }
+        return digest.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    fun deploy(
+        work: File,
+        actual: PspDisc,
+        tick: (String, Long) -> Unit,
+    ) {
+        val standard = Regex("[A-Z]{4}[0-9]{5}")
+        require(
+            copyGroup.isEmpty() ||
+                (copyGroup.matches(Regex("[A-Za-z0-9][A-Za-z0-9_-]{0,63}")) && copyGroup.startsWith(actual.id)),
+        ) {
+            "Choose an existing save group for ${actual.id}."
+        }
+        require(
+            resources.isNotEmpty() || image != null ||
+                patches.any {
+                    it.format != "PSP"
+                },
+        ) { "Select game resources or a save to install." }
+        for (group in enabled) {
+            val id = group.substringAfter('/')
+            if (group.startsWith("TEXTURES/")) {
+                require(id == actual.id) {
+                    "Select a base with disc ID $id or deselect this texture pack."
+                }
+            }
+            if (group.startsWith("SAVEDATA/") && !includeSave) continue
+            if (standard.matches(actual.id) && standard.matches(id.take(9))) {
+                require(id.startsWith(actual.id)) {
+                    "Different regional content: $id. Select the matching variant."
+                }
+            }
+        }
+        val root = File(work, "psp-content/PSP")
+        check(root.mkdirs())
+        var total = 0L
+        val receipt = mutableListOf("PSP-1", actual.id, copyGroup)
+        for (part in resources) {
+            val dest = File(root, part.path)
+            check(dest.canonicalFile == dest.absoluteFile && !dest.exists())
+            check(dest.parentFile!!.isDirectory || dest.parentFile!!.mkdirs())
+            check(
+                part.file.length() == part.bytes && part.file.inputStream().use {
+                    it.digestTo(dest) { n -> tick("Installing PSP components", total + n) }
+                } == part.hash,
+            )
+            check(
+                dest.inputStream().use { it.digestTo(null) { n -> tick("Verifying", total + n) } } == part.hash,
+            )
+            total += part.bytes
+            receipt += "${part.hash} ${part.bytes} ${part.path}"
+        }
+        File(work, "psp-receipt").writeText(receipt.joinToString("\n") + "\n")
+    }
+}
+
+/** Never unpack archive paths directly. Each staged entry has an opaque local name. */
+internal class PspPackage(private val root: File, private val tick: (String, Long) -> Unit) {
+    private val parts = linkedMapOf<String, PspPart>()
+    private val patches = mutableListOf<PatchChoice>()
+    private var image: PspPart? = null
+    private var ignored = 0
+    private var count = 0
+    private var total = 0L
+    private val images = setOf("png", "ktx2", "dds", "zim", "jpg", "webp", "basis")
+    private val excluded =
+        setOf(
+            "exe", "cmd", "bat", "sh", "dll", "prx", "elf", "pbp", "ps1",
+            "py", "js", "so", "apk", "iso", "cso", "ppst", "vbs", "lnk", "com", "zip", "rar", "7z",
+        )
+
+    private fun path(name: String): List<String> {
+        val nodes = name.removeSuffix("/").split('/')
+        require(
+            name.length in 1..768 && nodes.size <= 32 &&
+                nodes.all {
+                    it.isNotBlank() && it != "." && it != ".." && it.length <= 240 &&
+                        it.none {
+                                c ->
+                            c.isISOControl() || c in "\\:"
+                        }
+                },
+        ) { "Unsafe PSP component path" }
+        return nodes
+    }
+
+    private fun key(value: String) = Normalizer.normalize(value, Normalizer.Form.NFC).lowercase()
+
+    private fun stage(
+        name: String,
+        input: InputStream,
+        size: Long? = null,
+        crc: Long? = null,
+        depth: Int = 0,
+    ) {
+        val nodes = path(name)
+        require(++count <= 50000) { "More than 50,000 files in this installation." }
+        tick("Inspecting PSP files", total)
+        val stream = input.buffered()
+        stream.mark(8)
+        if (stream.read() < 0) {
+            require(size == null || size == 0L)
+            ignored++
+            return
+        }
+        stream.reset()
+        val file = File(root, "part-$count")
+        val checked = CheckedInputStream(stream, CRC32())
+        require(file.parentFile!!.usableSpace > 70 * MB) { "Insufficient staging space." }
+        val hash =
+            checked.digestTo(file) { n ->
+                require(total + n <= (12L shl 30) && (size == null || n <= size)) { "PSP staging limit exceeded." }
+                if (n % MB < 131072) tick("Inspecting PSP files", total + n)
+            }
+        total += file.length()
+        require(size == null || (size == file.length() && checked.checksum.value == crc)) { "Damaged ZIP entry" }
+        val part = PspPart(name, file, hash, file.length())
+        val ext = nodes.last().substringAfterLast('.', "").lowercase()
+        val magic = if (part.bytes < 4) 0 else RandomAccessFile(file, "r").use { it.readInt() }
+        val index = nodes.indexOfFirst { it.uppercase() in setOf("TEXTURES", "GAME", "SAVEDATA") }
+        when {
+            nodes.any { it.equals("PSP_GAME", true) } -> {
+                val dest = (listOf("DISC", "root") + nodes.dropWhile { !it.equals("PSP_GAME", true) }).joinToString("/")
+                require(parts.put(key(dest), part.copy(path = dest)) == null) { "Duplicate disc path" }
+            }
+            magic == 0x52617221 -> error("RAR is unsupported. Select the extracted folder or ZIP.")
+            magic == 0x504b0304 || magic == 0x377abcaf -> {
+                require(
+                    depth == 0 || (
+                        depth == 1 && nodes.last().equals("textures.zip", true) &&
+                            (index < 0 || nodes[index].equals("TEXTURES", true))
+                    ),
+                ) {
+                    "Select nested archives separately."
+                }
+                val packed =
+                    if (magic == 0x377abcaf) {
+                        val zip = File(root, "archive-$count.zip")
+                        ArchiveReader.stageSevenZip(
+                            file,
+                            zip,
+                            minOf(file.usableSpace - 70 * MB, (12L shl 30) - total),
+                        ) {
+                            tick("Opening 7z", it)
+                        }
+                        check(file.delete())
+                        zip
+                    } else {
+                        file
+                    }
+                val prefix = if (depth == 1 && index >= 0) nodes.dropLast(1).joinToString("/") + "/" else ""
+                checkZip(packed)
+                ZipFile(packed).use { zip ->
+                    val names = mutableSetOf<String>()
+                    for (e in zip.entries().asSequence()) {
+                        path(e.name)
+                        require(names.add(key(e.name.removeSuffix("/")))) { "Duplicate archive path" }
+                        if (e.isDirectory) continue
+                        require(
+                            e.size in 0..(4L shl 30) && e.size <= root.usableSpace - 70 * MB,
+                        ) { "Oversized entry or insufficient storage" }
+                        zip.getInputStream(e).use { stage(prefix + e.name, it, e.size, e.crc, depth + 1) }
+                    }
+                }
+                check(packed.delete())
+            }
+            index < 0 && magic in PatchInputs.signatures -> {
+                require(patches.size < 64)
+                patches += PatchInputs.inspect(file, nodes.last(), name, hash, 0L)
+                check(!File(root, hash).exists() && file.renameTo(File(root, hash)))
+            }
+            index < 0 && ext in setOf("iso", "cso") -> {
+                require(image == null) { "Choose a single PSP image." }
+                image = part
+            }
+            else -> {
+                val relative =
+                    when {
+                        index >= 0 && index + 2 < nodes.size -> listOf(nodes[index].uppercase()) + nodes.drop(index + 1)
+                        nodes.last().equals("textures.ini", true) || ext in images ->
+                            listOf("TEXTURES", "@disc") + nodes
+                        else -> emptyList()
+                    }
+                if (relative.isEmpty() || ext in excluded || magic in setOf(0x7f454c46, 0x00504250, 0x7e505350) ||
+                    (
+                        relative.firstOrNull() == "TEXTURES" &&
+                            ext !in setOf("png", "ktx2", "dds", "zim", "jpg", "webp", "basis", "ini")
+                    ) ||
+                    nodes.any { it == "__MACOSX" || it.startsWith(".") } || nodes.last().equals("readme.txt", true)
+                ) {
+                    check(file.delete())
+                    ignored++
+                    return
+                }
+                if (relative.first() == "TEXTURES" && ext == "ini") {
+                    require(file.length() <= 16 * MB) { "Texture configuration too large" }
+                    file.useLines { lines ->
+                        lines.forEach { line ->
+                            val value = line.substringAfter('=', "").trim().replace('\\', '/')
+                            require(
+                                !value.startsWith("/") && ':' !in value && ".." !in value.split('/'),
+                            ) { "Unsafe external texture reference" }
+                        }
+                    }
+                }
+                val dest = relative.joinToString("/")
+                require(parts.put(key(dest), part.copy(path = dest)) == null) { "Conflicting PSP component $dest" }
+            }
+        }
+    }
+
+    fun add(
+        name: String,
+        input: InputStream,
+    ) = stage(name, input)
+
+    fun finish(base: File?): PspPlan {
+        val extracted = parts.values.filter { it.path.startsWith("DISC/") }
+        if (extracted.isNotEmpty()) {
+            require(image == null)
+            image = buildPspImage(root, extracted, tick)
+        }
+        val source = requireNotNull(image?.file ?: base) { "Select the compatible PSP game first." }
+        val disc = PspDisc.read(source)
+        val prefix =
+            parts.values.singleOrNull {
+                it.path.startsWith("TEXTURES/@disc/") && it.path.endsWith("/textures.ini", true)
+            }?.path?.substringBeforeLast('/')?.plus("/")
+        val resolved =
+            parts.values.filterNot { it.path.startsWith("DISC/") }.map {
+                if (it.path.startsWith(
+                        "TEXTURES/@disc/",
+                    )
+                ) {
+                    it.copy(
+                        path =
+                            "TEXTURES/${disc.id}/" +
+                                it.path.removePrefix(prefix ?: "TEXTURES/@disc/").removePrefix("TEXTURES/@disc/"),
+                    )
+                } else {
+                    it
+                }
+            }
+        require(resolved.map { key(it.path) }.distinct().size == resolved.size) { "Conflicting texture destinations" }
+        val plan = PspPlan(disc, resolved, patches, image, ignored)
+        for ((group, files) in plan.groups) {
+            if (group.startsWith("TEXTURES/")) {
+                require(
+                    files.any {
+                        it.file.length() > 0 &&
+                            it.path.substringAfterLast('.').lowercase() in (images + "ini")
+                    },
+                ) { "No texture resources found in $group." }
+            }
+            if (group.startsWith("SAVEDATA/")) {
+                val id = group.substringAfter('/')
+                require(id.matches(Regex("[A-Za-z0-9][A-Za-z0-9_-]{0,63}")))
+                val sfo = files.singleOrNull { it.path == "$group/PARAM.SFO" }?.file
+                require(
+                    sfo != null && sfo.length() in 20..1048576 && files.size in 2..4096 && files.sumOf {
+                        it.bytes
+                    } <= 512 * MB,
+                ) { "Select the complete native save folder for $id." }
+                val fields = Ps3Metadata.fields(sfo.readBytes())
+                require(fields != null && fields["SAVEDATA_DIRECTORY"] == id && fields["CATEGORY"] == "MS") {
+                    "Invalid or mismatched native save $id"
+                }
+            }
+        }
+        require(resolved.isNotEmpty() || patches.isNotEmpty() || image != null) {
+            "No supported PSP content. Include PSP/TEXTURES, SAVEDATA or GAME folders."
+        }
+        return plan
+    }
+
+    // ZipFile does not expose Unix file types. Check the central directory before extraction.
+    private fun checkZip(file: File) =
+        RandomAccessFile(file, "r").use { f ->
+            fun read(n: Int) = ByteBuffer.wrap(ByteArray(n).also(f::readFully)).order(ByteOrder.LITTLE_ENDIAN)
+            val tail = minOf(f.length(), 65557L).toInt()
+            f.seek(f.length() - tail)
+            val b = read(tail)
+            val end =
+                (tail - 22 downTo 0).firstOrNull {
+                    b.getInt(it) == 0x06054b50 && it + 22 + (b.getShort(it + 20).toInt() and 65535) == tail
+                }
+            require(end != null && b.getInt(end + 4) == 0 && b.getShort(end + 8) == b.getShort(end + 10)) {
+                "Split or incomplete ZIP"
+            }
+            val entries = b.getShort(end + 10).toInt() and 65535
+            val offset = b.getInt(end + 16).toLong() and 0xffffffffL
+            require(
+                entries in 1..50000 &&
+                    offset + (b.getInt(end + 12).toLong() and 0xffffffffL) == f.length() - tail + end,
+            ) {
+                "Unsupported ZIP64 or invalid directory"
+            }
+            f.seek(offset)
+            repeat(entries) {
+                val header = read(46)
+                val mode = header.getInt(38) ushr 28
+                require(header.int == 0x02014b50 && header.getShort(8).toInt() and 1 == 0 && mode in setOf(0, 4, 8)) {
+                    "Encrypted or linked ZIP entry"
+                }
+                f.seek(f.filePointer + listOf(28, 30, 32).sumOf { header.getShort(it).toInt() and 65535 })
+            }
+            require(f.filePointer == f.length() - tail + end)
+        }
+}

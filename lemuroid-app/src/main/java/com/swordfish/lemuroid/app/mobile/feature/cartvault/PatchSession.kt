@@ -55,12 +55,29 @@ internal class PatchSession(
                         tick(size)
                     }
                 }
-            validate(result)
+            val disc =
+                if (result.detected == null && File(name).extension.lowercase() in setOf("iso", "cso")) {
+                    runCatching { PspDisc.read(file) }.getOrNull()
+                } else {
+                    null
+                }
+            require(!name.endsWith(".cso", true) || disc != null) { "Choose a complete PSP CSO image." }
+            val identified =
+                if (disc != null) {
+                    result.copy(
+                        detected = "psp",
+                        discId = disc.id,
+                        revision = listOfNotNull(disc.id, disc.version).joinToString(" · "),
+                    )
+                } else {
+                    result
+                }
+            validate(identified)
             discard(original?.parentFile)
             original = file
-            reviewed = result
+            reviewed = identified
             source = uri
-            return result
+            return identified
         } finally {
             if (original != file) discard(dir)
         }
@@ -87,6 +104,64 @@ internal class PatchSession(
             return list
         } finally {
             if (packageDir != dir) discard(dir)
+        }
+    }
+
+    fun stagePsp(
+        uri: Uri,
+        items: Sequence<Pair<String, Uri>>,
+        useCurrent: Boolean,
+        tick: (String, Long) -> Unit,
+    ): Pair<PspPlan, PatchBase> {
+        val dir = fresh()
+        try {
+            val contents = PspPackage(dir, tick)
+            for ((name, item) in items) open(item).use { contents.add(name, it) }
+            val plan = contents.finish(if (useCurrent) original else null)
+            val base =
+                plan.image?.let { image ->
+                    image.file.inputStream().use {
+                            input ->
+                        PatchInputs.base(image.path, input) { tick("Reading PSP image", it) }
+                    }
+                        .copy(detected = "psp", discId = plan.disc.id, revision = plan.disc.version)
+                } ?: checkNotNull(reviewed)
+            require(!base.name.endsWith(".cso", true) || plan.patches.isEmpty()) {
+                "Binary patches need an uncompressed ISO. CSO supports resources only."
+            }
+            val list =
+                plan.patches.ifEmpty {
+                    listOf(
+                        PatchChoice(
+                            null,
+                            "PSP modification",
+                            "PSP",
+                            plan.fingerprint("resources"),
+                            plan.bytes,
+                            0,
+                            base.size,
+                        ),
+                    )
+                }
+            if (plan.image != null) {
+                val holder = fresh()
+                val image = File(holder, "original")
+                if (!plan.image.file.renameTo(image)) {
+                    discard(holder)
+                    error("Cannot stage image")
+                }
+                discard(original?.parentFile)
+                original = image
+                reviewed = base
+                source = uri
+            }
+            discard(packageDir)
+            packageDir = dir
+            entries = list
+            modification = uri
+            return plan.copy(patches = list) to base
+        } finally {
+            if (packageDir != dir)discard(dir)
         }
     }
 

@@ -1,0 +1,138 @@
+package com.swordfish.lemuroid.lib.saves
+
+import android.content.Context
+import android.net.Uri
+import com.swordfish.lemuroid.lib.library.db.entity.Game
+import com.swordfish.lemuroid.lib.saves.safesave.PspSavedataAdapter
+import com.swordfish.lemuroid.lib.saves.safesave.SafeSaveStore
+import java.io.File
+import java.nio.file.Files
+import java.util.UUID
+
+/** Only CARTPATCH's private, receipt-bound PSP editions use this Memory Stick.
+ * The two constant links contain no progress and are never taken from user input.
+ */
+object PspEdition {
+    fun installation(
+        context: Context,
+        game: Game,
+    ): File? {
+        if (game.systemId != "psp" || !game.fileName.startsWith("edition-")) return null
+        val id = game.cartridgeId
+        if (runCatching { UUID.fromString(id).toString() == id }.getOrDefault(false).not()) return null
+        val dir = File(context.noBackupFilesDir.canonicalFile, "cartpatch/$id")
+        val image = File(dir, game.fileName)
+        if (game.fileName !in listOf("edition-$id.iso", "edition-$id.cso") || Uri.parse(game.fileUri).path?.let {
+                File(it).canonicalFile
+            } != image
+        ) {
+            return null
+        }
+        val receipt = File(dir, "psp-receipt")
+        if (!receipt.exists() && !File(dir, "psp-content").exists()) return null
+        check(image.isFile || !File(dir, "psp-offloaded").exists()) { "Restore this PSP image in CARTPATCH." }
+        check(receipt.isFile && receipt.canonicalFile == receipt && dir.canonicalFile == dir) {
+            "Repair this PSP edition in CARTPATCH."
+        }
+        return dir
+    }
+
+    fun stick(
+        context: Context,
+        game: Game,
+        ownerRoot: File,
+    ): File {
+        val scope = UUID.nameUUIDFromBytes(ownerRoot.canonicalPath.toByteArray())
+        val root = File(context.filesDir.canonicalFile, "cartpatch-sticks/${game.cartridgeId}/$scope")
+        check(root.canonicalFile == root)
+        return root
+    }
+
+    fun prepare(
+        root: File,
+        owner: File,
+        installation: File,
+    ): Boolean {
+        val plan =
+            File(installation, "psp-receipt").bufferedReader().use {
+                require(it.readLine() == "PSP-1")
+                require(!it.readLine().isNullOrBlank())
+                checkNotNull(it.readLine())
+            }
+        val content = File(installation, "psp-content")
+        check(content.isDirectory && content.canonicalFile == content)
+        val psp = File(root, "PSP")
+        check(psp.canonicalFile == psp && (psp.isDirectory || psp.mkdirs()))
+        val enabled = !File(installation, "psp-disabled").exists()
+        for (kind in listOf("TEXTURES", "GAME")) {
+            val target = File(content, "PSP/$kind")
+            val link = File(psp, kind)
+            if (Files.isSymbolicLink(link.toPath())) {
+                check(Files.readSymbolicLink(link.toPath()) == target.toPath())
+                if (!enabled || !target.exists()) Files.delete(link.toPath())
+            }
+            if (enabled && target.isDirectory) {
+                require(target.canonicalFile == target)
+                if (!Files.isSymbolicLink(link.toPath())) {
+                    if (link.isDirectory && link.list()?.isEmpty() == true) check(link.delete())
+                    check(
+                        !link.exists(),
+                    ) { "Unexpected local $kind content. Keep the existing files and review the edition." }
+                    Files.createSymbolicLink(link.toPath(), target.toPath())
+                }
+            }
+        }
+        val marker = File(root, "initial-progress")
+        if (!marker.exists()) {
+            val seed = File(content, "PSP/SAVEDATA")
+            val names =
+                if (plan.isNotBlank()) {
+                    listOf(plan)
+                } else if (seed.isDirectory) {
+                    requireNotNull(seed.list()).toList()
+                } else {
+                    emptyList()
+                }
+            seedProgress(if (plan.isNotBlank())owner else content, root, names)
+            check(marker.createNewFile())
+        }
+        return enabled && File(content, "PSP/TEXTURES").isDirectory
+    }
+
+    /** Only seed an empty edition. Never merge with live groups, including after a failed launch. */
+    fun seedProgress(
+        source: File,
+        stick: File,
+        names: List<String>,
+    ) {
+        val live = PspSavedataAdapter.savedataRoot(stick)
+        if (names.isEmpty() || live.exists())return
+        val temp = File(stick, "initial-staging")
+        require(temp.canonicalFile == temp)
+        if (temp.exists())check(temp.deleteRecursively())
+        check(temp.mkdirs())
+        for (name in names) {
+            val group = PspSavedataAdapter.discover(source, name)
+            val metadata = File(group.directory, "PARAM.SFO")
+            require(
+                group.totalBytes <= 512L * 1024 * 1024 && group.files.size <= 4096 && metadata.length() in 20..1048576,
+            )
+            val fields = com.swordfish.lemuroid.lib.storage.ps3.Ps3Metadata.fields(metadata.readBytes())
+            require(fields?.get("SAVEDATA_DIRECTORY") == name && fields["CATEGORY"] == "MS") {
+                "Incompatible native PSP save group."
+            }
+            val dest = PspSavedataAdapter.destination(temp, name)
+            if (dest.exists()) check(dest.deleteRecursively())
+            for (file in group.files) {
+                val copy = File(dest, PspSavedataAdapter.relativePath(group.directory, file))
+                require(copy.canonicalFile == copy && stick.usableSpace > file.length() + 67108864L)
+                file.copyTo(copy, overwrite = false)
+                check(SafeSaveStore.sha256(copy) == SafeSaveStore.sha256(file))
+                copy.setLastModified(file.lastModified())
+            }
+        }
+        val stage = PspSavedataAdapter.savedataRoot(temp)
+        check(stage.list()?.toSet() == names.toSet())
+        check(!live.exists() && stage.renameTo(live)) { "Could not activate the PSP save. Progress retained." }
+    }
+}

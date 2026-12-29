@@ -1,0 +1,123 @@
+package com.swordfish.lemuroid.app.mobile.feature.cartvault
+
+import android.content.ContentResolver
+import android.net.Uri
+import android.provider.DocumentsContract
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+
+internal fun pspFolder(
+    resolver: ContentResolver,
+    tree: Uri,
+    tick: () -> Unit,
+) = sequence<Pair<String, Uri>> {
+    val seen = mutableSetOf<String>()
+    val root = DocumentsContract.getTreeDocumentId(tree)
+    val doc = DocumentsContract.buildDocumentUriUsingTree(tree, root)
+    val name =
+        resolver.query(doc, arrayOf("_display_name"), null, null, null)?.use {
+            if (it.moveToFirst())it.getString(0) else null
+        }
+    val queue = ArrayDeque<Pair<String, String>>()
+    val parentName = root.substringAfter(':').substringBeforeLast('/', "").substringAfterLast('/').uppercase()
+    val prefix =
+        when {
+            name != null && name.uppercase() in setOf("PSP", "TEXTURES", "SAVEDATA", "PSP_GAME", "GAME") -> "$name/"
+            tree.authority == "com.android.externalstorage.documents" &&
+                root.substringAfterLast('/') == name &&
+                parentName in setOf("TEXTURES", "SAVEDATA", "GAME") -> "$parentName/$name/"
+            else -> ""
+        }
+    queue.add(root to prefix)
+    while (queue.isNotEmpty()) {
+        val (id, parent) = queue.removeFirst()
+        val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, id)
+        requireNotNull(
+            resolver.query(children, arrayOf("document_id", "_display_name", "mime_type"), null, null, null),
+        ).use {
+                cursor ->
+            while (cursor.moveToNext()) {
+                tick()
+                val child = cursor.getString(0)
+                val label = cursor.getString(1)
+                require(
+                    seen.add(child) && seen.size <= 50000 && label.isNotBlank() &&
+                        label !in listOf(".", "..") && '/' !in label && parent.length <= 768,
+                )
+                if (cursor.getString(2) == DocumentsContract.Document.MIME_TYPE_DIR) {
+                    queue.add(child to "$parent$label/")
+                } else {
+                    yield("$parent$label" to DocumentsContract.buildDocumentUriUsingTree(tree, child))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun PspReview(
+    plan: PspPlan,
+    updating: Boolean,
+    binary: Boolean,
+    enabled: Boolean,
+    onChange: (PspPlan) -> Unit,
+) {
+    var details by remember(plan.parts) { mutableStateOf(false) }
+    Text(
+        "PPSSPP Modern · ${plan.disc.id} · ${plan.disc.version ?: "Revision unknown"}",
+        style = MaterialTheme.typography.titleMedium,
+    )
+    Text("Choose the folders for this edition. A matching ID alone cannot verify a modified base.")
+    plan.groups.forEach { (group, parts) ->
+        val picked = group in plan.enabled
+        TextButton(enabled = enabled, onClick = {
+            onChange(plan.copy(enabled = if (picked)plan.enabled - group else plan.enabled + group))
+        }) {
+            Text((if (picked)"✓ " else "+ ") + group + " · " + parts.size + " files")
+        }
+    }
+    if (plan.mismatch.isNotEmpty()) {
+        Text(
+            if (binary) "Check texture IDs after patching." else "Choose the matching disc or deselect textures.",
+            color = MaterialTheme.colorScheme.error,
+        )
+    }
+    if (updating) {
+        Text("Replace installed resources with this selection. Existing progress stays on its own Memory Stick.")
+    } else {
+        Text("Starting progress", style = MaterialTheme.typography.titleMedium)
+        TextButton(enabled = enabled, onClick = {
+            onChange(plan.copy(includeSave = false, copyGroup = ""))
+        }) { Text(if (!plan.includeSave && plan.copyGroup.isEmpty()) "✓ Fresh progress" else "Fresh progress") }
+        if (plan.enabled.any {
+                it.startsWith("SAVEDATA/")
+            }
+        ) {
+            TextButton(enabled = enabled, onClick = {
+                onChange(plan.copy(includeSave = true, copyGroup = ""))
+            }) { Text(if (plan.includeSave)"✓ Included save" else "Use included save") }
+        }
+        if (!plan.includeSave) {
+            OutlinedTextField(plan.copyGroup, {
+                onChange(plan.copy(copyGroup = it.take(64)))
+            }, enabled = enabled, singleLine = true, label = { Text("Optional existing save group ID") })
+            Text(
+                "Copy your own Modern group once. Retained progress takes priority.",
+            )
+        }
+    }
+    TextButton(onClick = { details = !details }) { Text(if (details)"Hide details" else "Installation details") }
+    if (details) {
+        Text("Textures · DLC · Saves\n${plan.ignored} files ignored · ${plan.bytes} selected bytes")
+        plan.resources.take(
+            8,
+        ).forEach { Text(it.path + " · " + it.hash.take(12), style = MaterialTheme.typography.bodySmall) }
+    }
+}
