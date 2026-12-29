@@ -405,11 +405,13 @@ class CartpatchTest {
                         true,
                     ) { _, _ -> }
 
-                suspend fun publish(old: com.swordfish.lemuroid.lib.library.db.entity.Game? = null) =
-                    editions.publish(
-                        source, change, "iso", "psp", "Test edition", null, old, session, {},
-                        plan.patches.single(), reviewed, plan,
-                    )
+                suspend fun publish(
+                    old: com.swordfish.lemuroid.lib.library.db.entity.Game? = null,
+                    approved: Boolean = false,
+                ) = editions.publish(
+                    source, change, "iso", "psp", "Test edition", null, old, session, {},
+                    plan.patches.single(), reviewed, plan.copy(replaceApproved = approved),
+                )
                 val game = publish()
                 val dir = editions.file(game).parentFile!!
                 assertTrue(original.readBytes().contentEquals(editions.file(game).readBytes()))
@@ -417,7 +419,10 @@ class CartpatchTest {
                 check(dir.renameTo(File(dir.path + ".removing")))
                 editions.recover()
                 verifyPsp(dir)
-                assertEquals(game.cartridgeId, publish(game).cartridgeId)
+                val refusal = runCatching { publish(game) }.exceptionOrNull()
+                assertEquals("Review replacement of existing resources.", refusal?.message)
+                verifyPsp(dir)
+                assertEquals(game.cartridgeId, publish(game, approved = true).cartridgeId)
                 editions.removePsp(game)
                 editions.recover()
                 assertFalse(dir.exists())
