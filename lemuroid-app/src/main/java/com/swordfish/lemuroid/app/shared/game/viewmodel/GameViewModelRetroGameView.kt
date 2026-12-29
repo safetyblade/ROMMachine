@@ -795,6 +795,8 @@ class GameViewModelRetroGameView(
                 sessionId = playSession ?: checkpointSession ?: java.util.UUID.randomUUID().toString(),
                 mediaRoute = mediaRoute,
                 pspEvidence = currentState.gameData.pspEvidence,
+                pspProcess = if (systemCoreConfig.coreID == CoreID.PPSSPP_MODERN) android.os.Process.myPid() else 0,
+                pspStarted = android.os.SystemClock.elapsedRealtime(),
                 pspStickRoot =
                     currentState.gameData.pspEvidence?.let {
                         currentState.gameData.savesDirectory.absolutePath

@@ -233,3 +233,148 @@ index ab5dcd5..b968899 100644
 -	if (m_readSize + addSize > m_len)
 +	if (addSize < 0 || m_readSize < 0 || m_readSize > m_len || addSize > m_len - m_readSize)
  		return false;
+diff --git a/Core/CartdeckSaveTrace.h b/Core/CartdeckSaveTrace.h
+new file mode 100644
+--- /dev/null
++++ b/Core/CartdeckSaveTrace.h
+@@ -0,0 +1,12 @@
++#pragma once
++#include <android/log.h>
++#include <time.h>
++
++// Numeric utility evidence only. No paths, names, keys or guest buffers.
++static inline void CartdeckSaveTrace(const char *event, unsigned long long value) {
++	timespec ts{};
++	if (clock_gettime(CLOCK_BOOTTIME, &ts) == 0) {
++		const long long ms = ts.tv_sec * 1000LL + ts.tv_nsec / 1000000;
++		__android_log_print(ANDROID_LOG_INFO, "CartdeckPSP", "%lld %s=%llu", ms, event, value);
++	}
++}
+diff --git a/Core/Dialog/PSPSaveDialog.cpp b/Core/Dialog/PSPSaveDialog.cpp
+--- a/Core/Dialog/PSPSaveDialog.cpp
++++ b/Core/Dialog/PSPSaveDialog.cpp
+@@ -15,6 +15,7 @@
+ // Official git repository and contact information can be found at
+ // https://github.com/hrydgard/ppsspp and http://www.ppsspp.org/.
+ 
++#include "Core/CartdeckSaveTrace.h"
+ #include <algorithm>
+ #include <ctime>
+ #include <thread>
+@@ -135,6 +136,7 @@
+ 	}
+ 	Memory::Memcpy(&request, requestAddr, size);
+ 	Memory::Memcpy(&originalRequest, requestAddr, size);
++	CartdeckSaveTrace("request", (u32)request.mode);
+ 
+ 	param.SetIgnoreTextures(IsNotVisibleAction((SceUtilitySavedataType)(u32)request.mode));
+ 	param.ClearSFOCache();
+@@ -1095,8 +1097,10 @@
+ 		break;
+ 	}
+ 
+-	if (ReadStatus() == SCE_UTILITY_STATUS_FINISHED || pendingStatus == SCE_UTILITY_STATUS_FINISHED)
++	if (ReadStatus() == SCE_UTILITY_STATUS_FINISHED || pendingStatus == SCE_UTILITY_STATUS_FINISHED) {
++		CartdeckSaveTrace("reply", (u32)request.common.result);
+ 		Memory::Memcpy(requestAddr, &request, request.common.size, "SaveDialogParam");
++	}
+ 	param.ClearSFOCache();
+ 	
+ 	return 0;
+diff --git a/Core/Dialog/SavedataParam.cpp b/Core/Dialog/SavedataParam.cpp
+--- a/Core/Dialog/SavedataParam.cpp
++++ b/Core/Dialog/SavedataParam.cpp
+@@ -15,6 +15,7 @@
+ // Official git repository and contact information can be found at
+ // https://github.com/hrydgard/ppsspp and http://www.ppsspp.org/.
+ 
++#include "Core/CartdeckSaveTrace.h"
+ #include <algorithm>
+ #include <memory>
+ #include "Common/Log.h"
+@@ -409,12 +410,17 @@
+ }
+ 
+ int SavedataParam::Save(SceUtilitySavedataParam* param, const std::string &saveDirName, bool secureMode) {
++	CartdeckSaveTrace("write", param ? (u32)param->mode : 255);
++	auto report = [](int code) {
++		CartdeckSaveTrace("writeResult", (u32)code);
++		return code;
++	};
+ 	if (!param) {
+-		return SCE_UTILITY_SAVEDATA_ERROR_SAVE_MS_NOSPACE;
++		return report(SCE_UTILITY_SAVEDATA_ERROR_SAVE_MS_NOSPACE);
+ 	}
+ 	if (param->dataSize > param->dataBufSize) {
+ 		ERROR_LOG_REPORT(Log::sceUtility, "Savedata buffer overflow: %d / %d", param->dataSize, param->dataBufSize);
+-		return SCE_UTILITY_SAVEDATA_ERROR_RW_BAD_PARAMS;
++		return report(SCE_UTILITY_SAVEDATA_ERROR_RW_BAD_PARAMS);
+ 	}
+ 	auto validateSize = [](const PspUtilitySavedataFileData &data) {
+ 		if (data.buf.IsValid() && data.bufSize < data.size) {
+@@ -424,16 +430,16 @@
+ 		return true;
+ 	};
+ 	if (!validateSize(param->icon0FileData) || !validateSize(param->icon1FileData) || !validateSize(param->pic1FileData) || !validateSize(param->snd0FileData)) {
+-		return SCE_UTILITY_SAVEDATA_ERROR_RW_BAD_PARAMS;
++		return report(SCE_UTILITY_SAVEDATA_ERROR_RW_BAD_PARAMS);
+ 	}
+ 
+ 	if (param->secureVersion > 3) {
+ 		ERROR_LOG_REPORT(Log::sceUtility, "Savedata version requested on save: %d", param->secureVersion);
+-		return SCE_UTILITY_SAVEDATA_ERROR_SAVE_PARAM;
++		return report(SCE_UTILITY_SAVEDATA_ERROR_SAVE_PARAM);
+ 	} else if (param->secureVersion != 0) {
+ 		if (param->secureVersion != 1 && !HasKey(param) && secureMode) {
+ 			ERROR_LOG_REPORT(Log::sceUtility, "Savedata version with missing key on save: %d", param->secureVersion);
+-			return SCE_UTILITY_SAVEDATA_ERROR_SAVE_PARAM;
++			return report(SCE_UTILITY_SAVEDATA_ERROR_SAVE_PARAM);
+ 		}
+ 		INFO_LOG(Log::sceUtility, "Savedata version requested on save: %d", param->secureVersion);
+ 	}
+@@ -475,7 +481,7 @@
+ 		bool hasKey = decryptMode > 1;
+ 		if (hasKey && !HasKey(param)) {
+ 			delete[] cryptedData;
+-			return SCE_UTILITY_SAVEDATA_ERROR_SAVE_PARAM;
++			return report(SCE_UTILITY_SAVEDATA_ERROR_SAVE_PARAM);
+ 		}
+ 
+ 		if (EncryptData(decryptMode, cryptedData, &cryptedSize, &aligned_len, cryptedHash, (hasKey ? param->key : 0)) != 0) {
+@@ -582,7 +588,7 @@
+ 			if (!WritePSPFile(filePath, data_, saveSize)) {
+ 				ERROR_LOG(Log::sceUtility, "Error writing file %s", filePath.c_str());
+ 				delete[] cryptedData;
+-				return SCE_UTILITY_SAVEDATA_ERROR_SAVE_MS_NOSPACE;
++				return report(SCE_UTILITY_SAVEDATA_ERROR_SAVE_MS_NOSPACE);
+ 			}
+ 		}	
+ 		delete[] cryptedData;
+@@ -612,7 +618,7 @@
+ 			WritePSPFile(snd0path, param->snd0FileData.buf, param->snd0FileData.size);
+ 		}
+ 	}
+-	return 0;
++	return report(0);
+ }
+ 
+ int SavedataParam::Load(SceUtilitySavedataParam *param, const std::string &saveDirName, int saveId, bool secureMode) {
+diff --git a/Core/HW/MemoryStick.cpp b/Core/HW/MemoryStick.cpp
+--- a/Core/HW/MemoryStick.cpp
++++ b/Core/HW/MemoryStick.cpp
+@@ -15,6 +15,7 @@
+ // Official git repository and contact information can be found at
+ // https://github.com/hrydgard/ppsspp and http://www.ppsspp.org/.
+ 
++#include "Core/CartdeckSaveTrace.h"
+ #include <algorithm>
+ #include <string>
+ #include <vector>
+@@ -105,6 +106,7 @@
+ 			continue;
+ 		space += File::ComputeRecursiveDirectorySize(saveFolder / dir.name);
+ 	}
++	CartdeckSaveTrace("freeKiB", space / 1024);
+ 	return space;
+ }
+ 

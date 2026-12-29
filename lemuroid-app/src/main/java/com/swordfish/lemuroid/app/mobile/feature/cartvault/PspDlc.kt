@@ -1,0 +1,95 @@
+package com.swordfish.lemuroid.app.mobile.feature.cartvault
+
+import java.io.File
+import java.nio.file.Files
+
+// The ownership receipt stays PSP-1. This optional index only records component boundaries.
+internal data class DlcInventory(
+    val directory: File,
+    val receipt: List<String>,
+    val index: List<String>,
+) {
+    companion object {
+        fun read(directory: File): DlcInventory {
+            fun lines(name: String): List<String> {
+                val file = File(directory, name)
+                require(file.canonicalFile == file && file.length() <= 64 * MB)
+                return if (file.exists()) file.readLines() else emptyList()
+            }
+            return DlcInventory(directory, lines("psp-receipt"), lines("psp-components"))
+        }
+    }
+
+    fun checkCurrent(
+        dir: File,
+        hash: String,
+    ) {
+        require(directory == dir && this == read(dir) && File(dir, "receipt").readLines().last() == hash) {
+            "Edition changed. Reopen Manage DLC."
+        }
+        val owned = receipt.drop(3).map { it.split(" ", limit = 3).last() }.toSet()
+        val root = File(dir, "psp-content/PSP")
+        require(root.canonicalFile == root)
+        Files.walk(root.toPath()).use { paths ->
+            val iterator = paths.iterator()
+            while (iterator.hasNext()) {
+                val path = iterator.next()
+                require(
+                    !Files.isSymbolicLink(path) &&
+                        (Files.isDirectory(path) || path.toFile().relativeTo(root).invariantSeparatorsPath in owned),
+                ) {
+                    "Untracked resources found. Keep this edition and create a separate cartridge."
+                }
+            }
+        }
+    }
+
+    fun combine(plan: PspPlan): PspPlan {
+        require(receipt.size >= 3 && receipt[0] == "PSP-1" && receipt[1] == plan.disc.id)
+        require(
+            plan.image == null && plan.overlayCount == 0 && plan.patches.all { it.format == "PSP" } &&
+                plan.parts.all { it.path.startsWith("GAME/") },
+        ) {
+            "Select only DLC here. Use Repair or update for a complete package."
+        }
+        val labels = index.associate { it.substringBefore('\t') to it.substringAfter('\t') }
+        val installed =
+            receipt.drop(3).map { line ->
+                val (sha, size, path) = line.split(" ", limit = 3)
+                require(
+                    path.substringBefore('/') in setOf("GAME", "TEXTURES", "SAVEDATA") &&
+                        path.split('/').all { it.isNotBlank() && it != "." && it != ".." && !it.contains('\\') },
+                )
+                val file = File(directory, "psp-content/PSP/$path")
+                require(file.canonicalFile == file && sha.matches(Regex("[a-f0-9]{64}")))
+                val game = path.startsWith("GAME/")
+                val label = labels[path] ?: path.substringBeforeLast('/')
+                PspPart(
+                    path,
+                    file,
+                    sha,
+                    size.toLong(),
+                    installedGroup = if (game)"Installed · $label" else null,
+                    slot = if (game && file.isFile) dlcSlot(file) else null,
+                )
+            }
+        val parts = installed + plan.parts
+        require(parts.size <= 65536 && parts.sumOf { it.bytes } <= 8192 * MB)
+        return plan.copy(
+            parts = parts,
+            enabled = installed.map { it.group }.toSet(),
+            copyGroup = receipt[2],
+            includeSave = true,
+            inventory = this,
+        )
+    }
+}
+
+internal fun dlcSlot(file: File): String? {
+    if (file.length() < 64) return null
+    val bytes = ByteArray(minOf(file.length(), 128L).toInt())
+    java.io.DataInputStream(file.inputStream()).use { it.readFully(bytes) }
+    val header = String(bytes, Charsets.ISO_8859_1)
+    if (!header.startsWith("\u0000PSPEDAT")) return null
+    return Regex("[A-Z]{2}[0-9]{4}-[A-Z]{4}[0-9]{5}_[0-9]{2}-[A-Za-z0-9_-]{16}").find(header)?.value
+}

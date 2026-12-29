@@ -12,6 +12,15 @@ import java.io.File
 import java.util.Properties
 
 class LibretroEngineReportTest {
+    @Test fun pspTraceFiltersOldAndPrivateMessages() {
+        val lines = sequenceOf("10 write=4", "25 write=3", "30 writeResult=0", "32 reply=0", "44 write=/private")
+        val trace = PspSaveTrace.summary(lines, 20)
+        assertTrue(trace.contains("sampledWrites=1 results=1"))
+        assertTrue(trace.contains("writeResult=0x0"))
+        assertFalse(trace.contains("private"))
+        assertEquals("unavailable", PspSaveTrace.summary(emptySequence(), 20))
+    }
+
     @get:Rule
     val temporaryFolder = TemporaryFolder()
 

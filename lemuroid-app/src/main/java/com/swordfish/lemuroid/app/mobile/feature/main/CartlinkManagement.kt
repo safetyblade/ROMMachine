@@ -330,7 +330,15 @@ internal fun CartlinkManagement(
         }, { raw, pack -> export(raw, pack.id) })
         return
     }
-    BackHandler(page != LinkPage.HOME) { if (!pending) navigate(LinkPage.HOME) }
+
+    fun returnFromReview() {
+        if (page == LinkPage.DATA && creatorInput != null && reviewedPack?.first == creatorInput) {
+            page = LinkPage.CREATOR
+        } else {
+            navigate(LinkPage.HOME)
+        }
+    }
+    BackHandler(page != LinkPage.HOME) { if (!pending) returnFromReview() }
     val scroll = key(page) { if (page == LinkPage.HOME) libraryScroll else rememberScrollState() }
     androidx.compose.runtime.LaunchedEffect(message, reviewedPack, reviewedManifest) {
         if (message.isNotBlank() || reviewedPack != null || reviewedManifest != null)scroll.scrollTo(0)
@@ -347,8 +355,8 @@ internal fun CartlinkManagement(
             if (page != LinkPage.HOME) {
                 OutlinedButton(
                     enabled = !pending,
-                    onClick = { navigate(LinkPage.HOME) },
-                ) { Text("‹ My companions") }
+                    onClick = { returnFromReview() },
+                ) { Text(if (creatorInput != null && page == LinkPage.DATA) "‹ Creator" else "‹ My companions") }
                 if (page != LinkPage.DIRECTORY) Text(page.title, style = MaterialTheme.typography.headlineSmall)
             }
             if (pending) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -718,8 +726,9 @@ internal fun CartlinkManagement(
                             ) { Text("Continue editing") }
                         }
                         OutlinedButton(onClick = {
+                            if (creatorInput == raw) page = LinkPage.CREATOR
                             reviewedPack = null
-                            creatorInput = null
+                            if (creatorInput != raw) creatorInput = null
                         }) { Text("Cancel pack") }
                     }
                 }

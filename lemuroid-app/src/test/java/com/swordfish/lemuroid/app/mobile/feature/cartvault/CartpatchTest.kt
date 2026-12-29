@@ -423,6 +423,26 @@ class CartpatchTest {
                 assertEquals("Review replacement of existing resources.", refusal?.message)
                 verifyPsp(dir)
                 assertEquals(game.cartridgeId, publish(game, approved = true).cartridgeId)
+                val uri = Uri.parse(game.fileUri)
+                val staged = session.stageBase(uri, game.fileName) {}
+                val add = session.stagePsp(change, sequenceOf("extra/item.edat" to change), true) { _, _ -> }.first
+                val extra = DlcInventory.read(dir).combine(add).toggle("DLC/extra")
+
+                suspend fun edit(
+                    plan: PspPlan,
+                    delta: Uri,
+                ) = editions.publish(
+                    uri, delta, "iso", "psp", "Test edition", null, game, session, {},
+                    plan.patches.single(), staged, plan.copy(replaceApproved = true),
+                )
+                assertEquals(game.cartridgeId, edit(extra, change).cartridgeId)
+                val item = File(dir, "psp-content/PSP/GAME/ULUS12345/item.edat")
+                assertEquals("test", item.readText())
+                val remove = session.installedDlc(DlcInventory.read(dir)).toggle("Installed · DLC/extra")
+                assertEquals(game.cartridgeId, edit(remove, Uri.EMPTY).cartridgeId)
+                assertFalse(item.exists())
+                assertEquals("test", File(dir, "psp-content/PSP/TEXTURES/ULUS12345/kit.png").readText())
+                verifyPsp(dir)
                 editions.removePsp(game)
                 editions.recover()
                 assertFalse(dir.exists())

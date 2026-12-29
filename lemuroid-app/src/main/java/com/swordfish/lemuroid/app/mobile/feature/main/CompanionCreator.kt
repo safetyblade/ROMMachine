@@ -7,25 +7,31 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.swordfish.lemuroid.app.mobile.feature.help.HelpCentreActivity
 import com.swordfish.lemuroid.app.shared.input.AlertDialog
 import org.json.JSONTokener
 
@@ -43,6 +49,12 @@ internal fun CompanionCreator(
     var loaded by remember { mutableStateOf(false) }
     var leaving by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
+    val stages = listOf("Companion type", "Games", "Content", "Preview", "Validation")
+    var step by remember { mutableStateOf(if (original == null) 0 else 2) }
+    val theme = MaterialTheme.colorScheme
+    val colours =
+        listOf(theme.background, theme.surface, theme.onSurface, theme.primary, theme.onPrimary)
+            .joinToString { "'#%06x'".format(it.toArgb() and 0xffffff) }
     val browser =
         remember(context) {
             WebView(context).apply {
@@ -79,7 +91,14 @@ internal fun CompanionCreator(
                         }
                     }
                 val html = context.assets.open("cartlink-creator.html").bufferedReader().use { it.readText() }
-                loadDataWithBaseURL("https://creator.invalid/", html, "text/html", "UTF-8", null)
+                val wizard = context.assets.open("cartlink-steps.js").bufferedReader().use { it.readText() }
+                loadDataWithBaseURL(
+                    "https://creator.invalid/",
+                    html + "<script>$wizard</script>",
+                    "text/html",
+                    "UTF-8",
+                    null,
+                )
             }
         }
     DisposableEffect(browser) {
@@ -107,7 +126,15 @@ internal fun CompanionCreator(
             }
         }
     }
-    BackHandler { leaving = true }
+    LaunchedEffect(loaded, step, colours) {
+        if (loaded) browser.evaluateJavascript("creatorStep($step, $colours)", null)
+    }
+
+    fun back() {
+        error = ""
+        if (step == 0) leaving = true else step--
+    }
+    BackHandler { back() }
     if (leaving) {
         AlertDialog(
             onDismissRequest = { leaving = false },
@@ -118,10 +145,28 @@ internal fun CompanionCreator(
         )
     }
     Column(modifier.fillMaxSize()) {
-        Row(Modifier.fillMaxWidth().padding(6.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-            OutlinedButton(onClick = { leaving = true }) { Text("Back") }
-            OutlinedButton(enabled = loaded, onClick = { deliver(export) }) { Text("Export") }
-            Button(enabled = loaded, onClick = { deliver(review) }) { Text("Review") }
+        Text(
+            "CARTLINK Creator · ${step + 1}/${stages.size} · ${stages[step]}",
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.padding(horizontal = 12.dp),
+        )
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            OutlinedButton(onClick = { back() }) { Text("Back") }
+            OutlinedButton(onClick = {
+                context.startActivity(HelpCentreActivity.intent(context, "cartlink_creator"))
+            }) { Text("Help") }
+            if (step < stages.lastIndex) {
+                Button(enabled = loaded, onClick = { step++ }) { Text("Continue") }
+                if (step < stages.lastIndex - 1) {
+                    OutlinedButton(enabled = loaded, onClick = { step = stages.lastIndex }) { Text("Review") }
+                }
+            } else {
+                OutlinedButton(enabled = loaded, onClick = { deliver(export) }) { Text("Export") }
+                Button(enabled = loaded, onClick = { deliver(review) }) { Text("Review install") }
+            }
         }
         if (error.isNotEmpty())Text(error)
         AndroidView(factory = { browser }, modifier = Modifier.fillMaxWidth().weight(1f))

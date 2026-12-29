@@ -135,6 +135,7 @@ internal fun ShelfScopePanel(
     baseline: ShelfAppearance,
     draft: ShelfAppearance,
     targets: Set<String>,
+    previewScope: (Set<String>) -> Unit,
     dismiss: () -> Unit,
     edit: (Set<String>, ShelfAppearance?) -> Unit,
     inherit: (Set<String>) -> Unit,
@@ -169,6 +170,7 @@ internal fun ShelfScopePanel(
             WorkshopTabs(ids, primary, { key -> all.first { it.id == key }.title }) {
                 primary = it
                 chosen = setOf(it)
+                previewScope(chosen)
                 source = null
                 useDraft = false
             }
@@ -177,6 +179,7 @@ internal fun ShelfScopePanel(
                 all.filter { it.id != primary }.forEach { section ->
                     FilterChip(section.id in chosen, {
                         chosen = if (section.id in chosen) chosen - section.id else chosen + section.id
+                        previewScope(chosen)
                     }, { Text("Include · " + section.title) }, modifier = Modifier.fillMaxWidth())
                 }
             }

@@ -20,8 +20,10 @@ internal data class PspPart(
     val bytes: Long,
     val variant: String? = null,
     val targetId: String? = null,
+    val installedGroup: String? = null,
+    val slot: String? = null,
 ) {
-    val group get() = variant?.let { "DLC/$it" } ?: path.split('/').take(2).joinToString("/")
+    val group get() = installedGroup ?: variant?.let { "DLC/$it" } ?: path.split('/').take(2).joinToString("/")
 }
 
 private val standardId = Regex("[A-Z]{4}[0-9]{5}")
@@ -51,6 +53,7 @@ internal data class PspPlan(
             !group.startsWith("DLC/") && !otherRegion(group, disc.id) &&
                 files.none { it.targetId != null && it.targetId != disc.id }
         }.keys,
+    val inventory: DlcInventory? = null,
     val replaceApproved: Boolean = false,
     val instructions: Map<String, String> = emptyMap(),
 ) {
@@ -63,13 +66,19 @@ internal data class PspPlan(
     private val alternatives by lazy {
         val owners = mutableMapOf<String, MutableSet<String>>()
         for (file in parts) if (file.path.startsWith("GAME/")) {
+            file.slot?.let { owners.getOrPut("slot:$it") { mutableSetOf() }.add(file.group) }
             owners.getOrPut(destinationKey(file.path)) { mutableSetOf() }.add(file.group)
         }
         owners.values.filter { it.size > 1 }.distinct()
     }
 
+    fun conflicts(group: String) = alternatives.filter { group in it }.flatten().toSet() - group
+
+    val removed get() = groups.keys.filter { it.startsWith("Installed · ") && it !in enabled }
+
     fun toggle(group: String): PspPlan {
         require(group in groups && group !in excluded)
+        require(inventory == null || groups.getValue(group).first().path.startsWith("GAME/"))
         val next =
             if (group in enabled) {
                 enabled - group
@@ -92,7 +101,7 @@ internal data class PspPlan(
         enabled.none { it in excluded } &&
             alternatives.none { set -> set.count { it in enabled } > 1 } &&
             (copyGroup.isEmpty() || copyGroup.startsWith(disc.id)) &&
-            (resources.isNotEmpty() || image != null || patches.any { it.format != "PSP" }) &&
+            (removed.isNotEmpty() || resources.isNotEmpty() || image != null || patches.any { it.format != "PSP" }) &&
             mismatch.isEmpty()
 
     val resources by lazy {
@@ -112,6 +121,7 @@ internal data class PspPlan(
 
     fun validate(actual: PspDisc) {
         val selected = resources
+        require(alternatives.none { set -> set.count { it in enabled } > 1 }) { "Choose one DLC variant per slot." }
         require(selected.all { it.targetId == null || it.targetId == actual.id }) { "DLC targets another game." }
         require(selected.none { it.variant != null } || actual.id == disc.id) { "Review DLC against the patched game." }
         require(selected.map { destinationKey(it.path) }.distinct().size == selected.size) {
@@ -125,7 +135,7 @@ internal data class PspPlan(
             "Choose an existing save group for ${actual.id}."
         }
         require(
-            resources.isNotEmpty() || image != null ||
+            removed.isNotEmpty() || resources.isNotEmpty() || image != null ||
                 patches.any {
                     it.format != "PSP"
                 },
@@ -173,6 +183,19 @@ internal data class PspPlan(
         }
         val code = actual.id.takeIf { it.matches(Regex("[A-Z]{4}[0-9]{5}")) } ?: "custom"
         val version = actual.version?.takeIf { it.matches(Regex("[0-9.]{1,10}")) } ?: "unknown"
+        val components = resources.filter { it.path.startsWith("GAME/") }
+        if (components.isNotEmpty()) {
+            val used = mutableSetOf<String>()
+            File(work, "psp-components").bufferedWriter().use { index ->
+                for ((group, files) in components.groupBy { it.group }) {
+                    val prefix = group.removePrefix("Installed · ")
+                    var name = prefix
+                    var suffix = 1
+                    while (!used.add(name)) name = "$prefix (${++suffix})"
+                    for (part in files) index.write(part.path + "\t" + name + "\n")
+                }
+            }
+        }
         File(work, "psp-disc").writeText("disc=$code revision=$version replacements=$overlayCount")
         File(work, "psp-receipt").writeText(receipt.joinToString("\n") + "\n")
     }
@@ -360,8 +383,9 @@ internal class PspPackage(private val root: File, private val tick: (String, Lon
                 }
                 val dest = relative.joinToString("/")
                 val target = if (relative.first() == "GAME" && ext == "edat") contentId(part) else null
+                val slot = if (target != null) dlcSlot(file) else null
                 require(
-                    parts.put(key(dest), part.copy(path = dest, targetId = target)) == null,
+                    parts.put(key(dest), part.copy(path = dest, targetId = target, slot = slot)) == null,
                 ) { "Conflicting PSP component $dest" }
             }
         }
@@ -419,6 +443,7 @@ internal class PspPackage(private val root: File, private val tick: (String, Lon
                     "Loose files"
                 },
             targetId = embedded ?: folderId,
+            slot = dlcSlot(file.file),
         )
     }
 

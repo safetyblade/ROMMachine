@@ -144,6 +144,7 @@ internal fun Cartpatch(
     val requested = patchBaseId
     var step by remember { mutableStateOf(if (requested == null) 0 else 1) }
     var info by remember { mutableStateOf<PatchBase?>(null) }
+    var dlc by remember { mutableStateOf<DlcInventory?>(null) }
     var psp by remember { mutableStateOf<PspPlan?>(null) }
     var refresh by remember { mutableStateOf(0) }
     var choices by remember { mutableStateOf(emptyList<PatchChoice>()) }
@@ -322,7 +323,7 @@ internal fun Cartpatch(
                     val message = "$action · ${n / MB} MiB"
                     if (status != message)status = message
                 }
-            psp = plan
+            psp = dlc?.combine(plan) ?: plan
             if (plan.image != null) {
                 source = primary
                 base = null
@@ -383,6 +384,7 @@ internal fun Cartpatch(
     fun start(old: Game?) {
         session.close()
         psp = null
+        dlc = null
         previous = old
         info = null
         base = null
@@ -400,6 +402,12 @@ internal fun Cartpatch(
     fun back() {
         status = ""
         failed = false
+        if (step == 2 && dlc != null) {
+            session.close()
+            dlc = null
+            step = 0
+            return
+        }
         if (step == 1) session.close()
         if (step == 4 || step == 0) step = 0 else step--
     }
@@ -446,7 +454,7 @@ internal fun Cartpatch(
                             )
                             if (original != null) {
                                 Original(base, console, original)
-                                if (step > 1) {
+                                if (step > 1 && dlc == null) {
                                     TextButton(onClick = {
                                         step = 1
                                         status = ""
@@ -483,6 +491,33 @@ internal fun Cartpatch(
                                     Column(Modifier.fillMaxWidth().padding(12.dp)) {
                                         Text(game.displayName(), style = type.titleMedium)
                                         if (game.systemId == "psp") {
+                                            TextButton(enabled = !busy, onClick = {
+                                                start(game)
+                                                step = 0
+                                                operation("Checking installed DLC") {
+                                                    val file = editions.file(game)
+                                                    check(file.isFile) { "Restore the image first." }
+                                                    val inventory = DlcInventory.read(file.parentFile!!)
+                                                    check(
+                                                        inventory.receipt.isNotEmpty(),
+                                                    ) { "Use a managed PSP resource edition." }
+                                                    val uri = Uri.parse(game.fileUri)
+                                                    val task = currentCoroutineContext()
+                                                    val staged =
+                                                        session.stageBase(uri, game.fileName) { count ->
+                                                            task.ensureActive()
+                                                            status = "Checking edition · ${count / MB} MiB"
+                                                        }
+                                                    inventory.checkCurrent(file.parentFile!!, staged.sha256)
+                                                    source = uri
+                                                    ext = file.extension
+                                                    system = "psp"
+                                                    info = staged
+                                                    dlc = inventory
+                                                    status = ""
+                                                    step = 2
+                                                }
+                                            }) { Text("Manage DLC") }
                                             PspActions(
                                                 game, editions, busy, refresh, transfer?.first == game,
                                                 { value -> transfer = value?.let { game to it } },
@@ -605,7 +640,21 @@ internal fun Cartpatch(
                         2 -> {
                             Text("Select modification", style = type.titleLarge)
                             if (system == "psp") {
-                                Text("Choose PSP patches, textures, saves or DLC together. ZIP and 7z supported.")
+                                val inventory = dlc
+                                if (inventory != null) {
+                                    Text("Add or repair DLC from a package, or review installed components.")
+                                    OutlinedButton(enabled = !busy, onClick = {
+                                        operation("Reading installed DLC") {
+                                            val existing = session.installedDlc(inventory)
+                                            psp = existing
+                                            delta = Uri.EMPTY
+                                            choices = emptyList()
+                                            choose(existing.patches.single())
+                                        }
+                                    }) { Text("Review or remove installed DLC") }
+                                } else {
+                                    Text("Choose PSP patches, textures, saves or DLC together. ZIP and 7z supported.")
+                                }
                                 TextButton(
                                     enabled = !busy,
                                     onClick = { pspTree.launch(null) },
@@ -634,7 +683,13 @@ internal fun Cartpatch(
                         3 ->
                             if (original != null && selected != null) {
                                 Text(
-                                    if (previous == null) "Review cartridge" else "Update cartridge",
+                                    if (dlc != null) {
+                                        "Review DLC"
+                                    } else if (previous == null) {
+                                        "Review cartridge"
+                                    } else {
+                                        "Update cartridge"
+                                    },
                                     style = type.titleLarge,
                                 )
                                 OutlinedTextField(
@@ -672,7 +727,11 @@ internal fun Cartpatch(
                                 )
                                 Text("${sizeLabel(need)} needed · ${sizeLabel(available)} free")
                                 if (need > available) Text("Free up storage before installing.", color = colors.error)
-                                if (previous != null) Text("Replaces this edition and keeps its existing saves.")
+                                if (previous != null && dlc == null) {
+                                    Text(
+                                        "Replaces this edition and keeps its existing saves.",
+                                    )
+                                }
                             }
                         4 ->
                             if (done != null) {
@@ -718,6 +777,7 @@ internal fun Cartpatch(
                                             { status = it }, checkNotNull(selected), checkNotNull(original), psp,
                                         )
                                     status = ""
+                                    refresh++
                                     session.close()
                                     step = 4
                                 }

@@ -12,6 +12,11 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28], application = Application::class)
 class CartlinkDataPackTest {
+    @Test fun helpExampleIsImportable() {
+        val json = com.swordfish.lemuroid.app.mobile.feature.help.HelpCentreCatalog.creatorExample
+        assertEquals("Opening", CartlinkPackStore.parse(json).records.single().title)
+    }
+
     private val example =
         """
         {"schemaVersion":1,"type":"data","id":"pack-test-example","name":"Example","version":"1",

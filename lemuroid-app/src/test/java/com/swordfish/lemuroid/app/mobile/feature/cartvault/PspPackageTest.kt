@@ -319,4 +319,43 @@ class PspPackageTest {
         assertEquals(plan.groups.keys, plan.excluded)
         assertTrue(runCatching { plan.toggle(plan.groups.keys.single()) }.isFailure)
     }
+
+    @Test fun componentUpdatePreservesOtherDlcAndRejectsStaleInventory() {
+        val image = base()
+        val old = PspPackage(folder()) { _, _ -> }
+        old.add("first/kit.edat", "one".byteInputStream())
+        old.add("second/hat.edat", "hat".byteInputStream())
+        old.add("PSP/TEXTURES/ULUS12345/cover.png", "png".byteInputStream())
+        val initial = old.finish(image).toggle("DLC/first").toggle("DLC/second")
+        val live = folder()
+        initial.deploy(live, initial.disc) { _, _ -> }
+        File(live, "receipt").writeText("image")
+        val incoming = PspPackage(folder()) { _, _ -> }
+        incoming.add("upgrade/KIT.edat", "two".byteInputStream())
+        val inventory = DlcInventory.read(live)
+        inventory.checkCurrent(live, "image")
+        val next = inventory.combine(incoming.finish(image)).toggle("DLC/upgrade")
+        assertEquals(listOf("Installed · DLC/first"), next.removed)
+        val out = folder()
+        next.deploy(out, next.disc) { _, _ -> }
+        assertEquals("two", File(out, "psp-content/PSP/GAME/ULUS12345/KIT.edat").readText())
+        assertEquals("hat", File(out, "psp-content/PSP/GAME/ULUS12345/hat.edat").readText())
+        assertEquals("png", File(out, "psp-content/PSP/TEXTURES/ULUS12345/cover.png").readText())
+        assertEquals("one", File(live, "psp-content/PSP/GAME/ULUS12345/kit.edat").readText())
+        File(live, "psp-content/PSP/unknown").writeText("personal")
+        assertTrue(runCatching { inventory.checkCurrent(live, "image") }.isFailure)
+        File(live, "psp-receipt").appendText("changed")
+        assertTrue(runCatching { inventory.checkCurrent(live, "image") }.isFailure)
+    }
+
+    @Test fun sameContentSlotAcrossVariantsRequiresSelectionEvenWithDifferentFilenames() {
+        val pack = PspPackage(folder()) { _, _ -> }
+        val body = ("\u0000PSPEDAT" + "UP0001-ULUS12345_00-1234567890123456").padEnd(96, ' ')
+        pack.add("alpha/one.edat", body.byteInputStream())
+        pack.add("beta/two.edat", body.byteInputStream())
+        val plan = pack.finish(base())
+        val next = plan.toggle("DLC/alpha").toggle("DLC/beta")
+        assertEquals(setOf("DLC/beta"), next.enabled)
+        assertTrue(!plan.copy(enabled=plan.groups.keys).ready)
+    }
 }

@@ -313,6 +313,10 @@ internal class Editions(context: Context, val db: RetrogradeDatabase) {
                     lastIndexedAt = System.currentTimeMillis(),
                     cartridgeId = id,
                 )
+            psp?.inventory?.let {
+                require(previous != null && resources)
+                it.checkCurrent(live, src)
+            }
             if (previous != null && File(live, "psp-receipt").exists()) {
                 require(psp != null) {
                     "Select a complete PSP modification to update this edition."

@@ -706,6 +706,7 @@ internal fun CustomisationStudioScreen(
         bannerEdits = emptyMap()
     }
     var showScope by remember { mutableStateOf(false) }
+    var pendingScope by remember(showScope) { mutableStateOf<Set<String>?>(null) }
     var targets by remember { mutableStateOf(emptySet<String>()) }
     var inherit by remember { mutableStateOf(false) }
     var retain by remember { mutableStateOf(false) }
@@ -1123,7 +1124,8 @@ internal fun CustomisationStudioScreen(
     BackHandler { requestBack() }
 
     val scopePanel: @Composable () -> Unit = {
-        ShelfScopePanel(sections, appliedBaseline, draft, targets, { showScope = false }, { ids, look ->
+        val preview: (Set<String>) -> Unit = { pendingScope = it }
+        ShelfScopePanel(sections, appliedBaseline, draft, targets, preview, { showScope = false }, { ids, look ->
             if (ids != targets || look != draft) {
                 bannerEdits =
                     if (look == draft && bannerEdits.isNotEmpty()) {
@@ -1149,14 +1151,15 @@ internal fun CustomisationStudioScreen(
     val sectionAction =
         targets.isNotEmpty() && destination != StudioDestination.FULL_PREVIEW &&
             destination != StudioDestination.MY_CARTY
+    val shown = pendingScope ?: targets
     val scopeTitle =
-        if (targets.isEmpty()) {
+        if (shown.isEmpty()) {
             "Global"
         } else {
-            if (targets.size == 1) {
-                "Shelf · " + sections.firstOrNull { it.id in targets }?.title.orEmpty()
+            if (shown.size == 1) {
+                "Shelf · " + sections.firstOrNull { it.id in shown }?.title.orEmpty()
             } else {
-                "${targets.size} Shelves · " + sections.filter { it.id in targets }.joinToString { it.title }
+                "${shown.size} Shelves · " + sections.filter { it.id in shown }.joinToString { it.title }
             }
         }
     val mixTitle = if (retain) "Keep personal adjustments" else "Use collection defaults"

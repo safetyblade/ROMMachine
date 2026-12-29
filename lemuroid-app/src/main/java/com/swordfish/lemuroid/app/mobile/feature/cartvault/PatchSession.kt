@@ -165,6 +165,17 @@ internal class PatchSession(
         }
     }
 
+    fun installedDlc(inventory: DlcInventory): PspPlan {
+        val disc = PspDisc.read(checkNotNull(original))
+        val base = checkNotNull(reviewed)
+        val plan = inventory.combine(PspPlan(disc, emptyList(), emptyList(), null, 0))
+        discard(packageDir)
+        packageDir = fresh()
+        modification = Uri.EMPTY
+        entries = listOf(PatchChoice(null, "Installed DLC", "PSP", plan.fingerprint("resources"), 0L, 0, base.size))
+        return plan.copy(patches = entries)
+    }
+
     fun inputs(
         gameUri: Uri,
         patchUri: Uri,

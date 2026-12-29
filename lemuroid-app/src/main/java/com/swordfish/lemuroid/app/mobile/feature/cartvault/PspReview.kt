@@ -85,7 +85,16 @@ internal fun PspReview(
         Text("DLC · ms0:/PSP/GAME/${plan.disc.id}/", style = MaterialTheme.typography.titleMedium)
         Text("Choose one overlapping version. Check the author’s instructions and licence.")
     }
+    if (plan.inventory != null) {
+        Text("Keep selected components. Deselect installed DLC to remove it. Saves, textures and the disc stay intact.")
+    }
     plan.groups.forEach { (group, parts) ->
+        if (plan.inventory != null && !parts.first().path.startsWith("GAME/")) return@forEach
+        val conflicts = plan.conflicts(group)
+        if (conflicts.isNotEmpty()) {
+            Text("Shares a path or content slot with ${conflicts.joinToString()}. Selecting this replaces that choice.")
+            Text("To keep both, create separate cartridges from your base game.")
+        }
         val picked = group in plan.enabled
         val allowed = group !in plan.excluded || binary
         TextButton(enabled = enabled && allowed, onClick = {
@@ -141,6 +150,23 @@ internal fun PspReview(
             if (binary) "Check texture IDs after patching." else "Choose the matching disc or deselect textures.",
             color = MaterialTheme.colorScheme.error,
         )
+    }
+    if (plan.inventory != null) {
+        val removed = plan.removed
+        if (removed.isNotEmpty()) Text("Remove · " + removed.joinToString())
+        val added =
+            plan.enabled.filter {
+                !it.startsWith("Installed · ") && plan.groups.getValue(it).first().path.startsWith("GAME/")
+            }
+        if (added.isNotEmpty()) Text("Install · " + added.joinToString())
+        if (removed.isNotEmpty() || added.isNotEmpty()) {
+            TextButton(enabled = enabled, onClick = { onChange(plan.copy(replaceApproved = !plan.replaceApproved)) }) {
+                Text(if (plan.replaceApproved)"✓ DLC changes approved" else "Confirm these DLC changes")
+            }
+        } else {
+            Text("Choose a component to add, replace or remove.")
+        }
+        return
     }
     if (updating) {
         TextButton(enabled = enabled, onClick = { onChange(plan.copy(replaceApproved = !plan.replaceApproved)) }) {

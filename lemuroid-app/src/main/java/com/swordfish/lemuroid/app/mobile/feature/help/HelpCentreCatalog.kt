@@ -52,6 +52,19 @@ internal data class HelpArticle(
  * compatibility guarantees are included.
  */
 internal object HelpCentreCatalog {
+    val creatorExample =
+        """
+        {"schemaVersion":1,"type":"data","id":"pack-practice","name":"Practice","version":"1.0.0",
+        "games":["Example Game"],"license":"Original training notes","records":[
+        {"id":"first","category":"Training","title":"Opening","body":"Practise the first turn."}]}
+        """.trimIndent()
+
+    val creatorPrompt =
+        "Return only one UTF-8 JSON object following this example. Replace Example Game with [exact Shelf title]. " +
+            "Use only my notes [paste here] and my rights statement [insert]. Use unique lowercase record IDs, " +
+            "no extra keys, scripts or invented facts. Keep category/title/body within 32/80/400 characters. " +
+            creatorExample
+
     val commonSetupTaskIds: List<String> =
         listOf(
             "adding_cartridges",
@@ -1099,6 +1112,33 @@ internal object HelpCentreCatalog {
             // ====================================================================
             // 7. CARTLINK (12 articles)
             // ====================================================================
+            HelpArticle(
+                id = "cartlink_creator",
+                category = HelpCategory.CARTLINK,
+                title = "Create a CARTLINK companion or write JSON",
+                summary = "Start with a template in Creator or copy a data pack below into a UTF-8 .json file.",
+                body =
+                    listOf(
+                        "Creator makes offline data packs. Combine guides, combos, checklists, progress cards, " +
+                            "calculators and instrument dashboards. Use a template for interactive fields and export " +
+                            "its JSON to see the tools and declarations. Web manifests use a separate importer. " +
+                            "Built-in companions are managed by CARTDECK.",
+                        "Use schemaVersion 1 and type data. Start the ID with pack- followed by 2–48 lowercase " +
+                            "letters, digits or hyphens, starting with a letter or digit. Keep the ID for updates. " +
+                            "Give a name (64 characters), version (32) and source or licence (160).",
+                        "List 1–100 exact game titles (100 characters each) in games. Use the title on your Shelf, " +
+                            "including the edition. After approval, open the installed companion and assign the " +
+                            "cartridge if unsure. The pack ID identifies the guide.",
+                        "Use 1–5,000 records within 2 MiB. Each needs a unique id (1–100 lowercase letters, digits " +
+                            "or hyphens), category (32), title (80) and body (400). Optional attributes hold up to " +
+                            "eight k/v pairs (36/96). Use plain text. Remove Markdown fences, comments and extra keys.",
+                        "Preview each card, then validate. For your own file use CARTLINK → Import companion and " +
+                            "choose offline JSON. Check errors, duplicate IDs, title spelling and requested " +
+                            "instruments before approval. Review any AI output and keep the original before replacing.",
+                    ),
+                keywords = listOf("creator", "companion", "JSON", "AI prompt", "template", "validation"),
+                relatedIds = listOf("cartlink_manual_assignment", "cartlink_security"),
+            ),
             HelpArticle(
                 id = "cartlink_discovery",
                 category = HelpCategory.CARTLINK,
