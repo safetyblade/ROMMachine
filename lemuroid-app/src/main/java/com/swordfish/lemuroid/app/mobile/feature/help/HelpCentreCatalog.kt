@@ -155,8 +155,8 @@ internal object HelpCentreCatalog {
                             "The west button flips and the north button opens options. Shoulder buttons change " +
                             "sections. Select Place at end to move into an empty section.",
                         "Use Tools to add a section, sort or close gaps. Edit section changes the name, order " +
-                            "and presentation. Choose Section Appearance to style the tab or nameplate. " +
-                            "Choose artwork, a pattern, colour or icon. Keep local images available. Save to apply.",
+                            "and presentation. In Customisation Studio, choose Shelves and select a Shelf. " +
+                            "Choose artwork, a pattern, colour or icon. Keep local images available. Choose Apply.",
                         "Face or Spine displays the whole section that way. Mixed restores your individual choices. " +
                             "Flipping one cartridge returns the section to Mixed.",
                         "Undo reverses recent changes. Done returns to browsing. Organising leaves game files, " +
@@ -952,7 +952,7 @@ internal object HelpCentreCatalog {
                     listOf(
                         "Open Customisation Studio from Manage Shelf -> Customisation Studio or Settings -> " +
                             "Customisation.",
-                        "Quick offers 12 factory editions. Search the 49 Designer collections by name. " +
+                        "Quick offers 12 factory editions. Search Designer collections by name. " +
                             "In Creator, mix handheld, cartridge, Shelf and application presets with individual " +
                             "materials, patterns and engravings. Choose lighting separately to turn it on.",
                     ),

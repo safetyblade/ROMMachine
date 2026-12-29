@@ -231,6 +231,9 @@ class CustomisationStudioVerificationTest {
 
         compose.onNodeWithText("Cancel").performClick()
         compose.waitForIdle()
+        assertTrue(!dismissed)
+        compose.onNodeWithText("Close").performClick()
+        compose.waitForIdle()
         assertTrue(dismissed)
         assertEquals(null, saved)
     }

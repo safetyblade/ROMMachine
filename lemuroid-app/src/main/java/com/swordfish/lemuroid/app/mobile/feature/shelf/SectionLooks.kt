@@ -25,6 +25,15 @@ import com.swordfish.lemuroid.app.mobile.shared.compose.ui.CartdeckAppearancePre
 
 internal val LocalSectionFocus = staticCompositionLocalOf<MutableState<String?>?> { null }
 
+// Apply only edited fields to the latest layout so a concurrent rearrangement is preserved.
+internal fun ShelfLayout.withStudioDesign(
+    look: ShelfAppearance,
+    banners: Map<String, ShelfBanner?>,
+) = copy(
+    appearance = look,
+    sections = sections.map { if (it.id in banners) it.copy(banner = banners[it.id]) else it },
+)
+
 internal fun ShelfAppearance.scoped(
     ids: Set<String>,
     draft: ShelfAppearance?,
@@ -61,8 +70,6 @@ internal fun SectionSurface(
         }
     }
 }
-
-internal val LocalShelfEditor = staticCompositionLocalOf<MutableState<Boolean>?> { null }
 
 internal enum class ShelfPart(val label: String) {
     ROOM("Shelf and colours"),
@@ -157,19 +164,26 @@ internal fun ShelfScopePanel(
                 "Editing · " + target.title +
                     if (primary in baseline.sectionLooks) " · Independent" else " · Inherited",
             )
-            CompositionLocalProvider(
-                LocalShelfAppearance provides look,
-                LocalShelfMaterials provides shelfMaterials(look),
-            ) {
-                CartdeckAppearancePreview(look)
-            }
             TextButton(onClick = { edit(emptySet(), baseline) }) { Text("Edit global appearance") }
-            Text("Choose a Shelf")
             WorkshopTabs(ids, primary, { key -> all.first { it.id == key }.title }) {
                 primary = it
                 chosen = setOf(it)
                 source = null
                 useDraft = false
+            }
+            if (all.size > 1) {
+                Text("Also apply to")
+                all.filter { it.id != primary }.forEach { section ->
+                    FilterChip(section.id in chosen, {
+                        chosen = if (section.id in chosen) chosen - section.id else chosen + section.id
+                    }, { Text("Include · " + section.title) }, modifier = Modifier.fillMaxWidth())
+                }
+            }
+            CompositionLocalProvider(
+                LocalShelfAppearance provides look,
+                LocalShelfMaterials provides shelfMaterials(look),
+            ) {
+                CartdeckAppearancePreview(look, height = 124.dp)
             }
             Text("Start with")
             FilterChip(!useDraft && source == null, {
@@ -195,12 +209,6 @@ internal fun ShelfScopePanel(
                     }, { Text(part.label) })
                 }
             }
-            Text("Also apply the complete result to")
-            all.filter { it.id != primary }.forEach { section ->
-                FilterChip(section.id in chosen, {
-                    chosen = if (section.id in chosen) chosen - section.id else chosen + section.id
-                }, { Text("Include · " + section.title) }, modifier = Modifier.fillMaxWidth())
-            }
             Text("Only these Shelves change · " + all.filter { it.id in chosen }.joinToString { it.title })
             TextButton(onClick = { inherit(chosen) }) { Text("Restore global inheritance now") }
             TextButton(onClick = { edit(emptySet(), null) }) { Text("Edit Studio draft globally") }
@@ -215,21 +223,29 @@ internal fun ShelfScopePanel(
 }
 
 internal class StudioHistory {
-    private val trail = mutableListOf<StudioDestination>()
+    private data class Stop(val page: StudioDestination, val domain: CreatorDomain?)
+
+    private val trail = mutableListOf<Stop>()
+    val previousDomain get() = trail.lastOrNull()?.domain
 
     fun visit(
         from: StudioDestination,
         to: StudioDestination,
+        fromDomain: CreatorDomain? = null,
+        toDomain: CreatorDomain? = null,
     ) {
-        if (from == to)return
-        if (to == StudioDestination.HOME) {
-            trail.clear()
-        } else if (to in trail) {
-            trail.subList(trail.indexOf(to), trail.size).clear()
-        } else {
-            trail.add(from)
+        val current = Stop(from, fromDomain.takeIf { from == StudioDestination.CREATOR })
+        val next = Stop(to, toDomain.takeIf { to == StudioDestination.CREATOR })
+        when {
+            to == StudioDestination.HOME -> trail.clear()
+            current == next -> return
+            else -> {
+                trail.remove(current)
+                trail.remove(next)
+                trail.add(current)
+            }
         }
     }
 
-    fun back() = trail.removeLastOrNull()
+    fun back() = trail.removeLastOrNull()?.page
 }

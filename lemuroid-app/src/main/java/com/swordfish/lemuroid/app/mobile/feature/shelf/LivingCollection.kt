@@ -153,7 +153,6 @@ internal fun LivingCollection(
     val currentSection = remember { mutableStateOf<String?>(null) }
     CompositionLocalProvider(
         LocalSectionFocus provides currentSection,
-        LocalShelfEditor provides remember { mutableStateOf(false) },
         LocalStudioClock provides if (enabled && allowed) clock else null,
     ) {
         com.swordfish.lemuroid.app.mobile.shared.compose.ui.CartridgeLibraryTheme(appearance, content)

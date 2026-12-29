@@ -193,7 +193,7 @@ internal fun BannerOptions(
             }
         }
     if (banner?.enabled == true) SectionBanner(title, banner, tab = true, selected = true)
-    Text("Section Appearance", style = MaterialTheme.typography.titleMedium)
+    Text("Tab and nameplate", style = MaterialTheme.typography.titleMedium)
     Row(Modifier.horizontalScroll(rememberScrollState())) {
         TextButton(onClick = { change(ShelfBanner(icon = "", enabled = false)) }) { Text("Plain") }
         saved.forEachIndexed {

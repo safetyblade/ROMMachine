@@ -7,6 +7,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.swordfish.lemuroid.app.mobile.feature.shelf.CartdeckCuratedDesigns
@@ -232,10 +233,12 @@ class FinishQa01CompactShelfTest {
             firstCardBounds.bottom.value <= 360f,
         )
         savePng("after-shelf-compact-landscape")
+        compose.onNodeWithContentDescription("Continue · Sonic the Hedgehog 3 & Knuckles").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Add Cartridges").assertIsDisplayed()
         compose.onNodeWithText("Manage Shelf").performClick()
         compose.waitForIdle()
-        compose.onNodeWithText("Continue · Sonic the Hedgehog 3 & Knuckles").assertExists()
-        compose.onNodeWithText("Add Cartridges").assertExists()
+        compose.onNodeWithText("Shelf appearance").assertDoesNotExist()
+        compose.onNodeWithText("Section Appearance").assertDoesNotExist()
         compose.onNodeWithText("Arrange Shelf").assertExists()
         compose.onNodeWithText("Refresh Library").assertExists()
         compose.onNodeWithText("Customisation Studio").assertExists()

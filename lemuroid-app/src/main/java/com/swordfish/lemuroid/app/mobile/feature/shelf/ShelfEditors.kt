@@ -17,110 +17,57 @@ import androidx.compose.ui.Modifier
 import com.swordfish.lemuroid.app.shared.input.AlertDialog
 
 @Composable
-fun ShelfToolbar(
-    arrange: Boolean,
-    available: Boolean,
-    canUndo: Boolean,
-    onArrange: () -> Unit,
-    onSection: () -> Unit,
-    onAppearance: () -> Unit,
-    onUndo: () -> Unit,
-) {
-    Column {
-        Row {
-            TextButton(
-                onClick = onArrange,
-                enabled = available,
-            ) { Text(if (arrange) "Done arranging" else "Arrange shelf") }
-        }
-        Row {
-            TextButton(onClick = onAppearance, enabled = available) {
-                Column {
-                    Text("CARTDECK Appearance")
-                    Text(
-                        "Console and cartridge shelf",
-                        style = androidx.compose.material3.MaterialTheme.typography.labelSmall,
-                    )
-                }
-            }
-        }
-        if (arrange) {
-            Row {
-                TextButton(onClick = onSection) { Text("Add section") }
-                TextButton(onClick = onUndo, enabled = canUndo) { Text("Undo") }
-            }
-        }
-    }
-}
-
-@Composable
 fun SectionEditor(
-    appearanceFirst: Boolean = false,
-    savedStyles: List<ShelfBanner> = emptyList(),
     section: ShelfSection?,
     onDismiss: () -> Unit,
     onEdit: ((ShelfLayout) -> ShelfLayout) -> Unit,
 ) {
     var title by remember(section?.id) { mutableStateOf(section?.title ?: "") }
-    var looks by remember(section?.id) { mutableStateOf(appearanceFirst) }
-    var banner by remember(section?.id) { mutableStateOf(section?.banner) }
     var presentation by remember(section?.id) { mutableStateOf(section?.presentation) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (section == null) "Add section" else "Edit section") },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                OutlinedTextField(value = title, onValueChange = {
+                    title = it.take(80)
+                }, label = { Text("Section name") }, singleLine = true)
+
+                Text("Cartridge presentation")
                 Row {
-                    TextButton(onClick = { looks = false }, enabled = looks) { Text("Organise") }
-                    TextButton(onClick = { looks = true }, enabled = !looks) { Text("Appearance") }
+                    listOf(
+                        null to "Mixed",
+                        CartridgeFacing.FRONT to "Face",
+                        CartridgeFacing.SPINE to "Spine",
+                    ).forEach {
+                            (mode, label) ->
+                        FilterChip(presentation == mode, { presentation = mode }, { Text(label) })
+                    }
                 }
-                androidx.compose.runtime.key(looks) {
-                    Column(Modifier.verticalScroll(rememberScrollState())) {
-                        if (looks) {
-                            BannerOptions(title, banner, savedStyles) { banner = it }
-                        } else {
-                            OutlinedTextField(value = title, onValueChange = {
-                                title = it.take(80)
-                            }, label = { Text("Section name") }, singleLine = true)
+                Text("Mixed uses your individual flips. Flipping one cartridge restores Mixed.")
 
-                            Text("Cartridge presentation")
-                            Row {
-                                listOf(
-                                    null to "Mixed",
-                                    CartridgeFacing.FRONT to "Face",
-                                    CartridgeFacing.SPINE to "Spine",
-                                ).forEach {
-                                        (mode, label) ->
-                                    FilterChip(presentation == mode, { presentation = mode }, { Text(label) })
-                                }
-                            }
-                            Text("Mixed uses your individual flips. Flipping one cartridge restores Mixed.")
-
-                            if (section != null) {
-                                TextButton(onClick = {
-                                    onEdit { it.moveSection(section.id, -1) }
-                                    onDismiss()
-                                }) { Text("Move section left") }
-                                TextButton(onClick = {
-                                    onEdit { it.moveSection(section.id, 1) }
-                                    onDismiss()
-                                }) { Text("Move section right") }
-                                TextButton(onClick = {
-                                    onEdit { it.insertSpace(section.id) }
-                                    onDismiss()
-                                }) { Text("Insert empty space") }
-                                TextButton(onClick = {
-                                    onEdit { it.insertSpace(section.id, row = true) }
-                                    onDismiss()
-                                }) { Text("Insert empty row") }
-                                if (section.id != ShelfLayout.UNSORTED) {
-                                    TextButton(onClick = {
-                                        onEdit { it.deleteSection(section.id) }
-                                        onDismiss()
-                                    }) { Text("Delete section and rehome cartridges") }
-                                }
-                            }
-                        }
+                if (section != null) {
+                    TextButton(onClick = {
+                        onEdit { it.moveSection(section.id, -1) }
+                        onDismiss()
+                    }) { Text("Move section left") }
+                    TextButton(onClick = {
+                        onEdit { it.moveSection(section.id, 1) }
+                        onDismiss()
+                    }) { Text("Move section right") }
+                    TextButton(onClick = {
+                        onEdit { it.insertSpace(section.id) }
+                        onDismiss()
+                    }) { Text("Insert empty space") }
+                    TextButton(onClick = {
+                        onEdit { it.insertSpace(section.id, row = true) }
+                        onDismiss()
+                    }) { Text("Insert empty row") }
+                    if (section.id != ShelfLayout.UNSORTED) {
+                        TextButton(onClick = {
+                            onEdit { it.deleteSection(section.id) }
+                            onDismiss()
+                        }) { Text("Delete section and rehome cartridges") }
                     }
                 }
             }
@@ -140,7 +87,7 @@ fun SectionEditor(
                     updated.copy(
                         sections =
                             updated.sections.map {
-                                if (it.id == id) it.copy(banner = banner, presentation = presentation) else it
+                                if (it.id == id) it.copy(presentation = presentation) else it
                             },
                     )
                 }

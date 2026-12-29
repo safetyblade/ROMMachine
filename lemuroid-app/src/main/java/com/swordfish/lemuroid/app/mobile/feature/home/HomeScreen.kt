@@ -64,7 +64,6 @@ import com.swordfish.lemuroid.app.mobile.feature.shelf.shelfGameKey
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.CartridgeViewport
 import com.swordfish.lemuroid.app.shared.library.LibraryIndexScheduler
 import com.swordfish.lemuroid.app.shared.library.PendingOperationsMonitor
-import com.swordfish.lemuroid.app.shared.savesync.SaveSyncWork
 import com.swordfish.lemuroid.app.shared.support.SupportActivity
 import com.swordfish.lemuroid.app.shared.support.SupportReport
 import com.swordfish.lemuroid.app.utils.android.ComposableLifecycle
@@ -82,10 +81,8 @@ fun HomeScreen(
     shelfViewModel: ShelfViewModel,
     arrange: Boolean = false,
     onSectionEdit: (ShelfSection) -> Unit = {},
-    onSectionAppearance: (ShelfSection) -> Unit = onSectionEdit,
     shelfActions: @Composable () -> Unit = {},
     hiddenCartridges: Set<String> = emptySet(),
-    saveSyncEnabled: Boolean = false,
     operationsInProgress: Boolean = false,
     shelfAvailable: Boolean = true,
     onToggleArrangeShelf: () -> Unit = {},
@@ -190,9 +187,7 @@ fun HomeScreen(
         arrange = arrange,
         onEdit = { shelfViewModel.edit(transform = it) },
         onSectionEdit = onSectionEdit,
-        onSectionAppearance = onSectionAppearance,
         shelfActions = shelfActions,
-        saveSyncEnabled = saveSyncEnabled,
         operationsInProgress = operationsInProgress,
         shelfAvailable = shelfAvailable,
         onToggleArrangeShelf = onToggleArrangeShelf,
@@ -221,7 +216,6 @@ internal fun HomeScreen(
     arrange: Boolean = false,
     onEdit: ((ShelfLayout) -> ShelfLayout) -> Unit = {},
     onSectionEdit: (ShelfSection) -> Unit = {},
-    onSectionAppearance: (ShelfSection) -> Unit = onSectionEdit,
     shelfActions: @Composable () -> Unit = {},
     tools: @Composable () -> Unit = {},
     onCancelIndex: () -> Unit = {},
@@ -230,7 +224,6 @@ internal fun HomeScreen(
     scanStalled: Boolean = false,
     onReportImport: () -> Unit = {},
     hiddenCartridges: Set<String> = emptySet(),
-    saveSyncEnabled: Boolean = false,
     operationsInProgress: Boolean = false,
     shelfAvailable: Boolean = true,
     onToggleArrangeShelf: () -> Unit = {},
@@ -259,32 +252,6 @@ internal fun HomeScreen(
                 },
             )
         }
-    var showBanners by remember { mutableStateOf(false) }
-    if (showBanners) {
-        com.swordfish.lemuroid.app.shared.input.AlertDialog(onDismissRequest = {
-            showBanners = false
-        }, title = { Text("Section Appearance") }, text = {
-            androidx.compose.foundation.lazy.LazyColumn {
-                items(layout.sections.size) { i ->
-                    val section = layout.sections[i]
-                    TextButton(onClick = {
-                        showBanners = false
-                        onSectionAppearance(section)
-                    }, modifier = Modifier.fillMaxWidth()) {
-                        if (section.banner?.enabled == true) {
-                            com.swordfish.lemuroid.app.mobile.feature.shelf.SectionBanner(
-                                section.title,
-                                section.banner,
-                                layout.appearance.highContrast,
-                            )
-                        } else {
-                            Text(section.title)
-                        }
-                    }
-                }
-            }
-        }, confirmButton = { TextButton(onClick = { showBanners = false }) { Text("Back") } })
-    }
     val shelfStates = rememberSaveableStateHolder()
     val recentGame = state.recentGames.firstOrNull()
     UnifiedShelfChrome(modifier, games, arrange) { query, shelfModifier, openFilters ->
@@ -329,10 +296,8 @@ internal fun HomeScreen(
                             continueGame = if (arrange) null else recentGame,
                             filterEnabled = !arrange,
                             filterActive = query.active,
-                            saveSyncEnabled = saveSyncEnabled,
                             operationsInProgress = operationsInProgress || state.indexInProgress,
                             arrangingShelf = arrange,
-                            onBanners = { showBanners = true },
                             shelfAvailable = shelfAvailable,
                             onAdd = onSetDirectoryClicked,
                             onContinue = { recentGame?.let(onGameClicked) },
@@ -465,10 +430,8 @@ internal fun HomeScreen(
                     continueGame = if (arrange) null else recentGame,
                     filterEnabled = !arrange,
                     filterActive = query.active,
-                    saveSyncEnabled = saveSyncEnabled,
                     operationsInProgress = operationsInProgress || state.indexInProgress,
                     arrangingShelf = arrange,
-                    onBanners = { showBanners = true },
                     shelfAvailable = shelfAvailable,
                     onAdd = onSetDirectoryClicked,
                     onContinue = { recentGame?.let(onGameClicked) },
@@ -501,7 +464,6 @@ internal fun FloatingShelfActionPill(
     continueGame: Game?,
     filterEnabled: Boolean,
     filterActive: Boolean,
-    saveSyncEnabled: Boolean,
     operationsInProgress: Boolean,
     arrangingShelf: Boolean,
     shelfAvailable: Boolean,
@@ -510,11 +472,9 @@ internal fun FloatingShelfActionPill(
     onFilter: () -> Unit,
     onToggleArrangeShelf: () -> Unit,
     onRefreshLibrary: () -> Unit,
-    onBanners: () -> Unit = {},
     onCustomisationStudio: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val context = LocalContext.current
     var manageExpanded by remember { mutableStateOf(false) }
     val scheme = MaterialTheme.colorScheme
     Surface(
@@ -530,6 +490,14 @@ internal fun FloatingShelfActionPill(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(2.dp),
         ) {
+            androidx.compose.material3.IconButton(onClick = onAdd, enabled = addEnabled) {
+                Icon(painterResource(R.drawable.cartdeck_action_add), stringResource(R.string.cartdeck_add_cartridges))
+            }
+            if (continueGame != null) {
+                androidx.compose.material3.IconButton(onClick = onContinue) {
+                    Icon(painterResource(R.drawable.cartdeck_action_play), "Continue · ${continueGame.displayName()}")
+                }
+            }
             Row(
                 modifier =
                     Modifier
@@ -584,86 +552,16 @@ internal fun FloatingShelfActionPill(
                         softWrap = false,
                     )
                 }
-                val editor = com.swordfish.lemuroid.app.mobile.feature.shelf.LocalShelfEditor.current
-                DropdownMenu(
-                    expanded = manageExpanded,
-                    onDismissRequest = { manageExpanded = false },
-                ) {
-                    DropdownMenuItem(text = { Text("Shelf appearance") }, enabled = shelfAvailable, onClick = {
-                        manageExpanded = false
-                        editor?.value = true
-                        onCustomisationStudio()
-                    })
-                    DropdownMenuItem(text = { Text("Section Appearance") }, enabled = shelfAvailable, onClick = {
-                        manageExpanded = false
-                        onBanners()
-                    })
-                    if (continueGame != null) {
-                        DropdownMenuItem(
-                            text = {
-                                Text(
-                                    text = "Continue · ${continueGame.displayName()}",
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            },
-                            onClick = {
-                                manageExpanded = false
-                                onContinue()
-                            },
-                        )
-                    }
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.cartdeck_add_cartridges)) },
-                        enabled = addEnabled,
-                        onClick = {
-                            manageExpanded = false
-                            onAdd()
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = {
-                            val titleRes =
-                                if (arrangingShelf) {
-                                    R.string.cartdeck_done_arranging
-                                } else {
-                                    R.string.cartdeck_arrange_shelf
-                                }
-                            Text(stringResource(titleRes))
-                        },
-                        enabled = shelfAvailable,
-                        onClick = {
-                            manageExpanded = false
-                            onToggleArrangeShelf()
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.cartdeck_refresh_library)) },
-                        enabled = !operationsInProgress,
-                        onClick = {
-                            manageExpanded = false
-                            onRefreshLibrary()
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.cartdeck_shelf_appearance)) },
-                        enabled = shelfAvailable,
-                        onClick = {
-                            manageExpanded = false
-                            onCustomisationStudio()
-                        },
-                    )
-                    if (saveSyncEnabled) {
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.save_sync)) },
-                            enabled = !operationsInProgress,
-                            onClick = {
-                                manageExpanded = false
-                                SaveSyncWork.enqueueManualWork(context.applicationContext)
-                            },
-                        )
-                    }
-                }
+                ManageShelfMenu(
+                    manageExpanded,
+                    { manageExpanded = false },
+                    arrangingShelf,
+                    shelfAvailable,
+                    operationsInProgress,
+                    onToggleArrangeShelf,
+                    onRefreshLibrary,
+                    onCustomisationStudio,
+                )
             }
         }
     }
@@ -675,7 +573,6 @@ internal fun CompactShelfActionBar(
     continueGame: Game?,
     filterEnabled: Boolean,
     filterActive: Boolean,
-    saveSyncEnabled: Boolean,
     operationsInProgress: Boolean,
     arrangingShelf: Boolean,
     shelfAvailable: Boolean,
@@ -684,11 +581,9 @@ internal fun CompactShelfActionBar(
     onFilter: () -> Unit,
     onToggleArrangeShelf: () -> Unit,
     onRefreshLibrary: () -> Unit,
-    onBanners: () -> Unit = {},
     onCustomisationStudio: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val context = LocalContext.current
     var manageExpanded by remember { mutableStateOf(false) }
     val scheme = MaterialTheme.colorScheme
     Surface(
@@ -743,65 +638,58 @@ internal fun CompactShelfActionBar(
                     onClick = { manageExpanded = true },
                     modifier = Modifier.fillMaxWidth(),
                 )
-                val editor = com.swordfish.lemuroid.app.mobile.feature.shelf.LocalShelfEditor.current
-                DropdownMenu(
-                    expanded = manageExpanded,
-                    onDismissRequest = { manageExpanded = false },
-                ) {
-                    DropdownMenuItem(text = { Text("Shelf appearance") }, enabled = shelfAvailable, onClick = {
-                        manageExpanded = false
-                        editor?.value = true
-                        onCustomisationStudio()
-                    })
-                    DropdownMenuItem(text = { Text("Section Appearance") }, enabled = shelfAvailable, onClick = {
-                        manageExpanded = false
-                        onBanners()
-                    })
-                    DropdownMenuItem(
-                        text = {
-                            val titleRes =
-                                if (arrangingShelf) {
-                                    R.string.cartdeck_done_arranging
-                                } else {
-                                    R.string.cartdeck_arrange_shelf
-                                }
-                            Text(stringResource(titleRes))
-                        },
-                        enabled = shelfAvailable,
-                        onClick = {
-                            manageExpanded = false
-                            onToggleArrangeShelf()
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.cartdeck_refresh_library)) },
-                        enabled = !operationsInProgress,
-                        onClick = {
-                            manageExpanded = false
-                            onRefreshLibrary()
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.cartdeck_shelf_appearance)) },
-                        enabled = shelfAvailable,
-                        onClick = {
-                            manageExpanded = false
-                            onCustomisationStudio()
-                        },
-                    )
-                    if (saveSyncEnabled) {
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.save_sync)) },
-                            enabled = !operationsInProgress,
-                            onClick = {
-                                manageExpanded = false
-                                SaveSyncWork.enqueueManualWork(context.applicationContext)
-                            },
-                        )
-                    }
-                }
+                ManageShelfMenu(
+                    manageExpanded,
+                    { manageExpanded = false },
+                    arrangingShelf,
+                    shelfAvailable,
+                    operationsInProgress,
+                    onToggleArrangeShelf,
+                    onRefreshLibrary,
+                    onCustomisationStudio,
+                )
             }
         }
+    }
+}
+
+@Composable
+internal fun ManageShelfMenu(
+    expanded: Boolean,
+    dismiss: () -> Unit,
+    arranging: Boolean,
+    available: Boolean,
+    busy: Boolean,
+    arrange: () -> Unit,
+    refresh: () -> Unit,
+    studio: () -> Unit,
+) {
+    DropdownMenu(expanded = expanded, onDismissRequest = dismiss) {
+        val title = if (arranging) R.string.cartdeck_done_arranging else R.string.cartdeck_arrange_shelf
+        DropdownMenuItem(
+            text = { Text(stringResource(title)) },
+            enabled = available,
+            onClick = {
+                dismiss()
+                arrange()
+            },
+        )
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.cartdeck_refresh_library)) },
+            enabled = !busy,
+            onClick = {
+                dismiss()
+                refresh()
+            },
+        )
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.cartdeck_shelf_appearance)) },
+            enabled = available,
+            onClick = {
+                dismiss()
+                studio()
+            },
+        )
     }
 }
 

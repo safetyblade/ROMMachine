@@ -259,6 +259,89 @@ class FinishQa01StudioUsabilityTest {
         }
     }
 
+    @Test
+    @Config(qualifiers = "w411dp-h891dp-xxhdpi")
+    fun manageShelfToDesignerToTwoEditedShelves() {
+        val original =
+            ShelfLayout(sections = listOf(ShelfSection("a", "Amber"), ShelfSection(ShelfLayout.UNSORTED, "Glacier")))
+        val published = androidx.compose.runtime.mutableStateOf(original)
+        val open = androidx.compose.runtime.mutableStateOf(false)
+        compose.setContent {
+            CartridgeLibraryTheme(published.value.appearance) {
+                if (!open.value) {
+                    com.swordfish.lemuroid.app.mobile.feature.home.HomeScreen(
+                        state =
+                            com.swordfish.lemuroid.app.mobile.feature.home.HomeViewModel.UIState(
+                                libraryGames = emptyList(),
+                                indexInProgress = false,
+                            ),
+                        onGameClicked = {}, onGameLongClick = {}, onOpenCoreSelection = {},
+                        onEnableNotificationsClicked = {}, onEnableMicrophoneClicked = {}, onSetDirectoryClicked = {},
+                        shelfLayout = published.value, onCustomisationStudio = { open.value = true },
+                    )
+                } else {
+                    CustomisationStudioScreen(
+                        appearance = published.value.appearance,
+                        sections = published.value.sections,
+                        onDismiss = { open.value = false },
+                        onSave = { error("Expected scoped publish") },
+                        onPublish = { look, banners ->
+                            published.value = published.value.withStudioDesign(look, banners)
+                        },
+                    )
+                }
+            }
+        }
+
+        fun tap(label: String) = compose.onNodeWithText(label).performScrollTo().performClick()
+        compose.onNodeWithText("Manage Shelf").performClick()
+        compose.onNodeWithText("Section Appearance").assertDoesNotExist()
+        compose.onNodeWithText("Shelf appearance").assertDoesNotExist()
+        compose.onNodeWithText("Customisation Studio").performClick()
+        tap("Shelf appearance · Global")
+        tap("Amber")
+        savePng("custom14r-scope")
+        compose.onNodeWithText("Edit selected (1)").performClick()
+        tap("Designer")
+        compose.onNodeWithContentDescription("Ascension designer collection").performScrollTo().performClick()
+        tap("Materials")
+        tap("Pearl")
+        savePng("custom14r-material")
+        tap("Motion & Effects")
+        tap("Ribbons")
+        compose.onNodeWithText("Apply · 1").performClick()
+        compose.runOnIdle {
+            val a = published.value.appearance.forSection("a")
+            assertTrue(MotionStyle(a).ascension)
+            assertEquals(9, Adjustment.Sheen.read(a))
+            assertEquals(3, Adjustment.Flow.read(a))
+            assertTrue(open.value)
+        }
+        tap("Shelf · Amber")
+        tap("Glacier")
+        compose.onNodeWithText("Edit selected (1)").performClick()
+        tap("Shelves")
+        tap("Section banner")
+        tap("Show banner")
+        tap("Use taller banner")
+        compose.onNodeWithText("Apply · 1").performClick()
+        tap("Hide banner controls")
+        savePng("custom14r-glacier")
+        compose.runOnIdle {
+            val reloaded = decode(encode(published.value))
+            assertTrue(open.value)
+            assertEquals(false, reloaded.sections.last().banner?.compact)
+            assertEquals(null, reloaded.sections.first().banner)
+            assertEquals(setOf("a"), reloaded.appearance.sectionLooks.keys)
+            assertEquals(3, Adjustment.Flow.read(reloaded.appearance.forSection("a")))
+            assertEquals(original.appearance, reloaded.appearance.copy(sectionLooks = emptyMap()))
+        }
+        tap("Shelf · Glacier")
+        compose.onNodeWithText("Cancel").performClick()
+        compose.onNodeWithText("Close").performClick()
+        compose.runOnIdle { assertFalse(open.value) }
+    }
+
     private fun savePng(name: String) {
         compose.waitForIdle()
         val view = compose.activity.window.decorView

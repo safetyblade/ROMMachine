@@ -1088,11 +1088,13 @@ class FinishQa03VerificationTest {
         )
         saveScreenshot("shelf-responsive-landscape-thunder")
 
-        // Expanding Manage Shelf provides full access to Continue, Add, Arrange, Refresh, and Customisation Studio
+        // Add and Continue remain direct actions outside the three-item menu.
+        compose.onNodeWithContentDescription("Continue · Super Mario World").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Add Cartridges").assertIsDisplayed()
         compose.onNodeWithText("Manage Shelf").performClick()
         compose.waitForIdle()
-        compose.onNodeWithText("Continue · Super Mario World").assertExists()
-        compose.onNodeWithText("Add Cartridges").assertExists()
+        compose.onNodeWithText("Shelf appearance").assertDoesNotExist()
+        compose.onNodeWithText("Section Appearance").assertDoesNotExist()
         compose.onNodeWithText("Arrange Shelf").assertExists()
         compose.onNodeWithText("Refresh Library").assertExists()
         compose.onNodeWithText("Customisation Studio").assertExists()

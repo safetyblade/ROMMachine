@@ -43,7 +43,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -640,8 +639,12 @@ internal fun CustomisationStudioDialog(
     onSaveIdentity: ((CartProfileIdentity) -> Unit)? = null,
     onSwitchPlayer: (() -> Unit)? = null,
     sections: List<ShelfSection> = emptyList(),
+    onPublish: (ShelfAppearance, Map<String, ShelfBanner?>) -> Unit = { look, _ -> onSave(look) },
 ) {
-    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    Dialog(
+        onDismissRequest = {},
+        properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false),
+    ) {
         CustomisationStudioScreen(
             appearance = appearance,
             onDismiss = onDismiss,
@@ -655,6 +658,7 @@ internal fun CustomisationStudioDialog(
             onSaveIdentity = onSaveIdentity,
             onSwitchPlayer = onSwitchPlayer,
             sections = sections,
+            onPublish = onPublish,
         )
     }
 }
@@ -675,21 +679,34 @@ internal fun CustomisationStudioScreen(
     onSaveIdentity: ((CartProfileIdentity) -> Unit)? = null,
     onSwitchPlayer: (() -> Unit)? = null,
     sections: List<ShelfSection> = emptyList(),
+    onPublish: (ShelfAppearance, Map<String, ShelfBanner?>) -> Unit = { look, _ -> onSave(look) },
     modifier: Modifier = Modifier,
 ) {
     var destination by remember(initialDestination) { mutableStateOf(initialDestination) }
     val history = remember(initialDestination) { StudioHistory() }
 
-    fun visit(next: StudioDestination) {
-        history.visit(destination, next)
+    var creatorDomain by remember(initialCreatorDomain) { mutableStateOf(initialCreatorDomain) }
+
+    fun visit(
+        next: StudioDestination,
+        domain: CreatorDomain = creatorDomain,
+    ) {
+        history.visit(destination, next, creatorDomain, domain)
+        creatorDomain = domain
         destination = next
     }
-    val entry = LocalShelfEditor.current
-    val focusedSection = LocalSectionFocus.current
+    var savedBanners by remember { mutableStateOf(sections.associate { it.id to it.banner }) }
+    var bannerEdits by remember { mutableStateOf(emptyMap<String, ShelfBanner?>()) }
+    var bannerExpanded by remember { mutableStateOf(false) }
+
+    fun publish(look: ShelfAppearance) {
+        onPublish(look, bannerEdits)
+        savedBanners = savedBanners + bannerEdits
+        bannerEdits = emptyMap()
+    }
     var showScope by remember { mutableStateOf(false) }
     var targets by remember { mutableStateOf(emptySet<String>()) }
     var inherit by remember { mutableStateOf(false) }
-    val domains = remember { mutableListOf<CreatorDomain>() }
     var retain by remember { mutableStateOf(false) }
     val clock = LocalStudioClock.current
     var previewMode by remember {
@@ -734,7 +751,6 @@ internal fun CustomisationStudioScreen(
     var inspectedDesignId by remember { mutableStateOf(CartdeckCuratedDesigns.designerCollections.first().id) }
 
     // Creator workshop state
-    var creatorDomain by remember(initialCreatorDomain) { mutableStateOf(initialCreatorDomain) }
     var pickerRole by remember { mutableStateOf<String?>(null) }
     var lightingPicker by remember { mutableStateOf(false) }
 
@@ -812,14 +828,19 @@ internal fun CustomisationStudioScreen(
             bannerId = bannerId,
         )
     val draft = currentDraft()
+    val scopedBaseline = targets.firstOrNull()?.let { appliedBaseline.forSection(it) } ?: appliedBaseline
     val changed =
         if (targets.isEmpty()) {
             draft != appliedBaseline
         } else {
             val look = draft.copy(sectionLooks = emptyMap(), activeProfileId = null, profiles = emptyList())
-            targets.any { appliedBaseline.sectionLooks[it] != look }
+            targets.any { id ->
+                appliedBaseline.forSection(id).copy(
+                    sectionLooks = emptyMap(), activeProfileId = null, profiles = emptyList(),
+                ) != look
+            }
         }
-    val isDirty = changed || cartyDraft != appliedIdentityBaseline
+    val isDirty = changed || bannerEdits.isNotEmpty() || cartyDraft != appliedIdentityBaseline
 
     fun detachHardware() {
         if (handheldStyle == null)return
@@ -857,6 +878,7 @@ internal fun CustomisationStudioScreen(
     }
 
     fun discardUnapplied() {
+        bannerEdits = emptyMap()
         loadLook(targets.firstOrNull()?.let { appliedBaseline.forSection(it) } ?: appliedBaseline)
         cartyDraft = appliedIdentityBaseline
         warning = null
@@ -1034,8 +1056,13 @@ internal fun CustomisationStudioScreen(
         }
         if (targets.isNotEmpty()) {
             appliedAssets = appliedAssets + toKeep
-            val updated = appliedBaseline.scoped(targets, if (inherit)null else saved)
-            onSave(updated)
+            val updated =
+                when {
+                    inherit -> appliedBaseline.scoped(targets, null)
+                    bannerEdits.isNotEmpty() && !changed -> appliedBaseline
+                    else -> appliedBaseline.scoped(targets, saved)
+                }
+            publish(updated)
             appliedBaseline = updated
             val names = sections.filter { it.id in targets }.joinToString { it.title }
             if (inherit) targets = emptySet()
@@ -1049,7 +1076,7 @@ internal fun CustomisationStudioScreen(
             if (closeAfter)onDismiss()
             return true
         }
-        onSave(saved)
+        publish(saved)
         selectedDesignId = saved.curatedDesignId
         selectedProfileId = saved.activeProfileId
         overrides.putAll(saved.custom)
@@ -1075,13 +1102,8 @@ internal fun CustomisationStudioScreen(
     }
 
     fun openCategory(next: CreatorDomain) {
-        if (destination == StudioDestination.CREATOR && creatorDomain != next) {
-            domains.remove(next)
-            domains.add(creatorDomain)
-        }
-        creatorDomain = next
+        visit(StudioDestination.CREATOR, next)
         previewMode = next.preview()
-        visit(StudioDestination.CREATOR)
     }
 
     fun requestBack() {
@@ -1089,34 +1111,34 @@ internal fun CustomisationStudioScreen(
             showScope = false
             return
         }
-        if (destination == StudioDestination.CREATOR && domains.isNotEmpty()) {
-            creatorDomain = domains.removeLast()
-            previewMode = creatorDomain.preview()
-            return
+        history.previousDomain?.let {
+            creatorDomain = it
+            previewMode = it.preview()
         }
         val previous = history.back()
-        if (previous == null) requestClose() else destination = previous
+        destination = previous ?: StudioDestination.HOME
     }
 
     BackHandler { requestBack() }
-    LaunchedEffect(Unit) {
-        if (entry?.value == true && playerKind != ProfileKind.JUNIOR && sections.isNotEmpty()) {
-            val id = sections.firstOrNull { it.id == focusedSection?.value }?.id ?: sections.first().id
-            targets = setOf(id)
-            loadLook(appliedBaseline.forSection(id))
-            openCategory(CreatorDomain.SHELF)
-        }
-        entry?.value = false
-    }
 
     val scopePanel: @Composable () -> Unit = {
         ShelfScopePanel(sections, appliedBaseline, draft, targets, { showScope = false }, { ids, look ->
+            if (ids != targets || look != draft) {
+                bannerEdits =
+                    if (look == draft && bannerEdits.isNotEmpty()) {
+                        ids.associateWith { bannerEdits.values.first() }
+                    } else {
+                        emptyMap()
+                    }
+                bannerExpanded = false
+            }
             targets = ids
-            if (look != null) loadLook(look)
+            if (look != null && look != draft) loadLook(look)
             showScope = false
             if (destination != StudioDestination.CREATOR) openCategory(CreatorDomain.SHELF)
         }, { ids ->
             targets = ids
+            bannerEdits = emptyMap()
             inherit = true
             showScope = false
             commitDraft()
@@ -1130,7 +1152,11 @@ internal fun CustomisationStudioScreen(
         if (targets.isEmpty()) {
             "Shelf appearance · Global"
         } else {
-            sections.filter { it.id in targets }.joinToString(" + ") { it.title }
+            if (targets.size == 1) {
+                "Shelf · " + sections.firstOrNull { it.id in targets }?.title.orEmpty()
+            } else {
+                "${targets.size} Shelves · " + sections.filter { it.id in targets }.joinToString { it.title }
+            }
         }
     val mixTitle = if (retain) "Keep personal adjustments" else "Use collection defaults"
     val primaryActionLabel =
@@ -1190,7 +1216,7 @@ internal fun CustomisationStudioScreen(
                                 playerName = playerName,
                                 playerKind = playerKind,
                                 playerIdentity = cartyDraft,
-                                appliedAppearance = appliedBaseline,
+                                appliedAppearance = scopedBaseline,
                                 draftAppearance = draft,
                                 banner = CartdeckBannerCatalogue.byId(bannerId),
                                 tileColumns = tileColumns,
@@ -1214,7 +1240,7 @@ internal fun CustomisationStudioScreen(
                         }
                         StudioDestination.QUICK ->
                             StudioQuickEditionsContent(
-                                appliedAppearance = appliedBaseline,
+                                appliedAppearance = scopedBaseline,
                                 draftAppearance = draft,
                                 tileColumns = tileColumns,
                                 showInlinePreview = !twoPane,
@@ -1228,7 +1254,7 @@ internal fun CustomisationStudioScreen(
 
                         StudioDestination.DESIGNER ->
                             StudioDesignerCollectionsContent(
-                                appliedAppearance = appliedBaseline,
+                                appliedAppearance = scopedBaseline,
                                 draftAppearance = draft,
                                 search = designerSearch,
                                 onSearch = { designerSearch = it },
@@ -1250,8 +1276,8 @@ internal fun CustomisationStudioScreen(
                             StudioDesignDetailsContent(
                                 design = design,
                                 applied =
-                                    appliedBaseline.curatedDesignId == design.id &&
-                                        appliedBaseline.activeProfileId == null,
+                                    scopedBaseline.curatedDesignId == design.id &&
+                                        scopedBaseline.activeProfileId == null,
                                 showInlinePreview = !twoPane,
                                 previewMode = previewMode,
                                 onPreviewMode = { previewMode = it },
@@ -1260,9 +1286,7 @@ internal fun CustomisationStudioScreen(
                                 },
                                 onPersonaliseInCreator = {
                                     modified = true
-                                    creatorDomain = CreatorDomain.HARDWARE
-                                    previewMode = StudioPreviewMode.HANDHELD
-                                    visit(StudioDestination.CREATOR)
+                                    openCategory(CreatorDomain.HARDWARE)
                                 },
                                 match = if (canEditIdentity) Studio06.matches[design.id] else null,
                                 onMatch = { identity ->
@@ -1437,7 +1461,7 @@ internal fun CustomisationStudioScreen(
 
                         StudioDestination.MY_DESIGNS ->
                             StudioMyDesignsContent(
-                                appliedAppearance = appliedBaseline,
+                                appliedAppearance = scopedBaseline,
                                 draftAppearance = draft,
                                 designs = named,
                                 selectedProfileId = selectedProfileId,
@@ -1565,7 +1589,7 @@ internal fun CustomisationStudioScreen(
                         }
                         Column(Modifier.weight(1f)) {
                             Text(
-                                if (showScope) "Shelf appearance" else destination.title,
+                                destination.title,
                                 style = MaterialTheme.typography.titleMedium,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -1609,22 +1633,25 @@ internal fun CustomisationStudioScreen(
                     }
                     HorizontalDivider()
 
-                    if (showScope && sections.isNotEmpty()) {
-                        scopePanel()
-                        return@studio
-                    }
                     if (destination != StudioDestination.FULL_PREVIEW) {
                         StudioRail(
                             destination,
                             creatorDomain,
                             scopeTitle.takeIf { sections.isNotEmpty() && playerKind != ProfileKind.JUNIOR },
-                            { showScope = true },
+                            { showScope = !showScope },
                             { next ->
-                                if (next == StudioDestination.HOME) domains.clear()
+                                showScope = false
                                 visit(next)
                             },
-                            ::openCategory,
+                            { next ->
+                                showScope = false
+                                openCategory(next)
+                            },
                         )
+                    }
+                    if (showScope && sections.isNotEmpty()) {
+                        scopePanel()
+                        return@studio
                     }
                     if (fixedPreview) {
                         CoordinatedLivePreview(
@@ -1697,6 +1724,35 @@ internal fun CustomisationStudioScreen(
                                                 mixTitle,
                                             )
                                         })
+                                    }
+                                }
+                                if (destination == StudioDestination.CREATOR &&
+                                    creatorDomain == CreatorDomain.SHELF && sections.isNotEmpty() &&
+                                    playerKind != ProfileKind.JUNIOR
+                                ) {
+                                    val primary = sections.firstOrNull { it.id == targets.firstOrNull() }
+                                    if (primary == null) {
+                                        Text(
+                                            "Choose a Shelf above to edit its banner.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                        )
+                                    } else {
+                                        val banner = bannerEdits.getOrElse(primary.id) { savedBanners[primary.id] }
+                                        TextButton(onClick = { bannerExpanded = !bannerExpanded }) {
+                                            Text(if (bannerExpanded) "Hide banner controls" else "Section banner")
+                                        }
+                                        if (bannerExpanded) {
+                                            if (targets.size > 1) Text("Banner edits apply to $scopeTitle")
+                                            BannerOptions(
+                                                primary.title,
+                                                banner,
+                                                named.mapNotNull { it.sectionStyle }.distinct(),
+                                            ) { next ->
+                                                bannerEdits = targets.associateWith { next }
+                                            }
+                                        } else if (banner?.enabled == true) {
+                                            SectionBanner(primary.title, banner, tab = true, selected = true)
+                                        }
                                     }
                                 }
                                 workspaceContent()
@@ -1776,32 +1832,17 @@ internal fun CustomisationStudioScreen(
                                         requestBack()
                                     destination == StudioDestination.MY_CARTY -> {
                                         cartyDraft = appliedIdentityBaseline
-                                        if (initialDestination != destination) requestBack()
+                                        requestBack()
                                     }
                                     isDirty -> discardUnapplied()
-                                    destination != StudioDestination.HOME -> {
-                                        if (destination == initialDestination) {
-                                            visit(StudioDestination.HOME)
-                                        } else {
-                                            requestBack()
-                                        }
-                                    }
-                                    else -> onDismiss()
+                                    destination != StudioDestination.HOME -> requestBack()
+                                    else -> Unit
                                 }
                             },
+                            enabled = destination != StudioDestination.HOME || isDirty,
                             modifier = Modifier.heightIn(min = 48.dp),
                         ) { Text("Cancel", maxLines = 1, softWrap = false) }
-                        if (sectionAction) {
-                            TextButton(onClick = { showScope = true }, modifier = Modifier.weight(1f)) {
-                                Text(
-                                    sections.filter { it.id in targets }.joinToString { it.title },
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        } else {
-                            Spacer(Modifier.weight(1f))
-                        }
+                        Spacer(Modifier.weight(1f))
                         Button(
                             onClick = {
                                 when (destination) {

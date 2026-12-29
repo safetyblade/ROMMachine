@@ -22,8 +22,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.HelpOutline
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -47,7 +45,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -65,7 +62,6 @@ import com.swordfish.lemuroid.app.mobile.feature.shelf.readableColor
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.ProductType
 import com.swordfish.lemuroid.app.shared.profile.ActivePlayerIdentityPill
 import com.swordfish.lemuroid.app.shared.profile.CartProfileIdentity
-import com.swordfish.lemuroid.app.shared.savesync.SaveSyncWork
 
 @Composable
 fun MainTopBar(
@@ -296,60 +292,22 @@ internal fun ShelfActions(
     onRefreshLibrary: () -> Unit,
     onAddCartridges: () -> Unit = {},
 ) {
-    val context = LocalContext.current
-    var libraryOptionsExpanded by remember { mutableStateOf(false) }
+    var expanded by remember { mutableStateOf(false) }
     Box {
-        TextButton(onClick = { libraryOptionsExpanded = true }) {
+        TextButton(onClick = { expanded = true }) {
             Icon(painterResource(R.drawable.cartdeck_action_more), contentDescription = null)
             Text("Manage Shelf", maxLines = 1)
         }
-        DropdownMenu(
-            expanded = libraryOptionsExpanded,
-            onDismissRequest = { libraryOptionsExpanded = false },
-        ) {
-            DropdownMenuItem(
-                text = {
-                    val titleRes =
-                        if (arrangingShelf) {
-                            R.string.cartdeck_done_arranging
-                        } else {
-                            R.string.cartdeck_arrange_shelf
-                        }
-                    Text(stringResource(titleRes))
-                },
-                enabled = shelfAvailable,
-                onClick = {
-                    libraryOptionsExpanded = false
-                    onToggleArrangeShelf()
-                },
-            )
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.cartdeck_refresh_library)) },
-                enabled = !operationsInProgress,
-                onClick = {
-                    libraryOptionsExpanded = false
-                    onRefreshLibrary()
-                },
-            )
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.cartdeck_shelf_appearance)) },
-                enabled = shelfAvailable,
-                onClick = {
-                    libraryOptionsExpanded = false
-                    onShelfAppearance()
-                },
-            )
-            if (saveSyncEnabled) {
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.save_sync)) },
-                    enabled = !operationsInProgress,
-                    onClick = {
-                        libraryOptionsExpanded = false
-                        SaveSyncWork.enqueueManualWork(context.applicationContext)
-                    },
-                )
-            }
-        }
+        com.swordfish.lemuroid.app.mobile.feature.home.ManageShelfMenu(
+            expanded,
+            { expanded = false },
+            arrangingShelf,
+            shelfAvailable,
+            operationsInProgress,
+            onToggleArrangeShelf,
+            onRefreshLibrary,
+            onShelfAppearance,
+        )
     }
 }
 

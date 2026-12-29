@@ -87,6 +87,7 @@ import com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfEditToolsDialog
 import com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfSection
 import com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfViewModel
 import com.swordfish.lemuroid.app.mobile.feature.shelf.StudioDestination
+import com.swordfish.lemuroid.app.mobile.feature.shelf.withStudioDesign
 import com.swordfish.lemuroid.app.mobile.feature.shortcuts.ShortcutsGenerator
 import com.swordfish.lemuroid.app.mobile.feature.systems.MetaSystemsScreen
 import com.swordfish.lemuroid.app.mobile.feature.systems.MetaSystemsViewModel
@@ -444,7 +445,6 @@ class MainActivity :
             // Shelf edit state belongs to the shared chrome, not to a scrolled
             // Home header. The existing ShelfViewModel owns all saved layout data.
             val arrangingShelf = rememberSaveable { mutableStateOf(false) }
-            val sectionAppearanceFirst = remember { mutableStateOf(false) }
             val editingSection = remember { mutableStateOf<ShelfSection?>(null) }
             val creatingSection = remember { mutableStateOf(false) }
             val shelfEditTools = remember { mutableStateOf(false) }
@@ -951,14 +951,7 @@ class MainActivity :
                             onOpenCoreSelection = { navController.navigateToRoute(MainRoute.SETTINGS_CORES_SELECTION) },
                             hiddenCartridges = hiddenFromShelf,
                             arrange = arrangingShelf.value,
-                            onSectionEdit = {
-                                sectionAppearanceFirst.value = false
-                                editingSection.value = it
-                            }, onSectionAppearance = {
-                                sectionAppearanceFirst.value = true
-                                editingSection.value = it
-                            },
-                            saveSyncEnabled = mainUIState.saveSyncEnabled,
+                            onSectionEdit = { editingSection.value = it },
                             operationsInProgress = mainUIState.operationInProgress,
                             shelfAvailable = shelfReady,
                             onToggleArrangeShelf = { arrangingShelf.value = !arrangingShelf.value },
@@ -1587,12 +1580,7 @@ class MainActivity :
             }
             if (creatingSection.value || editingSection.value != null) {
                 SectionEditor(
-                    appearanceFirst = editingSection.value != null && sectionAppearanceFirst.value,
                     section = editingSection.value,
-                    savedStyles =
-                        shelfState.layout?.appearance?.profiles.orEmpty().mapNotNull {
-                            it.sectionStyle
-                        }.distinct(),
                     onDismiss = {
                         creatingSection.value = false
                         editingSection.value = null
@@ -1625,10 +1613,17 @@ class MainActivity :
                         editingAppearance.value = false
                         incomingDesign.value = null
                     },
-                    onSave = { newAppearance ->
+                    onSave = { newAppearance, banners ->
                         shelfViewModel.editConfirmed(false, { published ->
-                            reactionClock?.applied(published.appearance == newAppearance)
-                        }) { it.copy(appearance = newAppearance) }
+                            reactionClock?.applied(
+                                published.appearance == newAppearance &&
+                                    banners.all { (id, banner) ->
+                                        published.sections.any { it.id == id && it.banner == banner }
+                                    },
+                            )
+                        }) { layout ->
+                            layout.withStudioDesign(newAppearance, banners)
+                        }
                     },
                     initialDestination = studioDestination.value,
                     playerName = activeProfile?.displayName ?: "Owner",
