@@ -3,6 +3,9 @@ name: Wii Riivolution Android runtime
 on:
   pull_request:
     paths:
+      - "lemuroid-app/src/main/java/com/swordfish/lemuroid/app/mobile/feature/cartvault/Psp*.kt"
+      - "lemuroid-app/src/test/java/com/swordfish/lemuroid/app/mobile/feature/cartvault/PspPackageTest.kt"
+      - "retrograde-app-shared/src/main/java/com/swordfish/lemuroid/lib/saves/PspEdition.kt"
       - "lemuroid-app/src/main/java/com/swordfish/lemuroid/app/mobile/feature/cartvault/DiscPreparation.kt"
       - "lemuroid-app/src/main/java/com/swordfish/lemuroid/app/mobile/feature/cartvault/CisoFooter.kt"
       - "lemuroid-app/src/main/java/com/swordfish/lemuroid/app/mobile/feature/cartvault/RvzReader.kt"
@@ -46,6 +49,7 @@ jobs:
           sources=lemuroid-app/src/main/java/com/swordfish/lemuroid/app/mobile/feature/cartvault
           mkdir -p "$tests/java/cartpatch" "$tests/jniLibs/x86_64"
           cp "$sources"/{Cartpatch,PatchSession,PatchInputs,PatchDecoder,UpsDecoder,DiscPreparation,CisoFooter,RvzReader}.kt scripts/cartpatch/CartpatchAndroidTest.kt "$tests/java/cartpatch/"
+          cp "$sources"/{PspDisc,PspImage,PspPackage,PspLifecycle}.kt lemuroid-app/src/test/java/com/swordfish/lemuroid/app/mobile/feature/cartvault/PspPackageTest.kt "$tests/java/cartpatch/"
           compiler=$(find "$ANDROID_HOME/ndk" -name x86_64-linux-android26-clang | sort -V | tail -1)
           test -x "$compiler"
           bash lemuroid-app/src/main/cpp/cartpatch/build.sh "$compiler" "$PWD/$tests/jniLibs/x86_64/libcartpatch.so"
@@ -61,10 +65,12 @@ jobs:
           disable-animations: true
           script: >-
             "$GRADLE_BIN" :retrograde-app-shared:connectedDebugAndroidTest
-            -Pandroid.testInstrumentationRunnerArguments.class=com.swordfish.lemuroid.lib.game.rii.RiivolutionAndroidTest,com.swordfish.lemuroid.lib.storage.local.ArchiveRuntimeTest,com.swordfish.lemuroid.app.mobile.feature.cartvault.CartpatchAndroidTest
+            -Pandroid.testInstrumentationRunnerArguments.class=com.swordfish.lemuroid.lib.game.rii.RiivolutionAndroidTest,com.swordfish.lemuroid.lib.storage.local.ArchiveRuntimeTest,com.swordfish.lemuroid.app.mobile.feature.cartvault.CartpatchAndroidTest,com.swordfish.lemuroid.app.mobile.feature.cartvault.PspPackageTest
             --no-configuration-cache --max-workers=2
       - name: Require registration and archive evidence
         run: |
+          grep -R -F 'independentSticksOffloadAndRepair' \
+            retrograde-app-shared/build/outputs/androidTest-results/connected/debug --include='TEST-*.xml'
           grep -R -F 'preparedDiscAndBuilderCodecs' \
             retrograde-app-shared/build/outputs/androidTest-results/connected/debug --include='TEST-*.xml'
           grep -R -F 'providerRemovalCancellationAndNativeRetry' \
