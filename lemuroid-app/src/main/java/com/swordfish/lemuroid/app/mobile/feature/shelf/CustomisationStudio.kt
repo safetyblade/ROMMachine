@@ -1150,7 +1150,7 @@ internal fun CustomisationStudioScreen(
             destination != StudioDestination.MY_CARTY
     val scopeTitle =
         if (targets.isEmpty()) {
-            "Shelf appearance · Global"
+            "Global"
         } else {
             if (targets.size == 1) {
                 "Shelf · " + sections.firstOrNull { it.id in targets }?.title.orEmpty()
@@ -1737,7 +1737,12 @@ internal fun CustomisationStudioScreen(
                                             style = MaterialTheme.typography.bodySmall,
                                         )
                                     } else {
-                                        val banner = bannerEdits.getOrElse(primary.id) { savedBanners[primary.id] }
+                                        val banner =
+                                            if (primary.id in bannerEdits) {
+                                                bannerEdits[primary.id]
+                                            } else {
+                                                savedBanners[primary.id]
+                                            }
                                         TextButton(onClick = { bannerExpanded = !bannerExpanded }) {
                                             Text(if (bannerExpanded) "Hide banner controls" else "Section banner")
                                         }
@@ -3594,15 +3599,22 @@ private fun StudioRail(
 ) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         if (scope != null) {
-            Box(Modifier.width(124.dp).horizontalScroll(rememberScrollState())) {
-                TextButton(onClick = choose, modifier = Modifier.width(124.dp)) {
-                    Text(
-                        scope,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.labelMedium,
-                    )
-                }
+            TextButton(
+                onClick = choose,
+                modifier =
+                    Modifier.width(116.dp).heightIn(min = 48.dp).semantics {
+                        contentDescription = "Change appearance scope · $scope"
+                    },
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp),
+            ) {
+                Text(
+                    scope,
+                    modifier = Modifier.weight(1f, fill = false),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.labelLarge,
+                )
+                Text(" ▾")
             }
         }
         Row(

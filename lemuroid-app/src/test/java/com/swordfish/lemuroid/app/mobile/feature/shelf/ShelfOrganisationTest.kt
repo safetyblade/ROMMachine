@@ -424,7 +424,7 @@ class ShelfOrganisationTest {
             ui.onNodeWithText(label).performScrollTo().performClick()
         }
 
-        tap("Shelf appearance · Global")
+        ui.onNodeWithText("Global").assertIsDisplayed().performClick()
         tap("Arcade")
         ui.onNodeWithText("Edit selected (1)").performClick()
         tap("Section banner")
@@ -445,6 +445,7 @@ class ShelfOrganisationTest {
         ui.waitForIdle()
         assertEquals(false, layout.sections[1].banner!!.enabled)
         tap("Reset banner")
+        ui.onNodeWithText("Reset banner").assertDoesNotExist()
         ui.onNodeWithText("Apply · 1").performClick()
         ui.waitForIdle()
         assertEquals(start, layout)

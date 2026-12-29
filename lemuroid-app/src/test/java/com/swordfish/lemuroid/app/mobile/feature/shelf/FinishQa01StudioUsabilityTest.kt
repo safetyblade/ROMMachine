@@ -57,7 +57,7 @@ class FinishQa01StudioUsabilityTest {
         compose.onNodeWithText("Environment").performScrollTo().performClick()
         compose.onNodeWithText("Energy layer").performScrollTo().assertIsDisplayed()
         savePng("custom13-environment")
-        compose.onNodeWithText("Shelf appearance · Global").performScrollTo().performClick()
+        compose.onNodeWithText("Global").assertIsDisplayed().performClick()
         compose.onNodeWithText("Editing · Amber · Independent").assertExists()
         compose.onNodeWithText("Glacier").performScrollTo().performClick()
         compose.onNodeWithText("Copy · Amber").performScrollTo().performClick()
@@ -298,7 +298,7 @@ class FinishQa01StudioUsabilityTest {
         compose.onNodeWithText("Section Appearance").assertDoesNotExist()
         compose.onNodeWithText("Shelf appearance").assertDoesNotExist()
         compose.onNodeWithText("Customisation Studio").performClick()
-        tap("Shelf appearance · Global")
+        compose.onNodeWithText("Global").assertIsDisplayed().performClick()
         tap("Amber")
         savePng("custom14r-scope")
         compose.onNodeWithText("Edit selected (1)").performClick()
@@ -317,7 +317,7 @@ class FinishQa01StudioUsabilityTest {
             assertEquals(3, Adjustment.Flow.read(a))
             assertTrue(open.value)
         }
-        tap("Shelf · Amber")
+        compose.onNodeWithText("Shelf · Amber").assertIsDisplayed().performClick()
         tap("Glacier")
         compose.onNodeWithText("Edit selected (1)").performClick()
         tap("Shelves")
@@ -336,7 +336,7 @@ class FinishQa01StudioUsabilityTest {
             assertEquals(3, Adjustment.Flow.read(reloaded.appearance.forSection("a")))
             assertEquals(original.appearance, reloaded.appearance.copy(sectionLooks = emptyMap()))
         }
-        tap("Shelf · Glacier")
+        compose.onNodeWithText("Shelf · Glacier").assertIsDisplayed().performClick()
         compose.onNodeWithText("Cancel").performClick()
         compose.onNodeWithText("Close").performClick()
         compose.runOnIdle { assertFalse(open.value) }
