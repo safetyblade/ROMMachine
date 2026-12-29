@@ -420,10 +420,10 @@ internal fun Cartpatch(
         psp?.let { plan ->
             (
                 selected?.format != "PSP" || (
-                    plan.mismatch.isEmpty() &&
-                        (plan.resources.isNotEmpty() || plan.image != null)
+                    plan.ready
                 )
             ) &&
+                (previous == null || plan.replaceApproved) &&
                 (plan.copyGroup.isEmpty() || plan.copyGroup.matches(Regex("[A-Za-z0-9][A-Za-z0-9_-]{0,63}")))
         } ?: true
     val colors = MaterialTheme.colorScheme
@@ -690,12 +690,9 @@ internal fun Cartpatch(
             }
             Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (busy) {
-                    OutlinedButton(onClick = {
+                    InstallProgress(status, status != "Registering cartridge" && status != "Removing edition") {
                         job?.cancel()
-                    }, enabled = status != "Registering cartridge" && status != "Removing edition") {
-                        Text("Cancel")
                     }
-                    Text(status, Modifier.weight(1f))
                 } else {
                     if (step in 1..3) TextButton(onClick = { back() }) { Text("Back") }
                     val ready =
@@ -862,4 +859,14 @@ internal fun InstallHeader(
         }
     }
     if (busy)LinearProgressIndicator(Modifier.fillMaxWidth())
+}
+
+@Composable
+internal fun androidx.compose.foundation.layout.RowScope.InstallProgress(
+    status: String,
+    cancellable: Boolean,
+    cancel: () -> Unit,
+) {
+    OutlinedButton(onClick = cancel, enabled = cancellable) { Text("Cancel") }
+    Text(status, Modifier.weight(1f), maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
 }

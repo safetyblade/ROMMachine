@@ -297,14 +297,10 @@ internal fun ArchiveInstallation(
             verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
         ) {
             if (busy) {
-                OutlinedButton(onClick = ::cancelPending, enabled = !publishing) { Text("Cancel") }
-                Text(
-                    status.ifBlank {
-                        if (review) "Installing games…" else "Inspecting archive…"
-                    },
-                    Modifier.weight(1f),
-                    maxLines = 2,
-                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                InstallProgress(
+                    status.ifBlank { if (review) "Installing games…" else "Inspecting archive…" },
+                    !publishing,
+                    ::cancelPending,
                 )
             } else {
                 if (installed.isEmpty()) TextButton(onClick = ::previous) { Text("Back") }

@@ -143,6 +143,37 @@ object PspEdition {
         return "hostWrite=verified freeMiB=" + data.usableSpace / 1048576
     }
 
+    // Bounded, read-only metadata snapshot taken on the report worker. No group names leave the device.
+    fun saveSummary(root: File): String {
+        val data = PspSavedataAdapter.savedataRoot(root)
+        if (!data.isDirectory) return "savedata=missing"
+        var groups = 0
+        var metadata = 0
+        var blocked = 0
+        var sampled = false
+        Files.newDirectoryStream(data.toPath()).use { entries ->
+            for ((index, entry) in entries.withIndex()) {
+                if (index >= 128) {
+                    sampled = true
+                    break
+                }
+                if (Files.isSymbolicLink(entry)) continue
+                val dir = entry.toFile()
+                if (!dir.isDirectory || dir.name.startsWith("."))continue
+                groups++
+                val sfo = File(dir, "PARAM.SFO")
+                if (!dir.canWrite() || Files.isSymbolicLink(sfo.toPath())) {
+                    blocked++
+                } else if (sfo.isFile && sfo.length() > 0) {
+                    metadata++
+                    if (!sfo.canWrite())blocked++
+                }
+            }
+        }
+        val free = data.usableSpace / 1048576
+        return "groups=$groups metadata=$metadata blocked=$blocked limited=$sampled freeMiB=$free"
+    }
+
     fun evidence(
         root: File,
         installation: File,

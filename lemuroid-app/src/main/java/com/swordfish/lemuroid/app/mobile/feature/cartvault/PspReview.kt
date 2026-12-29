@@ -80,12 +80,60 @@ internal fun PspReview(
         )
     }
     Text("Choose the folders for this edition. A matching ID alone cannot verify a modified base.")
+    if (plan.excluded.isNotEmpty()) Text("Other game or region · ${plan.excluded.size} folders excluded")
+    if (plan.parts.any { it.variant != null }) {
+        Text("DLC · ms0:/PSP/GAME/${plan.disc.id}/", style = MaterialTheme.typography.titleMedium)
+        Text("Choose one overlapping version. Check the author’s instructions and licence.")
+    }
     plan.groups.forEach { (group, parts) ->
         val picked = group in plan.enabled
-        TextButton(enabled = enabled, onClick = {
-            onChange(plan.copy(enabled = if (picked)plan.enabled - group else plan.enabled + group))
+        val allowed = group !in plan.excluded || binary
+        TextButton(enabled = enabled && allowed, onClick = {
+            onChange(
+                if (binary && group in plan.excluded) {
+                    plan.copy(
+                        enabled = if (picked)plan.enabled - group else plan.enabled + group,
+                        replaceApproved = false,
+                    )
+                } else {
+                    plan.toggle(group)
+                },
+            )
         }) {
-            Text((if (picked)"✓ " else "+ ") + group + " · " + parts.size + " files")
+            Text(
+                (
+                    if (!allowed) {
+                        "Excluded · "
+                    } else if (picked) {
+                        "✓ "
+                    } else {
+                        "+ "
+                    }
+                ) + group + " · " + parts.size + " files",
+            )
+        }
+        if (parts.first().variant != null && allowed) {
+            Text(
+                if (parts.any {
+                        it.targetId == null
+                    }
+                ) {
+                    "Target unconfirmed · check before selecting"
+                } else {
+                    "Matching content ID"
+                },
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+    }
+    if (plan.instructions.isNotEmpty()) {
+        var show by remember(plan.instructions) { mutableStateOf(false) }
+        TextButton(onClick = { show = !show }) { Text(if (show)"Hide instructions" else "Package instructions") }
+        if (show) {
+            plan.instructions.forEach { (folder, note) ->
+                Text(folder, style = MaterialTheme.typography.labelLarge)
+                Text(note, style = MaterialTheme.typography.bodySmall)
+            }
         }
     }
     if (plan.mismatch.isNotEmpty()) {
@@ -95,6 +143,9 @@ internal fun PspReview(
         )
     }
     if (updating) {
+        TextButton(enabled = enabled, onClick = { onChange(plan.copy(replaceApproved = !plan.replaceApproved)) }) {
+            Text((if (plan.replaceApproved)"✓ " else "") + "Replace the existing resource set, including DLC")
+        }
         Text("Replace resources. Included saves retry on an empty stick only. Use a new edition for other progress.")
     }
     if (!updating || plan.groups.keys.any { it.startsWith("SAVEDATA/") }) {

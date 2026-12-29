@@ -33,6 +33,7 @@ data class LibretroReportSession(
     val displayEvidence: String? = null,
     val patchEvidence: String? = null,
     val pspEvidence: String? = null,
+    val pspStickRoot: String? = null,
 ) : Serializable
 
 object LibretroEngineReport {
@@ -185,6 +186,13 @@ object LibretroEngineReport {
             session?.controllerEvidence?.let { appendLine("controllers=${safeField(it)}") }
             session?.launchEvidence?.let { appendLine("launch_events=${safeField(it)}") }
             session?.pspEvidence?.let { appendLine("psp_launch=${safeField(it)}") }
+            session?.pspStickRoot?.let { root ->
+                val status =
+                    runCatching {
+                        com.swordfish.lemuroid.lib.saves.PspEdition.saveSummary(File(root))
+                    }.getOrDefault(UNAVAILABLE)
+                appendLine("psp_savedata_at_report=$status")
+            }
             appendLine("media_route=${safeField(session?.mediaRoute)}")
             appendLine("graphics=${safeField(session?.graphics)}")
             appendLine("core_video_callback_observed=${session?.coreFrameObserved?.toString() ?: UNAVAILABLE}")

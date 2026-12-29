@@ -13,7 +13,29 @@ import java.util.zip.CRC32
 import java.util.zip.CheckedInputStream
 import java.util.zip.ZipFile
 
-internal data class PspPart(val path: String, val file: File, val hash: String, val bytes: Long)
+internal data class PspPart(
+    val path: String,
+    val file: File,
+    val hash: String,
+    val bytes: Long,
+    val variant: String? = null,
+    val targetId: String? = null,
+) {
+    val group get() = variant?.let { "DLC/$it" } ?: path.split('/').take(2).joinToString("/")
+}
+
+private val standardId = Regex("[A-Z]{4}[0-9]{5}")
+
+private fun otherRegion(
+    group: String,
+    disc: String,
+): Boolean {
+    if (!standardId.matches(disc) || !group.startsWith("SAVEDATA/") && !group.startsWith("GAME/"))return false
+    val code = group.substringAfter('/').take(9)
+    return standardId.matches(code) && code != disc
+}
+
+private fun destinationKey(path: String) = Normalizer.normalize(path, Normalizer.Form.NFC).lowercase()
 
 internal data class PspPlan(
     val disc: PspDisc,
@@ -24,14 +46,61 @@ internal data class PspPlan(
     val includeSave: Boolean = false,
     val overlayCount: Int = 0,
     val copyGroup: String = "",
-    val enabled: Set<String> = parts.map { it.path.substringBefore('/') + "/" + it.path.split('/')[1] }.toSet(),
+    val enabled: Set<String> =
+        parts.groupBy { it.group }.filter { (group, files) ->
+            !group.startsWith("DLC/") && !otherRegion(group, disc.id) &&
+                files.none { it.targetId != null && it.targetId != disc.id }
+        }.keys,
+    val replaceApproved: Boolean = false,
+    val instructions: Map<String, String> = emptyMap(),
 ) {
-    val groups get() = parts.groupBy { it.path.split('/').take(2).joinToString("/") }
-    val resources get() =
+    val groups by lazy { parts.groupBy { it.group } }
+    val excluded by lazy {
+        groups.filter { (group, files) ->
+            otherRegion(group, disc.id) || files.any { it.targetId != null && it.targetId != disc.id }
+        }.keys
+    }
+    private val alternatives by lazy {
+        val owners = mutableMapOf<String, MutableSet<String>>()
+        for (file in parts) if (file.path.startsWith("GAME/")) {
+            owners.getOrPut(destinationKey(file.path)) { mutableSetOf() }.add(file.group)
+        }
+        owners.values.filter { it.size > 1 }.distinct()
+    }
+
+    fun toggle(group: String): PspPlan {
+        require(group in groups && group !in excluded)
+        val next =
+            if (group in enabled) {
+                enabled - group
+            } else {
+                val collisions = alternatives.filter { group in it }.flatten().toSet()
+                enabled - collisions + group
+            }
+        return copy(
+            enabled = next,
+            replaceApproved = false,
+            includeSave =
+                includeSave &&
+                    next.any {
+                        it.startsWith("SAVEDATA/")
+                    },
+        )
+    }
+
+    val ready get() =
+        enabled.none { it in excluded } &&
+            alternatives.none { set -> set.count { it in enabled } > 1 } &&
+            (copyGroup.isEmpty() || copyGroup.startsWith(disc.id)) &&
+            (resources.isNotEmpty() || image != null || patches.any { it.format != "PSP" }) &&
+            mismatch.isEmpty()
+
+    val resources by lazy {
         groups.filterKeys {
             it in enabled && (includeSave || !it.startsWith("SAVEDATA/"))
         }.values.flatten()
-    val bytes get() = resources.sumOf { it.bytes }
+    }
+    val bytes by lazy { resources.sumOf { it.bytes } }
     val mismatch get() = enabled.filter { it.startsWith("TEXTURES/") && it.substringAfter('/') != disc.id }
 
     fun fingerprint(patch: String): String {
@@ -41,11 +110,13 @@ internal data class PspPlan(
         return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
-    fun deploy(
-        work: File,
-        actual: PspDisc,
-        tick: (String, Long) -> Unit,
-    ) {
+    fun validate(actual: PspDisc) {
+        val selected = resources
+        require(selected.all { it.targetId == null || it.targetId == actual.id }) { "DLC targets another game." }
+        require(selected.none { it.variant != null } || actual.id == disc.id) { "Review DLC against the patched game." }
+        require(selected.map { destinationKey(it.path) }.distinct().size == selected.size) {
+            "Choose one version of each overlapping DLC file."
+        }
         val standard = Regex("[A-Z]{4}[0-9]{5}")
         require(
             copyGroup.isEmpty() ||
@@ -73,6 +144,14 @@ internal data class PspPlan(
                 }
             }
         }
+    }
+
+    fun deploy(
+        work: File,
+        actual: PspDisc,
+        tick: (String, Long) -> Unit,
+    ) {
+        validate(actual)
         val root = File(work, "psp-content/PSP")
         check(root.mkdirs())
         var total = 0L
@@ -102,6 +181,8 @@ internal data class PspPlan(
 /** Never unpack archive paths directly. Each staged entry has an opaque local name. */
 internal class PspPackage(private val root: File, private val tick: (String, Long) -> Unit) {
     private val parts = linkedMapOf<String, PspPart>()
+    private val dlc = mutableListOf<PspPart>()
+    private val instructions = mutableMapOf<String, String>()
     private val loose = mutableListOf<PspPart>()
     private val patches = mutableListOf<PatchChoice>()
     private var image: PspPart? = null
@@ -228,6 +309,19 @@ internal class PspPackage(private val root: File, private val tick: (String, Lon
                 val dest = "DISC/root/PSP_GAME/" + tail.joinToString("/")
                 require(parts.put(key(dest), part.copy(path = dest)) == null)
             }
+            index < 0 && ext == "edat" && nodes.none { it.startsWith(".") || it == "__MACOSX" } -> {
+                require(magic !in setOf(0x7f454c46, 0x00504250, 0x7e505350)) { "Executable in place of DLC" }
+                dlc += part
+            }
+            index < 0 && nodes.last().equals("readme.txt", true) -> {
+                if (instructions.size < 32 && file.length() <= 32768) {
+                    instructions[name.substringBeforeLast('/', "")] =
+                        file.readText().filter {
+                            it == '\n' || !it.isISOControl() && it !in '\u202a'..'\u202e'
+                        }.take(2048)
+                }
+                ignored++
+            }
             else -> {
                 if (index < 0 && ext !in excluded && nodes.none { it.startsWith(".") || it == "__MACOSX" } &&
                     magic !in setOf(0x7f454c46, 0x00504250, 0x7e505350)
@@ -265,7 +359,10 @@ internal class PspPackage(private val root: File, private val tick: (String, Lon
                     }
                 }
                 val dest = relative.joinToString("/")
-                require(parts.put(key(dest), part.copy(path = dest)) == null) { "Conflicting PSP component $dest" }
+                val target = if (relative.first() == "GAME" && ext == "edat") contentId(part) else null
+                require(
+                    parts.put(key(dest), part.copy(path = dest, targetId = target)) == null,
+                ) { "Conflicting PSP component $dest" }
             }
         }
     }
@@ -304,6 +401,42 @@ internal class PspPackage(private val root: File, private val tick: (String, Lon
         }
     }
 
+    // Only inspect public content IDs. Preserve the resource bytes for the guest and its licence checks.
+    private fun dlcPart(
+        file: PspPart,
+        disc: PspDisc,
+    ): PspPart {
+        require(standardId.matches(disc.id)) { "For a custom ID supply the author's PSP/GAME directory." }
+        val parent = file.path.substringBeforeLast('/', "")
+        val leaf = file.path.substringAfterLast('/')
+        val folderId = parent.substringAfterLast('/').takeIf(standardId::matches)
+        val embedded = contentId(file)
+        require(folderId == null || embedded == null || folderId == embedded) { "Conflicting DLC game IDs." }
+        return file.copy(
+            path = "GAME/${disc.id}/$leaf",
+            variant =
+                parent.ifEmpty {
+                    "Loose files"
+                },
+            targetId = embedded ?: folderId,
+        )
+    }
+
+    private fun contentId(file: PspPart): String? {
+        val header =
+            file.file.inputStream().use { stream ->
+                val bytes = ByteArray(minOf(file.bytes, 128L).toInt())
+                java.io.DataInputStream(stream).readFully(bytes)
+                String(bytes, Charsets.ISO_8859_1)
+            }
+        return if (header.startsWith("\u0000PSPEDAT")) {
+            require(header.length >= 64) { "Incomplete EDAT metadata." }
+            Regex("[A-Z]{2}[0-9]{4}-([A-Z]{4}[0-9]{5})_[0-9]{2}-").find(header)?.groupValues?.get(1)
+        } else {
+            null
+        }
+    }
+
     fun finish(base: File?): PspPlan {
         bareSaves()
         val extracted = parts.values.filter { it.path.startsWith("DISC/") }
@@ -339,18 +472,21 @@ internal class PspPackage(private val root: File, private val tick: (String, Lon
                 }
             }
         require(resolved.map { key(it.path) }.distinct().size == resolved.size) { "Conflicting texture destinations" }
+        val variants = dlc.map { dlcPart(it, disc) }
+        require(variants.distinctBy { key(it.group) to key(it.path) }.size == variants.size) { "Duplicate DLC file." }
+        val matching = resolved.map { it.group }.distinct().filterNot { otherRegion(it, disc.id) }
         val onlySave =
-            resolved.isNotEmpty() && resolved.all { it.path.startsWith("SAVEDATA/") } &&
-                resolved.map { it.path.split('/')[1] }.distinct().size == 1 &&
-                resolved.first().path.split('/')[1].startsWith(disc.id) && patches.isEmpty()
+            matching.singleOrNull()?.startsWith("SAVEDATA/" + disc.id) == true &&
+                patches.isEmpty() && variants.isEmpty()
         val plan =
             PspPlan(
                 disc,
-                resolved,
+                resolved + variants,
                 patches,
                 image,
                 ignored,
                 includeSave = onlySave,
+                instructions = instructions.toMap(),
                 overlayCount = if (base != null)extracted.size else 0,
             )
         for ((group, files) in plan.groups) {
@@ -377,7 +513,7 @@ internal class PspPackage(private val root: File, private val tick: (String, Lon
                 }
             }
         }
-        require(resolved.isNotEmpty() || patches.isNotEmpty() || image != null) {
+        require(plan.parts.isNotEmpty() || patches.isNotEmpty() || image != null) {
             "No supported PSP content. Include PSP/TEXTURES, SAVEDATA or GAME folders."
         }
         return plan

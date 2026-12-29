@@ -269,12 +269,21 @@ internal class Editions(context: Context, val db: RetrogradeDatabase) {
             val resources = selected.format == "PSP"
             require(psp == null || (system == "psp" && selected in psp.patches))
             require(!resources || psp != null)
+            if (previous != null && psp != null) {
+                require(
+                    psp.replaceApproved,
+                ) { "Review replacement of existing resources." }
+            }
+            if (resources) {
+                require(input.isFile && input.length() == original.size) { "Select the original again." }
+                requireNotNull(psp).validate(PspDisc.read(input))
+            }
             val ups = selected.format == "UPS"
             if (ups) {
                 check(input.length() == original.size && patch.length() == selected.bytes) {
                     "Staged UPS files changed. Select the original and patch again."
                 }
-            } else {
+            } else if (!resources) {
                 verify(input, original.name, original.size, original.sha256)
             }
             if (!resources || ext != "cso") checkRaw(input)

@@ -44,7 +44,7 @@ class EngineSelectionPreferences(
         history: Boolean,
         automatic: Boolean,
     ): Boolean =
-        game.systemId == "psp" && game.lastPlayedAt == null && !history &&
+        game.systemId == "psp" && (game.lastPlayedAt ?: 0L) == 0L && !history &&
             (automatic || !EmulatorCompatibilityPreferences(context).oldLegacyChoice(game.id))
 
     // A failed launch writes lastSelected and may update play history before a single guest frame.

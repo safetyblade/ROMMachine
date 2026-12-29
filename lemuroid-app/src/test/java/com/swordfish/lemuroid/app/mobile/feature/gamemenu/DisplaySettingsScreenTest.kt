@@ -25,6 +25,25 @@ import org.robolectric.annotation.Config
 class DisplaySettingsScreenTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 
+    @Test fun globalGraphicsAndAppearanceRespectExistingCartridgeOverrides() {
+        val store = DisplaySettingsStore(compose.activity)
+        store.set("custom", "landscapeBorder", "OFF")
+        val pane = mutableStateOf("Appearance")
+        compose.setContent {
+            MaterialTheme { DisplaySettingsScreen(initialSection = pane.value) }
+        }
+        compose.onAllNodesWithText("Minimal")[0].performScrollTo().performClick()
+        compose.waitUntil(5000) { store.read(null).own.landscapeBorder == DisplaySettingsStore.Border.MINIMAL }
+        assertEquals(DisplaySettingsStore.Border.OFF, store.read("custom").effective.border(true))
+        compose.onNodeWithText("Reset to Hardware").performScrollTo().performClick()
+        compose.waitUntil(5000) { store.read(null).own.landscapeBorder == null }
+        assertEquals(DisplaySettingsStore.Border.STANDARD, store.read("inherited").effective.border(true))
+        compose.runOnIdle { pane.value = "Graphics" }
+        compose.onNodeWithText("Enhanced").performScrollTo().performClick()
+        compose.waitUntil(5000) { store.read(null).own.imageQuality == ImageQuality.ENHANCED }
+        assertEquals(DisplaySettingsStore.Border.OFF, store.read("custom").effective.border(true))
+    }
+
     @Test fun setupAndNativeMenuUseSameRomOverrideAndUnsupportedFeaturesStayHidden() {
         val game =
             Game(

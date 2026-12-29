@@ -137,6 +137,10 @@ class PspPackageTest {
             val save = File(root, "PSP/SAVEDATA/ULUS12345PROFILE/DATA.BIN")
             assertTrue(save.parentFile!!.mkdir())
             save.writeText(progress)
+            File(save.parentFile, "PARAM.SFO").writeText("private")
+            val summary = PspEdition.saveSummary(root)
+            assertTrue(summary.contains("groups=1 metadata=1 blocked=0"))
+            assertTrue(!summary.contains("ULUS") && !summary.contains("private"))
         }
         for ((root, progress) in listOf(ordinary to "original", edition to "modified")) {
             PspEdition.checkMemoryStick(root)
@@ -264,5 +268,55 @@ class PspPackageTest {
         save.writeText("progress")
         PspEdition.prepare(stick, folder(), dir)
         assertEquals("progress", save.readText())
+    }
+
+    @Test fun regionalResourcesAreFilteredBeforePublication() {
+        val pack = PspPackage(folder()) { _, _ -> }
+        for (code in listOf("ULUS10654", "ULES00001", "ULES00002", "ULJM00003", "ULUS00004")) {
+            val name = code + "EDIT"
+            pack.add(
+                "PSP/SAVEDATA/$name/PARAM.SFO",
+                sfo("CATEGORY" to "MS", "SAVEDATA_DIRECTORY" to name).inputStream(),
+            )
+            pack.add("PSP/SAVEDATA/$name/DATA.BIN", code.byteInputStream())
+        }
+        val plan = pack.finish(base("ULUS10654"))
+        assertTrue(plan.ready && plan.includeSave)
+        assertEquals(4, plan.excluded.size)
+        assertEquals(setOf("SAVEDATA/ULUS10654EDIT"), plan.enabled)
+        val dir = folder()
+        plan.deploy(dir, plan.disc) { _, _ -> }
+        assertEquals("ULUS10654EDIT", File(dir, "psp-content/PSP/SAVEDATA").list()!!.single())
+        assertTrue(runCatching { plan.toggle(plan.excluded.first()) }.isFailure)
+    }
+
+    @Test fun overlappingLooseDlcRequiresOneVersionAndPreservesExactBytes() {
+        val pack = PspPackage(folder()) { _, _ -> }
+        val zip =
+            archive {
+                for (version in listOf("nail_bat_version", "umbrella_version")) {
+                    repeat(7) { item("$version/Item$it.EDAT", version.toByteArray()) }
+                    item("$version/readme.txt", "Choose one".toByteArray())
+                }
+            }
+        pack.add("dlc.zip", zip.inputStream())
+        val plan = pack.finish(base())
+        assertTrue(!plan.ready)
+        assertEquals(2, plan.instructions.size)
+        val picked = plan.toggle("DLC/nail_bat_version").toggle("DLC/umbrella_version")
+        assertTrue(picked.ready)
+        assertEquals(7, picked.resources.size)
+        val dir = folder()
+        picked.deploy(dir, picked.disc) { _, _ -> }
+        assertEquals("umbrella_version", File(dir, "psp-content/PSP/GAME/ULUS12345/Item0.EDAT").readText())
+        assertTrue(runCatching { plan.copy(enabled = plan.groups.keys).validate(plan.disc) }.isFailure)
+    }
+
+    @Test fun looseDlcWithDifferentEmbeddedContentIdIsUnavailable() {
+        val pack = PspPackage(folder()) { _, _ -> }
+        pack.add("Item.EDAT", ("\u0000PSPEDAT" + "UP0001-ULUS99999_00-".padEnd(96, '0')).byteInputStream())
+        val plan = pack.finish(base())
+        assertEquals(plan.groups.keys, plan.excluded)
+        assertTrue(runCatching { plan.toggle(plan.groups.keys.single()) }.isFailure)
     }
 }

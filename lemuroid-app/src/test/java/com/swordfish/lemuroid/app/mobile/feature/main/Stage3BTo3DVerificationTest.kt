@@ -719,6 +719,33 @@ class Stage3BTo3DVerificationTest {
     }
 
     @Test
+    @Config(qualifiers = "w393dp-h852dp-port")
+    fun independentGlobalSettingsEntries() {
+        var selected = ""
+        compose.setContent {
+            CartridgeLibraryTheme {
+                com.swordfish.lemuroid.app.utils.android.settings.LemuroidSettingsPage {
+                    com.swordfish.lemuroid.app.mobile.feature.settings.general.GlobalSettingsMenu { selected = it }
+                }
+            }
+        }
+        capture("global-settings")
+        for (name in listOf(
+            "Appearance",
+            "Display",
+            "Graphics",
+            "Controllers",
+            "Audio",
+            "Shelf & Library",
+            "System & Advanced",
+            "Help Centre",
+        )) {
+            compose.onNodeWithText(name).performScrollTo().assertIsDisplayed().performClick()
+            compose.runOnIdle { check(selected == name) }
+        }
+    }
+
+    @Test
     @Config(qualifiers = "w780dp-h390dp-land")
     fun bothArchiveRoutesUseSameInstaller() {
         val db = Room.inMemoryDatabaseBuilder(compose.activity, RetrogradeDatabase::class.java).build()

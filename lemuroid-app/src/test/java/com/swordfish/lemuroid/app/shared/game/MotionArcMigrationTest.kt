@@ -197,6 +197,12 @@ class MotionArcMigrationTest {
         assertEquals(GameplayAudio(60), store.read(system, "second"))
         store.save("first", null)
         assertEquals(GameplayAudio(60), store.read(system, "first"))
+        store.resetDefault(system)
+        assertEquals(GameplayAudio(80), store.read(system, "first"))
+        store.save("first", GameplayAudio(25))
+        store.resetDefault(null)
+        assertEquals(GameplayAudio(), store.playerDefault())
+        assertEquals(GameplayAudio(25), store.read(system, "first"))
     }
 
     @Test

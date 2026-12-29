@@ -3601,26 +3601,39 @@ private fun StudioRail(
     category: (CreatorDomain) -> Unit,
 ) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
+        val scroll = rememberScrollState()
+        val coroutine = rememberCoroutineScope()
         if (scope != null) {
-            TextButton(
-                onClick = choose,
-                modifier =
-                    Modifier.fillMaxWidth().heightIn(min = 48.dp).semantics {
-                        contentDescription = "Change appearance scope · $scope"
-                    },
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp),
-            ) {
-                Text(
-                    scope,
-                    modifier = Modifier.weight(1f, fill = false),
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.labelLarge,
-                )
-                Text(" ▾")
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                TextButton(
+                    onClick = choose,
+                    modifier =
+                        Modifier.weight(1f).heightIn(min = 48.dp).semantics {
+                            contentDescription = "Change appearance scope · $scope"
+                        },
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 4.dp),
+                ) {
+                    Text(
+                        scope,
+                        modifier = Modifier.weight(1f, fill = false),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                    Text(" ▾")
+                }
+                if (scroll.maxValue in 1 until Int.MAX_VALUE) {
+                    val forward = scroll.canScrollForward
+                    TextButton(onClick = {
+                        coroutine.launch {
+                            scroll.animateScrollTo(
+                                if (forward) minOf(scroll.maxValue, scroll.value + scroll.viewportSize * 3 / 4) else 0,
+                            )
+                        }
+                    }) { Text(if (forward)"More ›" else "‹ Start") }
+                }
             }
         }
-        val scroll = rememberScrollState()
         Row(
             Modifier.fillMaxWidth().clipToBounds().horizontalScroll(scroll),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -3634,7 +3647,7 @@ private fun StudioRail(
             TextButton(onClick = { visit(StudioDestination.MY_DESIGNS) }) { Text("Saved") }
         }
         val palette = MaterialTheme.colorScheme
-        Canvas(Modifier.fillMaxWidth().height(4.dp)) {
+        Canvas(Modifier.fillMaxWidth().height(5.dp)) {
             val range = scroll.maxValue
             if (range > 0 && range != Int.MAX_VALUE) {
                 val thumb =

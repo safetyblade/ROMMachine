@@ -697,6 +697,10 @@ class GameViewModelRetroGameView(
                             listOfNotNull(
                                 texture,
                                 systemCoreConfig.defaultSettings.firstOrNull {
+                                    it.key == "ppsspp_memstick_inserted" &&
+                                        systemCoreConfig.coreID == CoreID.PPSSPP_MODERN
+                                },
+                                systemCoreConfig.defaultSettings.firstOrNull {
                                     it.key == "ppsspp_fast_memory" && it.value == "disabled" &&
                                         systemCoreConfig.coreID == CoreID.PPSSPP_MODERN
                                 },
@@ -791,6 +795,10 @@ class GameViewModelRetroGameView(
                 sessionId = playSession ?: checkpointSession ?: java.util.UUID.randomUUID().toString(),
                 mediaRoute = mediaRoute,
                 pspEvidence = currentState.gameData.pspEvidence,
+                pspStickRoot =
+                    currentState.gameData.pspEvidence?.let {
+                        currentState.gameData.savesDirectory.absolutePath
+                    },
                 lowLatencyAudioRequested = currentState.retroViewData.preferLowLatencyAudio,
                 skipDuplicateFrames = systemCoreConfig.skipDuplicateFrames,
             )

@@ -140,6 +140,7 @@ class EngineSelectionPreferencesTest {
         assertFalse(preferences.automaticPsp(attempted, "ppsspp", null, "ppsspp"))
         assertFalse(preferences.automaticPsp(attempted, null, null, null))
         assertTrue(preferences.freshPsp(standard, false, false))
+        assertTrue(preferences.automaticPsp(standard.copy(lastPlayedAt = 0L), null, null, null))
         assertFalse(preferences.freshPsp(standard, true, false))
         assertFalse(preferences.freshPsp(standard.copy(lastPlayedAt = 10L), false, false))
         assertTrue(preferences.setPreferred(psp, "ppsspp", standard))
