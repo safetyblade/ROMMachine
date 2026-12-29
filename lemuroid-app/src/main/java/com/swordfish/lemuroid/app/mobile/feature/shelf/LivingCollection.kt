@@ -45,7 +45,7 @@ internal fun Celebration(
     event: CartEvent = CartEvent.ACHIEVEMENT,
 ) {
     val clock = LocalStudioClock.current
-    LaunchedEffect(success) { if (success) clock?.signal(event) }
+    LaunchedEffect(success, event) { if (success) clock?.signal(event) }
 }
 
 @Composable
@@ -68,7 +68,43 @@ internal class StudioClock {
     var cue by mutableStateOf(CartEvent.HELLO)
     var cueTime by mutableLongStateOf(0L)
 
+    private var pending: CartEvent? = null
+    private var lastReturn = 0
+
+    fun entered(revision: Int) {
+        if (revision > lastReturn) {
+            lastReturn = revision
+            signal(CartEvent.RETURN)
+        } else if (revision == 0 && time.longValue == 0L && cue == CartEvent.HELLO) {
+            signal(CartEvent.HELLO)
+        }
+    }
+
+    fun launch(approved: Boolean) {
+        if (approved) signal(CartEvent.LAUNCH)
+    }
+
+    fun applied(confirmed: Boolean) {
+        if (confirmed) signal(CartEvent.APPLIED)
+    }
+
+    fun advance(delta: Long) {
+        time.longValue += delta
+        if (time.longValue - cueTime >= 1600L) pending?.let { signal(it) }
+    }
+
     fun signal(event: CartEvent) {
+        // Achievement reveal and return can arrive in either order in the same frame.
+        if (time.longValue - cueTime < 1600L &&
+            (
+                (cue == CartEvent.RETURN && event == CartEvent.ACHIEVEMENT) ||
+                    (cue == CartEvent.ACHIEVEMENT && event == CartEvent.RETURN)
+            )
+        ) {
+            pending = event
+            return
+        }
+        pending = null
         cue = event
         cueTime = time.longValue
         react()
@@ -107,7 +143,7 @@ internal fun LivingCollection(
                     if (previous == 0L) previous = now
                     val delta = now - previous
                     if (delta >= 30000000L) {
-                        clock.time.longValue += (delta.coerceAtMost(100000000L) / 1000000f / scale).toLong()
+                        clock.advance((delta.coerceAtMost(100000000L) / 1000000f / scale).toLong())
                         previous = now
                     }
                 }
@@ -486,14 +522,16 @@ internal fun MotionControls(
     a: ShelfAppearance,
     change: (Map<String, Long>) -> Unit,
     reset: (String) -> Unit,
+    materials: Boolean = false,
 ) {
-    Text("Combine effects on this design. Still pauses all motion. Personal movement lives in My CARTY.")
+    Text(if (materials) "Material and contour" else "Combine an energy layer with two atmospheres.")
     val style = remember(a) { MotionStyle(a) }
     Text(
         listOf(
             Adjustment.Atmosphere.options[style.sky],
             Adjustment.Sheen.options[style.finish],
             Adjustment.Direction.options[style.direction],
+            Adjustment.Flow.options[style.flow],
         ).joinToString(" · "),
     )
     val groups =
@@ -502,7 +540,7 @@ internal fun MotionControls(
                 "Rhythm" to listOf(Adjustment.Motion, Adjustment.Energy, Adjustment.Tempo, Adjustment.Direction),
                 "Environment" to
                     listOf(
-                        Adjustment.World, Adjustment.Atmosphere, Adjustment.Layer, Adjustment.Tint, Adjustment.Flow,
+                        Adjustment.World, Adjustment.Atmosphere, Adjustment.Layer, Adjustment.Tint,
                         Adjustment.Density, Adjustment.Depth,
                     ),
                 "Materials" to listOf(Adjustment.Sheen, Adjustment.Trace, Adjustment.Drift),
@@ -511,8 +549,20 @@ internal fun MotionControls(
                 "Navigation" to listOf(Adjustment.Interface),
             )
         }
-    var page by remember { mutableStateOf("Rhythm") }
-    WorkshopTabs(groups.keys.toList(), page, { it }) { page = it }
+    var page by remember(materials) { mutableStateOf(if (materials) "Materials" else "Environment") }
+    if (!materials) {
+        Text("Energy layer")
+        WorkshopTabs(Adjustment.Flow.options.indices.toList(), Adjustment.Flow.read(a), {
+            Adjustment.Flow.options[it]
+        }) { change(mapOf(Adjustment.Flow.key to it.toLong())) }
+        TextButton(onClick = { reset(Adjustment.Flow.key) }) { Text("Reset energy layer") }
+        if (a.highContrast || a.reducedMotion || style.amount == 0f) {
+            Text("Motion is paused by the current accessibility or rhythm settings.")
+        } else if (Adjustment.Density.read(a) == 0) {
+            Text("Increase particle density to see energy effects.")
+        }
+        WorkshopTabs(groups.keys.filterNot { it == "Materials" }, page, { it }) { page = it }
+    }
     groups.getValue(page).forEach { item ->
         val value = item.read(a)
         Text(item.title + if (item.options.isEmpty()) " · $value%" else "")

@@ -5,7 +5,9 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Surface
@@ -18,9 +20,13 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.CartridgeLibraryTheme
+import com.swordfish.lemuroid.app.shared.profile.CartBody
 import com.swordfish.lemuroid.app.shared.profile.CartProfileIdentity
+import com.swordfish.lemuroid.app.shared.profile.CartyMotion
+import com.swordfish.lemuroid.app.shared.profile.MiniatureCartAvatar
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -58,6 +64,118 @@ class FinishQa01StudioUsabilityTest {
         compose.onNodeWithText("Edit selected (1)").performClick()
         compose.onNodeWithText("Apply · 1").performClick()
         compose.runOnIdle { assertEquals(amber, saved.forSection("cool")) }
+        compose.onNodeWithText("Motion & Effects").performScrollTo().performClick()
+        compose.onNodeWithText("Ribbons").performScrollTo().performClick()
+        compose.onNodeWithText("Materials").performScrollTo().performClick()
+        compose.onNodeWithText("Material and contour").assertExists()
+        compose.onNodeWithText("Motion & Effects").performScrollTo().performClick()
+        compose.onNodeWithText("Ribbons").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Apply · 1").performClick()
+        compose.runOnIdle {
+            assertEquals(3, MotionStyle(saved.forSection("cool")).flow)
+            assertEquals(amber, saved.forSection("amber"))
+        }
+        compose.onNodeWithText("Embers").performScrollTo().performClick()
+        compose.onNodeWithText("Apply · 1").performClick()
+        compose.runOnIdle { assertEquals(4, MotionStyle(saved.forSection("cool")).flow) }
+        savePng("custom14-scoped-ascension")
+    }
+
+    @Test
+    @Config(qualifiers = "w800dp-h411dp-land")
+    fun phantomInLandscapeCanMixAndContinue() {
+        var saved = studioCollection(ShelfAppearance(), "c06-phantom-spirit")
+        val clock = StudioClock()
+        compose.setContent {
+            androidx.compose.runtime.CompositionLocalProvider(LocalStudioClock provides clock) {
+                CustomisationStudioScreen(saved, { error("Unexpected exit") }, { saved = it })
+            }
+        }
+        compose.onNodeWithText("Motion & Effects").performScrollTo().performClick()
+        compose.onNodeWithText("Ripples").performScrollTo().performClick()
+        compose.onNodeWithText("Apply draft").performClick()
+        compose.runOnIdle {
+            assertEquals(2, MotionStyle(saved).flow)
+            clock.advance(2700)
+        }
+        compose.onNodeWithText("Ripples").performScrollTo().assertIsDisplayed()
+        savePng("custom14-phantom-ripples")
+        compose.onNodeWithText("Backgrounds").performScrollTo().performClick()
+        compose.onNodeWithText("Apply draft").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w411dp-h891dp-xxhdpi")
+    fun jointedPerformancesAndConfirmedEvents() {
+        val clock = StudioClock()
+        val installed = androidx.compose.runtime.mutableStateOf(false)
+        val unlocked = androidx.compose.runtime.mutableStateOf(false)
+        val cast = listOf(5, 9, 11, 14, 15, 7)
+        assertEquals(16, CharacterCues.personalities.keys.map { CharacterCues.phrase(it) }.distinct().size)
+        compose.setContent {
+            androidx.compose.runtime.CompositionLocalProvider(LocalStudioClock provides clock) {
+                Celebration(installed.value, CartEvent.INSTALL)
+                Celebration(unlocked.value)
+                Surface(Modifier.fillMaxSize()) {
+                    Column(Modifier.verticalScroll(rememberScrollState())) {
+                        cast.chunked(2).forEach { pair ->
+                            Row {
+                                pair.forEach { p ->
+                                    val body = if (p % 2 == 1) CartBody.RANGER else CartBody.POCKET
+                                    Column {
+                                        androidx.compose.material3.Text(CartyMotion.names[p])
+                                        MiniatureCartAvatar(
+                                            CartProfileIdentity().cart.copy(body = body),
+                                            CartyMotion.names[p],
+                                            Modifier.size(152.dp),
+                                            CartyMotion(personality = p),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        com.swordfish.lemuroid.app.shared.profile.CartyMotionEditor(CartProfileIdentity(), true) {}
+                    }
+                }
+            }
+        }
+        compose.runOnIdle {
+            clock.entered(0)
+            clock.launch(false)
+            clock.applied(false)
+            assertEquals(CartEvent.HELLO, clock.cue)
+        }
+        compose.onNodeWithText("Demonstrate personality").performScrollTo().performClick()
+        compose.runOnIdle { clock.advance(550) }
+        savePng("custom14-poses-a")
+        compose.runOnIdle { clock.advance(715) }
+        savePng("custom14-poses-b")
+        compose.runOnIdle {
+            clock.applied(true)
+            assertEquals(CartEvent.APPLIED, clock.cue)
+            clock.launch(true)
+            assertEquals(CartEvent.LAUNCH, clock.cue)
+            clock.entered(1)
+            unlocked.value = true
+        }
+        compose.runOnIdle {
+            assertEquals(CartEvent.RETURN, clock.cue)
+            clock.advance(1600)
+            assertEquals(CartEvent.ACHIEVEMENT, clock.cue)
+            clock.advance(670)
+        }
+        savePng("custom14-achievement")
+        compose.runOnIdle { installed.value = true }
+        compose.runOnIdle {
+            assertEquals(CartEvent.INSTALL, clock.cue)
+            clock.advance(820)
+            CharacterCues.events.keys.forEach { event ->
+                val personal = CartyMotion().toggle(event)
+                assertFalse(personal.permits(event))
+                assertTrue(CartyMotion.decode(personal.encode()).toggle(event).permits(event))
+            }
+        }
+        savePng("custom14-install")
     }
 
     @Test

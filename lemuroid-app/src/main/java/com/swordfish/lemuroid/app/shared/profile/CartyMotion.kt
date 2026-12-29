@@ -77,13 +77,15 @@ internal fun CartyMotionEditor(
     enabled: Boolean,
     update: (CartProfileIdentity) -> Unit,
 ) {
-    val clock = LocalStudioClock.current
+    val appearance = LocalShelfAppearance.current
+    val clock = LocalStudioClock.current?.takeUnless { appearance.reducedMotion || appearance.highContrast }
     val motion = identity.motion
     val selected = motion.personality.takeIf { it >= 0 } ?: Adjustment.Character.read(LocalShelfAppearance.current)
 
     fun change(next: CartyMotion) {
-        if (enabled) update(identity.copy(motion = next, icon = null))
+        if (enabled) update(identity.copy(motion = next))
     }
+    if (identity.icon != null) Text("Previewing your CARTY. Your illustrated icon stays selected.")
     Text("Personality · " + CartyMotion.names[selected])
     if (selected != 7) {
         TextButton(onClick = { clock?.signal(CartEvent.DEMO) }, enabled = clock != null && motion.intensity > 0) {
@@ -97,7 +99,10 @@ internal fun CartyMotionEditor(
             group.forEach { i ->
                 FilterChip(
                     selected == i,
-                    { change(motion.copy(personality = i)) },
+                    {
+                        change(motion.copy(personality = i))
+                        if (i != 7) clock?.signal(CartEvent.DEMO)
+                    },
                     { Text(CartyMotion.names[i]) },
                     modifier = Modifier.weight(1f),
                     enabled = enabled,

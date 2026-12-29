@@ -38,6 +38,42 @@ internal class PoseTrack(vararg keys: Int) {
 }
 
 internal object CharacterCues {
+    // One complete phrase, then a personality-specific rest. Both use the shared Studio clock.
+    private val phrases =
+        intArrayOf(
+            3200, 3000, 2100, 4900, 2000, 2750, 4400, 0, 3250, 3600, 2450, 2300, 4200, 5100, 1900, 4100, 2550, 3050,
+        )
+    private val rests =
+        intArrayOf(
+            3000, 3500, 1700, 5200, 2200, 2400, 600, 0, 4100, 2800, 3300, 3800, 2500, 1300, 1400, 2900, 3700, 1800,
+        )
+
+    fun phrase(character: Int) = phrases[character].coerceAtLeast(1)
+
+    fun idlePhase(
+        character: Int,
+        time: Float,
+    ): Float {
+        val duration = phrase(character)
+        return (time % (duration + rests[character]) / duration).coerceAtMost(1f)
+    }
+
+    fun posture(
+        character: Int,
+        phase: Float,
+    ): Float {
+        val arc = kotlin.math.sin(phase * 3.141593f)
+        return when (character) {
+            5 -> if (phase in 0.24f..0.72f) .055f else 0f
+            8 -> arc * .09f
+            9, 12 -> -arc * .045f
+            10 -> kotlin.math.sin(phase * 6.283185f) * .08f
+            11, 14 -> kotlin.math.sin(phase * (if (character == 11) 2 else 6) * 3.141593f) * .075f
+            13, 15 -> -arc * .03f
+            else -> 0f
+        }
+    }
+
     private fun pose(vararg frames: Int) = PoseTrack(0, 0, 0, 0, *frames, 0, 0, 0, 0)
 
     private val wave = pose(0, 2, -4, 80, 0, 2, -4, 110, 0, 2, -4, 65, 0, 2, -4, 105)

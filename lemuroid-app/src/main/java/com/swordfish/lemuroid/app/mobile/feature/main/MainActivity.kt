@@ -588,17 +588,8 @@ class MainActivity :
 
             val returnRevision = achievementReturn.collectAsState().value
             val reactionClock = com.swordfish.lemuroid.app.mobile.feature.shelf.LocalStudioClock.current
-            LaunchedEffect(reactionClock) {
-                if (reactionClock != null && reactionClock.time.longValue == 0L) {
-                    reactionClock.signal(com.swordfish.lemuroid.app.mobile.feature.shelf.CartEvent.HELLO)
-                }
-            }
-            LaunchedEffect(returnRevision) {
-                if (returnRevision > 0) {
-                    reactionClock?.signal(
-                        com.swordfish.lemuroid.app.mobile.feature.shelf.CartEvent.RETURN,
-                    )
-                }
+            LaunchedEffect(reactionClock, returnRevision) {
+                reactionClock?.entered(returnRevision)
             }
             val gemRevision =
                 com.swordfish.lemuroid.app.gemrating.GemShelfPresentation.revision
@@ -768,8 +759,8 @@ class MainActivity :
                                         .open(applicationContext)
                                         .approvedFor(active.profileId)
                             }
+                        reactionClock?.launch(allowed)
                         if (allowed) {
-                            reactionClock?.signal(com.swordfish.lemuroid.app.mobile.feature.shelf.CartEvent.LAUNCH)
                             if (restart) gameInteractor.onGameRestart(game) else gameInteractor.onGamePlay(game)
                         } else {
                             refreshMessages.showSnackbar(
@@ -778,7 +769,7 @@ class MainActivity :
                         }
                     }
                 } else {
-                    reactionClock?.signal(com.swordfish.lemuroid.app.mobile.feature.shelf.CartEvent.LAUNCH)
+                    reactionClock?.launch(true)
                     if (restart) gameInteractor.onGameRestart(game) else gameInteractor.onGamePlay(game)
                 }
             }
@@ -1636,9 +1627,7 @@ class MainActivity :
                     },
                     onSave = { newAppearance ->
                         shelfViewModel.editConfirmed(false, { published ->
-                            if (published.appearance == newAppearance) {
-                                reactionClock?.signal(com.swordfish.lemuroid.app.mobile.feature.shelf.CartEvent.APPLIED)
-                            }
+                            reactionClock?.applied(published.appearance == newAppearance)
                         }) { it.copy(appearance = newAppearance) }
                     },
                     initialDestination = studioDestination.value,

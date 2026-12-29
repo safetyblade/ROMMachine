@@ -72,7 +72,7 @@ internal enum class Adjustment(
         ),
     ),
     Sheen(
-        CreatorDomain.MOTION,
+        CreatorDomain.MATERIALS,
         "Cartridge finish",
         0,
         0..19,
@@ -192,7 +192,7 @@ internal enum class Adjustment(
             "Coral",
         ),
     ),
-    Trace(CreatorDomain.MOTION, "Contour light", 0, 0..100),
+    Trace(CreatorDomain.MATERIALS, "Contour light", 0, 0..100),
     Origin(CreatorDomain.MOTION, "Motion source", 0, 0..Int.MAX_VALUE),
     Layer(
         CreatorDomain.MOTION,
@@ -210,7 +210,7 @@ internal enum class Adjustment(
     Density(CreatorDomain.MOTION, "Particle density", 65, 0..100),
     Depth(CreatorDomain.MOTION, "Layer depth", 55, 0..100),
     Flow(CreatorDomain.MOTION, "Energy layer", 0, 0..4, listOf("Collection", "Off", "Ripples", "Ribbons", "Embers")),
-    Drift(CreatorDomain.MOTION, "Moving colour", 1, 0..1, listOf("Off", "On")),
+    Drift(CreatorDomain.MATERIALS, "Moving colour", 1, 0..1, listOf("Off", "On")),
     Interface(CreatorDomain.MOTION, "Navigation", 1, 0..1, listOf("Still", "Lift")),
     Hardware(CreatorDomain.MOTION, "Hardware glint", 1, 0..1, listOf("Off", "On")),
     ;
@@ -238,7 +238,9 @@ internal fun WorkshopAdjustments(
     reset: (String) -> Unit,
 ) {
     val items = Adjustment.entries.filter { it.group == domain && it.ordinal < Adjustment.Motion.ordinal }
-    if (domain == CreatorDomain.MOTION) MotionControls(draft, change, reset)
+    if (domain == CreatorDomain.MOTION || domain == CreatorDomain.MATERIALS) {
+        MotionControls(draft, change, reset, domain == CreatorDomain.MATERIALS)
+    }
     if (items.isEmpty()) return
     var expanded by remember(domain) { mutableStateOf(false) }
     TextButton(onClick = { expanded = !expanded }) {

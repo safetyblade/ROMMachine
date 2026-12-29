@@ -117,19 +117,25 @@ internal class CollectionEffects(
                 15 ->
                     if (i < 3) {
                         val ring = (t + i / 3f) % 1f
-                        drawCircle(ink, u * (.08f + ring * .68f), center, amount * (1f - ring) * .14f, style = frame)
+                        drawCircle(ink, u * (.08f + ring * .68f), center, amount * (1f - ring) * .44f, style = frame)
                     }
                 16 -> {
                     val d = i.toFloat() / particles.size
                     val offset = .5f + .25f * depth * sin(phase + d * TAU)
                     val a = if (vertical) Offset(offset * w, (1f - d) * h) else Offset(d * w, offset * h)
-                    drawCircle(ink, u * .065f, a, alpha * .07f)
+                    val next = (i + 1f) / particles.size
+                    val bend = .5f + .25f * depth * sin(phase + next * TAU)
+                    val b = if (vertical) Offset(bend * w, (1f - next) * h) else Offset(next * w, bend * h)
+                    drawLine(ink, a, b, u * .072f, alpha = amount * .12f)
+                    drawLine(ink, a, b, u * .012f, alpha = amount * .46f)
+                    drawLine(Color.White, a, b, u * .003f, alpha = alpha * .7f)
                 }
                 17 -> {
                     val spark = if (vertical) point else Offset(w * fall / h.coerceAtLeast(1f), p.y * h)
                     val fade = sin(3.14159f * fall / h.coerceAtLeast(1f)).coerceAtLeast(0f)
-                    drawCircle(ink, r * 3f, spark, alpha * .11f * fade)
-                    drawCircle(ink, r, spark, alpha * .8f * fade)
+                    drawCircle(ink, r * 4f, spark, alpha * .22f * fade)
+                    drawCircle(ink, r * 1.45f, spark, alpha * .92f * fade)
+                    drawCircle(Color.White, r * .66f, spark, alpha * fade)
                 }
                 2 -> if (i < 3)drawCircle(ink, u * .35f, Offset(x, h * p.y), alpha * .12f)
                 3 -> drawCircle(ink, r, Offset(x, h * p.y), alpha)

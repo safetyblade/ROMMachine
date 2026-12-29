@@ -248,10 +248,10 @@ internal fun VitaManagement(
                                 parsedOutcome.copy(
                                     completionNote =
                                         if (siblings.isEmpty()) {
-                                            "Check Games and verify play before removing the original installer. " +
-                                                "Keep a backup and any required game data."
+                                            "Application installed. Keep the installer until you’ve tested Play. " +
+                                                "Use Additional Data if the port requires resources."
                                         } else {
-                                            "VPK installed. Review the additional game data before playing."
+                                            "Application installed. Review the accompanying files below before playing."
                                         },
                                 )
                         } else if (target == VitaComponentTarget.IMPORT_LICENSE && retryPackage != null) {
@@ -664,7 +664,8 @@ internal fun VitaManagement(
                 }
             VitaCatalogueStatus.NOT_YET_CHECKED -> "Not yet checked"
             VitaCatalogueStatus.EMPTY -> "0 installed games"
-            VitaCatalogueStatus.POPULATED -> "${nativeTitles?.size ?: 0} installed games"
+            VitaCatalogueStatus.POPULATED ->
+                if (nativeTitles?.size == 1) "1 installed game" else "${nativeTitles?.size ?: 0} installed games"
         }
 
     val completedSteps =
@@ -867,6 +868,7 @@ internal fun VitaManagement(
                                         Text(if (expanded) "Close management" else "Manage Game")
                                     }
                                     if (expanded) {
+                                        Text("Title ID · $id", style = MaterialTheme.typography.labelSmall)
                                         VitaTitleActions(
                                             id,
                                             titleDatabase,
@@ -893,7 +895,15 @@ internal fun VitaManagement(
                         supplementary = {
                             if (folderError.isNotEmpty()) Text(folderError)
                             if (completedPackage && (siblings.isNotEmpty() || selectedTitle != null)) {
-                                Text("Application installed · Review data and dependencies")
+                                Text("Next steps", style = MaterialTheme.typography.titleMedium)
+                                Text(
+                                    if (siblings.isEmpty()) {
+                                        "Add resources only if the port instructions require them."
+                                    } else {
+                                        "Review ${siblings.size} accompanying files and confirm their destination."
+                                    },
+                                    style = MaterialTheme.typography.bodyMedium,
+                                )
                                 if (selectedTitle == com.swordfish.lemuroid.app.shared.game.vita.VitaGameData.GTA) {
                                     VitaDependencyManager(
                                         authorise,
@@ -1457,9 +1467,9 @@ private fun VitaGamesSection(
                                             fontWeight = FontWeight.SemiBold,
                                         )
                                         Text(
-                                            title.id,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            if (game != null) "On Shelf" else "Installed",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.primary,
                                         )
                                     }
                                 }
@@ -1541,26 +1551,29 @@ private fun VitaAdvancedSection(
         shape = RoundedCornerShape(14.dp),
     ) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(
-                "Engine & storage diagnostics",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-            )
-            StatusMetricRow(
-                "Engine binary",
-                unavailable ?: "Embedded Vita3K (libVita3K.so) verified",
-                if (unavailable == null) StatusTone.POSITIVE else StatusTone.ERROR,
-            )
-            StatusMetricRow(
-                "Storage root",
-                "Isolated CARTDECK Vita storage ($freeStorageMiB MiB free)",
-                StatusTone.INFO,
-            )
-            Text(
-                "Native receipt: $evidenceSummary",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            var expanded by rememberSaveable { mutableStateOf(false) }
+            Text("Vita storage · $freeStorageMiB MiB free", style = MaterialTheme.typography.titleMedium)
+            unavailable?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            TextButton(onClick = { expanded = !expanded }) {
+                Text(if (expanded) "Hide diagnostics" else "Engine & storage diagnostics")
+            }
+            if (expanded) {
+                StatusMetricRow(
+                    "Engine binary",
+                    unavailable ?: "Embedded Vita3K (libVita3K.so) verified",
+                    if (unavailable == null) StatusTone.POSITIVE else StatusTone.ERROR,
+                )
+                StatusMetricRow(
+                    "Storage root",
+                    "Isolated CARTDECK Vita storage ($freeStorageMiB MiB free)",
+                    StatusTone.INFO,
+                )
+                Text(
+                    "Native receipt: $evidenceSummary",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             Text(
                 "Recovery preserves installed games, saves and licences.",
                 style = MaterialTheme.typography.bodySmall,
@@ -1771,7 +1784,10 @@ private fun VitaResourceBrowser(
         androidx.activity.compose.BackHandler { chosen = null }
         TextButton(onClick = { chosen = null }) { Text("‹ All titles") }
         Text(current.name, style = MaterialTheme.typography.titleMedium)
-        Text(current.id, style = MaterialTheme.typography.labelMedium)
+        Text(
+            "Use the location specified by the port author. Check the destination before installing.",
+            style = MaterialTheme.typography.bodySmall,
+        )
         androidx.compose.runtime.key(current.id) {
             VitaDataAction(current.id, authorise, enabled, onInstalled = onChanged)
         }

@@ -1,10 +1,13 @@
 package com.swordfish.lemuroid.app.mobile.feature.shelf
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -17,6 +20,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.CartdeckAppearancePreview
 
 internal val LocalSectionFocus = staticCompositionLocalOf<MutableState<String?>?> { null }
@@ -83,7 +87,10 @@ internal fun ShelfAppearance.copyParts(
     }
     if (ShelfPart.ROOM in parts) domain(CreatorDomain.SHELF)
     if (ShelfPart.LIGHT in parts) domain(CreatorDomain.LIGHTING)
-    if (ShelfPart.CART in parts) domain(CreatorDomain.CARTRIDGES)
+    if (ShelfPart.CART in parts) {
+        domain(CreatorDomain.CARTRIDGES)
+        domain(CreatorDomain.MATERIALS)
+    }
     if (ShelfPart.MOTION in parts) domain(CreatorDomain.MOTION)
     keys.removeAll(setOf(Adjustment.Source.key, Adjustment.Origin.key, Adjustment.Character.key))
     val palette = (custom - keys + from.custom.filterKeys { it in keys }).toMutableMap()
@@ -115,7 +122,7 @@ internal fun ShelfAppearance.copyParts(
 }
 
 @Composable
-internal fun ShelfScopeDialog(
+internal fun ShelfScopePanel(
     all: List<ShelfSection>,
     baseline: ShelfAppearance,
     draft: ShelfAppearance,
@@ -126,8 +133,10 @@ internal fun ShelfScopeDialog(
 ) {
     val current = LocalSectionFocus.current?.value
     val ids = all.map { it.id }
-    var primary by remember { mutableStateOf(targets.firstOrNull() ?: current?.takeIf { it in ids } ?: ids.first()) }
-    var chosen by remember { mutableStateOf(targets.ifEmpty { setOf(primary) }) }
+    var primary by remember(
+        ids,
+    ) { mutableStateOf(targets.firstOrNull() ?: current?.takeIf { it in ids } ?: ids.first()) }
+    var chosen by remember(ids) { mutableStateOf(targets.ifEmpty { setOf(primary) }) }
     var source by remember { mutableStateOf<String?>(null) }
     var useDraft by remember { mutableStateOf(targets.isNotEmpty()) }
     var parts by remember { mutableStateOf(ShelfPart.entries.toSet()) }
@@ -139,8 +148,11 @@ internal fun ShelfScopeDialog(
             source == null -> base
             else -> base.copyParts(baseline.forSection(requireNotNull(source)), parts)
         }
-    AlertDialog(onDismissRequest = dismiss, title = { Text("Shelf appearance") }, text = {
-        Column(Modifier.verticalScroll(rememberScrollState())) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp)) {
+        Column(
+            Modifier.weight(1f).verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
             Text(
                 "Editing · " + target.title +
                     if (primary in baseline.sectionLooks) " · Independent" else " · Inherited",
@@ -151,6 +163,7 @@ internal fun ShelfScopeDialog(
             ) {
                 CartdeckAppearancePreview(look)
             }
+            TextButton(onClick = { edit(emptySet(), baseline) }) { Text("Edit global appearance") }
             Text("Choose a Shelf")
             WorkshopTabs(ids, primary, { key -> all.first { it.id == key }.title }) {
                 primary = it
@@ -192,11 +205,13 @@ internal fun ShelfScopeDialog(
             TextButton(onClick = { inherit(chosen) }) { Text("Restore global inheritance now") }
             TextButton(onClick = { edit(emptySet(), null) }) { Text("Edit Studio draft globally") }
         }
-    }, confirmButton = {
-        TextButton(onClick = { edit(chosen, look) }, enabled = source == null || parts.isNotEmpty()) {
-            Text("Edit selected (${chosen.size})")
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            TextButton(onClick = dismiss) { Text("Cancel") }
+            Button(onClick = { edit(chosen, look) }, enabled = source == null || parts.isNotEmpty()) {
+                Text("Edit selected (${chosen.size})")
+            }
         }
-    }, dismissButton = { TextButton(onClick = dismiss) { Text("Cancel") } })
+    }
 }
 
 internal class StudioHistory {
