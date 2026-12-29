@@ -196,7 +196,13 @@ internal data class PspPlan(
                 }
             }
         }
-        File(work, "psp-disc").writeText("disc=$code revision=$version replacements=$overlayCount")
+        val oldDisc = inventory?.directory?.let { File(it, "psp-disc") }
+        val info = File(work, "psp-disc")
+        if (oldDisc != null && oldDisc.isFile && oldDisc.canonicalFile == oldDisc && oldDisc.length() <= 256) {
+            oldDisc.copyTo(info)
+        } else {
+            info.writeText("disc=$code revision=$version replacements=$overlayCount")
+        }
         File(work, "psp-receipt").writeText(receipt.joinToString("\n") + "\n")
     }
 }
