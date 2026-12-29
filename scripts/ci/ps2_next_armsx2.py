@@ -312,6 +312,69 @@ def patch_dynamic_loop(source):
             "upstream": "57f5d034573c58eaf25d2844fd1a43f244ebb85b"}
 
 
+def patch_zip_allocation(source):
+    """Disk and in-memory saves must not enter SaveState_AddToZip with a null archive."""
+    name = "pcsx2/SaveState.cpp"
+    path = source / name
+    text = path.read_text()
+    for flags in ("ZIP_CREATE | ZIP_TRUNCATE", "ZIP_TRUNCATE"):
+        anchor = f"if (zs && !(zf = zip_open_from_source(zs, {flags}, &ze)))"
+        if text.count(anchor) != 1:
+            raise ValueError("Unexpected state archive construction")
+        text = text.replace(anchor, """if (!zs)
+    {
+        Error::SetString(error, zip_error_strerror(&ze));
+        zip_error_fini(&ze);
+        return false;
+    }
+    """ + anchor.replace("zs && ", ""))
+    path.write_text(text)
+    return {"path": name, "sha256": sha256(path)}
+
+
+def patch_compressed_media(source):
+    """Adapt ARMSX2 e932958f to the pinned reader, including its precache path."""
+    name = "pcsx2/CDVD/CsoFileReader.cpp"
+    path = source / name
+    text = path.read_text()
+    changes = [
+        ("m_frameSize = hdr.frame_size;", """if (!hdr.total_bytes || hdr.total_bytes > (1ULL << 35) ||
+        hdr.frame_size > (1u << 26) || hdr.align > 26)
+    {
+        Error::SetString(error, "Invalid CSO/ZSO image size, frame size or alignment.");
+        return false;
+    }
+    const u64 frames = (hdr.total_bytes + hdr.frame_size - 1) / hdr.frame_size;
+    const s64 length = FileSystem::FSize64(m_src);
+    if (length < 0 || static_cast<u64>(length) < m_dataoffset + sizeof(hdr) + (frames + 1) * sizeof(u32))
+    {
+        Error::SetString(error, "Incomplete CSO/ZSO frame index.");
+        return false;
+    }
+    m_frameSize = hdr.frame_size;"""),
+        ("const u32 frame = chunkID;", """if (static_cast<u64>(chunkID) >= (m_totalSize + m_frameSize - 1) / m_frameSize)
+        return -1;
+    const u32 frame = chunkID;"""),
+        ("if (!compressed)", """if (index1 <= index0 || frameRawSize > m_frameSize + (1ULL << m_indexShift))
+        return -1;
+    const u32 required = static_cast<u32>(std::min<u64>(m_frameSize, m_totalSize - static_cast<u64>(frame) * m_frameSize));
+    if (!compressed && frameRawSize < required)
+        return -1;
+    if (!compressed)"""),
+        ("m_file_cache_size - frameRawPos, frameRawSize);",
+         "m_file_cache_size - frameRawPos, std::min<u64>(m_frameSize, frameRawSize));"),
+        ("return success ? m_frameSize : 0;", "return success ? required : 0;"),
+        ("success = (res > 0);", "success = (res == dst_size || res == static_cast<int>(required));"),
+    ]
+    for before, after in changes:
+        if text.count(before) != 1:
+            raise ValueError(f"Unexpected compressed media reader at {before}")
+        text = text.replace(before, after)
+    path.write_text(text)
+    return {"path": name, "sha256": sha256(path),
+            "upstream": "e932958faa54add919b37f28b7ac2d6d9d120717"}
+
+
 def patch_fractional_depth(source):
     """ARMSX2 16a7c986bd440437e12f85e338b7062595280c11, temporary depth only."""
     path = source / "pcsx2/GS/Renderers/HW/GSRendererHW.cpp"
@@ -429,6 +492,8 @@ def execute(args):
     shaderc = stage_shaderc_dependencies(source)
     notices = collect_notices(source)
     loop_patch = patch_dynamic_loop(source)
+    zip_patch = patch_zip_allocation(source)
+    media_patch = patch_compressed_media(source)
     depth_patch = patch_fractional_depth(source)
     ipu_patch = patch_ipu(source)
     # Only the Android bridge changes. The pinned CDVD scheduler owns the acceleration policy.
@@ -451,7 +516,7 @@ def execute(args):
         "rust_toolchain": rust,
         "submodules": submodules.splitlines(),
         "shaderc_dependencies": shaderc,
-        "source_patches": [rust_linker_patch, ipu_patch, timing_patch, depth_patch, loop_patch],
+        "source_patches": [rust_linker_patch, ipu_patch, timing_patch, depth_patch, loop_patch, media_patch, zip_patch],
         "notices": notices,
         "notice_count": len(notices),
         "artifacts": [],

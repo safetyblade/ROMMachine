@@ -71,3 +71,60 @@ with tempfile.TemporaryDirectory() as tmp:
     subprocess.run(['c++','-std=c++17','-x','c++','-','-o',binary], input=code, text=True, check=True)
     subprocess.run([binary], check=True)
 print('PPSSPP saturation, destruction, retry, long gap and shutdown worker passed')
+
+# Run the actual scheduler guard against a chain of callbacks that re-enter ProcessEvents.
+timing = (root / "Core/CoreTiming.cpp").read_text()
+events = timing[timing.index("void ProcessEvents() {"):timing.index("void ForceCheck()")]
+demux = (root / "Core/HW/MpegDemux.cpp").read_text()
+start = demux.index("bool MpegDemux::addStreamData(")
+append = demux[start:demux.index("\n}", start)+2]
+test = r"""
+#include <cassert>
+#include <climits>
+#include <cstring>
+#include <vector>
+using s64 = long long;
+using u8 = unsigned char;
+#define _dbg_assert_msg_(v, ...) assert(v)
+struct MpegDemux {
+    int m_len=4, m_readSize=0;
+    u8 m_buf[4]{};
+    bool addStreamData(const u8*,int);
+};
+struct Event { int type=0, userdata=0, time=0; Event* next=nullptr; };
+Event *first;
+int GetTicks(){ return 1; }
+void FreeEvent(Event*) {}
+void ProcessEvents();
+int count=0, nesting=0, maximum=0;
+struct Handler {
+    void callback(int id,int) {
+        assert(id == count++);
+        maximum=std::max(maximum,++nesting);
+        ProcessEvents();
+        --nesting;
+    }
+};
+std::vector<Handler> event_types(1);
+""" + events + append + """
+int main(){
+    std::vector<Event> burst(50000);
+    for (int i=49999;i>=0;--i) {
+        burst[i].next=first;
+        burst[i].userdata=i;
+        first=&burst[i];
+    }
+    ProcessEvents();
+    assert(count==50000 && maximum==8 && !first);
+    MpegDemux d;
+    const u8 data[]={1,2,3,4};
+    assert(d.addStreamData(data,1));
+    assert(!d.addStreamData(data,-1) && !d.addStreamData(data,INT_MAX));
+    assert(d.addStreamData(data+1,3) && !memcmp(data,d.m_buf,4));
+}
+"""
+with tempfile.TemporaryDirectory() as tmp:
+    binary = Path(tmp) / 'events'
+    subprocess.run(['c++','-std=c++17','-x','c++','-','-o',binary], input=test, text=True, check=True)
+    subprocess.run([binary], check=True, timeout=15)
+print('PPSSPP nested event ordering and demux bounds passed')

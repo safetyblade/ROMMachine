@@ -184,3 +184,52 @@ index 63f1ed8..7e74ede 100644
  	}
  
  	sz = std::min(BUFSIZE / 2, sz);
+diff --git a/Core/CoreTiming.cpp b/Core/CoreTiming.cpp
+index 2e7ac15..c993a22 100644
+--- a/Core/CoreTiming.cpp
++++ b/Core/CoreTiming.cpp
+@@ -360,2 +360,10 @@ void RemoveEvent(int event_type)
+ void ProcessEvents() {
++	// Nested callbacks can advance time. Let the outer loops drain overdue work.
++	static int depth = 0;
++	if (depth >= 8)
++		return;
++	struct DepthGuard {
++		DepthGuard() { depth++; }
++		~DepthGuard() { depth--; }
++	} guard;
+ 	while (first) {
+diff --git a/Core/HLE/sceMpeg.cpp b/Core/HLE/sceMpeg.cpp
+index 2afdd34..a758e0a 100644
+--- a/Core/HLE/sceMpeg.cpp
++++ b/Core/HLE/sceMpeg.cpp
+@@ -508,2 +508,3 @@ static u32 sceMpegCreate(u32 mpegAddr, u32 dataPtr, u32 size, u32 ringbufferAddr
+ 	g_mpegCtxs[mpegHandle] = ctx;
++	pmp_ContextList.remove(mpegAddr);
+
+@@ -951,2 +952,6 @@ static bool decodePmpVideo(PSPPointer<SceMpegRingBuffer> ringbuffer, u32 pmpctxA
+ 		if (got_picture){
++			if (pCodecCtx->width != mediaengine->m_desWidth || pCodecCtx->height != mediaengine->m_desHeight) {
++				ERROR_LOG(Log::Mpeg, "Unexpected PMP video size %dx%d", pCodecCtx->width, pCodecCtx->height);
++				return false;
++			}
+ 			SwsContext *img_convert_ctx = NULL;
+@@ -970,2 +975,3 @@ static bool decodePmpVideo(PSPPointer<SceMpegRingBuffer> ringbuffer, u32 pmpctxA
+ 				pFrame->linesize, 0, pCodecCtx->height, pFrameRGB->data, pFrameRGB->linesize);
++			sws_freeContext(img_convert_ctx);
+ 			if (swsRet < 0){
+@@ -974,4 +980,3 @@ static bool decodePmpVideo(PSPPointer<SceMpegRingBuffer> ringbuffer, u32 pmpctxA
+ 			}
+-			// free sws context
+-			sws_freeContext(img_convert_ctx);
++
+
+diff --git a/Core/HW/MpegDemux.cpp b/Core/HW/MpegDemux.cpp
+index ab5dcd5..b968899 100644
+--- a/Core/HW/MpegDemux.cpp
++++ b/Core/HW/MpegDemux.cpp
+@@ -50,3 +50,3 @@ void MpegDemux::DoState(PointerWrap &p) {
+ bool MpegDemux::addStreamData(const u8 *buf, int addSize) {
+-	if (m_readSize + addSize > m_len)
++	if (addSize < 0 || m_readSize < 0 || m_readSize > m_len || addSize > m_len - m_readSize)
+ 		return false;

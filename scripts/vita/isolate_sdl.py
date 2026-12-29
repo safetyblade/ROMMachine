@@ -286,6 +286,27 @@ Java_org_vita3k_emulator_NativeLib_cartdeckPresented(JNIEnv *, jobject, jint wid
     return list(changes)
 
 
+def patch_vulkan_visibility(root):
+    """Vita3K 35422389 (partial pages) and 3e58f6fd (screen quad)."""
+    header = "vita3k/renderer/include/renderer/vulkan/types.h"
+    screen = "vita3k/renderer/src/vulkan/screen_filters.cpp"
+    update = "screen.current_cmd_buffer.updateBuffer(vao.buffer, screen.swapchain_image_idx * sizeof(screen_vertices_t), sizeof(screen_vertices_t), &vertex_buffer_data);"
+    changes = [
+        (header, "bool always_trap = false, bool cover_everything = false",
+         "bool always_trap = false, bool cover_everything = true"),
+        (screen, update, update + """
+            const vk::MemoryBarrier vertices_written{ .srcAccessMask = vk::AccessFlagBits::eTransferWrite, .dstAccessMask = vk::AccessFlagBits::eVertexAttributeRead };
+            screen.current_cmd_buffer.pipelineBarrier(vk::PipelineStageFlagBits::eTransfer, vk::PipelineStageFlagBits::eVertexInput, {}, vertices_written, {}, {});"""),
+    ]
+    for name, before, after in changes:
+        path = root / name
+        text = path.read_text()
+        if text.count(before) != 1 or after in text:
+            raise ValueError(f"Unexpected Vita Vulkan source in {name}")
+        path.write_text(text.replace(before, after))
+    return [header, screen]
+
+
 def patch_ring_bounds(root):
     """Vita3K #4788, 5003855bea1c153176bd3b6893b5c7665d2de4c3."""
     name = "vita3k/vkutil/src/objects.cpp"
@@ -328,7 +349,7 @@ def isolate(root, evidence):
         raise ValueError("SDL JNI prefix missing")
     if "package dev.prestwich.cartdeck.vita.sdl;" not in activity.read_text():
         raise ValueError("SDL Java package missing")
-    vita_files = sorted(set(vita_files + patch_rear_touch(root) + patch_session_audio(root) + patch_presentation(root) + patch_ring_bounds(root)))
+    vita_files = sorted(set(vita_files + patch_rear_touch(root) + patch_session_audio(root) + patch_presentation(root) + patch_ring_bounds(root) + patch_vulkan_visibility(root)))
     evidence.mkdir(parents=True, exist_ok=False)
     for directory, name, files in ((sdl, "sdl.patch", sdl_files), (root, "vita.patch", vita_files)):
         git(directory, "diff", "--check", "--", *files)

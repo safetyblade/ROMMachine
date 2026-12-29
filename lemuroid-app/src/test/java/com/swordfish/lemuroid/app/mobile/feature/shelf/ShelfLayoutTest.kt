@@ -18,6 +18,16 @@ import java.io.File
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28], application = Application::class)
 class ShelfLayoutTest {
+    @Test
+    fun visibleCellLookupKeepsSectionOrderAndGaps() {
+        val gap = ShelfCell("gap", emptyRow = true)
+        val game = ShelfCell("game", "key", facing = CartridgeFacing.FRONT)
+        val sections = listOf(ShelfSection("a", "A", listOf(gap)), ShelfSection("b", "B", listOf(game)))
+        assertEquals(game, sections.findShelfCell("game"))
+        assertEquals(gap, sections.findShelfCell("gap"))
+        assertEquals(null, sections.findShelfCell("filtered"))
+    }
+
     @Test fun removeAllSpacesKeepsOrderSectionsAndAppearance() {
         var layout =
             ShelfLayout()

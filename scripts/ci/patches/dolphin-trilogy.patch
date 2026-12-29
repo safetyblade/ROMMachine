@@ -41,7 +41,7 @@ index 97ba667..7a2f335 100644
      Core::DoFrameStep(system);
 +    Trilogy::Timer loop{Trilogy::gpu_loop_max};
      system.GetFifo().RunGpuLoop();
-@@ -555,2 +559,17 @@ void retro_run(void)
+@@ -555,2 +559,22 @@ void retro_run(void)
 
 +  if (Trilogy::active && ++Trilogy::fields % 30 == 0)
 +  {
@@ -56,6 +56,11 @@ index 97ba667..7a2f335 100644
 +        Trilogy::read_count, Trilogy::read_max, Trilogy::mix_max, Trilogy::gpu_loop_max,
 +        Trilogy::deferred, Config::Get(Config::MAIN_DSP_HLE), Config::Get(Config::MAIN_DSP_JIT)};
 +    Libretro::environ_cb(0x43440102u, stats);
++    unsigned costs[] = {1, Trilogy::readbacks, Trilogy::readback_max,
++        static_cast<unsigned>(Trilogy::readback_us.load() / 1000),
++        static_cast<unsigned>(Trilogy::loop_us.load() / 1000),
++        static_cast<unsigned>(Trilogy::loop_cpu_us.load() / 1000)};
++    Libretro::environ_cb(0x43440103u, costs);
 +  }
 +
    if (Libretro::Input::g_has_microphone_support)
@@ -64,10 +69,11 @@ new file mode 100644
 index 0000000..19f6ef2
 --- /dev/null
 +++ b/Source/Core/DolphinLibretro/Trilogy.h
-@@ -0,0 +1,36 @@
+@@ -0,0 +1,62 @@
 +#pragma once
 +#include <atomic>
 +#include <chrono>
++#include <time.h>
 +
 +namespace Trilogy
 +{
@@ -75,10 +81,22 @@ index 0000000..19f6ef2
 +inline std::atomic<unsigned> pipeline_count{}, pipeline_max{}, read_count{}, read_max{},
 +    mix_max{}, gpu_loop_max{}, deferred{};
 +inline unsigned fields{};
++inline std::atomic<unsigned> readback_max{}, readbacks{};
++inline std::atomic<unsigned long long> readback_us{}, loop_us{}, loop_cpu_us{};
++
++inline unsigned long long ThreadUs()
++{
++  timespec t{};
++  if (clock_gettime(CLOCK_THREAD_CPUTIME_ID, &t) != 0)
++    return 0;
++  return t.tv_sec * 1000000ULL + t.tv_nsec / 1000;
++}
 +
 +inline void Reset(bool enable)
 +{
 +  fields = 0;
++  readback_max = readbacks = 0;
++  readback_us = loop_us = loop_cpu_us = 0;
 +  pipeline_count = pipeline_max = read_count = read_max = mix_max = gpu_loop_max = deferred = 0;
 +  active.store(enable);
 +}
@@ -90,12 +108,25 @@ index 0000000..19f6ef2
 +  std::atomic<unsigned>& peak;
 +  bool enabled = active.load(std::memory_order_relaxed);
 +  Clock::time_point start = enabled ? Clock::now() : Clock::time_point{};
++  unsigned long long cpu = enabled && &peak == &gpu_loop_max ? ThreadUs() : 0;
 +  ~Timer()
 +  {
 +    if (!enabled)
 +      return;
 +    const unsigned us = std::chrono::duration_cast<std::chrono::microseconds>(
 +                            Clock::now() - start).count();
++    if (&peak == &gpu_loop_max)
++    {
++      loop_us += us;
++      const auto end = ThreadUs();
++      if (cpu && end >= cpu)
++        loop_cpu_us += end - cpu;
++    }
++    else if (&peak == &readback_max)
++    {
++      ++readbacks;
++      readback_us += us;
++    }
 +    unsigned old = peak.load(std::memory_order_relaxed);
 +    while (us > old && !peak.compare_exchange_weak(old, us, std::memory_order_relaxed)) {}
 +  }
@@ -139,21 +170,20 @@ diff --git a/Source/Core/AudioCommon/Mixer.cpp b/Source/Core/AudioCommon/Mixer.c
  #include "AudioCommon/Mixer.h"
 +#include "DolphinLibretro/Trilogy.h"
 
-@@ -100,2 +101,13 @@
+@@ -100,2 +101,12 @@
 
 +  // A Wii field mixes even unused peripheral FIFOs. Skip only the mathematically
 +  // silent case. Both consumer granules remain immutable until the next Dequeue.
-+  const bool trilogy = Trilogy::active.load(std::memory_order_relaxed) &&
-+                       this != &m_mixer->m_dma_mixer && this != &m_mixer->m_streaming_mixer;
++  const bool peripheral = this != &m_mixer->m_dma_mixer && this != &m_mixer->m_streaming_mixer;
 +  const auto silent = [&] {
 +    const auto zero = [](const StereoPair& v) { return v.l == 0 && v.r == 0; };
-+    return trilogy && zero(m_quantization_error) &&
++    return peripheral && zero(m_quantization_error) &&
 +           std::all_of(m_front.begin(), m_front.end(), zero) &&
 +           std::all_of(m_back.begin(), m_back.end(), zero);
 +  };
 +  bool idle = silent();
    while (num_samples-- > 0)
-@@ -111,5 +123,24 @@
+@@ -111,5 +122,24 @@
      if (front_index < index_jump)
 +    {
        fade_audio = Dequeue(&m_front);
@@ -178,7 +208,7 @@ diff --git a/Source/Core/AudioCommon/Mixer.cpp b/Source/Core/AudioCommon/Mixer.c
 +      continue;
 +    }
 
-@@ -140,9 +171,3 @@
+@@ -140,9 +170,3 @@
                           s5 * StereoPair{(+0.0f + 0.0f * t1 + 1.0f * t2 - 1.0f * t3) / 12.0f});
 -
 -    // Apply Fade In / Fade Out depending on if we are looping
@@ -188,3 +218,17 @@ diff --git a/Source/Core/AudioCommon/Mixer.cpp b/Source/Core/AudioCommon/Mixer.c
 -      m_fade_volume += fade_in_mul * (1.0f - m_fade_volume);
 
      // Apply the fade volume and the regular volume to the sample
+diff --git a/Source/Core/VideoCommon/TextureCacheBase.cpp b/Source/Core/VideoCommon/TextureCacheBase.cpp
+--- a/Source/Core/VideoCommon/TextureCacheBase.cpp
++++ b/Source/Core/VideoCommon/TextureCacheBase.cpp
+@@ -1 +1,2 @@
++#include "DolphinLibretro/Trilogy.h"
+ // Copyright 2010 Dolphin Emulator Project
+@@ -2569,3 +2570,6 @@
+   MathUtil::Rectangle<int> copy_rect(0, 0, static_cast<int>(width), static_cast<int>(height));
+-  staging_texture->ReadTexels(copy_rect, dst_ptr, stride);
++  {
++    Trilogy::Timer readback{Trilogy::readback_max};
++    staging_texture->ReadTexels(copy_rect, dst_ptr, stride);
++  }
+   ReleaseEFBCopyStagingTexture(std::move(staging_texture));

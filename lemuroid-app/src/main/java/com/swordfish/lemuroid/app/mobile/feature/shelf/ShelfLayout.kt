@@ -4,6 +4,9 @@ import java.security.MessageDigest
 import java.util.Locale
 import java.util.UUID
 
+internal fun List<ShelfSection>.findShelfCell(id: String): ShelfCell? =
+    firstNotNullOfOrNull { section -> section.cells.firstOrNull { it.id == id } }
+
 enum class CartridgeFacing { SPINE, FRONT }
 
 /** Presentation state only. Never use cells as ROM, game or save records. */

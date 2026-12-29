@@ -213,7 +213,7 @@ fun ShelfBoard(
                 // then reveal only after the new footprint has been measured.
                 withTimeoutOrNull(3000) {
                     snapshotFlow {
-                        currentLayout.sections.flatMap { it.cells }.firstOrNull { it.id == cell.id }?.facing
+                        currentLayout.sections.findShelfCell(cell.id)?.facing
                     }.first { it == facing }
                 }
                 withFrameNanos { }
@@ -606,9 +606,9 @@ fun ShelfBoard(
                                     }
                                 val nextAfterRow =
                                     if (arrange && cells.any { it == null }) {
-                                        row.cells.lastOrNull()?.let { last ->
-                                            item.section.cells.dropWhile { it.id != last.id }.drop(1).firstOrNull()?.id
-                                        }
+                                        // Rows partition the visible cells in order, including intentional gaps.
+                                        items.getOrNull(index + 1)?.takeIf { it.section.id == item.section.id }
+                                            ?.row?.cells?.firstOrNull()?.id
                                     } else {
                                         null
                                     }
@@ -894,7 +894,7 @@ fun ShelfBoard(
                     }
                 }
             }
-            val dragged = if (dragging == null) null else shown.flatMap { it.cells }.firstOrNull { it.id == dragging }
+            val dragged = dragging?.let { shown.findShelfCell(it) }
             dragged?.gameKey?.let(byKey::get)?.let { game ->
                 val footprint = width * dragged.span(columns) + 4.dp * (dragged.span(columns) - 1)
                 ShelfCartridge(

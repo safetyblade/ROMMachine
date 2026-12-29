@@ -53,6 +53,12 @@ int main() {
     resampler.resample(nullptr, 0, out + 1, 4);
     assert(out[0] == 99 && out[9] == 99);
     for (int i=1;i<9;++i) assert(out[i] == 0);
+    resampler.resample(in, 2, out + 1, 2);
+    assert(std::equal(in, in + 4, out + 1) && out[0] == 99 && out[5] == 0);
+    int16_t pcm[384], exact[384];
+    for (int i=0; i<384; ++i) pcm[i]=static_cast<int16_t>(i*343);
+    resampler.resample(pcm, 192, exact, 192);
+    assert(std::equal(pcm, pcm + 384, exact));
     resampler.resample(in, 2, out + 1, 4);
     assert(out[0] == 99 && out[9] == 99);
     assert(out[1] == 10 && out[2] == -10);
