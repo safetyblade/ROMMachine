@@ -91,9 +91,13 @@ internal fun PspReview(
         val expanded = (plan.inspection.staged + MB - 1) / MB
         Text("Selected · $size MiB   Unpacked · $expanded MiB")
     }
-    plan.image?.let { Text("Prepared game · ${(it.bytes + MB - 1) / MB} MiB") }
+    if (plan.inspection.method != DiscMethod.DIRECTORY) {
+        plan.image?.let {
+            Text("Prepared game · ${(it.bytes + MB - 1) / MB} MiB")
+        }
+    }
     if (plan.parts.any { it.path.startsWith("Cheats/") }) {
-        Text("Cheat settings are copied separately for each player. Importing does not enable cheats.")
+        Text("Cheats start off. Enable edition cheats in CARTPATCH after installation.")
     }
     if (plan.overlayCount > 0) {
         Text(
@@ -102,7 +106,8 @@ internal fun PspReview(
     }
     if (plan.additions > 0) Text("Replaced ${plan.overlayCount - plan.additions} · Added ${plan.additions}")
     if (plan.assembledCount > 0) {
-        Text("Assembled disc · ${plan.assembledCount} files verified. Only supplied files are included.")
+        val kind = if (plan.inspection.method == DiscMethod.DIRECTORY)"Extracted disc" else "Assembled disc"
+        Text("$kind · ${plan.assembledCount} files verified. Only supplied files are included.")
         Text("For a partial mod, select the original ISO first. Fixed-sector mods need a prebuilt image.")
         TextButton(enabled = enabled, onClick = { onChange(plan.copy(completeConfirmed = !plan.completeConfirmed)) }) {
             Text(if (plan.completeConfirmed)"✓ Complete disc confirmed" else "Confirm this is a complete disc")

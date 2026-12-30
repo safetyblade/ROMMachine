@@ -257,7 +257,9 @@ class EngineSelectionPreferences(
                 ?: throw SelectionException("Engine unavailable. Choose an installed engine in cartridge settings.")
         // ZIP membership is validated by the existing archive loader after extraction.
         val extension =
-            if (engine.manifest != null && !Riivolution.installed(game)) {
+            if (engine.manifest != null && !Riivolution.installed(game) &&
+                !(managed && game.fileName.endsWith(".pspdir"))
+            ) {
                 game.fileName.substringAfterLast('.', "").lowercase().takeUnless {
                     it == "zip" && engine.host != NativeEngineRegistry.Host.XENIA_ANDROID
                 }

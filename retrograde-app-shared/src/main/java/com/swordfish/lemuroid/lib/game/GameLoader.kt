@@ -192,6 +192,11 @@ class GameLoader(
                         }
                     } else {
                         runCatching {
+                            if (system.id == SystemID.PSP && game.fileName.endsWith(".pspdir")) {
+                                check(systemCoreConfig.coreID == CoreID.PPSSPP_MODERN)
+                                val owner = checkNotNull(PspEdition.installation(appContext, game))
+                                return@runCatching RomFiles.Standard(listOf(PspEdition.discDirectory(owner)))
+                            }
                             val useVFS = systemCoreConfig.supportsLibretroVFS && directLoad
                             val dataFiles = retrogradeDatabase.dataFileDao().selectDataFilesForGame(game.id)
                             kotlinx.coroutines.runInterruptible {
@@ -383,6 +388,9 @@ class GameLoader(
                             savesDirectory,
                             textures,
                             stickEvidence,
+                            edition != null && File(edition, "psp-cheats-enabled").isFile &&
+                                !File(edition, "psp-disabled").exists() &&
+                                File(edition, "psp-content/PSP/Cheats").isDirectory,
                         ),
                     ),
                 )
@@ -440,5 +448,6 @@ class GameLoader(
         val savesDirectory: File,
         val pspTextures: Boolean? = null,
         val pspEvidence: String? = null,
+        val editionCheats: Boolean = false,
     )
 }

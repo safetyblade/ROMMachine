@@ -20,7 +20,7 @@ class PspPackageTest {
     // Match Editions and PspEdition. Android may alias the process cache through /data/data.
     private fun folder() = temp.newFolder().canonicalFile
 
-    private fun sfo(vararg values: Pair<String, String>): ByteArray {
+    internal fun sfo(vararg values: Pair<String, String>): ByteArray {
         val keys = 20 + values.size * 16
         val data = keys + values.sumOf { it.first.length + 1 }
         val b = ByteBuffer.allocate(1024).order(ByteOrder.LITTLE_ENDIAN)
@@ -473,9 +473,26 @@ class PspPackageTest {
 
     @Test fun largeZip() = runLarge(true)
 
-    private fun runLarge(zip: Boolean) {
+    @Test fun directoryLaunchRejectsIncompleteAndExternalHandlerLists() {
+        val pack = PspPackage(folder()) { _, _ -> }
+        pack.add("PSP_GAME/USRDIR/test", "payload".byteInputStream())
+        assertTrue(!pack.canLaunchDirectory())
+        assertThrows(IllegalArgumentException::class.java) { pack.finish(null, DiscMethod.DIRECTORY) }
+        assertThrows(IllegalArgumentException::class.java) {
+            pack.add("wrapped/.ppsspp-index.lst", "custom index".byteInputStream())
+        }
+    }
+
+    @Test fun directFolderRetainsLargeFiles() = runLarge(false, true)
+
+    @Test fun directZipRetainsLargeFiles() = runLarge(true, true)
+
+    private fun runLarge(
+        zip: Boolean,
+        direct: Boolean = false,
+    ) {
         val dir = folder()
-        val volume = (System.getProperty("cartdeck.psp.fixtureMiB") ?: "4").toLong().coerceIn(1L, 3160L)
+        val volume = (System.getProperty("cartdeck.psp.fixtureMiB") ?: "4").toLong().coerceIn(1L, 3584L)
         val pack = PspPackage(dir) { _, _ -> }
         val paths =
             linkedMapOf(
@@ -520,6 +537,25 @@ class PspPackageTest {
             paths.forEach { (k, v) -> pack.add(k, v.inputStream()) }
             pack.add(payload, zeros)
             pack.add(last, byteArrayOf(7, 8, 9).inputStream())
+        }
+        if (direct) {
+            assertTrue(pack.canLaunchDirectory())
+            val plan = pack.finish(null, DiscMethod.DIRECTORY)
+            assertEquals(DiscMethod.DIRECTORY, plan.inspection.method)
+            val marker = plan.image!!.file
+            val disc = PspEdition.discDirectory(dir)
+            assertEquals("ULUS12345", PspDisc.read(marker).id)
+            assertEquals(volume * MB, disc.walk().filter { it.isFile }.sumOf { it.length() })
+            assertTrue(dir.listFiles()!!.none { it.extension == "iso" || it.name.startsWith("part-") })
+            val installed = File(folder(), "edition.pspdir")
+            marker.copyTo(installed)
+            PspDirectory.verify(marker, installed) { _, _ -> }
+            val live = PspEdition.discDirectory(installed.parentFile!!)
+            assertEquals("fixture", File(live, "PSP_GAME/SYSDIR/BOOT.BIN").readText())
+            assertTrue(File(live, "PSP_GAME/SYSDIR/.0/hidden.dat").isFile)
+            File(live, ".ppsspp-index.lst").writeText("invalid")
+            assertThrows(IllegalStateException::class.java) { PspEdition.discDirectory(installed.parentFile!!) }
+            return
         }
         val selected = if (zip)null else base()
         val plan = pack.finish(selected)
@@ -671,6 +707,33 @@ class PspPackageTest {
         val image = pack.finish(null).image!!.file
         assertTrue(String(image.readBytes(), Charsets.ISO_8859_1).contains(".0"))
         assertThrows(IllegalArgumentException::class.java) { pack.directory("other/PSP_GAME/") }
+    }
+
+    @Test fun customDiscIdUsesReservedFieldAndPreservesSpacesForResources() {
+        val id = "TEST 1234 V2"
+        val raw = sfo("DISC_VERSION" to "    ", "DISC_ID" to id)
+        val b = ByteBuffer.wrap(raw).order(ByteOrder.LITTLE_ENDIAN)
+        b.putInt(40, 10)
+        b.putInt(44, 16)
+        val pack = PspPackage(folder()) { _, _ -> }
+        pack.add("PSP_GAME/PARAM.SFO", raw.inputStream())
+        pack.add("PSP_GAME/SYSDIR/EBOOT.BIN", "boot".byteInputStream())
+        pack.add("PSP_GAME/USRDIR/data.bin", "data".byteInputStream())
+        pack.add("UMD_DATA.BIN", "ULUS-12345".byteInputStream())
+        pack.add("PSP/TEXTURES/$id/kit.png", "art".byteInputStream())
+        val cfg = "_S $id\n_C0 Example\n_L 0x00000000 0x00000000"
+        pack.add("CHEATS/$id.ini", cfg.byteInputStream())
+        val plan = pack.finish(null, DiscMethod.DIRECTORY).copy(completeConfirmed = true)
+        assertEquals(id, plan.disc.id)
+        assertEquals(null, plan.disc.version)
+        val work = folder()
+        plan.deploy(work, plan.disc) { _, _ -> }
+        val stick = folder()
+        assertTrue(PspEdition.prepare(stick, folder(), work))
+        assertEquals(cfg, File(stick, "PSP/Cheats/$id.ini").readText())
+        assertEquals("art", File(stick, "PSP/TEXTURES/$id/kit.png").readText())
+        b.putInt(44, 11)
+        assertThrows(IllegalArgumentException::class.java) { PspDisc.fromSfo(raw) }
     }
 
     @Test fun configBoundToDiscEditionAndPlayer() {

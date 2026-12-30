@@ -729,6 +729,7 @@ class GameViewModelRetroGameView(
                         pspOptions =
                             listOfNotNull(
                                 texture,
+                                if (gameData.editionCheats) CoreVariable("ppsspp_cheats", "enabled") else null,
                                 systemCoreConfig.defaultSettings.firstOrNull {
                                     it.key == "ppsspp_memstick_inserted" &&
                                         systemCoreConfig.coreID == CoreID.PPSSPP_MODERN
@@ -818,9 +819,14 @@ class GameViewModelRetroGameView(
         val playSession = playJournal?.read()?.getProperty("session")
         val mod = currentState.gameData.game.takeIf(Riivolution::installed)
         val mediaRoute =
-            when (currentState.gameData.gameFiles) {
+            when (val gameFiles = currentState.gameData.gameFiles) {
                 is RomFiles.Standard -> {
-                    if (mod != null) "Riivolution v1 • isolated NAND • $resumeRoute" else "standard file path"
+                    when {
+                        mod != null -> "Riivolution v1 • isolated NAND • $resumeRoute"
+                        systemCoreConfig.coreID == CoreID.PPSSPP_MODERN && gameFiles.files.first().isDirectory ->
+                            "PSP extracted disc folder"
+                        else -> "standard file path"
+                    }
                 }
                 is RomFiles.Virtual -> "virtual file descriptors"
             }

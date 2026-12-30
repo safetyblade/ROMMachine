@@ -1,5 +1,6 @@
 package com.swordfish.lemuroid.app.mobile.feature.cartvault
 
+import com.swordfish.lemuroid.lib.saves.PspEdition
 import com.swordfish.lemuroid.lib.storage.local.ArchiveReader
 import com.swordfish.lemuroid.lib.storage.ps3.Ps3Metadata
 import java.io.File
@@ -30,7 +31,7 @@ internal data class PspPart(
     val group get() = installedGroup ?: variant?.let { "DLC/$it" } ?: path.split('/').take(2).joinToString("/")
 }
 
-private const val EMPTY_SHA = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+internal const val EMPTY_SHA = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
 
 internal fun PspPart.verifyDiscInput() {
     val relative = path.removePrefix("DISC/root/")
@@ -59,6 +60,7 @@ private fun otherRegion(
 private fun destinationKey(path: String) = Normalizer.normalize(path, Normalizer.Form.NFC).lowercase()
 
 internal enum class DiscMethod(val label: String) {
+    DIRECTORY("Launch extracted folder with PPSSPP Modern"),
     ASSEMBLE("Build from supplied disc files"),
     OVERLAY("Apply replacements to a copy of the game"),
     IMAGE("Install supplied game image"),
@@ -232,7 +234,11 @@ internal data class PspPlan(
                 "replaced=${overlayCount - additions} added=$additions empty=${inspection.empty} retained=$retained",
                 "checked=$checked manifestFiles=${if (checked > 0) (checked + retained).toString() else "unknown"}",
                 "ignored=$ignored reasons=${inspection.skipped} excludedGroups=${excluded.size}",
-                "imageBytes=${output.length()} sha256=$digest",
+                if (output.extension == PspDirectory.EXT) {
+                    "media=folder descriptorSha256=$digest"
+                } else {
+                    "imageBytes=${output.length()} sha256=$digest"
+                },
                 "resources=$groups bytes=$bytes",
             ).joinToString("\n"),
         )
@@ -379,6 +385,9 @@ internal class PspPackage(private val root: File, private val tick: (String, Lon
     ) {
         entryDetail = "index=${count + 1} bytes=${size ?: -1} crc=${crc ?: -1}"
         val nodes = path(name)
+        require(!nodes.last().equals(".ppsspp-index.lst", true) || nodes.any { it.equals("PSP_GAME", true) }) {
+            "Custom PPSSPP sector indexes require a compatible prebuilt ISO."
+        }
         require(++count <= 50000) { "More than 50,000 files in this installation." }
         tick("Inspecting PSP files", total)
         val anchor = nodes.indexOfFirst { it.equals("PSP_GAME", true) }
@@ -507,15 +516,19 @@ internal class PspPackage(private val root: File, private val tick: (String, Lon
                 nodes.dropLast(1).lastOrNull().equals("Cheats", true) ||
                     standardId.matches(nodes.last().dropLast(4).uppercase())
             ) -> {
-                val id = nodes.last().dropLast(4).uppercase()
-                require(standardId.matches(id) && part.bytes in 1..MB) {
+                val stem = nodes.last().dropLast(4)
+                val id = if (standardId.matches(stem.uppercase()))stem.uppercase() else stem
+                require(PspEdition.validCheatId(id) && part.bytes in 1..MB) {
                     "Choose a PPSSPP cheat INI named for its disc ID, up to 1 MiB."
                 }
                 val text = file.readText().removePrefix("\uFEFF")
                 val lines = text.lineSequence().map { it.trim() }
                 require(
                     '\u0000' !in text &&
-                        lines.filter { it.startsWith("_S") }.all { it.drop(2).trim().replace("-", "") == id } &&
+                        lines.filter { it.startsWith("_S") }.all {
+                            val target = it.drop(2).trim()
+                            target == id || (standardId.matches(id) && target.replace("-", "") == id)
+                        } &&
                         lines.any { it.startsWith("_C0 ") || it.startsWith("_C1 ") } &&
                         lines.any { it.startsWith("_L ") },
                 ) { "Check the cheat configuration format and its game ID." }
@@ -667,6 +680,14 @@ internal class PspPackage(private val root: File, private val tick: (String, Lon
             it.path.startsWith("DISC/root/PSP_GAME/USRDIR/", true) && it.bytes > 0
         }
 
+    fun canLaunchDirectory() =
+        image == null && patches.isEmpty() && hasBootPair() && hasPayload() &&
+            discEntry("UMD_DATA.BIN") != null &&
+            listOf("PSP_GAME/PARAM.SFO", "PSP_GAME/SYSDIR/EBOOT.BIN").all {
+                    path ->
+                discEntry(path)?.path == "DISC/root/$path"
+            }
+
     fun needsChoice(base: File?) =
         (base != null || image != null) && hasBootPair() &&
             (image != null || discEntry("UMD_DATA.BIN") == null || !hasPayload())
@@ -698,8 +719,17 @@ internal class PspPackage(private val root: File, private val tick: (String, Lon
                 PspDisc.fromSfo(it.file.readBytes())
             }
         val ambiguous = needsChoice(base)
+        if (base?.extension == PspDirectory.EXT) {
+            require(extracted.isEmpty() && patches.isEmpty() && image == null) {
+                "Add Memory Stick resources here. For disc patches choose the matching ISO."
+            }
+        }
         val method =
             when {
+                choice == DiscMethod.DIRECTORY -> {
+                    require(base == null && canLaunchDirectory()) { "Select a complete extracted PSP disc." }
+                    DiscMethod.DIRECTORY
+                }
                 extracted.isEmpty() && patches.isNotEmpty() -> DiscMethod.BINARY
                 extracted.isEmpty() && image != null -> DiscMethod.IMAGE
                 extracted.isEmpty() -> DiscMethod.RESOURCES
@@ -711,7 +741,7 @@ internal class PspPackage(private val root: File, private val tick: (String, Lon
             "discBytes=${extracted.sumOf { it.bytes }} free=${root.usableSpace}"
         val overlay = method == DiscMethod.OVERLAY
         if (extracted.isNotEmpty()) {
-            require(overlay || method == DiscMethod.ASSEMBLE)
+            require(overlay || method == DiscMethod.ASSEMBLE || method == DiscMethod.DIRECTORY)
             require(patches.isEmpty()) { "Apply a binary patch separately before using disc replacements." }
             require(!overlay || original != null) {
                 "Partial disc. Select the original PSP ISO first, then choose these replacements."
@@ -741,7 +771,9 @@ internal class PspPackage(private val root: File, private val tick: (String, Lon
             }
             tick("Planning PSP disc", extracted.sumOf { it.bytes })
             image =
-                if (overlay) {
+                if (method == DiscMethod.DIRECTORY) {
+                    PspDirectory.prepare(root, extracted, directories, tick)
+                } else if (overlay) {
                     PspOverlay.apply(root, requireNotNull(original), extracted, tick)
                 } else {
                     buildPspImage(root, extracted, extraDirectories = directories, tick = tick)
@@ -751,6 +783,7 @@ internal class PspPackage(private val root: File, private val tick: (String, Lon
         val disc = PspDisc.read(source)
         val evidence =
             when {
+                method == DiscMethod.DIRECTORY -> "verified_folder"
                 ambiguous -> "user_choice"
                 method == DiscMethod.ASSEMBLE && discEntry("UMD_DATA.BIN") != null && hasPayload() ->
                     "boot_sfo_umd_payload"
@@ -835,7 +868,11 @@ internal class PspPackage(private val root: File, private val tick: (String, Lon
             "No supported PSP content. Include PSP/TEXTURES, SAVEDATA or GAME folders."
         }
         // Only private part snapshots. The complete image has passed manifest and digest verification.
-        for (part in extracted) check(part.file.delete()) { "Cannot clear PSP staging. Retry installation." }
+        if (method != DiscMethod.DIRECTORY) {
+            for (part in extracted) check(part.file.delete()) {
+                "Cannot clear PSP staging. Retry installation."
+            }
+        }
         return plan
     }
 

@@ -14,7 +14,7 @@ internal class PatchSession(
     },
 ) : AutoCloseable {
     private val app = context
-    private val root = File(context.cacheDir, "cartpatch-inputs")
+    private val root = File(context.cacheDir.canonicalFile, "cartpatch-inputs")
     private var original: File? = null
     private var packageDir: File? = null
     private var source: Uri? = null
@@ -47,7 +47,8 @@ internal class PatchSession(
         tick: (Long) -> Unit,
     ): PatchBase {
         val dir = fresh()
-        val file = File(dir, "original")
+        val folder = name.endsWith(".pspdir")
+        val file = File(dir, if (folder)"original.pspdir" else "original")
         try {
             val result =
                 open(uri).use { input ->
@@ -57,7 +58,17 @@ internal class PatchSession(
                     }
                 }
             val disc =
-                if (result.detected == null && File(name).extension.lowercase() in setOf("iso", "cso")) {
+                if (folder) {
+                    require(uri.scheme == "file")
+                    val marker = File(requireNotNull(uri.path)).canonicalFile
+                    val owner = marker.parentFile!!
+                    require(
+                        owner.parentFile == File(app.noBackupFilesDir.canonicalFile, "cartpatch") &&
+                            marker.name == "edition-${owner.name}.pspdir" && File(owner, "psp-receipt").isFile,
+                    )
+                    PspDirectory.verify(marker, file) { _, n -> tick(n) }
+                    PspDisc.read(file)
+                } else if (result.detected == null && File(name).extension.lowercase() in setOf("iso", "cso")) {
                     runCatching { PspDisc.read(file) }.getOrNull()
                 } else {
                     null
@@ -116,6 +127,7 @@ internal class PatchSession(
         items: Sequence<Pair<String, Uri>>,
         useCurrent: Boolean,
         sizeHint: () -> Long? = { null },
+        folderChoice: (suspend () -> DiscMethod)? = null,
         decide: suspend () -> DiscMethod = { error("Select how to prepare the PSP disc.") },
         tick: (String, Long) -> Unit,
     ): Pair<PspPlan, PatchBase> {
@@ -139,7 +151,12 @@ internal class PatchSession(
                         }
                     }
                     val current = if (useCurrent) original else null
-                    val choice = if (contents.needsChoice(current)) decide() else null
+                    val choice =
+                        when {
+                            contents.needsChoice(current) -> decide()
+                            !useCurrent && contents.canLaunchDirectory() -> folderChoice?.invoke()
+                            else -> null
+                        }
                     contents.finish(current, choice)
                 } catch (e: IllegalArgumentException) {
                     if (e.message?.startsWith("Failed requirement") == false) throw e
@@ -180,8 +197,11 @@ internal class PatchSession(
                 }
             if (plan.image != null) {
                 val holder = fresh()
-                val image = File(holder, "original")
-                if (!plan.image.file.renameTo(image)) {
+                val folder = plan.image.file.extension == PspDirectory.EXT
+                val image = File(holder, if (folder)"original.pspdir" else "original")
+                if (!plan.image.file.renameTo(image) ||
+                    (folder && !File(dir, "psp-content").renameTo(File(holder, "psp-content")))
+                ) {
                     discard(holder)
                     error("Cannot stage image")
                 }

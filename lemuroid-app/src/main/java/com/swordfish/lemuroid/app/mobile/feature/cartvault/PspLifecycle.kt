@@ -30,6 +30,7 @@ internal suspend fun transferPspImage(
     report: (Long) -> Unit,
 ) {
     val dir = checkNotNull(image.parentFile)
+    require(image.extension != PspDirectory.EXT) { "Folder cartridges cannot be offloaded as images." }
     val expected = File(dir, "receipt").readLines()
     val marker = File(dir, "psp-offloaded")
     require(File(dir, "psp-receipt").isFile && expected.size == 4 && expected.first() == "psp")

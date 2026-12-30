@@ -33,7 +33,8 @@ object PspEdition {
         if (runCatching { UUID.fromString(id).toString() == id }.getOrDefault(false).not()) return null
         val dir = File(context.noBackupFilesDir.canonicalFile, "cartpatch/$id")
         val image = File(dir, game.fileName)
-        if (game.fileName !in listOf("edition-$id.iso", "edition-$id.cso") || Uri.parse(game.fileUri).path?.let {
+        val names = listOf("edition-$id.iso", "edition-$id.cso", "edition-$id.pspdir")
+        if (game.fileName !in names || Uri.parse(game.fileUri).path?.let {
                 File(it).canonicalFile
             } != image
         ) {
@@ -46,6 +47,20 @@ object PspEdition {
             "Repair this PSP edition in CARTPATCH."
         }
         return dir
+    }
+
+    // No paths from a manifest, external storage, handler list or the player's Memory Stick.
+    fun discDirectory(installation: File): File {
+        val root = File(installation, "psp-content/disc")
+        val game = File(root, "PSP_GAME")
+        check(
+            root.canonicalFile == root && game.canonicalFile == game && game.isDirectory &&
+                root.list()?.all { it == "PSP_GAME" || it == "UMD_DATA.BIN" } == true &&
+                listOf(File(root, "UMD_DATA.BIN"), File(game, "PARAM.SFO"), File(game, "SYSDIR/EBOOT.BIN")).all {
+                    it.canonicalFile == it && it.isFile && it.length() > 0L
+                },
+        ) { "Incomplete or changed PSP folder. Repair this cartridge in CARTPATCH." }
+        return root
     }
 
     fun stick(
@@ -121,6 +136,8 @@ object PspEdition {
         return enabled && File(content, "PSP/TEXTURES").isDirectory
     }
 
+    fun validCheatId(id: String) = id.matches(Regex("[A-Za-z0-9][A-Za-z0-9 _-]{0,63}")) && id == id.trim()
+
     // PPSSPP can edit its INI. Keep each player's copy outside the immutable receipt tree.
     private fun prepareCheats(
         id: String,
@@ -128,7 +145,7 @@ object PspEdition {
         content: File,
         enabled: Boolean,
     ) {
-        if (!id.matches(Regex("[A-Z]{4}[0-9]{5}"))) return
+        if (!validCheatId(id)) return
         val source = File(content, "PSP/Cheats/$id.ini")
         val local = File(psp.parentFile, "edition-cheats.ini")
         val folder = File(psp, "Cheats")

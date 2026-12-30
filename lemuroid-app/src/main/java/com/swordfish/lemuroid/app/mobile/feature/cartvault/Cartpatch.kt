@@ -44,13 +44,18 @@ private val formats =
         "gcm",
         "iso",
         "cso",
+        PspDirectory.EXT,
     )
 
 internal fun systems(ext: String) =
     GameSystem.all().filter {
-        ext in formats && (ext != "cso" || it.id.dbname == "psp") &&
-            ext in it.supportedExtensions && NativeGameSystems.active(it.id.dbname) &&
-            (ext != "iso" || it.id.dbname in setOf("gc", "ps2", "psp", "psx", "scd"))
+        if (ext == PspDirectory.EXT) {
+            it.id.dbname == "psp" && NativeGameSystems.active("psp")
+        } else {
+            ext in formats && (ext != "cso" || it.id.dbname == "psp") &&
+                ext in it.supportedExtensions && NativeGameSystems.active(it.id.dbname) &&
+                (ext != "iso" || it.id.dbname in setOf("gc", "ps2", "psp", "psx", "scd"))
+        }
     }
 
 internal fun patchable(game: Game): Boolean {
@@ -273,6 +278,14 @@ internal class Editions(context: Context, val db: RetrogradeDatabase) {
             val resources = selected.format == "PSP"
             require(psp == null || (system == "psp" && selected in psp.patches))
             require(!resources || psp != null)
+            if (ext == PspDirectory.EXT || input.extension == PspDirectory.EXT) {
+                require(resources && ext == PspDirectory.EXT && input.extension == PspDirectory.EXT)
+            }
+            if (previous != null && (previous.fileName.endsWith(".pspdir") || ext == PspDirectory.EXT)) {
+                require(File(previous.fileName).extension == ext) {
+                    "Keep the same format for updates or create a separate cartridge."
+                }
+            }
             if (previous != null && psp != null) {
                 require(
                     psp.replaceApproved,
@@ -396,6 +409,7 @@ internal class Editions(context: Context, val db: RetrogradeDatabase) {
             require(resources || digest != src) { "Patch made no changes" }
             require(!resources || digest == src) { "PSP snapshot changed. Select the source again." }
             if (psp != null) {
+                if (ext == PspDirectory.EXT) PspDirectory.verify(input, out, ::tick)
                 val actual = PspDisc.read(out)
                 if (previous != null) {
                     val old = File(live, "psp-receipt")
@@ -407,6 +421,9 @@ internal class Editions(context: Context, val db: RetrogradeDatabase) {
                 }
                 psp.deploy(work, actual, ::tick)
                 psp.writeVerification(work, actual, out, digest, publishFree, publishRequired)
+                if (psp.inventory != null && File(live, "psp-cheats-enabled").isFile) {
+                    check(File(work, "psp-cheats-enabled").createNewFile())
+                }
                 if (File(live, "psp-disabled").exists()) check(File(work, "psp-disabled").createNewFile())
             }
             report("Writing cartridge receipt · $title")

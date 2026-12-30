@@ -89,7 +89,14 @@ private fun Original(
                 info.prepared?.let { Text("$it → ISO · Prepared", style = MaterialTheme.typography.labelMedium) }
                 if (info.sparse) Text("Omitted blocks were filled with zeros. Some patches need an exact disc copy.")
                 Text(
-                    sizeLabel(info.size) + " · CRC32 %08X".format(info.crc),
+                    if (info.name.endsWith(
+                            ".pspdir",
+                        )
+                    ) {
+                        "Verified PSP folder"
+                    } else {
+                        sizeLabel(info.size) + " · CRC32 %08X".format(info.crc)
+                    },
                     style = MaterialTheme.typography.labelMedium,
                 )
             }
@@ -137,23 +144,30 @@ internal fun Cartpatch(
     var status by remember { mutableStateOf("") }
     var job by remember { mutableStateOf<Job?>(null) }
     var discQuestion by remember { mutableStateOf<CompletableDeferred<DiscMethod>?>(null) }
+    var completeFolder by remember { mutableStateOf(false) }
     discQuestion?.let { answer ->
-        androidx.compose.material3.AlertDialog(
+        com.swordfish.lemuroid.app.shared.input.AlertDialog(
             onDismissRequest = { job?.cancel() },
             title = { Text("How should these disc files be used?") },
             text = {
                 Text(
-                    "Keep base files for updates. Build separately only for a complete game.",
+                    if (completeFolder) {
+                        "Use folder launch when the author recommends it. Games that read disc sectors may need an ISO."
+                    } else {
+                        "Keep base files for updates. Build separately only for a complete game."
+                    },
                 )
             },
             confirmButton = {
                 TextButton(
-                    onClick = { answer.complete(DiscMethod.OVERLAY) },
-                ) { Text("Apply replacements") }
+                    onClick = { answer.complete(if (completeFolder) DiscMethod.DIRECTORY else DiscMethod.OVERLAY) },
+                ) { Text(if (completeFolder)"Launch as folder" else "Apply replacements") }
             },
             dismissButton = {
                 Column {
-                    TextButton(onClick = { answer.complete(DiscMethod.ASSEMBLE) }) { Text("Build separately") }
+                    TextButton(onClick = {
+                        answer.complete(DiscMethod.ASSEMBLE)
+                    }) { Text(if (completeFolder)"Build ISO" else "Build separately") }
                     TextButton(onClick = { job?.cancel() }) { Text("Cancel") }
                 }
             },
@@ -357,16 +371,31 @@ internal fun Cartpatch(
                 } else {
                     uris.asSequence().map { label(it) to it }
                 }
+
+            suspend fun decideMethod(complete: Boolean): DiscMethod {
+                completeFolder = complete
+                val answer = CompletableDeferred<DiscMethod>()
+                discQuestion = answer
+                return try {
+                    answer.await()
+                } finally {
+                    discQuestion = null
+                }
+            }
             val (plan, original) =
-                session.stagePsp(primary, entries, step == 2, sizeHint = { declared }, decide = {
-                    val answer = CompletableDeferred<DiscMethod>()
-                    discQuestion = answer
-                    try {
-                        answer.await()
-                    } finally {
-                        discQuestion = null
-                    }
-                }) { action, n ->
+                session.stagePsp(
+                    primary,
+                    entries,
+                    step == 2,
+                    sizeHint = { declared },
+                    folderChoice =
+                        when {
+                            previous == null -> suspend { decideMethod(true) }
+                            previous?.fileName?.endsWith(".pspdir") == true -> suspend { DiscMethod.DIRECTORY }
+                            else -> null
+                        },
+                    decide = { decideMethod(false) },
+                ) { action, n ->
                     task.ensureActive()
                     val message = if (action == "Checking disc layout") action else "$action · ${n / MB} MiB"
                     if (status != message)status = message
@@ -613,6 +642,12 @@ internal fun Cartpatch(
                                                     } == expected,
                                                 ) {
                                                     "Checksum changed. Repair this edition."
+                                                }
+                                                if (file.extension == PspDirectory.EXT) {
+                                                    PspDirectory.verify(file) { phase, n ->
+                                                        task.ensureActive()
+                                                        status = "$phase · ${n / MB} MiB"
+                                                    }
                                                 }
                                                 if (game.systemId == "psp")verifyPsp(file.parentFile!!)
                                                 status = "Verified · ${game.displayName()}"
@@ -887,6 +922,7 @@ private fun PspActions(
     isCurrent: suspend () -> Boolean,
     changed: () -> Unit,
 ) {
+    var cheats by remember(game, refresh) { mutableStateOf(false) }
     var offloaded by remember(game, refresh) { mutableStateOf(false) }
     var manifest by remember(
         game,
@@ -896,6 +932,7 @@ private fun PspActions(
         manifest =
             withContext(Dispatchers.IO) {
                 val dir = editions.file(game).parentFile!!
+                cheats = File(dir, "psp-cheats-enabled").isFile
                 offloaded = File(dir, "psp-offloaded").isFile && !editions.file(game).exists()
                 val receipt = File(dir, "psp-receipt")
                 if (!receipt.isFile) {
@@ -912,7 +949,19 @@ private fun PspActions(
     }
     manifest?.let { (active, summary) ->
         Text(summary.ifBlank { "PSP edition" })
-        if (confirming) {
+        if (summary.contains("Cheats ·")) {
+            TextButton(enabled = !busy && active, onClick = {
+                change {
+                    check(isCurrent())
+                    val flag = File(editions.file(game).parentFile, "psp-cheats-enabled")
+                    check(if (cheats)flag.delete() else flag.createNewFile())
+                    changed()
+                }
+            }) { Text(if (cheats)"Disable edition cheats" else "Enable edition cheats · next launch") }
+        }
+        if (game.fileName.endsWith(".pspdir")) {
+            Text("Folder cartridge · Keep the source package for recovery. Image offload is unavailable.")
+        } else if (confirming) {
             Text(
                 if (offloaded) {
                     "Restore the exact image you kept."
