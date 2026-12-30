@@ -171,6 +171,21 @@ class GameViewModelRetroGameView(
         if (change) portChanges++
     }
 
+    private var directionEvents = 0
+    private var directionNeutral = 0
+    private var lastDirection = "none"
+
+    internal fun recordDirection(
+        port: Int,
+        stick: Boolean,
+        x: Float,
+        y: Float,
+    ) {
+        directionEvents++
+        if (x == 0f && y == 0f) directionNeutral++
+        lastDirection = "P${port + 1} ${if (stick) "main-stick" else "dpad"}"
+    }
+
     private fun launchEvidence(): String {
         val view = retroGameView
         val glass = dualGlass.value
@@ -275,6 +290,14 @@ class GameViewModelRetroGameView(
                 if (systemCoreConfig.coreID == CoreID.DOLPHIN_MODERN) DolphinPresentation.hostReport() else null,
             patchEvidence = patchReport(),
             controllerEvidence = "$controllerDevices $controllerBindings",
+            directionEvidence =
+                if (directionEvents == 0 &&
+                    com.swordfish.lemuroid.app.shared.input.AdaptiveControllers.owner?.definition?.normalizePad != true
+                ) {
+                    null
+                } else {
+                    "submitted=$directionEvents neutral=$directionNeutral last=$lastDirection"
+                },
             reportedOptions = LibretroEngineReport.safeOptions(options.map { it.key to it.value }),
             coreVideoTiming =
                 if (timingCount > 1) {
@@ -766,6 +789,8 @@ class GameViewModelRetroGameView(
         }
 
         reportGraphics = null
+        directionEvents = 0
+        directionNeutral = 0
         reportCoreFrameObserved = false
         timingCount = 0
         timingFirst = 0L

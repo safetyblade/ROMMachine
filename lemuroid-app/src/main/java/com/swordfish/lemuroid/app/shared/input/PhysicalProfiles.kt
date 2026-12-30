@@ -1,6 +1,7 @@
 package com.swordfish.lemuroid.app.shared.input
 
 import android.view.KeyEvent
+import com.swordfish.touchinput.radial.settings.TouchControllerID
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -11,7 +12,25 @@ data class PhysicalAssignment(
     val visiblePercent: Int? = null,
     val cardinal: Boolean = false,
     val stickMode: Boolean = false,
-)
+    val forceDpad: Boolean = false,
+) {
+    internal fun useStick(guest: TouchControllerID?): Boolean =
+        stickMode || (!forceDpad && (guest == TouchControllerID.GAMECUBE || guest == TouchControllerID.WII_NUNCHUK))
+}
+
+// Axis-only devices report hasKeys=false for synthetic directions. Preserve real remaps.
+internal fun directionTarget(
+    code: Int,
+    target: Int?,
+    normalized: Boolean,
+): Int? =
+    if (normalized && code in KeyEvent.KEYCODE_DPAD_UP..KeyEvent.KEYCODE_DPAD_RIGHT &&
+        target == KeyEvent.KEYCODE_UNKNOWN
+    ) {
+        code
+    } else {
+        target
+    }
 
 internal enum class Structure(val label: String) {
     STANDARD("Standalone"),

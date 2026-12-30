@@ -339,6 +339,7 @@ internal fun PhysicalControllerMappingPanel(
             selected.let {
                 com.swordfish.lemuroid.app.shared.input.AdaptiveControllers.pad(it.id)?.definition?.normalizePad
             } == true
+        if (clipPad && !testing) PhysicalProfilePanel(selected, inputDeviceManager.profiles)
         ControllerMappingVisual(
             clipPad = clipPad,
             family = hardware.family,

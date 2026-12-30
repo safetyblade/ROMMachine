@@ -29,6 +29,7 @@ data class LibretroReportSession(
     val audioPerformance: String? = null,
     val launchEvidence: String? = null,
     val controllerEvidence: String? = null,
+    val directionEvidence: String? = null,
     val geometryEvidence: String? = null,
     val displayEvidence: String? = null,
     val patchEvidence: String? = null,
@@ -185,6 +186,7 @@ object LibretroEngineReport {
             session?.displayEvidence?.let { appendLine("display=${safeField(it)}") }
             session?.patchEvidence?.let { appendLine("widescreen_patch=${safeField(it)}") }
             session?.controllerEvidence?.let { appendLine("controllers=${safeField(it)}") }
+            session?.directionEvidence?.let { appendLine("adaptive_directions=${safeField(it)}") }
             session?.launchEvidence?.let { appendLine("launch_events=${safeField(it)}") }
             session?.pspEvidence?.let { appendLine("psp_launch=${safeField(it)}") }
             session?.pspStickRoot?.let { root ->

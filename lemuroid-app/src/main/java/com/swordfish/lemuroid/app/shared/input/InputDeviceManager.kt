@@ -422,9 +422,10 @@ class InputDeviceManager(
     }
 
     private fun getDefaultBinding(inputDevice: InputDevice): Map<InputKey, RetroKey> {
-        return inputDevice
-            .getLemuroidInputDevice()
-            .getDefaultBindings()
+        val bindings = inputDevice.getLemuroidInputDevice().getDefaultBindings()
+        if (AdaptiveControllers.pad(inputDevice.id)?.definition?.normalizePad != true) return bindings
+        val directions = KeyEvent.KEYCODE_DPAD_UP..KeyEvent.KEYCODE_DPAD_RIGHT
+        return bindings + directions.associate { InputKey(it) to RetroKey(it) }
     }
 
     private fun getAllGamePads(): List<InputDevice> {

@@ -22,6 +22,7 @@ import com.swordfish.lemuroid.app.shared.input.InputKey
 import com.swordfish.lemuroid.app.shared.input.MappingDestination
 import com.swordfish.lemuroid.app.shared.input.MotionArcGamepadPreset
 import com.swordfish.lemuroid.app.shared.input.PhysicalControllerInput
+import com.swordfish.lemuroid.app.shared.input.directionTarget
 import com.swordfish.lemuroid.app.shared.input.handle
 import com.swordfish.lemuroid.app.shared.input.inputclass.getInputClass
 import com.swordfish.lemuroid.app.shared.settings.ControllerConfigsManager
@@ -40,6 +41,7 @@ import com.swordfish.libretrodroid.GLRetroView.Companion.MOTION_SOURCE_ANALOG_LE
 import com.swordfish.libretrodroid.GLRetroView.Companion.MOTION_SOURCE_ANALOG_RIGHT
 import com.swordfish.libretrodroid.GLRetroView.Companion.MOTION_SOURCE_DPAD
 import com.swordfish.touchinput.radial.sensors.TiltConfiguration
+import com.swordfish.touchinput.radial.settings.TouchControllerID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -660,7 +662,9 @@ class GameViewModelInput(
                 if (port != currentPorts[device.id]?.port) return@safeCollect
                 if (port != null && frame.sequence <= cutoff[port]) return@safeCollect
                 val configuredKey = if (sessionDefaults) null else bindings(device)[InputKey(keyCode)]?.keyCode
-                val standardKey = physicalKeyForCore(systemCoreConfig.coreID, keyCode, configuredKey)
+                val pad = AdaptiveControllers.pad(device.id)
+                val targetKey = directionTarget(keyCode, configuredKey, pad?.definition?.normalizePad == true)
+                val standardKey = physicalKeyForCore(systemCoreConfig.coreID, keyCode, targetKey)
                 val customized =
                     !sessionDefaults && inputDeviceManager.hasCanonicalBinding(device, cartridge = destination)
                 val bindKeyCode = if (customized) standardKey else motionTarget(port, keyCode, standardKey)
@@ -794,7 +798,6 @@ class GameViewModelInput(
                                 } else {
                                     forwarded.remove(device.id to keyCode) ?: (targetPort to bindKeyCode)
                                 }
-                            val pad = AdaptiveControllers.pad(device.id)
                             if (pad?.definition?.normalizePad == true &&
                                 output.second in KeyEvent.KEYCODE_DPAD_UP..KeyEvent.KEYCODE_DPAD_RIGHT
                             ) {
@@ -803,12 +806,17 @@ class GameViewModelInput(
                                         output.first,
                                         forwarded.values,
                                     )
+                                val guest =
+                                    guestProfile(output.first)?.touchControllerID
+                                        ?: if (system.id == SystemID.GAMECUBE) TouchControllerID.GAMECUBE else null
+                                val stick = pad.assignment.useStick(guest)
                                 retroGameView.forwardObservedMotion(
-                                    if (pad.assignment.stickMode) MOTION_SOURCE_ANALOG_LEFT else MOTION_SOURCE_DPAD,
+                                    if (stick) MOTION_SOURCE_ANALOG_LEFT else MOTION_SOURCE_DPAD,
                                     x,
                                     y,
                                     output.first,
                                 )
+                                retroGameView.recordDirection(output.first, stick, x, y)
                             } else {
                                 gameView.sendKeyEvent(action, output.second, output.first)
                             }

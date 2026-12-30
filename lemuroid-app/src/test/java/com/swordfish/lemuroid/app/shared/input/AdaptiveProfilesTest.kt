@@ -3,6 +3,7 @@ package com.swordfish.lemuroid.app.shared.input
 import android.content.pm.ActivityInfo
 import com.swordfish.lemuroid.app.mobile.feature.game.NativeViewportPolicy
 import com.swordfish.lemuroid.app.shared.game.DualGlass
+import com.swordfish.touchinput.radial.settings.TouchControllerID
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -142,5 +143,19 @@ class AdaptiveProfilesTest {
         assertEquals(1f to -1f, heldDirection(0, listOf(0 to 22, 0 to 19, 1 to 21)))
         assertEquals(0f to -1f, heldDirection(0, listOf(0 to 19)))
         assertEquals(0f to 0f, heldDirection(0, emptyList()))
+    }
+
+    @Test fun axisOnlyDirectionsReachTheGuestControl() {
+        for (code in 19..22) {
+            assertEquals(code, directionTarget(code, 0, true))
+            assertEquals(0, directionTarget(code, 0, false))
+            assertEquals(96, directionTarget(code, 96, true))
+        }
+        val assignment = PhysicalAssignment()
+        assertTrue(assignment.useStick(TouchControllerID.GAMECUBE))
+        assertTrue(assignment.useStick(TouchControllerID.WII_NUNCHUK))
+        assertFalse(assignment.useStick(TouchControllerID.WII_SIDEWAYS))
+        assertFalse(assignment.copy(forceDpad = true).useStick(TouchControllerID.GAMECUBE))
+        assertTrue(assignment.copy(stickMode = true).useStick(null))
     }
 }

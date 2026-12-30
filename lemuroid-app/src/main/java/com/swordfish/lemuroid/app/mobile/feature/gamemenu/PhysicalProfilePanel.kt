@@ -108,12 +108,22 @@ internal fun PhysicalProfilePanel(
             Text("Android keyboards, permission prompts and file pickers may need the clip removed. Back cancels.")
         }
         if (pad.definition.normalizePad) {
-            if (!current.cardinal) {
-                val mode = if (current.stickMode) "Left stick (digital)" else "D-pad"
-                GameMenuLink("Direction output · $mode") {
-                    save(current.copy(stickMode = !current.stickMode))
+            val mode =
+                when {
+                    current.stickMode -> "Left stick (digital)"
+                    current.forceDpad -> "D-pad"
+                    else -> "Automatic"
                 }
+            GameMenuLink("Direction output · $mode") {
+                save(
+                    when {
+                        current.stickMode -> current.copy(stickMode = false, forceDpad = true)
+                        current.forceDpad -> current.copy(forceDpad = false)
+                        else -> current.copy(stickMode = true)
+                    },
+                )
             }
+            Text("Automatic uses the main stick for GameCube and Wii Nunchuk, and the D-pad otherwise.")
             Text("Default menu · Start + Select. A saved shortcut takes priority. No second stick is added.")
         }
         GameMenuLink("Four-direction lock · " + if (current.cardinal) "On" else "Off") {
