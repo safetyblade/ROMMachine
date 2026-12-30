@@ -34,8 +34,7 @@ data class LibretroReportSession(
     val patchEvidence: String? = null,
     val pspEvidence: String? = null,
     val pspStickRoot: String? = null,
-    val pspProcess: Int = 0,
-    val pspStarted: Long = 0,
+    val tracePage: File? = null,
 ) : Serializable
 
 object LibretroEngineReport {
@@ -194,7 +193,7 @@ object LibretroEngineReport {
                         com.swordfish.lemuroid.lib.saves.PspEdition.saveSummary(File(root))
                     }.getOrDefault(UNAVAILABLE)
                 appendLine("psp_savedata_at_report=$status")
-                val trace = PspSaveTrace.read(session.pspProcess, session.pspStarted)
+                val trace = PspSaveTrace.read(session.tracePage)
                 appendLine("psp_guest_save=${safeField(trace)}")
             }
             appendLine("media_route=${safeField(session?.mediaRoute)}")

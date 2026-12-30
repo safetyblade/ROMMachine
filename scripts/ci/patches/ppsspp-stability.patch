@@ -237,19 +237,81 @@ diff --git a/Core/CartdeckSaveTrace.h b/Core/CartdeckSaveTrace.h
 new file mode 100644
 --- /dev/null
 +++ b/Core/CartdeckSaveTrace.h
-@@ -0,0 +1,12 @@
+@@ -0,0 +1,40 @@
 +#pragma once
-+#include <android/log.h>
-+#include <time.h>
++#include <cstdint>
++#include <cstdlib>
++#include <cstring>
++#include <fcntl.h>
++#include <sys/mman.h>
++#include <unistd.h>
 +
-+// Numeric utility evidence only. No paths, names, keys or guest buffers.
-+static inline void CartdeckSaveTrace(const char *event, unsigned long long value) {
-+	timespec ts{};
-+	if (clock_gettime(CLOCK_BOOTTIME, &ts) == 0) {
-+		const long long ms = ts.tv_sec * 1000LL + ts.tv_nsec / 1000000;
-+		__android_log_print(ANDROID_LOG_INFO, "CartdeckPSP", "%lld %s=%llu", ms, event, value);
-+	}
++// One process-local, bounded record. Never touch a guest buffer or save file.
++inline uint32_t *cartdeckTrace = nullptr;
++inline void CartdeckTraceEnd() {
++    if (cartdeckTrace) munmap(cartdeckTrace, 64);
++    cartdeckTrace = nullptr;
 +}
++inline void CartdeckTraceStart() {
++    CartdeckTraceEnd();
++    const char *path = getenv("CARTDECK_TRACE_V3");
++    if (!path || !*path) return;
++    int fd = open(path, O_RDWR | O_NOFOLLOW | O_CLOEXEC);
++    if (fd < 0) return;
++    if (lseek(fd, 0, SEEK_END) == 64) {
++        void *page = mmap(nullptr, 64, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
++        if (page != MAP_FAILED) {
++            cartdeckTrace = static_cast<uint32_t *>(page);
++            memset(page, 0, 64);
++            cartdeckTrace[0] = 3;
++        }
++    }
++    close(fd);
++}
++inline void CartdeckSaveTrace(const char *event, unsigned long long value) {
++    if (!cartdeckTrace) return;
++    static const char *const names[] = {"request", "write", "writeResult", "reply", "freeKiB"};
++    for (int i = 0; i < 5; ++i) {
++        if (strcmp(names[i], event)) continue;
++        __atomic_store_n(cartdeckTrace + 2 + i*2, uint32_t(value), __ATOMIC_RELAXED);
++        __atomic_add_fetch(cartdeckTrace + 1 + i*2, 1u, __ATOMIC_RELEASE);
++        break;
++    }
++}
+diff --git a/libretro/libretro.cpp b/libretro/libretro.cpp
+--- a/libretro/libretro.cpp
++++ b/libretro/libretro.cpp
+@@ -1300,9 +1300,11 @@
+    init_output_audio_buffer(2048);
+ }
+ 
++#include "Core/CartdeckSaveTrace.h"
+ void retro_deinit(void)
+ {
+    g_threadManager.Teardown();
++   CartdeckTraceEnd();
+    g_logManager.Shutdown();
+    log_cb = NULL;
+ 
+@@ -1506,6 +1508,7 @@
+ 
+ bool retro_load_game(const struct retro_game_info *game)
+ {
++   CartdeckTraceStart();
+    retro_pixel_format fmt = retro_pixel_format::RETRO_PIXEL_FORMAT_XRGB8888;
+    if (!environ_cb(RETRO_ENVIRONMENT_SET_PIXEL_FORMAT, &fmt))
+    {
+@@ -1729,6 +1732,10 @@
+       // BootState is BootState::Complete.
+       // Here's where we finish the boot process.
+       coreState = CORE_RUNNING_CPU;
++      if (cartdeckTrace) {
++         const auto id = g_paramSFO.GetDiscID();
++         memcpy(cartdeckTrace + 11, id.data(), id.size() > 16 ? 16 : id.size());
++      }
+       g_bootErrorString.clear();
+       g_pendingBoot = false;
+ 
 diff --git a/Core/Dialog/PSPSaveDialog.cpp b/Core/Dialog/PSPSaveDialog.cpp
 --- a/Core/Dialog/PSPSaveDialog.cpp
 +++ b/Core/Dialog/PSPSaveDialog.cpp

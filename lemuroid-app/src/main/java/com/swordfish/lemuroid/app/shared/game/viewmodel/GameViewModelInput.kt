@@ -19,6 +19,7 @@ import com.swordfish.lemuroid.app.shared.input.ControllerPortRegistry
 import com.swordfish.lemuroid.app.shared.input.ControllerProfileStore
 import com.swordfish.lemuroid.app.shared.input.InputDeviceManager
 import com.swordfish.lemuroid.app.shared.input.InputKey
+import com.swordfish.lemuroid.app.shared.input.MappingDestination
 import com.swordfish.lemuroid.app.shared.input.MotionArcGamepadPreset
 import com.swordfish.lemuroid.app.shared.input.PhysicalControllerInput
 import com.swordfish.lemuroid.app.shared.input.handle
@@ -228,6 +229,10 @@ class GameViewModelInput(
     ) {
         if (port < 0) return
         sendNativeTriggers(event, port)
+        if (AdaptiveControllers.pad(event.device.id)?.definition?.normalizePad == true) {
+            sendStickMotion(event, MOTION_SOURCE_ANALOG_RIGHT, MotionEvent.AXIS_Z, MotionEvent.AXIS_RZ, port)
+            return
+        }
         if (event.source and InputDevice.SOURCE_JOYSTICK == InputDevice.SOURCE_JOYSTICK) {
             if (guestProfile(port)?.mergeDPADAndLeftStickEvents == true) {
                 sendMergedMotionEvents(event, port)
@@ -586,19 +591,12 @@ class GameViewModelInput(
             keyEventsFlow
                 .filter { it.event.repeatCount == 0 && it.event.device != null }
 
+        val destination = game?.let { MappingDestination.key(appContext, it.systemId, it.cartridgeId) }
         val combinedObservable =
             combine(
                 inputDeviceManager.getGameShortcutsObservable(),
                 mappedPorts,
-                inputDeviceManager.getInputBindingsObservable(
-                    game?.let {
-                        com.swordfish.lemuroid.app.shared.input.MappingDestination.key(
-                            appContext,
-                            it.systemId,
-                            it.cartridgeId,
-                        )
-                    },
-                ),
+                inputDeviceManager.getInputBindingsObservable(destination),
                 filteredKeyEvents,
                 ::NTuple4,
             )
@@ -663,7 +661,9 @@ class GameViewModelInput(
                 if (port != null && frame.sequence <= cutoff[port]) return@safeCollect
                 val configuredKey = if (sessionDefaults) null else bindings(device)[InputKey(keyCode)]?.keyCode
                 val standardKey = physicalKeyForCore(systemCoreConfig.coreID, keyCode, configuredKey)
-                val bindKeyCode = motionTarget(port, keyCode, standardKey)
+                val customized =
+                    !sessionDefaults && inputDeviceManager.hasCanonicalBinding(device, cartridge = destination)
+                val bindKeyCode = if (customized) standardKey else motionTarget(port, keyCode, standardKey)
 
                 // Host keys are owned on every port, including unassigned devices.
                 if (bindKeyCode == KeyEvent.KEYCODE_BUTTON_MODE ||
@@ -720,7 +720,7 @@ class GameViewModelInput(
                         route.replay.forEach { edge ->
                             if (!edge.down) forwarded.remove(device.id to edge.key)
                             val standard = bindings(device)[InputKey(edge.key)]?.keyCode ?: edge.key
-                            val target = motionTarget(port, edge.key, standard)
+                            val target = if (customized) standard else motionTarget(port, edge.key, standard)
                             if ((port to target) in forwarded.values) return@forEach
                             retroGameView.retroGameView?.sendKeyEvent(
                                 if (edge.down) KeyEvent.ACTION_DOWN else KeyEvent.ACTION_UP,
@@ -794,7 +794,24 @@ class GameViewModelInput(
                                 } else {
                                     forwarded.remove(device.id to keyCode) ?: (targetPort to bindKeyCode)
                                 }
-                            gameView.sendKeyEvent(action, output.second, output.first)
+                            val pad = AdaptiveControllers.pad(device.id)
+                            if (pad?.definition?.normalizePad == true &&
+                                output.second in KeyEvent.KEYCODE_DPAD_UP..KeyEvent.KEYCODE_DPAD_RIGHT
+                            ) {
+                                val (x, y) =
+                                    com.swordfish.lemuroid.app.shared.input.heldDirection(
+                                        output.first,
+                                        forwarded.values,
+                                    )
+                                retroGameView.forwardObservedMotion(
+                                    if (pad.assignment.stickMode) MOTION_SOURCE_ANALOG_LEFT else MOTION_SOURCE_DPAD,
+                                    x,
+                                    y,
+                                    output.first,
+                                )
+                            } else {
+                                gameView.sendKeyEvent(action, output.second, output.first)
+                            }
                             if (action == KeyEvent.ACTION_DOWN) retroGameView.recordKeyDispatch(event.eventTime)
                             // Post-forward observation: never intercept or retry input.
                             retroGameView.onAcceptedMappedButton(
@@ -812,18 +829,11 @@ class GameViewModelInput(
     private suspend fun initializeVirtualGamePadMotionsFlow() {
         val frameGate = ControllerFrameGate()
         var generation = inputGeneration
+        val destination = game?.let { MappingDestination.key(appContext, it.systemId, it.cartridgeId) }
         combine(
             mappedPorts,
             motionEventsFlow,
-            inputDeviceManager.getInputBindingsObservable(
-                game?.let {
-                    com.swordfish.lemuroid.app.shared.input.MappingDestination.key(
-                        appContext,
-                        it.systemId,
-                        it.cartridgeId,
-                    )
-                },
-            ),
+            inputDeviceManager.getInputBindingsObservable(destination),
         ) { ports, event, bindings -> Triple(ports, event, bindings) }
             .safeCollect { (ports, event, bindingLookup) ->
                 if (generation != inputGeneration) {
@@ -837,6 +847,9 @@ class GameViewModelInput(
                 if (activePhysicalPorts[event.device.id]?.port != port) return@safeCollect
                 if (event.sequence <= cutoff[port]) return@safeCollect
                 val bindings = if (sessionDefaults) emptyMap() else bindingLookup(event.device)
+                val customized =
+                    !sessionDefaults &&
+                        inputDeviceManager.hasCanonicalBinding(event.device, cartridge = destination)
                 val digitalWii = digitalWiiTriggers(port)
                 val axisMap = event.device.getInputClass().getAxesMap()
                 val axes =
@@ -856,7 +869,7 @@ class GameViewModelInput(
                         .map { (_, button) ->
                             val mapped = bindings[InputKey(button)]?.keyCode
                             val standard = mapped?.takeUnless { it == KeyEvent.KEYCODE_UNKNOWN } ?: button
-                            motionTarget(port, button, standard)
+                            if (customized) standard else motionTarget(port, button, standard)
                         }.toSet()
                 val view = retroGameView.retroGameView ?: return@safeCollect
 

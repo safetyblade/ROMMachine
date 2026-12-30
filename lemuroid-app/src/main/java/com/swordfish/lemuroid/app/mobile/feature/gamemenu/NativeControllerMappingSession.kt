@@ -9,6 +9,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.swordfish.lemuroid.app.shared.input.AdaptiveControllers
 import com.swordfish.lemuroid.app.shared.input.ControllerChordGate
 import com.swordfish.lemuroid.app.shared.input.ControllerHardwareProfile
 import com.swordfish.lemuroid.app.shared.input.ControllerHatEdges
@@ -18,6 +19,7 @@ import com.swordfish.lemuroid.app.shared.input.ControllerMenuEdge
 import com.swordfish.lemuroid.app.shared.input.ControllerPressAssignment
 import com.swordfish.lemuroid.app.shared.input.InputDeviceManager
 import com.swordfish.lemuroid.app.shared.input.InputKey
+import com.swordfish.lemuroid.app.shared.input.MappingDestination
 import com.swordfish.lemuroid.app.shared.input.NativeControllerKeyMapping
 import com.swordfish.lemuroid.app.shared.input.RetroKey
 import com.swordfish.lemuroid.app.shared.input.handle
@@ -49,7 +51,7 @@ internal class NativeControllerMappingSession(
 ) {
     private val cartridge =
         if (console != null) {
-            com.swordfish.lemuroid.app.shared.input.MappingDestination.key(
+            MappingDestination.key(
                 context,
                 console,
                 cartridge,
@@ -120,7 +122,7 @@ internal class NativeControllerMappingSession(
                 event.isCanceled,
             )
         if (!screenshot && event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 &&
-            com.swordfish.lemuroid.app.shared.input.AdaptiveControllers.timedShortcut(event.deviceId, keys)
+            AdaptiveControllers.timedShortcut(event.deviceId, keys)
         ) {
             gate.pendingHold(event.deviceId, event.keyCode)?.let { pending ->
                 val held = KeyEvent(event)
@@ -371,6 +373,8 @@ internal class NativeControllerMappingSession(
                 .forEach { (code, down) -> probe.key(code, down) }
             probeRevision++
         }
+        val assigning = pending != null || guidedSwap || pressAssignment.active
+        val normalized = AdaptiveControllers.pad(event.deviceId)?.definition?.normalizePad == true
         navigationHats.getOrPut(event.deviceId) { ControllerHatEdges() }
             .navigation(
                 event.getAxisValue(MotionEvent.AXIS_HAT_X),
@@ -379,7 +383,17 @@ internal class NativeControllerMappingSession(
                 event.getAxisValue(MotionEvent.AXIS_Y),
             )
             .forEach { (code, down) ->
-                if (pending == null && !guidedSwap && !pressAssignment.active) {
+                if (assigning) {
+                    if (normalized && event.deviceId == selected?.id) {
+                        captureKey(
+                            KeyEvent(
+                                event.downTime, event.eventTime,
+                                if (down) KeyEvent.ACTION_DOWN else KeyEvent.ACTION_UP,
+                                code, 0, 0, event.deviceId, 0, 0, InputDevice.SOURCE_GAMEPAD,
+                            ),
+                        )
+                    }
+                } else {
                     (context as? android.app.Activity)?.window?.superDispatchKeyEvent(
                         KeyEvent(
                             event.downTime, event.eventTime,
@@ -411,6 +425,20 @@ internal class NativeControllerMappingSession(
                             ControllerHardwareProfile.Family.XBOX,
                         )
                     null -> com.swordfish.lemuroid.app.shared.input.ControllerLabels.input(native)
+                    TouchControllerID.WII_NUNCHUK ->
+                        when (code) {
+                            KeyEvent.KEYCODE_BUTTON_A -> "Remote A"
+                            KeyEvent.KEYCODE_BUTTON_B -> "Remote B"
+                            KeyEvent.KEYCODE_BUTTON_X -> "Nunchuk C"
+                            KeyEvent.KEYCODE_BUTTON_Y -> "Nunchuk Z"
+                            KeyEvent.KEYCODE_BUTTON_L1 -> "Remote −"
+                            KeyEvent.KEYCODE_BUTTON_R1 -> "Remote +"
+                            KeyEvent.KEYCODE_BUTTON_L2 -> "Shake Nunchuk"
+                            KeyEvent.KEYCODE_BUTTON_R2 -> "Shake Remote"
+                            KeyEvent.KEYCODE_BUTTON_START -> "Remote 1"
+                            KeyEvent.KEYCODE_BUTTON_SELECT -> "Remote 2"
+                            else -> null
+                        }
                     TouchControllerID.WII_CLASSIC ->
                         com.swordfish.lemuroid.app.shared.input.ControllerLabels.input(
                             native,
@@ -440,7 +468,10 @@ internal class NativeControllerMappingSession(
                 }
             },
             runtimePort = if (runtime) playerPort else null,
-            captureHatBindings = false,
+            captureHatBindings =
+                selected?.let {
+                    AdaptiveControllers.pad(it.id)?.definition?.normalizePad
+                } == true,
             pressAssignment = pressAssignment,
             captureTarget = pending,
             guidedSwapPrompt =
@@ -519,7 +550,7 @@ internal class NativeControllerMappingSession(
                     )
                 }
                 if (transaction.bindings == reviewed) transaction.saved()
-                message = "Controller mappings saved."
+                message = "Mappings saved. Resume or restart if the old layout persists."
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
                 message = "Mappings were not saved. Try again."

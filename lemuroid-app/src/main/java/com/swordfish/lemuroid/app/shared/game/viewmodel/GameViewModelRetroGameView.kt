@@ -27,6 +27,7 @@ import com.swordfish.lemuroid.app.shared.game.LibretroEngineReport
 import com.swordfish.lemuroid.app.shared.game.LibretroReportSession
 import com.swordfish.lemuroid.app.shared.game.MotionArcSettings
 import com.swordfish.lemuroid.app.shared.game.PS2LaunchJournal
+import com.swordfish.lemuroid.app.shared.game.PspSaveTrace
 import com.swordfish.lemuroid.app.shared.game.ShaderChooser
 import com.swordfish.lemuroid.app.shared.game.TrilogyShaders
 import com.swordfish.lemuroid.app.shared.game.engine.EngineSelectionPreferences
@@ -795,8 +796,12 @@ class GameViewModelRetroGameView(
                 sessionId = playSession ?: checkpointSession ?: java.util.UUID.randomUUID().toString(),
                 mediaRoute = mediaRoute,
                 pspEvidence = currentState.gameData.pspEvidence,
-                pspProcess = if (systemCoreConfig.coreID == CoreID.PPSSPP_MODERN) android.os.Process.myPid() else 0,
-                pspStarted = android.os.SystemClock.elapsedRealtime(),
+                tracePage =
+                    if (systemCoreConfig.coreID == CoreID.PPSSPP_MODERN) {
+                        PspSaveTrace.start(appContext)
+                    } else {
+                        null
+                    },
                 pspStickRoot =
                     currentState.gameData.pspEvidence?.let {
                         currentState.gameData.savesDirectory.absolutePath

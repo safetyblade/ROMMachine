@@ -128,3 +128,31 @@ with tempfile.TemporaryDirectory() as tmp:
     subprocess.run(['c++','-std=c++17','-x','c++','-','-o',binary], input=test, text=True, check=True)
     subprocess.run([binary], check=True, timeout=15)
 print('PPSSPP nested event ordering and demux bounds passed')
+
+# Exercise the diagnostic transport independently of Android log access.
+trace_test = r"""#include "Core/CartdeckSaveTrace.h"
+#include <cassert>
+int main(){
+ char path[]="/tmp/cd03XXXXXX";
+ int fd=mkstemp(path);
+ assert(fd>=0 && !ftruncate(fd,64));
+ setenv("CARTDECK_TRACE_V3",path,1);
+ CartdeckTraceStart();
+ assert(cartdeckTrace && cartdeckTrace[0]==3);
+ CartdeckSaveTrace("request",3);
+ CartdeckSaveTrace("write",1);
+ CartdeckSaveTrace("writeResult",0x80110305);
+ CartdeckSaveTrace("reply",0);
+ CartdeckSaveTrace("freeKiB",9999);
+ uint32_t b[16]={};
+ assert(pread(fd,b,64,0)==64);
+ assert(b[0]==3 && b[1]==1 && b[2]==3 && b[6]==0x80110305 && b[7]==1 && b[10]==9999);
+ CartdeckTraceEnd();
+ close(fd);unlink(path);
+}
+"""
+with tempfile.TemporaryDirectory() as tmp:
+    binary = Path(tmp) / 'trace'
+    subprocess.run(['c++','-std=c++17','-I',root,'-x','c++','-','-o',binary], input=trace_test, text=True, check=True)
+    subprocess.run([binary], check=True, timeout=15)
+print('PPSSPP v3 shared trace page passed')

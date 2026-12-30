@@ -59,11 +59,22 @@ internal object HelpCentreCatalog {
         {"id":"first","category":"Training","title":"Opening","body":"Practise the first turn."}]}
         """.trimIndent()
 
+    val panelExample =
+        """
+        {"schemaVersion":1,"type":"data","id":"pack-rounds","version":"1.0","name":"Rounds",
+        "license":"Original notes","games":["Example Game"],"instruments":["dice","stopwatch"],
+        "records":[{"id":"round","category":"Play","title":"Roll and time","body":"Roll once per turn.",
+        "interactive":{"kind":"panel","id":"turn","tools":[
+        {"type":"dice","id":"roll","label":"Roll","sides":6,"count":1,"modifier":0},
+        {"type":"stopwatch","id":"time","label":"Time"}]}}]}
+        """.trimIndent()
+
     val creatorPrompt =
         "Return only one UTF-8 JSON object following this example. Replace Example Game with [exact Shelf title]. " +
             "Use only my notes [paste here] and my rights statement [insert]. Use unique lowercase record IDs, " +
             "no extra keys, scripts or invented facts. Keep category/title/body within 32/80/400 characters. " +
-            creatorExample
+            "Keep stable IDs on updates. For a timed dice panel follow this second example instead. " +
+            creatorExample + " OR " + panelExample
 
     val commonSetupTaskIds: List<String> =
         listOf(
@@ -1132,6 +1143,22 @@ internal object HelpCentreCatalog {
                         "Use 1–5,000 records within 2 MiB. Each needs a unique id (1–100 lowercase letters, digits " +
                             "or hyphens), category (32), title (80) and body (400). Optional attributes hold up to " +
                             "eight k/v pairs (36/96). Use plain text. Remove Markdown fences, comments and extra keys.",
+                        "Optional description (240), record gameId and editionId (100 each) are text. Use games for " +
+                            "title matching. Assign identical titles manually. Keep release " +
+                            "metadata from an SDK export intact or omit it for a new local pack.",
+                        "For a dashboard use interactive kind panel, a stable id and 1–8 tools. List exactly their " +
+                            "distinct types in instruments. Use id (1–64 lowercase letters, digits or hyphens) " +
+                            "and label (40). Optional scope cartridge, reset initial or confirm, collapsed boolean, " +
+                            "revision 1–9999, shortLabel (18), icon time/health/score/goal, group A/B/C, compact " +
+                            "read/actions and presentation micro/mini/expanded control display and state.",
+                        "Stopwatch, lap and notes need no settings. countdown uses presets in seconds. split, sector " +
+                            "and checklist use points. Counters and gauges use min, max, initial, step " +
+                            "and optional down, unit and target. score and turn take players. status uses turns and " +
+                            "targetName. dice uses count, sides and modifier. calculator uses operation and unit. " +
+                            "Use Creator to export a working template with valid values for each type.",
+                        "Save plain UTF-8 as a .json file. Offline data cannot run code, read ROMs or fetch content. " +
+                            "Approve only the instruments you expect. For updates retain pack, card and tool IDs, " +
+                            "change version and keep operating settings compatible to preserve progress.",
                         "Preview each card, then validate. For your own file use CARTLINK → Import companion and " +
                             "choose offline JSON. Check errors, duplicate IDs, title spelling and requested " +
                             "instruments before approval. Review any AI output and keep the original before replacing.",

@@ -44,8 +44,8 @@ internal class AdaptiveInput(
             return original.dispatchTouchEvent(event)
         }
         decor.getLocationOnScreen(location)
-        val height = if (original is android.app.Activity) decor.height else decor.resources.displayMetrics.heightPixels
-        val boundary = pad.boundary(height)
+        val metrics = decor.resources.displayMetrics
+        val boundary = pad.boundary(metrics.heightPixels, metrics.ydpi)
         val action = event.actionMasked
         if (action == MotionEvent.ACTION_DOWN) excluded.clear()
         val changed = event.actionIndex
@@ -207,7 +207,8 @@ internal class AdaptiveInput(
         val hatY = event.getAxisValue(MotionEvent.AXIS_HAT_Y)
         val profile = AdaptiveControllers.pad(id) ?: return original.dispatchGenericMotionEvent(event)
         val stick =
-            guest != null && !profile.assignment.cardinal && profile.assignment.stickMode &&
+            guest != null && !profile.definition.normalizePad && !profile.assignment.cardinal &&
+                profile.assignment.stickMode &&
                 !pad.digitalHeld && hatX == 0f && hatY == 0f
         val x = event.getAxisValue(MotionEvent.AXIS_X)
         val y = event.getAxisValue(MotionEvent.AXIS_Y)

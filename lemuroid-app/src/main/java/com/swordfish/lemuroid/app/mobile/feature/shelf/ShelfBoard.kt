@@ -474,7 +474,15 @@ fun ShelfBoard(
                     false,
                 )
             val columns = sizing.columns
-            val width = sizing.spineWidth.dp
+            val width =
+                if (com.swordfish.lemuroid.app.shared.input.AdaptiveControllers.clipped) {
+                    minOf(
+                        sizing.spineWidth.dp,
+                        ((maxHeight - 38.dp) * (94f / 340f)).coerceAtLeast(48.dp),
+                    )
+                } else {
+                    sizing.spineWidth.dp
+                }
             val items =
                 remember(layout, columns, byKey, showSectionHeadings, arrange) {
                     shown.flatMap { section ->

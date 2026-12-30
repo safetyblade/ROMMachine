@@ -7,14 +7,13 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -40,6 +39,7 @@ import org.json.JSONTokener
 @Composable
 internal fun CompanionCreator(
     modifier: Modifier,
+    games: List<com.swordfish.lemuroid.lib.library.db.entity.Game>,
     original: String?,
     close: () -> Unit,
     review: (String, CartlinkDataPack) -> Unit,
@@ -49,7 +49,7 @@ internal fun CompanionCreator(
     var loaded by remember { mutableStateOf(false) }
     var leaving by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
-    val stages = listOf("Companion type", "Games", "Content", "Preview", "Validation")
+    val stages = listOf("Games", "Tools", "Customise", "Preview")
     var step by remember { mutableStateOf(if (original == null) 0 else 2) }
     val theme = MaterialTheme.colorScheme
     val colours =
@@ -79,7 +79,7 @@ internal fun CompanionCreator(
                             val input = original?.let { Base64.encodeToString(it.toByteArray(), Base64.NO_WRAP) }
                             val seed =
                                 if (input == null) {
-                                    ""
+                                    "freshCompanion();"
                                 } else {
                                     "replacePack(parsePack(new TextDecoder().decode(" +
                                         "Uint8Array.from(atob('$input'), c=>c.charCodeAt(0)))));"
@@ -119,11 +119,22 @@ internal fun CompanionCreator(
                     raw to CartlinkPackStore.parse(raw)
                 }.getOrNull()
             if (data == null) {
-                error = "Check the pack details and validation messages before continuing."
+                step = stages.lastIndex
+                error = "Check the issues listed in Preview."
             } else {
                 error = ""
                 action(data.first, data.second)
             }
+        }
+    }
+    LaunchedEffect(loaded, games) {
+        if (loaded) {
+            val titles = org.json.JSONArray(games.map { it.title }.distinct().sorted()).toString()
+            val encoded = Base64.encodeToString(titles.toByteArray(), Base64.NO_WRAP)
+            browser.evaluateJavascript(
+                "shelfFromBase64('$encoded')",
+                null,
+            )
         }
     }
     LaunchedEffect(loaded, step, colours) {
@@ -151,21 +162,63 @@ internal fun CompanionCreator(
             modifier = Modifier.padding(horizontal = 12.dp),
         )
         Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp),
+            Modifier.fillMaxWidth().padding(horizontal = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            OutlinedButton(onClick = { back() }) { Text("Back") }
-            OutlinedButton(onClick = {
+            OutlinedButton(modifier = Modifier.weight(1f), contentPadding = PaddingValues(2.dp), onClick = {
+                back()
+            }) { Text("Back") }
+            OutlinedButton(modifier = Modifier.weight(1f), contentPadding = PaddingValues(2.dp), onClick = {
                 context.startActivity(HelpCentreActivity.intent(context, "cartlink_creator"))
             }) { Text("Help") }
             if (step < stages.lastIndex) {
-                Button(enabled = loaded, onClick = { step++ }) { Text("Continue") }
+                Button(
+                    modifier =
+                        Modifier.weight(
+                            1.4f,
+                        ),
+                    contentPadding = PaddingValues(2.dp),
+                    enabled = loaded,
+                    onClick = {
+                        step++
+                    },
+                ) { Text("Continue") }
                 if (step < stages.lastIndex - 1) {
-                    OutlinedButton(enabled = loaded, onClick = { step = stages.lastIndex }) { Text("Review") }
+                    OutlinedButton(
+                        modifier =
+                            Modifier.weight(
+                                1.4f,
+                            ),
+                        contentPadding = PaddingValues(2.dp),
+                        enabled = loaded,
+                        onClick = {
+                            step = stages.lastIndex
+                        },
+                    ) { Text("Review") }
                 }
             } else {
-                OutlinedButton(enabled = loaded, onClick = { deliver(export) }) { Text("Export") }
-                Button(enabled = loaded, onClick = { deliver(review) }) { Text("Review install") }
+                OutlinedButton(
+                    modifier =
+                        Modifier.weight(
+                            1.4f,
+                        ),
+                    contentPadding = PaddingValues(2.dp),
+                    enabled = loaded,
+                    onClick = {
+                        deliver(export)
+                    },
+                ) { Text("Export") }
+                Button(
+                    modifier =
+                        Modifier.weight(
+                            1.4f,
+                        ),
+                    contentPadding = PaddingValues(2.dp),
+                    enabled = loaded,
+                    onClick = {
+                        deliver(review)
+                    },
+                ) { Text("Install…") }
             }
         }
         if (error.isNotEmpty())Text(error)

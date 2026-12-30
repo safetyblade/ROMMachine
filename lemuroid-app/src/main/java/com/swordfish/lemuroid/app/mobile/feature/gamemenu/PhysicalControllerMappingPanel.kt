@@ -335,9 +335,17 @@ internal fun PhysicalControllerMappingPanel(
             remember(selected.id, selected.descriptor) {
                 PhysicalControllerInput.hardware(selected)
             }
+        val clipPad =
+            selected.let {
+                com.swordfish.lemuroid.app.shared.input.AdaptiveControllers.pad(it.id)?.definition?.normalizePad
+            } == true
         ControllerMappingVisual(
+            clipPad = clipPad,
             family = hardware.family,
-            available = (hardware.keys + observed).filter(ControllerHardwareProfile::bindable).toSet(),
+            available =
+                (hardware.keys + observed + if (clipPad) (19..22).toList() else emptyList()).filter(
+                    ControllerHardwareProfile::bindable,
+                ).toSet(),
             held = held,
             bindings = bindings,
             targetName = ::targetName,
@@ -403,7 +411,7 @@ internal fun PhysicalControllerMappingPanel(
         }
         if (testing) {
             val extra =
-                (hardware.keys + observed).filter {
+                (hardware.keys + observed + if (clipPad) (19..22).toList() else emptyList()).filter {
                     it in KeyEvent.KEYCODE_BUTTON_1..KeyEvent.KEYCODE_BUTTON_16
                 }
             for (code in extra) {
@@ -612,7 +620,10 @@ internal fun PhysicalControllerMappingPanel(
                     },
                 saved = draft.savedBindings,
                 current = bindings,
-                available = (hardware.keys + observed).filter(ControllerHardwareProfile::bindable).toSet(),
+                available =
+                    (hardware.keys + observed + if (clipPad) (19..22).toList() else emptyList()).filter(
+                        ControllerHardwareProfile::bindable,
+                    ).toSet(),
                 targets = mappingKeys.map { it.keyCode }.toSet(),
                 enabled = !editing && draft.conflict == null,
                 onPreview = onReset,

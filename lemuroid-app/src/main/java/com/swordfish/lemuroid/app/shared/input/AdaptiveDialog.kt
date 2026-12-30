@@ -73,7 +73,7 @@ private fun adapt(
         if (pad.visible == 100) return
         val bounds = IntArray(2)
         decor.getLocationOnScreen(bounds)
-        val available = pad.boundary(decor.resources.displayMetrics.heightPixels)
+        val available = decor.resources.displayMetrics.let { pad.boundary(it.heightPixels, it.ydpi) }
         val attrs = window.attributes
         val inset = decor.rootWindowInsets?.systemWindowInsetTop ?: 0
         val max = (available - maxOf(inset, bounds[1].coerceIn(0, available / 4))).coerceAtLeast(1)

@@ -46,6 +46,7 @@ internal data class PhysicalProfile(
     val requiredKeys: Set<Int> = emptySet(),
     val requiredAxes: Set<Int> = emptySet(),
     val normalizePad: Boolean = false,
+    val gripMm: Float? = null,
     val shortcut: Set<Int> = emptySet(),
 ) {
     init {
@@ -63,6 +64,15 @@ internal data class PhysicalProfile(
     private fun normalize(value: String) = value.lowercase().filter(Char::isLetterOrDigit)
 }
 
+internal fun heldDirection(
+    port: Int,
+    outputs: Collection<Pair<Int, Int>>,
+): Pair<Float, Float> {
+    fun held(code: Int) = if ((port to code) in outputs) 1f else 0f
+    return (held(KeyEvent.KEYCODE_DPAD_RIGHT) - held(KeyEvent.KEYCODE_DPAD_LEFT)) to
+        (held(KeyEvent.KEYCODE_DPAD_DOWN) - held(KeyEvent.KEYCODE_DPAD_UP))
+}
+
 internal data class MountedPad(
     val device: HardwareIdentity,
     val definition: PhysicalProfile,
@@ -78,7 +88,17 @@ internal data class MountedPad(
         }
     val adapted get() = definition.hidePad || visible < 100 || orientation != RotationPolicy.FOLLOW
 
-    fun boundary(height: Int) = (height.toLong() * visible / 100).toInt()
+    fun boundary(
+        height: Int,
+        dpi: Float = 0f,
+    ): Int {
+        val grip = definition.gripMm
+        val length = height * 25.4f / dpi
+        if (visible < 100 && grip != null && assignment.visiblePercent == null && dpi >= 200f && length in 105f..230f) {
+            return (height * (1f - grip / length).coerceIn(.35f, 1f)).toInt()
+        }
+        return (height.toLong() * visible / 100).toInt()
+    }
 }
 
 internal object PhysicalProfiles {
@@ -94,7 +114,7 @@ internal object PhysicalProfiles {
             PhysicalProfile(
                 "pocket-1", "GameSir Pocket Taco", Structure.CLIP, RotationPolicy.PORTRAIT, 48,
                 aliases = setOf("Gamesir -Pocket 1", "Gamesir Pocket 1"),
-                normalizePad = true,
+                normalizePad = true, gripMm = 58f,
                 shortcut = setOf(KeyEvent.KEYCODE_BUTTON_START, KeyEvent.KEYCODE_BUTTON_SELECT),
             )
 

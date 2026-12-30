@@ -320,7 +320,7 @@ internal fun CartlinkManagement(
         scope.launch { libraryScroll.scrollTo(0) }
     }
     if (page == LinkPage.CREATOR && manager) {
-        CompanionCreator(modifier, creatorInput, {
+        CompanionCreator(modifier, games, creatorInput, {
             creatorInput = null
             navigate(LinkPage.HOME)
         }, { raw, pack ->

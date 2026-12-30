@@ -407,6 +407,7 @@ private fun HelpArticleReader(
                 val context = androidx.compose.ui.platform.LocalContext.current
                 for ((label, value) in listOf(
                     "JSON example" to HelpCentreCatalog.creatorExample,
+                    "Dashboard JSON" to HelpCentreCatalog.panelExample,
                     "AI prompt" to HelpCentreCatalog.creatorPrompt,
                 )) {
                     androidx.compose.foundation.text.selection.SelectionContainer { Text(value) }

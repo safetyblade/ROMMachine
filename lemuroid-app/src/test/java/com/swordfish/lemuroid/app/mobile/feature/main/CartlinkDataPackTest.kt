@@ -14,6 +14,12 @@ import org.robolectric.annotation.Config
 class CartlinkDataPackTest {
     @Test fun helpExampleIsImportable() {
         val json = com.swordfish.lemuroid.app.mobile.feature.help.HelpCentreCatalog.creatorExample
+        assertEquals(
+            "Roll and time",
+            CartlinkPackStore.parse(
+                com.swordfish.lemuroid.app.mobile.feature.help.HelpCentreCatalog.panelExample,
+            ).records.single().title,
+        )
         assertEquals("Opening", CartlinkPackStore.parse(json).records.single().title)
     }
 

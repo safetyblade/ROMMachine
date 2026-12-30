@@ -87,19 +87,26 @@ internal fun PhysicalProfilePanel(
             }
         }
         if (pad.orientation == RotationPolicy.PORTRAIT) {
-            Text("Visible from the top · ${pad.visible}%. Adjust to your clip. 48% is an estimate.")
-            GameMenuLink("Less visible screen", enabled = pad.visible > 35) {
-                save(current.copy(visiblePercent = (pad.visible - 2).coerceAtLeast(35)))
+            val metrics = androidx.compose.ui.platform.LocalContext.current.resources.displayMetrics
+            val percent = pad.boundary(metrics.heightPixels, metrics.ydpi) * 100 / metrics.heightPixels.coerceAtLeast(1)
+            Text("Visible from the top · $percent%. Adjust the estimate to the top of your clip.")
+            if (current.visiblePercent != null) {
+                GameMenuLink(
+                    "Use estimated fit",
+                ) { save(current.copy(visiblePercent = null)) }
             }
-            GameMenuLink("More visible screen", enabled = pad.visible < 100) {
-                save(current.copy(visiblePercent = (pad.visible + 2).coerceAtMost(100)))
+            GameMenuLink("Less visible screen", enabled = percent > 35) {
+                save(current.copy(visiblePercent = (percent - 2).coerceAtLeast(35)))
+            }
+            GameMenuLink("More visible screen", enabled = percent < 100) {
+                save(current.copy(visiblePercent = (percent + 2).coerceAtMost(100)))
             }
             Text("Android keyboards, permission prompts and file pickers may need the clip removed. Back cancels.")
         }
         if (pad.definition.normalizePad) {
             if (!current.cardinal) {
-                val mode = if (current.stickMode) "Left stick" else "D-pad"
-                GameMenuLink("Hardware X/Y mode in games · $mode") {
+                val mode = if (current.stickMode) "Left stick (digital)" else "D-pad"
+                GameMenuLink("Direction output · $mode") {
                     save(current.copy(stickMode = !current.stickMode))
                 }
             }

@@ -88,6 +88,7 @@ import coil.compose.AsyncImage
 import com.swordfish.lemuroid.R
 import com.swordfish.lemuroid.app.mobile.feature.shelf.drawCartdeckSurfaceDesign
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.rememberGameplayAppearance
+import com.swordfish.lemuroid.app.shared.input.AdaptiveControllers
 import com.swordfish.lemuroid.lib.library.SystemID
 import com.swordfish.lemuroid.lib.library.db.entity.Game
 import org.json.JSONArray
@@ -503,7 +504,9 @@ internal fun ReferenceOverlay(
         val dual = game.systemId in setOf(SystemID.NDS.dbname, SystemID.NINTENDO_3DS.dbname, SystemID.WII_U.dbname)
         val visible = card != null && !state.hidden && !state.fullyHidden
         var edge by remember(store, state.layoutRevision) { mutableStateOf(store.getString("edge", "").orEmpty()) }
-        val horizontal = visible && compact && !turned && (edge.isNotEmpty() || dual && !canSplit)
+        val horizontal =
+            visible && compact && !turned &&
+                (edge.isNotEmpty() || dual && !canSplit || dock && AdaptiveControllers.clipped)
         val split = !horizontal && (dock || dual && compact) && canSplit && visible
         var measured by remember(store, compact, micro) { mutableStateOf(if (micro)144.dp else 202.dp) }
         val stripAnchor = if (edge == "bottom") Alignment.BottomCenter else Alignment.TopCenter

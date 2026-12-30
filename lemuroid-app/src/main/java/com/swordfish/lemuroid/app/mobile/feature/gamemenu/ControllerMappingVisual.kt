@@ -37,6 +37,7 @@ import com.swordfish.lemuroid.app.shared.input.ControllerLabels
  */
 @Composable
 internal fun ControllerMappingVisual(
+    clipPad: Boolean = false,
     family: ControllerHardwareProfile.Family,
     available: Set<Int>,
     held: Set<Int>,
@@ -60,7 +61,7 @@ internal fun ControllerMappingVisual(
             Text("Select a detected button to change its action.", style = MaterialTheme.typography.bodySmall)
             BoxWithConstraints(Modifier.widthIn(max = 540.dp).fillMaxWidth()) {
                 val boardWidth = maxWidth
-                val boardHeight = 300.dp
+                val boardHeight = if (clipPad) 246.dp else 300.dp
                 val target = 48.dp
                 val reach = target / 2
                 val spread = 36.dp
@@ -72,13 +73,27 @@ internal fun ControllerMappingVisual(
                 val triggerLeft = left + 22.dp
                 val triggerRight = right - 22.dp
                 val offsetSticks =
-                    family == ControllerHardwareProfile.Family.XBOX ||
-                        family == ControllerHardwareProfile.Family.SWITCH
+                    !clipPad && (
+                        family == ControllerHardwareProfile.Family.XBOX ||
+                            family == ControllerHardwareProfile.Family.SWITCH
+                    )
                 val dpadX = if (offsetSticks) boardWidth * 0.34f else left
                 val dpadY = if (offsetSticks) 207.dp else 132.dp
                 val faceY = 132.dp
                 Box(Modifier.fillMaxWidth().height(boardHeight)) {
-                    ControllerBodyArtwork(family, Modifier.matchParentSize())
+                    if (!clipPad) {
+                        ControllerBodyArtwork(
+                            family,
+                            Modifier.matchParentSize(),
+                        )
+                    } else {
+                        Surface(
+                            Modifier.matchParentSize(),
+                            shape = RoundedCornerShape(30.dp),
+                            color = MaterialTheme.colorScheme.surface,
+                        ) {
+                        }
+                    }
                     val key: @Composable (Int, String, Dp, Dp) -> Unit =
                         { code, glyph, x, y ->
                             if (code in available) {
@@ -135,13 +150,16 @@ internal fun ControllerMappingVisual(
                     key(KeyEvent.KEYCODE_BUTTON_X, faceGlyph(family, KeyEvent.KEYCODE_BUTTON_X), right - spread, faceY)
                     key(KeyEvent.KEYCODE_BUTTON_B, faceGlyph(family, KeyEvent.KEYCODE_BUTTON_B), right + spread, faceY)
                     key(KeyEvent.KEYCODE_BUTTON_A, faceGlyph(family, KeyEvent.KEYCODE_BUTTON_A), right, faceY + spread)
-                    key(KeyEvent.KEYCODE_BUTTON_SELECT, "−", middle - 25.dp, 72.dp)
-                    key(KeyEvent.KEYCODE_BUTTON_START, "+", middle + 25.dp, 72.dp)
+                    key(KeyEvent.KEYCODE_BUTTON_SELECT, "−", middle - 25.dp, if (clipPad) 216.dp else 72.dp)
+                    key(KeyEvent.KEYCODE_BUTTON_START, "+", middle + 25.dp, if (clipPad) 216.dp else 72.dp)
                     key(KeyEvent.KEYCODE_BUTTON_THUMBL, "L3", left, if (offsetSticks) 132.dp else 218.dp)
                     key(KeyEvent.KEYCODE_BUTTON_THUMBR, "R3", boardWidth * 0.66f, 218.dp)
                 }
             }
-            Text("Detected inputs only · family illustration", style = MaterialTheme.typography.labelSmall)
+            Text(
+                if (clipPad) "Digital clip · M is reserved" else "Detected inputs only · family illustration",
+                style = MaterialTheme.typography.labelSmall,
+            )
         }
     }
 }

@@ -121,4 +121,14 @@ class AdaptiveProfilesTest {
         pad.clear(emit)
         assertEquals(listOf(19 to true, 19 to false, 22 to true, 22 to false), edges)
     }
+
+    @Test fun physicalFitAndHeldOutput() {
+        val clip = pad("Gamesir Pocket 1")
+        assertEquals(400 * 58 / 25.4f, (2340 - clip.boundary(2340, 400f)).toFloat(), 1f)
+        assertEquals(clip.boundary(2340, 400f) + 200, clip.boundary(2540, 400f))
+        assertEquals(1170, clip.copy(assignment = PhysicalAssignment(visiblePercent = 50)).boundary(2340, 400f))
+        assertEquals(1f to -1f, heldDirection(0, listOf(0 to 22, 0 to 19, 1 to 21)))
+        assertEquals(0f to -1f, heldDirection(0, listOf(0 to 19)))
+        assertEquals(0f to 0f, heldDirection(0, emptyList()))
+    }
 }

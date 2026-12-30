@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.absolutePadding
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -937,7 +938,7 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
                 LaunchedEffect(glass) { viewModel.retroGameView.dualGlass.value = glass }
             }
             val contouredPivot = pivotPlacement != null && jointPlacement == null && viewModel.systemId != SystemID.GBA
-            if (showBorder && !(hardwareBorder && fullscreenWithGamepad)) {
+            if (showBorder && (AdaptiveControllers.clipped || !(hardwareBorder && fullscreenWithGamepad))) {
                 CartdeckConsoleShell(
                     tokens = shellTokens,
                     videoBounds = viewPos,
@@ -1167,7 +1168,11 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
                 )
             ConstraintLayout(
                 modifier =
-                    if ((isLandscape || mounted) && activePanel == null) {
+                    if (AdaptiveControllers.clipped && activePanel == null) {
+                        Modifier.fillMaxSize().windowInsetsPadding(
+                            insetSafe.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
+                        )
+                    } else if ((isLandscape || mounted) && activePanel == null) {
                         Modifier.fillMaxSize().windowInsetsPadding(insetSafe)
                     } else {
                         Modifier.fillMaxSize()
@@ -1260,6 +1265,18 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
                                         right = (fullPos.width / scale - activePanel.right).coerceAtLeast(0f).dp,
                                         bottom = (fullPos.height / scale - activePanel.bottom).coerceAtLeast(0f).dp,
                                     )
+                                } else if (AdaptiveControllers.clipped && hardwareBorder && !dual) {
+                                    val aperture =
+                                        when (portraitApertureRatio) {
+                                            "30:17" -> 30f / 17f
+                                            "3:2" -> 1.5f
+                                            "10:9" -> 10f / 9f
+                                            else -> 4f / 3f
+                                        }
+                                    Modifier.padding(
+                                        horizontal = 6.dp,
+                                        vertical = 8.dp,
+                                    ).wrapContentSize(Alignment.TopCenter).aspectRatio(aperture)
                                 } else if (isLandscape) {
                                     Modifier.windowInsetsPadding(WindowInsets.safeDrawing)
                                 } else {

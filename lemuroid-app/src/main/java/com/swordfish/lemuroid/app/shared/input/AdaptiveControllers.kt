@@ -192,8 +192,9 @@ private class AdaptiveWindow(private val activity: Activity) {
         val pad = AdaptiveControllers.owner
         val bottom = originalBottom ?: return
         val bounds = IntArray(2)
-        content.getLocationInWindow(bounds)
-        val edge = pad?.boundary(decor.height) ?: decor.height
+        content.getLocationOnScreen(bounds)
+        val metrics = decor.resources.displayMetrics
+        val edge = pad?.boundary(metrics.heightPixels, metrics.ydpi) ?: (content.height + bounds[1])
         val covered = (content.height + bounds[1] - edge).coerceIn(0, content.height)
         val inset = maxOf(covered, bottom)
         if (content.paddingBottom != inset) {

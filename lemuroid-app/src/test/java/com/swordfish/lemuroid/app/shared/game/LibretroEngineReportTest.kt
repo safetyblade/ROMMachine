@@ -144,4 +144,15 @@ class LibretroEngineReportTest {
         assertTrue("dolphin_timing_4=[redacted]" in report)
         assertFalse("/private" in report)
     }
+
+    @Test fun guestHandshakeDistinguishesNoRequestFromIncompleteWrite() {
+        val page = java.nio.ByteBuffer.allocate(64).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        assertEquals("no v3 core handshake at retro_load_game", PspSaveTrace.snapshot(page.array()))
+        page.putInt(3)
+        assertEquals(true, PspSaveTrace.snapshot(page.array()).contains("request=0@-"))
+        page.putInt(1).putInt(1).putInt(1).putInt(1)
+        assertEquals(true, PspSaveTrace.snapshot(page.array()).contains("write=1@1 writeResult=0@-"))
+        page.putInt(1).putInt(-1)
+        assertEquals(true, PspSaveTrace.snapshot(page.array()).contains("writeResult=1@0xffffffff"))
+    }
 }
