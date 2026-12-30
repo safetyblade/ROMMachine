@@ -28,37 +28,57 @@ internal object PspSaveTrace {
         return "sampledWrites=$attempts results=$finished lastFreeKiB=${last["freeKiB"] ?: "unknown"} tail=$tail"
     }
 
-    fun start(context: android.content.Context): File? =
+    private const val PAGE_BYTES = 192
+
+    fun start(
+        context: android.content.Context,
+        root: File,
+    ): File? =
         runCatching {
-            val file = File(context.cacheDir, "psp-v3-${android.os.Process.myPid()}")
+            val file = File(context.cacheDir, "psp-v4-${android.os.Process.myPid()}")
             // Replace the inode so an old core cannot write into the new session.
             if (file.exists()) check(file.delete())
             check(file.createNewFile())
-            file.writeBytes(ByteArray(64))
-            android.system.Os.setenv("CARTDECK_TRACE_V3", file.absolutePath, true)
+            file.writeBytes(ByteArray(PAGE_BYTES))
+            android.system.Os.setenv("CARTDECK_PSP_SAVE_ROOT", root.absolutePath, true)
+            android.system.Os.setenv("CARTDECK_TRACE_V4", file.absolutePath, true)
             file
         }.getOrNull()
 
     fun snapshot(bytes: ByteArray): String {
-        if (bytes.size != 64) return "trace page incomplete"
+        val version = if (bytes.size == 64) 3 else 4
+        if (version == 4 && bytes.size != PAGE_BYTES) return "trace page incomplete"
         val data = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
-        if (data.int != 3) return "no v3 core handshake at retro_load_game"
+        if (data.int != version) return "no v$version core handshake at retro_load_game"
         val serial =
             String(bytes, 44, 16, Charsets.US_ASCII).substringBefore(0.toChar()).takeIf {
                 it.matches(Regex("[A-Za-z0-9_-]{4,16}"))
             } ?: "unknown"
-        val result = StringBuilder("v3 disc=$serial")
-        for (key in listOf("request", "write", "writeResult", "reply", "freeKiB")) {
+        val result = StringBuilder("v$version disc=$serial")
+        val keys = listOf("request", "write", "writeResult", "reply", if (version == 3)"usedKiB" else "freeKiB")
+        val extra =
+            if (version == 3) {
+                emptyList()
+            } else {
+                listOf(
+                    "init", "initResult", "stick", "fat", "ioThread", "timing", "rootMatch",
+                    "confirm", "openWrite", "mkdirOk", "writeBytes", "shortWrite",
+                    "usedKiB", "capacityQuery", "discError",
+                )
+            }
+        for ((index, key) in (keys + extra).withIndex()) {
+            if (index == 5) data.position(64)
             val count = data.int
             val value = data.int
             val last =
                 if (count == 0) {
                     "-"
-                } else if (key == "reply" || key == "writeResult") {
+                } else if (key in setOf("reply", "writeResult", "initResult", "openWrite", "discError")) {
                     "0x" + value.toUInt().toString(16)
                 } else {
                     value.toUInt().toString()
                 }
+            if (index in listOf(5, 12, 17)) result.append("\n")
             result.append(" $key=$count@$last")
         }
         return result.toString()
@@ -68,7 +88,7 @@ internal object PspSaveTrace {
         if (file == null)return "trace page not allocated or legacy core"
         return runCatching {
             snapshot(
-                ByteArray(64).also {
+                ByteArray(PAGE_BYTES).also {
                         buffer ->
                     java.io.DataInputStream(file.inputStream()).use { it.readFully(buffer) }
                 },

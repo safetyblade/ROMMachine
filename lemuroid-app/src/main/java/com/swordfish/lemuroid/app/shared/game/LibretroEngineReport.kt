@@ -196,7 +196,10 @@ object LibretroEngineReport {
                     }.getOrDefault(UNAVAILABLE)
                 appendLine("psp_savedata_at_report=$status")
                 val trace = PspSaveTrace.read(session.tracePage)
-                appendLine("psp_guest_save=${safeField(trace)}")
+                trace.lineSequence().forEachIndexed { index, line ->
+                    val label = if (index == 0)"psp_guest_save" else "psp_guest_detail_$index"
+                    appendLine("$label=${safeField(line.trim())}")
+                }
             }
             appendLine("media_route=${safeField(session?.mediaRoute)}")
             appendLine("graphics=${safeField(session?.graphics)}")

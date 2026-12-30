@@ -79,6 +79,13 @@ internal fun PspReview(
             "ISO overlay · ${plan.overlayCount} files. Fixed-sector mods require a prebuilt ISO.",
         )
     }
+    if (plan.assembledCount > 0) {
+        Text("Assembled disc · ${plan.assembledCount} files verified. Only supplied files are included.")
+        Text("For a partial mod, select the original ISO first. Fixed-sector mods need a prebuilt image.")
+        TextButton(enabled = enabled, onClick = { onChange(plan.copy(completeConfirmed = !plan.completeConfirmed)) }) {
+            Text(if (plan.completeConfirmed)"✓ Complete disc confirmed" else "Confirm this is a complete disc")
+        }
+    }
     Text("Choose the folders for this edition. A matching ID alone cannot verify a modified base.")
     if (plan.excluded.isNotEmpty()) Text("Other game or region · ${plan.excluded.size} folders excluded")
     if (plan.parts.any { it.variant != null }) {

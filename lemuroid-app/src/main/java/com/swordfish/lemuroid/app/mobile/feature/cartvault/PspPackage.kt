@@ -47,6 +47,8 @@ internal data class PspPlan(
     val ignored: Int,
     val includeSave: Boolean = false,
     val overlayCount: Int = 0,
+    val assembledCount: Int = 0,
+    val completeConfirmed: Boolean = false,
     val copyGroup: String = "",
     val enabled: Set<String> =
         parts.groupBy { it.group }.filter { (group, files) ->
@@ -98,7 +100,8 @@ internal data class PspPlan(
     }
 
     val ready get() =
-        enabled.none { it in excluded } &&
+        (assembledCount == 0 || completeConfirmed) &&
+            enabled.none { it in excluded } &&
             alternatives.none { set -> set.count { it in enabled } > 1 } &&
             (copyGroup.isEmpty() || copyGroup.startsWith(disc.id)) &&
             (removed.isNotEmpty() || resources.isNotEmpty() || image != null || patches.any { it.format != "PSP" }) &&
@@ -120,6 +123,7 @@ internal data class PspPlan(
     }
 
     fun validate(actual: PspDisc) {
+        require(assembledCount == 0 || completeConfirmed) { "Confirm the complete disc or select the base ISO first." }
         val selected = resources
         require(alternatives.none { set -> set.count { it in enabled } > 1 }) { "Choose one DLC variant per slot." }
         require(selected.all { it.targetId == null || it.targetId == actual.id }) { "DLC targets another game." }
@@ -201,7 +205,16 @@ internal data class PspPlan(
         if (oldDisc != null && oldDisc.isFile && oldDisc.canonicalFile == oldDisc && oldDisc.length() <= 256) {
             oldDisc.copyTo(info)
         } else {
-            info.writeText("disc=$code revision=$version replacements=$overlayCount")
+            val mode =
+                when {
+                    overlayCount > 0 -> "overlay"
+                    assembledCount > 0 -> "assembled"
+                    patches.any { it.format != "PSP" } -> "binary"
+                    image != null -> "image"
+                    else -> "resources"
+                }
+            val checked = overlayCount + assembledCount
+            info.writeText("disc=$code revision=$version mode=$mode replacements=$overlayCount verifiedFiles=$checked")
         }
         File(work, "psp-receipt").writeText(receipt.joinToString("\n") + "\n")
     }
@@ -252,9 +265,20 @@ internal class PspPackage(private val root: File, private val tick: (String, Lon
         val nodes = path(name)
         require(++count <= 50000) { "More than 50,000 files in this installation." }
         tick("Inspecting PSP files", total)
+        val anchor = nodes.indexOfFirst { it.equals("PSP_GAME", true) }
+        val bare = nodes.indexOfFirst { it.uppercase() in setOf("SYSDIR", "USRDIR") }
+        val discPath =
+            when {
+                anchor >= 0 -> "PSP_GAME/" + nodes.drop(anchor + 1).joinToString("/")
+                bare >= 0 && nodes.take(bare).none { it.uppercase() in setOf("TEXTURES", "GAME", "SAVEDATA") } ->
+                    "PSP_GAME/" + nodes.drop(bare).joinToString("/")
+                nodes.last().equals("UMD_DATA.BIN", true) -> "UMD_DATA.BIN"
+                else -> null
+            }
         val stream = input.buffered()
         stream.mark(8)
-        if (stream.read() < 0) {
+        val empty = stream.read() < 0
+        if (empty && discPath == null) {
             require(size == null || size == 0L)
             ignored++
             return
@@ -264,9 +288,15 @@ internal class PspPackage(private val root: File, private val tick: (String, Lon
         val checked = CheckedInputStream(stream, CRC32())
         require(file.parentFile!!.usableSpace > 70 * MB) { "Insufficient staging space." }
         val hash =
-            checked.digestTo(file) { n ->
-                require(total + n <= (12L shl 30) && (size == null || n <= size)) { "PSP staging limit exceeded." }
-                if (n % MB < 131072) tick("Inspecting PSP files", total + n)
+            if (empty) {
+                require(size == 0L && crc == 0L) { "Empty disc resource. Select the full archive." }
+                check(file.createNewFile())
+                MessageDigest.getInstance("SHA-256").digest().joinToString("") { "%02x".format(it) }
+            } else {
+                checked.digestTo(file) { n ->
+                    require(total + n <= (12L shl 30) && (size == null || n <= size)) { "PSP staging limit exceeded." }
+                    if (n % MB < 131072) tick("Inspecting PSP files", total + n)
+                }
             }
         total += file.length()
         require(size == null || (size == file.length() && checked.checksum.value == crc)) { "Damaged ZIP entry" }
@@ -275,12 +305,9 @@ internal class PspPackage(private val root: File, private val tick: (String, Lon
         val magic = if (part.bytes < 4) 0 else RandomAccessFile(file, "r").use { it.readInt() }
         val index = nodes.indexOfFirst { it.uppercase() in setOf("TEXTURES", "GAME", "SAVEDATA") }
         when {
-            nodes.last().equals("UMD_DATA.BIN", true) -> {
-                val dest = "DISC/root/UMD_DATA.BIN"
-                require(parts.put(key(dest), part.copy(path = dest)) == null)
-            }
-            nodes.any { it.equals("PSP_GAME", true) } -> {
-                val dest = (listOf("DISC", "root") + nodes.dropWhile { !it.equals("PSP_GAME", true) }).joinToString("/")
+            discPath != null -> {
+                require(!discPath.endsWith("/")) { "Select a file inside PSP_GAME." }
+                val dest = "DISC/root/$discPath"
                 require(parts.put(key(dest), part.copy(path = dest)) == null) { "Duplicate disc path" }
             }
             magic == 0x52617221 -> error("RAR is unsupported. Select the extracted folder or ZIP.")
@@ -332,11 +359,6 @@ internal class PspPackage(private val root: File, private val tick: (String, Lon
             index < 0 && ext in setOf("iso", "cso") -> {
                 require(image == null) { "Choose a single PSP image." }
                 image = part
-            }
-            index < 0 && nodes.any { it.uppercase() in setOf("USRDIR", "SYSDIR") } -> {
-                val tail = nodes.dropWhile { it.uppercase() !in setOf("USRDIR", "SYSDIR") }
-                val dest = "DISC/root/PSP_GAME/" + tail.joinToString("/")
-                require(parts.put(key(dest), part.copy(path = dest)) == null)
             }
             index < 0 && ext == "edat" && nodes.none { it.startsWith(".") || it == "__MACOSX" } -> {
                 require(magic !in setOf(0x7f454c46, 0x00504250, 0x7e505350)) { "Executable in place of DLC" }
@@ -471,7 +493,17 @@ internal class PspPackage(private val root: File, private val tick: (String, Lon
     fun finish(base: File?): PspPlan {
         bareSaves()
         val extracted = parts.values.filter { it.path.startsWith("DISC/") }
+        val overlay = image != null || base != null
+        if (base != null && image != null) {
+            val sourceDisc = PspDisc.read(base)
+            val supplied = PspDisc.read(requireNotNull(image).file)
+            require(sourceDisc.id == supplied.id && sourceDisc.version == supplied.version) {
+                "Image mismatch. Check the game and revision or select the image separately."
+            }
+        }
         if (extracted.isNotEmpty()) {
+            val metadata = extracted.firstOrNull { it.path == "DISC/root/UMD_DATA.BIN" }
+            require(metadata == null || metadata.bytes > 0) { "Empty UMD metadata." }
             require(patches.isEmpty()) { "Apply a binary patch separately before using disc replacements." }
             val original = image?.file ?: base
             image =
@@ -483,6 +515,16 @@ internal class PspPackage(private val root: File, private val tick: (String, Lon
         }
         val source = requireNotNull(image?.file ?: base) { "Select the compatible PSP game first." }
         val disc = PspDisc.read(source)
+        extracted.firstOrNull { it.path == "DISC/root/UMD_DATA.BIN" }?.let { metadata ->
+            val id =
+                metadata.file.inputStream().use { input ->
+                    val bytes = ByteArray(10)
+                    if (input.read(bytes) == 10) String(bytes, Charsets.US_ASCII) else ""
+                }
+            if (id.matches(Regex("[A-Z]{4}-[0-9]{5}")) && standardId.matches(disc.id)) {
+                require(id.replace("-", "") == disc.id) { "UMD metadata belongs to another game or region." }
+            }
+        }
         val prefix =
             parts.values.singleOrNull {
                 it.path.startsWith("TEXTURES/@disc/") && it.path.endsWith("/textures.ini", true)
@@ -518,7 +560,8 @@ internal class PspPackage(private val root: File, private val tick: (String, Lon
                 ignored,
                 includeSave = onlySave,
                 instructions = instructions.toMap(),
-                overlayCount = if (base != null)extracted.size else 0,
+                overlayCount = if (overlay) extracted.size else 0,
+                assembledCount = if (overlay)0 else extracted.size,
             )
         for ((group, files) in plan.groups) {
             if (group.startsWith("TEXTURES/")) {

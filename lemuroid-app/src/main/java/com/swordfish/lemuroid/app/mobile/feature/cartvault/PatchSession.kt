@@ -126,6 +126,9 @@ internal class PatchSession(
                     }
                         .copy(detected = "psp", discId = plan.disc.id, revision = plan.disc.version)
                 } ?: checkNotNull(reviewed)
+            require(
+                plan.image == null || plan.image.hash == base.sha256,
+            ) { "The prepared PSP image changed. Select it again." }
             require(!base.name.endsWith(".cso", true) || plan.patches.isEmpty()) {
                 "Binary patches need an uncompressed ISO. CSO supports resources only."
             }

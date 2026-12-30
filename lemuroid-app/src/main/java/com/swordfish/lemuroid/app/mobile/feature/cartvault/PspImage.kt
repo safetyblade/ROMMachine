@@ -15,6 +15,13 @@ internal fun buildPspImage(
     require("PSP_GAME/SYSDIR/EBOOT.BIN" in files && "PSP_GAME/PARAM.SFO" in files) {
         "Select the complete extracted PSP_GAME directory."
     }
+    require(
+        entries.isNotEmpty() && entries.size <= 50000 && files.size == entries.size &&
+            entries.all { it.bytes in 0..2000 * MB && it.file.length() == it.bytes } &&
+            entries.sumOf { it.bytes } < 2000 * MB,
+    ) {
+        "Incomplete or oversized extracted PSP image."
+    }
     val children = linkedMapOf("" to mutableListOf<String>())
 
     fun parent(path: String) = path.substringBeforeLast('/', "")
@@ -71,7 +78,6 @@ internal fun buildPspImage(
         sizes[d] = blocks(used) * 2048
         sector += blocks(used)
     }
-    require(files.values.sumOf { it.bytes } < 2000 * MB)
     for (f in files.keys) {
         sectors[f] = sector
         sector += blocks(sizes.getValue(f))
@@ -129,6 +135,7 @@ internal fun buildPspImage(
             }
         }
     }
+    PspOverlay.verifyExtracted(image, entries, tick)
     val hash = image.inputStream().use { it.digestTo(null) { n -> tick("Verifying PSP image", n) } }
     return PspPart(image.name, image, hash, image.length())
 }

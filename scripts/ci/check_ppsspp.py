@@ -135,18 +135,24 @@ trace_test = r"""#include "Core/CartdeckSaveTrace.h"
 int main(){
  char path[]="/tmp/cd03XXXXXX";
  int fd=mkstemp(path);
- assert(fd>=0 && !ftruncate(fd,64));
- setenv("CARTDECK_TRACE_V3",path,1);
+ assert(fd>=0 && !ftruncate(fd,192));
+ setenv("CARTDECK_TRACE_V4",path,1);
  CartdeckTraceStart();
- assert(cartdeckTrace && cartdeckTrace[0]==3);
- CartdeckSaveTrace("request",3);
- CartdeckSaveTrace("write",1);
- CartdeckSaveTrace("writeResult",0x80110305);
- CartdeckSaveTrace("reply",0);
- CartdeckSaveTrace("freeKiB",9999);
- uint32_t b[16]={};
- assert(pread(fd,b,64,0)==64);
- assert(b[0]==3 && b[1]==1 && b[2]==3 && b[6]==0x80110305 && b[7]==1 && b[10]==9999);
+ assert(cartdeckTrace && cartdeckTrace[0]==4);
+ CartdeckSaveTrace(CdEvent::request,3);
+ CartdeckSaveTrace(CdEvent::write,1);
+ CartdeckSaveTrace(CdEvent::writeResult,0x80110305);
+ CartdeckSaveTrace(CdEvent::reply,0);
+ CartdeckSaveTrace(CdEvent::freeKiB,9999);
+ CartdeckSaveTrace(CdEvent::init,1);
+ CartdeckSaveTrace(CdEvent::usedKiB,123);
+ CartdeckSaveTrace(CdEvent::openWrite,0);
+ CartdeckSaveTrace(CdEvent::writeBytes,1024);
+ CartdeckSaveTrace(CdEvent::discError,0x80010002);
+ uint32_t b[48]={};
+ assert(pread(fd,b,192,0)==192);
+ assert(b[0]==4 && b[1]==1 && b[2]==3 && b[6]==0x80110305 && b[7]==1 && b[10]==9999);
+ assert(b[16]==1 && b[32]==1 && b[33]==0 && b[37]==1024 && b[41]==123 && b[45]==0x80010002);
  CartdeckTraceEnd();
  close(fd);unlink(path);
 }
@@ -155,4 +161,17 @@ with tempfile.TemporaryDirectory() as tmp:
     binary = Path(tmp) / 'trace'
     subprocess.run(['c++','-std=c++17','-I',root,'-x','c++','-','-o',binary], input=trace_test, text=True, check=True)
     subprocess.run([binary], check=True, timeout=15)
-print('PPSSPP v3 shared trace page passed')
+print('PPSSPP v4 shared trace page passed')
+
+# Validate the real call sites, including the previously mislabelled capacity hook.
+stick = (root / 'Core/HW/MemoryStick.cpp').read_text()
+used, free = stick.split('u64 MemoryStick_FreeSpace(std::string gameID) {')
+assert 'CdEvent::usedKiB' in used and 'CdEvent::freeKiB' not in used
+assert free.index('std::min(simulatedFreeSpace, realFreeSpace)') < free.index('CdEvent::freeKiB') < free.index('return space;')
+utility = (root / 'Core/HLE/sceUtility.cpp').read_text()
+assert utility.index('CdEvent::init,') < utility.index('saveDialog->Init(paramAddr)') < utility.index('CdEvent::initResult, (u32)result')
+directory = (root / 'Core/FileSystems/DirectoryFileSystem.cpp').read_text()
+assert directory.index('hFile.Write(pointer,size)') < directory.index('CdEvent::writeBytes') < directory.index('CdEvent::shortWrite')
+host = (root / 'libretro/libretro.cpp').read_text()
+assert host.index('__CtrlUpdateButtons(map[i].sceCtrl, 0)') < host.index('CdEvent::confirm')
+print('Verified utility entry, direct writes, capacity and controller submission hook placement')

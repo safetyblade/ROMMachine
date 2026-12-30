@@ -219,6 +219,53 @@ class PspPackageTest {
         plan.deploy(folder(), plan.disc) { _, _ -> }
     }
 
+    @Test fun assemblyAndEmbeddedOverlayHaveDifferentReceipts() {
+        val disc = PspPackage(folder()) { _, _ -> }
+        disc.add("wrap/UMD_DATA.BIN", "ULUS-12345".byteInputStream())
+        disc.add("wrap/PSP_GAME/PARAM.SFO", sfo("DISC_ID" to "ULUS12345", "DISC_VERSION" to "1.02").inputStream())
+        disc.add("wrap/PSP_GAME/SYSDIR/EBOOT.BIN", "fixture".byteInputStream())
+        disc.add("wrap/PSP_GAME/USRDIR/UMD_DATA.BIN", "nested".byteInputStream())
+        disc.add("wrap/PSP_GAME/USRDIR/a.zip", "before".byteInputStream())
+        disc.add("files.zip", archive { item("wrap/PSP_GAME/USRDIR/empty", byteArrayOf()) }.inputStream())
+        val assembled = disc.finish(null)
+        val work = folder()
+        assertTrue(!assembled.ready)
+        assertThrows(IllegalArgumentException::class.java) { assembled.deploy(work, assembled.disc) { _, _ -> } }
+        assembled.copy(completeConfirmed = true).deploy(work, assembled.disc) { _, _ -> }
+        assertTrue(File(work, "psp-disc").readText().contains("mode=assembled replacements=0 verifiedFiles=6"))
+        val pack = PspPackage(folder()) { _, _ -> }
+        val bytes = archive { item("level.bin") }
+        assembled.image!!.file.inputStream().use { pack.add("wrap/game.iso", it) }
+        pack.add("wrapper/USRDIR/a.zip", bytes.inputStream())
+        val changed = pack.finish(null)
+        val next = folder()
+        changed.deploy(next, changed.disc) { _, _ -> }
+        assertTrue(File(next, "psp-disc").readText().contains("mode=overlay replacements=1 verifiedFiles=1"))
+        val data = changed.image!!.file.readBytes().toString(Charsets.ISO_8859_1)
+        assertTrue("ULUS-12345" in data && "nested" in data && "level.bin" in data)
+    }
+
+    @Test fun mismatchedRevisionInterruptedAndCorruptAssemblyNeverPublish() {
+        val source = base()
+        val before = source.readBytes()
+        val wrong = PspPackage(folder()) { _, _ -> }
+        wrong.add("PSP_GAME/PARAM.SFO", sfo("DISC_ID" to "ULUS12345", "DISC_VERSION" to "1.01").inputStream())
+        assertThrows(IllegalArgumentException::class.java) { wrong.finish(source) }
+        val cancelled = PspPackage(folder()) { step, _ -> if (step == "Applying disc replacements")error("cancelled") }
+        cancelled.add("SYSDIR/EBOOT.BIN", "new".byteInputStream())
+        assertThrows(IllegalStateException::class.java) { cancelled.finish(source) }
+        assertTrue(source.readBytes().contentEquals(before))
+        val entry = File(folder(), "changed").apply { writeText("different") }
+        val fake = PspPart("DISC/root/PSP_GAME/SYSDIR/EBOOT.BIN", entry, "invalid", 3)
+        val meta = fake.copy(path = "DISC/root/PSP_GAME/PARAM.SFO")
+        assertThrows(IllegalArgumentException::class.java) {
+            PspOverlay.verifyExtracted(source, listOf(fake, meta)) { _, _ -> }
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            buildPspImage(folder(), listOf(fake.copy(bytes = Long.MAX_VALUE), meta)) { _, _ -> }
+        }
+    }
+
     @Test fun overlayRetainsRootAndOriginal() {
         val disc = PspPackage(folder()) { _, _ -> }
         disc.add("UMD_DATA.BIN", "ULUS-12345".byteInputStream())
@@ -235,6 +282,9 @@ class PspPackageTest {
         assertTrue(result.contains("replacement") && result.contains("ULUS-12345") && result.contains("synthetic"))
         assertEquals(1, plan.overlayCount)
         assertTrue(before.contentEquals(image.readBytes()))
+        val foreign = PspPackage(folder()) { _, _ -> }
+        foreign.add("UMD_DATA.BIN", "ULES-12345".byteInputStream())
+        assertThrows(IllegalArgumentException::class.java) { foreign.finish(image) }
         val absent = PspPackage(folder()) { _, _ -> }
         absent.add("PSP_GAME/USRDIR/absent.bin", "abc".byteInputStream())
         assertThrows(IllegalArgumentException::class.java) { absent.finish(image) }

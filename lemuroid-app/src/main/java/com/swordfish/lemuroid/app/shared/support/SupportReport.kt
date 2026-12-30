@@ -184,6 +184,14 @@ class SupportReport private constructor(
             androidExitStatus: AndroidExitStatus? = null,
         ): SupportReport {
             val cleanDiagnostic = diagnostic?.let(::sanitise).orEmpty()
+            val guestDisc =
+                if (system == "psp") {
+                    Regex(
+                        """(?m)^psp_guest_save=v[34] disc=([A-Z]{4}[0-9]{5})(?: |$)""",
+                    ).find(cleanDiagnostic)?.groupValues?.get(1)
+                } else {
+                    null
+                }
             val data =
                 JSONObject()
                     .put("id", UUID.randomUUID().toString())
@@ -197,7 +205,7 @@ class SupportReport private constructor(
                     .put("console", system?.take(100)?.let(::sanitise) ?: NOT_CAPTURED)
                     .put("engine", engine?.take(200)?.let(::sanitise) ?: NOT_CAPTURED)
                     .put("session", firstCaptured(session))
-                    .put("discSerial", firstCaptured(serial))
+                    .put("discSerial", firstCaptured(serial, guestDisc))
                     .put("cartridgeId", cartridgeId?.takeIf { UUID_PATTERN.matches(it) } ?: NOT_CAPTURED)
                     .put(
                         "mediaFormat",

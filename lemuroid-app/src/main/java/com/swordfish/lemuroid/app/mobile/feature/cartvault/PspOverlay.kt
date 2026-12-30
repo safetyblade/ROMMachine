@@ -45,11 +45,19 @@ internal object PspOverlay {
         ) {
             "Use a single-volume PSP ISO. Compressed or alternate filesystem layouts cannot be overlaid."
         }
+        val limit = word(header, 80) * SECTOR
+        require(header.get(6).toInt() == 1 && header.order(ByteOrder.LITTLE_ENDIAN).getShort(128).toInt() == SECTOR)
         val table = word(header, 132)
+        require(table in 1..limit)
         for (i in listOf(140, 144, 148, 152)) {
             val order = if (i < 148)ByteOrder.LITTLE_ENDIAN else ByteOrder.BIG_ENDIAN
             val start = header.order(order).getInt(i) * SECTOR.toLong()
-            if (start != 0L)protected += start until start + table
+            if (start != 0L) {
+                require(start >= 18L * SECTOR && start <= limit - table) { "Invalid PSP path table." }
+                protected += start until start + table
+            } else {
+                require(i == 144 || i == 152) { "Missing PSP path table." }
+            }
         }
 
         fun walk(
@@ -60,6 +68,7 @@ internal object PspOverlay {
         ) {
             val pos = word(dir, offset + 2) * SECTOR
             val length = word(dir, offset + 10)
+            require(pos >= 18L * SECTOR && pos <= limit - length) { "Invalid PSP directory extent." }
             protected += pos until pos + length
             visited += length
             require(dirs.add(pos) && depth <= 24 && length in 1..1048576 && visited <= 32 * MB)
@@ -91,7 +100,7 @@ internal object PspOverlay {
                     } else {
                         val entry = Entry(pos + i, word(b, i + 2) * SECTOR, word(b, i + 10))
                         require(
-                            entry.start + entry.bytes <= f.length() &&
+                            entry.start + entry.bytes <= limit &&
                                 files.size < 100000 && files.put(path, entry) == null,
                         )
                     }
@@ -114,6 +123,41 @@ internal object PspOverlay {
         return files
     }
 
+    // Read the generated filesystem independently of the writer's sector map.
+    fun verifyExtracted(
+        image: File,
+        parts: List<PspPart>,
+        tick: (String, Long) -> Unit,
+    ) {
+        RandomAccessFile(image, "r").use { input ->
+            val manifest = index(input, tick)
+            require(manifest.size == parts.size) { "Extracted PSP manifest mismatch." }
+            val buffer = ByteArray(131072)
+            var total = 0L
+            for (part in parts) {
+                val entry =
+                    requireNotNull(manifest[part.path.removePrefix("DISC/root/").uppercase()]) { "Missing PSP file." }
+                require(entry.bytes == part.bytes)
+                input.seek(entry.start)
+                val hash = MessageDigest.getInstance("SHA-256")
+                var left = entry.bytes
+                while (left > 0) {
+                    val count = minOf(left, buffer.size.toLong()).toInt()
+                    input.readFully(buffer, 0, count)
+                    hash.update(buffer, 0, count)
+                    left -= count
+                    total += count
+                    tick("Checking assembled disc files", total)
+                }
+                require(
+                    hash.digest().joinToString("") {
+                        "%02x".format(it)
+                    } == part.hash,
+                ) { "Assembled PSP file differs from package." }
+            }
+        }
+    }
+
     fun apply(
         root: File,
         base: File,
@@ -125,6 +169,16 @@ internal object PspOverlay {
         val changes = parts.associateBy { it.path.removePrefix("DISC/root/").uppercase() }
         require(changes.size == parts.size && changes.keys.all { it in original }) {
             "Replacement paths do not match the base ISO. Choose the matching game or a complete image."
+        }
+        changes["PSP_GAME/PARAM.SFO"]?.let { meta ->
+            require(meta.bytes in 1..1048576)
+            val target = PspDisc.fromSfo(meta.file.readBytes())
+            require(target.id == disc.id && target.version == disc.version) {
+                "Disc ID or revision mismatch. Choose a matching base."
+            }
+        }
+        require(changes.values.all { it.bytes in 1..Int.MAX_VALUE.toLong() && it.file.length() == it.bytes }) {
+            "Empty or incomplete disc replacement. Check the package."
         }
         val entries = original.values.filter { it.bytes > 0 }.sortedBy { it.start }
         require(

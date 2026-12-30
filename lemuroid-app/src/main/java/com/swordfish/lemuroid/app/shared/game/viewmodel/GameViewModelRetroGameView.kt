@@ -823,7 +823,7 @@ class GameViewModelRetroGameView(
                 pspEvidence = currentState.gameData.pspEvidence,
                 tracePage =
                     if (systemCoreConfig.coreID == CoreID.PPSSPP_MODERN) {
-                        PspSaveTrace.start(appContext)
+                        PspSaveTrace.start(appContext, currentState.gameData.savesDirectory)
                     } else {
                         null
                     },

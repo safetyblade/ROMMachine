@@ -50,7 +50,7 @@ cp "$core" "$out/libppsspp_modern_libretro_android.so"
 "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip" --strip-debug "$out/libppsspp_modern_libretro_android.so"
 
 # Reject an uninstrumented or stale libretro object even when the ELF loads.
-grep -aqF CARTDECK_TRACE_V3 "$out/libppsspp_modern_libretro_android.so"
+grep -aqF CARTDECK_TRACE_V4 "$out/libppsspp_modern_libretro_android.so"
 
 # Build from the pinned tree and apply the title-specific compatibility delta in the output only.
 test -s "$source/assets/compat.ini"
