@@ -17,12 +17,16 @@ internal data class DualGlass(
     fun sideBySide(
         threeDS: Boolean,
         requested: String,
+        clipped: Boolean = false,
     ): Boolean {
         if (requested == "Stacked") return false
         if (requested == "Side-by-side" && !landscape) return !virtual || controlsFit
-        if (!landscape) return false
-        if (!virtual) return true
-        if (!controlsFit || width <= 0 || height <= 0) return false
+        if (!clipped || requested != "Auto") {
+            if (!landscape) return false
+            if (!virtual) return true
+            if (!controlsFit) return false
+        }
+        if (!measured) return false
         // Both panels have equal native heights. Citra's top panel is wider.
         val top = if (threeDS) 400f else 256f
         val bottom = if (threeDS) 320f else 256f
@@ -77,14 +81,14 @@ internal object DualScreen {
         val option = options.firstOrNull { supports(it.key) } ?: return null
         val engine = DisplayEngineOptions.namespace(system, config)
         val choice = selection(snapshot, system, engine, option.key)
-        val requested =
-            if (choice == "Auto" && com.swordfish.lemuroid.app.shared.input.AdaptiveControllers.clipped) {
-                "Side-by-side"
-            } else {
-                choice
-            }
+        val requested = choice
         val explicit = option.values.firstOrNull { hybrid(it) && it == requested }
-        val side = glass.sideBySide(option.key == "citra_layout_option", requested)
+        val side =
+            glass.sideBySide(
+                option.key == "citra_layout_option",
+                requested,
+                clipped = com.swordfish.lemuroid.app.shared.input.AdaptiveControllers.clipped,
+            )
         val target = if (side) "Side-by-side" else "Stacked"
         val value = explicit ?: option.values.firstOrNull { label(it) == target } ?: return null
         return CoreVariable(option.key, value)

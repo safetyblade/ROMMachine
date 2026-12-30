@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -43,8 +44,9 @@ internal fun CartdeckMaximisedFrame(
     lighting: CartdeckLighting = CartdeckLighting(),
     highContrast: Boolean = false,
     surroundArt: String? = null,
+    mountedShell: (@Composable (Rect?, Rect?) -> Unit)? = null,
 ) {
-    val trim = if (showBorder) 6.dp else 0.dp
+    val trim = if (showBorder || mountedShell != null) 6.dp else 0.dp
     var root by remember { mutableStateOf<Rect?>(null) }
     var video by remember { mutableStateOf<Rect?>(null) }
     BoxWithConstraints(
@@ -88,11 +90,13 @@ internal fun CartdeckMaximisedFrame(
                 )
             }
         }
-        if (showBorder) SmartVisualSurround(surroundArt, video, root)
+        mountedShell?.invoke(video, root)
+        if (showBorder || mountedShell != null) SmartVisualSurround(surroundArt, video, root)
         if (fit.width > 0f && fit.height > 0f) {
             Box(
                 Modifier
-                    .align(Alignment.Center)
+                    .align(if (mountedShell != null) Alignment.TopCenter else Alignment.Center)
+                    .then(if (mountedShell != null) Modifier.offset(y = trim) else Modifier)
                     .size(fit.width.dp, fit.height.dp)
                     .onGloballyPositioned { coordinates ->
                         val bounds = coordinates.boundsInRoot()

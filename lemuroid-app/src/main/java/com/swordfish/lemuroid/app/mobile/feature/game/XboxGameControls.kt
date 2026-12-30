@@ -139,7 +139,8 @@ internal fun XboxGameControls(
             }
         val border = display.effective.touchBorder(landscape, !physicalControllerConnected && !isTv)
         if (AdaptiveControllers.maximised || landscape && (physicalControllerConnected || isTv)) {
-            ReportCartlinkFrame(null, emptyList())
+            val shell = AdaptiveControllers.clipped && border == DisplaySettingsStore.Border.STANDARD
+            if (!shell) ReportCartlinkFrame(null, emptyList())
             val rearSpace = if (pivotSystem == SystemID.PLAYSTATION_VITA) 56.dp else 0.dp
             Box(Modifier.fillMaxSize().padding(bottom = rearSpace)) {
                 CartdeckMaximisedFrame(
@@ -151,6 +152,21 @@ internal fun XboxGameControls(
                     lighting = resolved.lighting,
                     highContrast = appearance.highContrast,
                     surroundArt = display.effective.surroundArt,
+                    mountedShell =
+                        if (shell) {
+                            { video, root ->
+                                ReportCartlinkFrame(video, emptyList())
+                                CartdeckConsoleShell(
+                                    tokens = tokens, videoBounds = video, rootBounds = root,
+                                    isLandscape = false, patternId = resolved.patternId,
+                                    stampId = resolved.stampId, finishId = resolved.finishId,
+                                    decal = resolved.decal, lighting = resolved.lighting,
+                                    highContrast = appearance.highContrast,
+                                )
+                            }
+                        } else {
+                            null
+                        },
                 )
             }
             return@BoxWithConstraints

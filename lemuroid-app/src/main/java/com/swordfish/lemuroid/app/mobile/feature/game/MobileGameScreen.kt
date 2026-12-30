@@ -946,6 +946,12 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
                     isLandscape = isLandscape,
                     patternId = resolved.patternId,
                     stampId = resolved.stampId,
+                    finishId =
+                        if (AdaptiveControllers.clipped) {
+                            resolved.finishId
+                        } else {
+                            com.swordfish.lemuroid.app.mobile.feature.shelf.CartdeckSurfaceDesign.FINISH_NONE
+                        },
                     decal = resolved.decal,
                     lighting = resolved.lighting,
                     highContrast = appearance.highContrast,
@@ -1265,7 +1271,9 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
                                         right = (fullPos.width / scale - activePanel.right).coerceAtLeast(0f).dp,
                                         bottom = (fullPos.height / scale - activePanel.bottom).coerceAtLeast(0f).dp,
                                     )
-                                } else if (AdaptiveControllers.clipped && hardwareBorder && !dual) {
+                                } else if (AdaptiveControllers.clipped && hardwareBorder && dual) {
+                                    Modifier.padding(6.dp)
+                                } else if (AdaptiveControllers.clipped && hardwareBorder) {
                                     val aperture =
                                         when (portraitApertureRatio) {
                                             "30:17" -> 30f / 17f

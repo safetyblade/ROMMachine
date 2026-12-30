@@ -36,7 +36,7 @@ class AdaptiveProfilesTest {
         val anko = pad("Xbox Wireless Controller", "telescopic")
         assertEquals(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE, anko.orientation.requested(-1))
         assertEquals(100, anko.visible)
-        assertEquals(70, pad("Pro Controller", "pocket-1").visible)
+        assertEquals(66, pad("Pro Controller", "pocket-1").visible)
         assertFalse(pad("Pro Controller", "pocket-1", collision = true).adapted)
         assertTrue(pad("Pro Controller", "pocket-1", id = 75).adapted)
         assertEquals(7, PhysicalProfiles.catalogue.map { it.structure }.distinct().size)
@@ -69,7 +69,7 @@ class AdaptiveProfilesTest {
         val clip = pad("Gamesir Pocket 1")
         for ((width, height) in listOf(720 to 1280, 1080 to 2340, 1440 to 3200)) {
             val safe = clip.boundary(height)
-            assertEquals(height * 70 / 100, safe)
+            assertEquals(height * 66 / 100, safe)
             for (aspect in listOf(4f / 3, 16f / 9, 3f)) {
                 val fit = requireNotNull(NativeViewportPolicy.fit(width.toFloat(), safe.toFloat(), aspect))
                 assertTrue(fit.left >= 0 && fit.top >= 0 && fit.right <= width && fit.bottom <= safe)
@@ -122,10 +122,21 @@ class AdaptiveProfilesTest {
         assertEquals(listOf(19 to true, 19 to false, 22 to true, 22 to false), edges)
     }
 
+    @Test fun clipLayoutMaximisesBothScreensAndHonoursExplicitChoices() {
+        for (three in listOf(true, false)) {
+            val glass = DualGlass(false, false, 1080f, 1500f, true)
+            assertFalse(glass.sideBySide(three, "Auto", clipped = true))
+            assertTrue(glass.sideBySide(three, "Side-by-side", clipped = true))
+            val short = glass.copy(height = 390f)
+            assertTrue(short.sideBySide(three, "Auto", clipped = true))
+            assertFalse(short.sideBySide(three, "Stacked", clipped = true))
+        }
+    }
+
     @Test fun physicalFitAndHeldOutput() {
         val clip = pad("Gamesir Pocket 1")
-        assertTrue(clip.boundary(2340, 385f) in 1630..1650)
-        assertEquals(400 * 46 / 25.4f, (2340 - clip.boundary(2340, 400f)).toFloat(), 1f)
+        assertTrue(clip.boundary(2340, 385f) in 1540..1560)
+        assertEquals(400 * 52 / 25.4f, (2340 - clip.boundary(2340, 400f)).toFloat(), 1f)
         assertEquals(clip.boundary(2340, 400f) + 200, clip.boundary(2540, 400f))
         assertEquals(1170, clip.copy(assignment = PhysicalAssignment(visiblePercent = 50)).boundary(2340, 400f))
         assertEquals(1f to -1f, heldDirection(0, listOf(0 to 22, 0 to 19, 1 to 21)))

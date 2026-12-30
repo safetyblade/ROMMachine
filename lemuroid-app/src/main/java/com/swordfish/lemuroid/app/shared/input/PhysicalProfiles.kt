@@ -112,9 +112,9 @@ internal object PhysicalProfiles {
             }
         } +
             PhysicalProfile(
-                "pocket-1", "GameSir Pocket Taco", Structure.CLIP, RotationPolicy.PORTRAIT, 70,
+                "pocket-1", "GameSir Pocket Taco", Structure.CLIP, RotationPolicy.PORTRAIT, 66,
                 aliases = setOf("Gamesir -Pocket 1", "Gamesir Pocket 1"),
-                normalizePad = true, gripMm = 46f,
+                normalizePad = true, gripMm = 52f,
                 shortcut = setOf(KeyEvent.KEYCODE_BUTTON_START, KeyEvent.KEYCODE_BUTTON_SELECT),
             )
 
