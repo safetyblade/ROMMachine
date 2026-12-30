@@ -115,7 +115,13 @@ class CompactMenuScreensTest {
                 assertEquals(retro.top, native.top.toFloat(), .01f)
                 assertEquals(retro.bottom, native.bottom.toFloat(), .01f)
             }
-            capture("mounted-$label")
+            capture("mounted-$label") { image ->
+                val centre = image.getPixel(180, 90)
+                for (x in listOf(6, 12, 347, 353)) {
+                    assertEquals(centre, image.getPixel(x, 12))
+                    assertEquals(centre, image.getPixel(x, 8 + native.height() - 1))
+                }
+            }
         }
     }
 
@@ -432,7 +438,10 @@ class CompactMenuScreensTest {
         }
     }
 
-    private fun capture(name: String) {
+    private fun capture(
+        name: String,
+        inspect: (Bitmap) -> Unit = {},
+    ) {
         val rect = compose.onNodeWithTag("fixture").getUnclippedBoundsInRoot()
         compose.runOnIdle {
             val bitmap =
@@ -447,6 +456,7 @@ class CompactMenuScreensTest {
             val output = File("build/reports/gc01-menu-screens", "$name.png")
             output.parentFile!!.mkdirs()
             output.outputStream().use { assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+            inspect(bitmap)
             bitmap.recycle()
         }
     }

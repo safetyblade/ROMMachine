@@ -16,16 +16,19 @@ import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
@@ -66,7 +69,20 @@ internal fun CartdeckConsoleShell(
     val hole = CartdeckHardwareGeometry.inRoot(videoBounds, rootBounds)
     val controls = controlBounds.mapNotNull { CartdeckHardwareGeometry.inRoot(it, rootBounds) }
 
-    BoxWithConstraints(Modifier.fillMaxSize()) {
+    // The wide portrait opening can cross the chassis chamfers. Even-odd fill alone
+    // paints the parts of the opening outside the chassis back in. Protect the whole
+    // video rectangle from the shell, including its separate badges and finish layers.
+    val surround =
+        if (isLandscape || hole == null || minimal) {
+            Modifier
+        } else {
+            Modifier.drawWithContent {
+                clipRect(hole.left, hole.top, hole.right, hole.bottom, ClipOp.Difference) {
+                    this@drawWithContent.drawContent()
+                }
+            }
+        }
+    BoxWithConstraints(Modifier.fillMaxSize().then(surround)) {
         val density = LocalDensity.current
         if (minimal) {
             Canvas(Modifier.fillMaxSize()) {
