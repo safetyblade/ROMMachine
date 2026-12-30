@@ -194,8 +194,8 @@ internal fun PhysicalControllerMappingPanel(
             }
         }
         if (pressAssignment.waiting) {
-            Text("Press and release a button, stick direction or trigger", style = MaterialTheme.typography.titleLarge)
-            Text("Listening to ${selected.name}. Menu and Guide remain reserved.")
+            Text("Press and release a physical button", style = MaterialTheme.typography.titleLarge)
+            Text("Or move a stick or trigger and release it. Menu and Guide remain reserved.")
             if (!captureHatBindings) Text("Digital hat axes are test-only on this host.")
             GameMenuLink("Cancel capture", onClick = onCancel)
             return@Column
