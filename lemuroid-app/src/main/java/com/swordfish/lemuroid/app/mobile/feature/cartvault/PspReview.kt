@@ -79,6 +79,7 @@ internal fun PspReview(
             "ISO overlay · ${plan.overlayCount} files. Fixed-sector mods require a prebuilt ISO.",
         )
     }
+    if (plan.additions > 0) Text("Replaced ${plan.overlayCount - plan.additions} · Added ${plan.additions}")
     if (plan.assembledCount > 0) {
         Text("Assembled disc · ${plan.assembledCount} files verified. Only supplied files are included.")
         Text("For a partial mod, select the original ISO first. Fixed-sector mods need a prebuilt image.")

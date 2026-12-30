@@ -653,7 +653,9 @@ internal fun Cartpatch(
                                         }
                                     }) { Text("Review or remove installed DLC") }
                                 } else {
-                                    Text("Choose PSP patches, textures, saves or DLC together. ZIP and 7z supported.")
+                                    Text(
+                                        "Choose a mod ZIP, 7z or folder. PSP_GAME merges into a copy.",
+                                    )
                                 }
                                 TextButton(
                                     enabled = !busy,

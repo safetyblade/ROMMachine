@@ -266,6 +266,66 @@ class PspPackageTest {
         }
     }
 
+    @Test fun mixedCaseOverlayAddsPathsAndKeepsUnchangedSectorsAcrossUpdates() {
+        val disc = PspPackage(folder()) { _, _ -> }
+        disc.add("UMD_DATA.BIN", "ULUS-12345".byteInputStream())
+        disc.add("PSP_GAME/PARAM.SFO", sfo("DISC_ID" to "ULUS12345", "DISC_VERSION" to "1.01").inputStream())
+        disc.add("PSP_GAME/SYSDIR/EBOOT.BIN", "executable".byteInputStream())
+        disc.add("PSP_GAME/ICON0.PNG", "before".byteInputStream())
+        disc.add("PSP_GAME/PIC1.PNG", "before".byteInputStream())
+        disc.add("PSP_GAME/USRDIR/MAPS/level.dat", "level".byteInputStream())
+        val source = disc.finish(null).image!!.file
+        val before = source.readBytes().toString(Charsets.ISO_8859_1)
+        val data =
+            archive {
+                item("Update/PSP_GAME/ICON0.png", "new-art".toByteArray())
+                item("Update/PSP_GAME/PIC1.png", "pic".toByteArray())
+                item("Update/PSP_GAME/xICON0.png", "extra-art".toByteArray())
+                item("Update/PSP_GAME/xPIC1.PNG", "extra-pic".toByteArray())
+                item("Update/PSP_GAME/USRDIR/maps/level.dat", ByteArray(5000) { 1 })
+                item("Update/PSP_GAME/USRDIR/maps/new/map.dat", "added".toByteArray())
+            }
+        val patch = PspPackage(folder()) { _, _ -> }
+        patch.add("package.zip", data.inputStream())
+        val plan = patch.finish(source)
+        val out = plan.image!!.file
+        val contents = out.readBytes().toString(Charsets.ISO_8859_1)
+        assertEquals(before, source.readBytes().toString(Charsets.ISO_8859_1))
+        for (text in listOf("ULUS-12345", "executable")) {
+            assertTrue(before.indexOf(text) > 0)
+            assertEquals(before.indexOf(text), contents.indexOf(text))
+        }
+        val live = folder()
+        plan.deploy(live, plan.disc) { _, _ -> }
+        assertTrue(File(live, "psp-disc").readText().contains("replacements=3 verifiedFiles=6 added=3"))
+        val more = PspPackage(folder()) { _, _ -> }
+        more.add("PSP_GAME/USRDIR/MAPS/new/map.dat", "update".byteInputStream())
+        val last = more.finish(out).image!!.file.readBytes().toString(Charsets.ISO_8859_1)
+        assertTrue("update" in last && "extra-art" in last)
+    }
+
+    @Test fun incompleteDiscAndLowSpaceStopBeforePublication() {
+        val incomplete = PspPackage(folder()) { _, _ -> }
+        incomplete.add("PSP_GAME/USRDIR/only.bin", "data".byteInputStream())
+        assertThrows(IllegalArgumentException::class.java) { incomplete.finish(null) }
+        val files = folder()
+        val empty =
+            object : File(files.path) {
+                override fun getUsableSpace() = 0L
+            }
+        val original = base()
+        val before = original.readBytes()
+        val data = temp.newFile().apply { writeText("mod") }
+        val part = PspPart("DISC/root/PSP_GAME/SYSDIR/EBOOT.BIN", data, "unused", data.length())
+        val error =
+            assertThrows(IllegalArgumentException::class.java) {
+                PspOverlay.apply(empty, original, listOf(part)) { _, _ -> }
+            }
+        assertTrue(error.message.orEmpty().contains("Free space"))
+        assertTrue(before.contentEquals(original.readBytes()))
+        assertTrue(!File(files, "psp-receipt").exists())
+    }
+
     @Test fun overlayRetainsRootAndOriginal() {
         val disc = PspPackage(folder()) { _, _ -> }
         disc.add("UMD_DATA.BIN", "ULUS-12345".byteInputStream())

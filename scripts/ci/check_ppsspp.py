@@ -175,3 +175,4 @@ assert directory.index('hFile.Write(pointer,size)') < directory.index('CdEvent::
 host = (root / 'libretro/libretro.cpp').read_text()
 assert host.index('__CtrlUpdateButtons(map[i].sceCtrl, 0)') < host.index('CdEvent::confirm')
 print('Verified utility entry, direct writes, capacity and controller submission hook placement')
+assert directory.index('static bool CdSavedata') < directory.index('CdSavedata(dirname)')

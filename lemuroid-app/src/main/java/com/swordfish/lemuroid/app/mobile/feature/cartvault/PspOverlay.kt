@@ -6,11 +6,13 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.security.MessageDigest
 
-/** Preserve the original ISO filesystem and every unchanged LBA. Never repack an overlay. */
+/** Keep unchanged LBAs. Extend the directory tree only for packages adding files. */
 internal object PspOverlay {
     private const val SECTOR = 2048
 
-    private data class Entry(val record: Long, val start: Long, val bytes: Long)
+    internal data class Entry(val record: Long, val start: Long, val bytes: Long, val path: String)
+
+    internal data class Layout(val source: File, val files: Map<String, Entry>, val directories: Map<String, String>)
 
     private fun word(
         b: ByteBuffer,
@@ -24,6 +26,7 @@ internal object PspOverlay {
     private fun index(
         f: RandomAccessFile,
         tick: (String, Long) -> Unit,
+        directories: MutableMap<String, String> = mutableMapOf(),
     ): Map<String, Entry> {
         val files = linkedMapOf<String, Entry>()
         val protected = mutableListOf<LongRange>()
@@ -94,11 +97,16 @@ internal object PspOverlay {
                 if (count != 1 || b.get(i + 33).toInt() !in 0..1) {
                     val name = String(b.array(), i + 33, count, Charsets.US_ASCII).removeSuffix(";1")
                     require(name.isNotBlank() && name.all { it.code in 32..126 && it !in "/\\;" })
-                    val path = (prefix + name).uppercase()
+                    require(name != "." && name != "..")
+                    val full = prefix + name
+                    val path = full.uppercase()
+                    require(path !in directories && path !in files) { "Duplicate PSP disc path." }
                     if (flags and 2 != 0) {
-                        walk("$path/", b, i, depth + 1)
+                        require(directories.size < 8192)
+                        directories[path] = full
+                        walk("$full/", b, i, depth + 1)
                     } else {
-                        val entry = Entry(pos + i, word(b, i + 2) * SECTOR, word(b, i + 10))
+                        val entry = Entry(pos + i, word(b, i + 2) * SECTOR, word(b, i + 10), full)
                         require(
                             entry.start + entry.bytes <= limit &&
                                 files.size < 100000 && files.put(path, entry) == null,
@@ -127,11 +135,22 @@ internal object PspOverlay {
     fun verifyExtracted(
         image: File,
         parts: List<PspPart>,
+        layout: Layout? = null,
         tick: (String, Long) -> Unit,
     ) {
         RandomAccessFile(image, "r").use { input ->
             val manifest = index(input, tick)
-            require(manifest.size == parts.size) { "Extracted PSP manifest mismatch." }
+            val updates = parts.map { it.path.removePrefix("DISC/root/").uppercase() }.toSet()
+            val retained = layout?.files.orEmpty() - updates
+            require(
+                manifest.keys == updates + retained.keys && updates.size == parts.size,
+            ) { "Extracted PSP manifest mismatch." }
+            for ((key, entry) in retained) {
+                val next = manifest.getValue(key)
+                require(next.start == entry.start && next.bytes == entry.bytes && next.path == entry.path) {
+                    "Original PSP extent changed."
+                }
+            }
             val buffer = ByteArray(131072)
             var total = 0L
             for (part in parts) {
@@ -165,9 +184,10 @@ internal object PspOverlay {
         tick: (String, Long) -> Unit,
     ): PspPart {
         val disc = PspDisc.read(base)
-        val original = RandomAccessFile(base, "r").use { index(it, tick) }
+        val directories = mutableMapOf<String, String>()
+        val original = RandomAccessFile(base, "r").use { index(it, tick, directories) }
         val changes = parts.associateBy { it.path.removePrefix("DISC/root/").uppercase() }
-        require(changes.size == parts.size && changes.keys.all { it in original }) {
+        require(changes.size == parts.size && changes.keys.any { it in original }) {
             "Replacement paths do not match the base ISO. Choose the matching game or a complete image."
         }
         changes["PSP_GAME/PARAM.SFO"]?.let { meta ->
@@ -188,6 +208,36 @@ internal object PspOverlay {
             },
         ) { "Shared disc extents cannot be replaced safely." }
 
+        val additions = changes.keys - original.keys
+        if (additions.isNotEmpty()) {
+            require(additions.all { it.startsWith("PSP_GAME/") && it !in directories || it == "UMD_DATA.BIN" }) {
+                "Conflicting PSP file and directory."
+            }
+            val names = directories.toMutableMap()
+            val mapped =
+                changes.map { (key, part) ->
+                    val path =
+                        original[key]?.path ?: run {
+                            val leaf = part.path.removePrefix("DISC/root/")
+                            var parent = ""
+                            val segments = leaf.split('/').dropLast(1)
+                            for (segment in segments) {
+                                val next = if (parent.isEmpty()) segment else "$parent/$segment"
+                                require(next.uppercase() !in original && next.uppercase() !in changes) {
+                                    "Conflicting PSP directory."
+                                }
+                                parent = names.getOrPut(next.uppercase()) { next }
+                            }
+                            if (parent.isEmpty()) leaf else "$parent/" + leaf.substringAfterLast('/')
+                        }
+                    part.copy(path = "DISC/root/$path")
+                }
+            val output = buildPspImage(root, mapped, Layout(base, original, directories), tick)
+            val after = PspDisc.read(output.file)
+            require(after.id == disc.id && after.version == disc.version) { "Disc ID or revision changed." }
+            return output.copy(additions = additions.size)
+        }
+
         fun padded(bytes: Long) = (bytes + SECTOR - 1) / SECTOR * SECTOR
         val growth =
             changes.entries.sumOf { (key, part) ->
@@ -196,6 +246,7 @@ internal object PspOverlay {
         require(base.length() + growth <= Int.MAX_VALUE.toLong()) { "Overlay exceeds supported PSP image size." }
         val output = File(root, "overlay.iso")
         require(root.usableSpace > base.length() + growth + 70 * MB) { "Free space for an independent PSP image." }
+        require(output.createNewFile()) { "PSP staging destination already exists. Retry the installation." }
         val hash = base.inputStream().use { it.digestTo(output) { n -> tick("Copying original ISO", n) } }
         require(output.inputStream().use { it.digestTo(null) { n -> tick("Checking original copy", n) } } == hash)
         RandomAccessFile(output, "rw").use { out ->

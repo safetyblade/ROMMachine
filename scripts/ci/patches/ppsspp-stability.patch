@@ -495,10 +495,22 @@ index b3ba0eb..c48f1ff 100644
  	INFO_LOG(Log::IO, "Done calculating free disk space (%0.3f s): %llu", time_now_d() - start, (unsigned long long)space);
  
 diff --git a/Core/FileSystems/DirectoryFileSystem.cpp b/Core/FileSystems/DirectoryFileSystem.cpp
-index 3534e30..c02f25a 100644
+index 3534e30..7dea82e 100644
 --- a/Core/FileSystems/DirectoryFileSystem.cpp
 +++ b/Core/FileSystems/DirectoryFileSystem.cpp
-@@ -531,7 +531,9 @@ bool DirectoryFileSystem::MkDir(const std::string &dirname) {
+@@ -516,6 +516,11 @@ void DirectoryFileSystem::CloseAll() {
+ 	entries.clear();
+ }
+ 
++#include "Core/CartdeckSaveTrace.h"
++static bool CdSavedata(const std::string &path) {
++	return startsWithNoCase(path, "/PSP/SAVEDATA/") || startsWithNoCase(path, "PSP/SAVEDATA/");
++}
++
+ bool DirectoryFileSystem::MkDir(const std::string &dirname) {
+ 	bool result;
+ 	if (flags & FileSystemFlags::CASE_SENSITIVE) {
+@@ -531,7 +536,9 @@ bool DirectoryFileSystem::MkDir(const std::string &dirname) {
  		result = File::CreateFullPath(GetLocalPath(dirname));
  	}
  	MemoryStick_NotifyWrite();
@@ -509,18 +521,6 @@ index 3534e30..c02f25a 100644
  }
  
  bool DirectoryFileSystem::RmDir(const std::string &dirname) {
-@@ -625,6 +627,11 @@ bool DirectoryFileSystem::RemoveFile(const std::string &filename) {
- 	return ReplayApplyDisk(ReplayAction::FILE_REMOVE, retValue, CoreTiming::GetGlobalTimeUs()) != 0;
- }
- 
-+#include "Core/CartdeckSaveTrace.h"
-+static bool CdSavedata(const std::string &path) {
-+	return startsWithNoCase(path, "/PSP/SAVEDATA/") || startsWithNoCase(path, "PSP/SAVEDATA/");
-+}
-+
- int DirectoryFileSystem::OpenFile(std::string filename, FileAccess access, const char *devicename) {
- 	OpenFileEntry entry;
- 	entry.hFile.fileSystemFlags_ = flags;
 @@ -635,6 +642,8 @@ int DirectoryFileSystem::OpenFile(std::string filename, FileAccess access, const
  	}
  

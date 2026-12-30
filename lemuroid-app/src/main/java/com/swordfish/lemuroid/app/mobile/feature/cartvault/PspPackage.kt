@@ -22,6 +22,7 @@ internal data class PspPart(
     val targetId: String? = null,
     val installedGroup: String? = null,
     val slot: String? = null,
+    val additions: Int = 0,
 ) {
     val group get() = installedGroup ?: variant?.let { "DLC/$it" } ?: path.split('/').take(2).joinToString("/")
 }
@@ -59,6 +60,7 @@ internal data class PspPlan(
     val replaceApproved: Boolean = false,
     val instructions: Map<String, String> = emptyMap(),
 ) {
+    val additions get() = image?.additions ?: 0
     val groups by lazy { parts.groupBy { it.group } }
     val excluded by lazy {
         groups.filter { (group, files) ->
@@ -214,7 +216,9 @@ internal data class PspPlan(
                     else -> "resources"
                 }
             val checked = overlayCount + assembledCount
-            info.writeText("disc=$code revision=$version mode=$mode replacements=$overlayCount verifiedFiles=$checked")
+            val counts = "replacements=${overlayCount - additions} verifiedFiles=$checked"
+            val added = if (additions > 0)" added=$additions" else ""
+            info.writeText("disc=$code revision=$version mode=$mode $counts$added")
         }
         File(work, "psp-receipt").writeText(receipt.joinToString("\n") + "\n")
     }
@@ -510,7 +514,7 @@ internal class PspPackage(private val root: File, private val tick: (String, Lon
                 if (original != null) {
                     PspOverlay.apply(root, original, extracted, tick)
                 } else {
-                    buildPspImage(root, extracted, tick)
+                    buildPspImage(root, extracted, tick = tick)
                 }
         }
         val source = requireNotNull(image?.file ?: base) { "Select the compatible PSP game first." }

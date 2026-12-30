@@ -9,10 +9,14 @@ import java.nio.ByteOrder
 internal fun buildPspImage(
     root: File,
     entries: List<PspPart>,
+    layout: PspOverlay.Layout? = null,
     tick: (String, Long) -> Unit,
 ): PspPart {
     val files = entries.associateBy { it.path.removePrefix("DISC/root/") }
-    require("PSP_GAME/SYSDIR/EBOOT.BIN" in files && "PSP_GAME/PARAM.SFO" in files) {
+    val prior = layout?.files.orEmpty()
+    val all = prior.values.map { it.path }.toSet() + files.keys
+    require(all.size <= 100000)
+    require(layout != null || ("PSP_GAME/SYSDIR/EBOOT.BIN" in files && "PSP_GAME/PARAM.SFO" in files)) {
         "Select the complete extracted PSP_GAME directory."
     }
     require(
@@ -25,7 +29,9 @@ internal fun buildPspImage(
     val children = linkedMapOf("" to mutableListOf<String>())
 
     fun parent(path: String) = path.substringBeforeLast('/', "")
-    for (file in files.keys.sorted()) {
+    val directoryPaths = layout?.directories?.values.orEmpty().toSet()
+    require(directoryPaths.intersect(all).isEmpty())
+    for (file in (all + directoryPaths).sorted()) {
         var at = ""
         for (name in file.split('/')) {
             require(
@@ -33,19 +39,23 @@ internal fun buildPspImage(
             ) { "Unsupported extracted disc filename" }
             val next = if (at.isEmpty()) name else "$at/$name"
             if (next !in children) children.getValue(at).add(next)
-            if (next != file) children.getOrPut(next) { mutableListOf() }
+            if (next != file || next in directoryPaths) {
+                require(next !in all) { "File blocks a PSP directory." }
+                children.getOrPut(next) { mutableListOf() }
+            }
             at = next
         }
     }
     val dirs = children.keys.sortedBy { it.count { c -> c == '/' } + if (it == "") 0 else 1 }
     require(dirs.size <= 8192)
     val numbers = dirs.mapIndexed { i, d -> d to i + 1 }.toMap()
-    val sizes = files.mapValues { it.value.bytes.toInt() }.toMutableMap()
+    val sizes = prior.values.associate { it.path to it.bytes.toInt() }.toMutableMap()
+    sizes.putAll(files.mapValues { it.value.bytes.toInt() })
     val sectors = mutableMapOf<String, Int>()
 
     fun name(d: String) = if (d == "") byteArrayOf(0) else d.substringAfterLast('/').toByteArray()
 
-    fun blocks(n: Int) = (n + 2047) / 2048
+    fun blocks(n: Int) = ((n.toLong() + 2047) / 2048).toInt()
 
     fun record(
         b: ByteBuffer,
@@ -65,7 +75,9 @@ internal fun buildPspImage(
         b.position(pos + len)
     }
     val tableSize = dirs.sumOf { (9 + name(it).size) and -2 }
-    var sector = 18 + 2 * blocks(tableSize)
+    require(layout == null || layout.source.length() <= Int.MAX_VALUE) { "Base image too large." }
+    val tableStart = layout?.let { (it.source.length() / 2048).toInt() } ?: 18
+    var sector = tableStart + 2 * blocks(tableSize)
     for (d in dirs) {
         var used = 68
         for (c in children.getValue(d)) {
@@ -78,32 +90,59 @@ internal fun buildPspImage(
         sizes[d] = blocks(used) * 2048
         sector += blocks(used)
     }
-    for (f in files.keys) {
-        sectors[f] = sector
-        sector += blocks(sizes.getValue(f))
+    for (f in all) {
+        val old = prior[f.uppercase()]
+        val length = blocks(sizes.getValue(f))
+        if (old != null && length <= blocks(old.bytes.toInt())) {
+            sectors[f] = (old.start / 2048).toInt()
+        } else {
+            sectors[f] = sector
+            sector += length
+        }
     }
+    require(sector * 2048L <= Int.MAX_VALUE) { "Disc layout would exceed the supported PSP image size." }
     require(root.usableSpace > sector * 2048L + 70 * MB) { "Free space to assemble the PSP image." }
     val image = File(root, "extracted.iso")
+    require(image.createNewFile()) { "PSP staging destination already exists. Retry the installation." }
+    if (layout != null) {
+        val sourceHash =
+            layout.source.inputStream().use {
+                it.digestTo(
+                    image,
+                ) { n -> tick("Copying original ISO", n) }
+            }
+        require(
+            image.inputStream().use { it.digestTo(null) { n -> tick("Checking original copy", n) } } == sourceHash,
+        )
+    }
     RandomAccessFile(image, "rw").use { out ->
         out.setLength(sector * 2048L)
         out.seek(32768)
         val p = ByteBuffer.allocate(2048)
-        p.put(1).put("CD001".toByteArray()).put(1)
-        p.position(8)
-        p.put("PSP GAME".padEnd(32).toByteArray()).put("PSP".padEnd(32).toByteArray())
+        if (layout != null) {
+            out.readFully(p.array())
+            out.seek(32768)
+        } else {
+            p.put(1).put("CD001".toByteArray()).put(1)
+            p.position(8)
+            p.put("PSP GAME".padEnd(32).toByteArray()).put("PSP".padEnd(32).toByteArray())
+        }
         p.position(80)
         p.order(ByteOrder.LITTLE_ENDIAN).putInt(sector).order(ByteOrder.BIG_ENDIAN).putInt(sector)
-        p.position(120)
-        p.putInt(0x01000001).putInt(0x01000001).putInt(0x00080800)
+        if (layout == null) {
+            p.position(120)
+            p.putInt(0x01000001).putInt(0x01000001).putInt(0x00080800)
+        }
+        p.position(132)
         p.order(ByteOrder.LITTLE_ENDIAN).putInt(tableSize).order(ByteOrder.BIG_ENDIAN).putInt(tableSize)
         p.order(
             ByteOrder.LITTLE_ENDIAN,
-        ).putInt(18).putInt(0).order(ByteOrder.BIG_ENDIAN).putInt(18 + blocks(tableSize)).putInt(0)
+        ).putInt(tableStart).putInt(0).order(ByteOrder.BIG_ENDIAN).putInt(tableStart + blocks(tableSize)).putInt(0)
         record(p, "", byteArrayOf(0))
         p.put(881, 1)
         out.write(p.array())
-        out.write(byteArrayOf(-1, 67, 68, 48, 48, 49, 1))
-        out.seek(18 * 2048L)
+        if (layout == null) out.write(byteArrayOf(-1, 67, 68, 48, 48, 49, 1))
+        out.seek(tableStart * 2048L)
         for (order in listOf(ByteOrder.LITTLE_ENDIAN, ByteOrder.BIG_ENDIAN)) {
             val t = ByteBuffer.allocate(blocks(tableSize) * 2048).order(order)
             for (d in dirs) {
@@ -122,20 +161,24 @@ internal fun buildPspImage(
             for (c in children.getValue(d)) record(b, c, name(c))
             out.write(b.array())
         }
+        val buffer = ByteArray(131072)
         for ((path, part) in files) {
             out.seek(sectors.getValue(path) * 2048L)
-            val buffer = ByteArray(131072)
+            var left = part.bytes
             part.file.inputStream().use { input ->
                 while (true) {
                     val n = input.read(buffer)
                     if (n < 0)break
+                    require(n <= left) { "Changed PSP file size." }
+                    left -= n
                     out.write(buffer, 0, n)
                     tick("Assembling PSP image", out.filePointer)
                 }
             }
+            require(left == 0L) { "Incomplete PSP file." }
         }
     }
-    PspOverlay.verifyExtracted(image, entries, tick)
+    PspOverlay.verifyExtracted(image, entries, layout, tick)
     val hash = image.inputStream().use { it.digestTo(null) { n -> tick("Verifying PSP image", n) } }
     return PspPart(image.name, image, hash, image.length())
 }
