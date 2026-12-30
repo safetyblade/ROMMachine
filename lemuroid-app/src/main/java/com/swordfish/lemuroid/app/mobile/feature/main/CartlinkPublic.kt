@@ -24,7 +24,7 @@ internal object PublicTools {
             "split" to setOf("points"), "lap" to emptySet(), "sector" to setOf("points"),
             "counter" to range, "health" to range, "resource" to range,
             "score" to range + "players", "turn" to setOf("players"),
-            "status" to setOf("turns", "targetName"), "notes" to emptySet(),
+            "status" to setOf("turns", "targetName"), "notes" to setOf("starter"),
             "dice" to setOf("sides", "count", "modifier"), "checklist" to setOf("points"),
             "calculator" to setOf("operation", "unit"),
         )
@@ -75,6 +75,7 @@ internal object PublicTools {
                 if (x.has("revision")) integer(x.get("revision"), 1, 9999)
                 if (x.has("reset")) require(x.get("reset") in setOf("initial", "confirm"))
                 if (x.has("collapsed")) require(x.get("collapsed") is Boolean)
+                if (x.has("starter")) plain(x.get("starter"), 240)
                 if (x.has("unit")) plain(x.get("unit"), 16)
                 if ("initial" in allowed) {
                     val min = integer(x.get("min"), -1000000, 1000000)
@@ -144,7 +145,10 @@ internal object PublicTools {
         panel: CartlinkCard.Panel,
         x: JSONObject,
     ): String {
-        val keys = x.keys().asSequence().filter { it != "collapsed" && it != "label" && it !in hints }.sorted()
+        val keys =
+            x.keys().asSequence()
+                .filter { it != "collapsed" && it != "label" && it != "starter" && it !in hints }
+                .sorted()
         val stable = keys.joinToString { it + ":" + JSONObject.quote(x.get(it).toString()) }
         return "public." + CartlinkCardState.key(provider, panel, stable) + "."
     }
@@ -350,9 +354,10 @@ internal fun PublicInstrument(
                 ) { s["value"] = (v + 1).coerceAtMost(1000000).toString() }
             }
         }
-        "notes" ->
+        "notes" -> {
+            val note = s["text"].let { if (s.prefs.contains(s.prefix + "text")) it else x.optString("starter") }
             if (mini) {
-                val lines = s["text"].lines().filter { it.isNotBlank() }
+                val lines = note.lines().filter { it.isNotBlank() }
                 val index = s["note"].toIntOrNull()?.takeIf { it in lines.indices } ?: 0
                 if (glance) {
                     Text("${lines.size} notes")
@@ -361,8 +366,9 @@ internal fun PublicInstrument(
                     MiniNav(index, lines.size, "note") { s["note"] = it.toString() }
                 }
             } else {
-                OutlinedTextField(s["text"], { s["text"] = it.take(600) }, label = { Text("Personal notes") })
+                OutlinedTextField(note, { s["text"] = it.take(600) }, label = { Text("Personal notes") })
             }
+        }
         "dice" -> {
             if (mini) Text("${x.getInt("count")}d${x.getInt("sides")} + ${x.getInt("modifier")}")
             if (!glance) {

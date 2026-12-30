@@ -22,11 +22,13 @@ export function validateTool(x){
  if(!x||!instrumentNames.includes(x.type)||typeof x.id!=="string"||!/^[a-z0-9][a-z0-9-]{0,63}$/.test(x.id))fail()
  const fields=instrumentFields[x.type]
  const allowed=["id","type","label","revision","scope","reset","collapsed","shortLabel","icon","compact","group","presentation",...Object.keys(fields)]
+ if(x.type==="notes")allowed.push("starter")
  if("initial" in fields)allowed.push("target","unit","down")
  if(Object.keys(x).some(k=>!allowed.includes(k)))fail()
  function number(v,min,max){if(!Number.isInteger(v)||v<min||v>max)fail()}
  function text(v,n){if(typeof v!=="string"||!v.trim()||v.length>n||/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/.test(v))fail()}
  text(x.label,40)
+ if("starter"in x)text(x.starter,240)
  if("shortLabel" in x)text(x.shortLabel,18)
  for(const [key,options] of Object.entries({icon:["time","health","score","goal"],group:["A","B","C"],compact:["read","actions"],presentation:["micro","mini","expanded"]})){
    if(key in x&&!options.includes(x[key]))fail()

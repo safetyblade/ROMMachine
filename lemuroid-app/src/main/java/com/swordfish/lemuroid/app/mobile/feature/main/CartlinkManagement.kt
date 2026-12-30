@@ -83,6 +83,7 @@ internal fun CartlinkManagement(
     var page by remember { mutableStateOf(LinkPage.HOME) }
     var filter by remember { mutableStateOf("") }
     var target by remember { mutableStateOf<String?>(null) }
+    var creatorTargets by remember { mutableStateOf(emptySet<String>()) }
     var creatorInput by remember { mutableStateOf<String?>(null) }
     var exporting by remember { mutableStateOf<String?>(null) }
     var generation by remember { mutableStateOf(0) }
@@ -151,7 +152,15 @@ internal fun CartlinkManagement(
             try {
                 val data = withContext(Dispatchers.IO) { CartlinkPackStore.export(context, pack.id) }
                 if (edit) {
-                    creatorInput = data
+                    creatorTargets = emptySet()
+                    val revision = pack.version.substringAfterLast('.').toLongOrNull()
+                    val next =
+                        if (revision != null && revision in 0..999999999L && pack.version.length < 32) {
+                            pack.version.dropLast(revision.toString().length) + (revision + 1)
+                        } else {
+                            pack.version.take(18) + "." + System.currentTimeMillis()
+                        }
+                    creatorInput = org.json.JSONObject(data).put("version", next).toString()
                     page = LinkPage.CREATOR
                 } else {
                     export(data, pack.id)
@@ -305,7 +314,10 @@ internal fun CartlinkManagement(
         id: String? = null,
     ) {
         message = ""
-        if (next != LinkPage.CREATOR) creatorInput = null
+        if (next != LinkPage.CREATOR) {
+            creatorInput = null
+            creatorTargets = emptySet()
+        }
         target = id
         reviewedPack = null
         reviewedManifest = null
@@ -320,11 +332,12 @@ internal fun CartlinkManagement(
         scope.launch { libraryScroll.scrollTo(0) }
     }
     if (page == LinkPage.CREATOR && manager) {
-        CompanionCreator(modifier, games, creatorInput, {
+        CompanionCreator(modifier, games, creatorInput, creatorTargets, {
             creatorInput = null
             navigate(LinkPage.HOME)
-        }, { raw, pack ->
+        }, { raw, pack, ids ->
             navigate(LinkPage.DATA)
+            creatorTargets = ids
             creatorInput = raw
             reviewedPack = raw to pack
         }, { raw, pack -> export(raw, pack.id) })
@@ -357,7 +370,10 @@ internal fun CartlinkManagement(
                     enabled = !pending,
                     onClick = { returnFromReview() },
                 ) { Text(if (creatorInput != null && page == LinkPage.DATA) "‹ Creator" else "‹ My companions") }
-                if (page != LinkPage.DIRECTORY) Text(page.title, style = MaterialTheme.typography.headlineSmall)
+                if (page != LinkPage.DIRECTORY) {
+                    val title = if (creatorInput != null && page == LinkPage.DATA) "Review permissions" else page.title
+                    Text(title, style = MaterialTheme.typography.headlineSmall)
+                }
             }
             if (pending) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth())
             if (message.isNotEmpty())Text(message, color = MaterialTheme.colorScheme.primary)
@@ -674,23 +690,46 @@ internal fun CartlinkManagement(
                     }
                 }
                 if (page == LinkPage.DATA) {
-                    Text("Import a CARTLINK JSON pack. Data only; no external code or ROM access.")
-                    OutlinedButton(
-                        enabled = !pending,
-                        onClick = { importPack.launch("application/json") },
-                    ) { Text("Import plugin pack") }
+                    if (creatorInput == null) {
+                        Text("Import a CARTLINK JSON pack. Data only; no external code or ROM access.")
+                        OutlinedButton(
+                            enabled = !pending,
+                            onClick = { importPack.launch("application/json") },
+                        ) { Text("Import plugin pack") }
+                    }
                     reviewedPack?.let { (raw, next) ->
                         val old = packs.find { it.id == next.id }
-                        var grants by remember(
-                            raw,
-                        ) { mutableStateOf(emptySet<String>()) }
-                        Text(next.name + " · " + next.id + " · " + next.version)
-                        Text(next.description + " · " + next.records.size + " records · " + next.license)
-                        Text(
-                            "Declared provider " + next.provider + " · " +
-                                next.revision + " · " + next.exported,
-                        )
-                        Text("Verify the source yourself. File imports are not authenticated.")
+                        val creating = creatorInput == raw
+                        val selectedGames =
+                            games.filter {
+                                creating && it.cartridgeId in creatorTargets && it.displayName() in next.games
+                            }
+                        var assign by remember(raw) { mutableStateOf(enabled && selectedGames.isNotEmpty()) }
+                        var grants by remember(raw) {
+                            mutableStateOf(
+                                if (creating) old?.approved.orEmpty().intersect(next.instruments) else emptySet(),
+                            )
+                        }
+                        if (creating) {
+                            Text(next.name, style = MaterialTheme.typography.titleLarge)
+                            Text(next.license)
+                            if (selectedGames.isNotEmpty()) {
+                                Text(selectedGames.joinToString { it.displayName() })
+                                Text("Assigning changes the active companion. Previous data stays intact.")
+                                if (!enabled)Text("In-game access is off. Enable it before assigning.")
+                                OutlinedButton(enabled = enabled && !pending, onClick = { assign = !assign }) {
+                                    Text(if (assign) "✓ Install and assign" else "Install only")
+                                }
+                            }
+                        } else {
+                            Text(next.name + " · " + next.id + " · " + next.version)
+                            Text(next.description + " · " + next.records.size + " records · " + next.license)
+                            Text(
+                                "Declared provider " + next.provider + " · " +
+                                    next.revision + " · " + next.exported,
+                            )
+                            Text("Verify the source yourself. File imports are not authenticated.")
+                        }
                         if (old != null) {
                             val ids = next.records.map { it.id }.toSet()
                             val removed = old.records.count { it.id !in ids }
@@ -698,8 +737,8 @@ internal fun CartlinkManagement(
                                 "Replace ${old.version} · $removed removed entries. Previous version kept.",
                             )
                         }
-                        InstrumentChoices(next.instruments, grants) { grants = it }
-                        Button(enabled = !pending, onClick = {
+                        InstrumentChoices(next.instruments, grants) { if (!pending) grants = it }
+                        Button(enabled = !pending && (!creating || grants.containsAll(next.instruments)), onClick = {
                             pending = true
                             scope.launch {
                                 try {
@@ -709,8 +748,33 @@ internal fun CartlinkManagement(
                                             CartlinkPackStore.install(context, raw, grants, old?.version)
                                             CartlinkPackStore.list(context)
                                         }
+                                    val assigned =
+                                        if (assign) {
+                                            withContext(Dispatchers.IO) {
+                                                selectedGames.count { game ->
+                                                    runCatching {
+                                                        assignCreatedCompanion(
+                                                            context,
+                                                            game,
+                                                            next.id,
+                                                        )
+                                                    }.getOrDefault(false)
+                                                }
+                                            }
+                                        } else {
+                                            0
+                                        }
                                     reviewedPack = null
                                     installed(next.name)
+                                    if (assign) {
+                                        generation++
+                                        message =
+                                            if (assigned == selectedGames.size) {
+                                                "${next.name} installed and assigned to $assigned cartridge(s)."
+                                            } else {
+                                                "Check access · $assigned of ${selectedGames.size} assigned."
+                                            }
+                                    }
                                 } catch (
                                     e: Exception,
                                 ) {
@@ -722,10 +786,11 @@ internal fun CartlinkManagement(
                         }) { Text(if (old == null)"Approve and install pack" else "Approve replacement") }
                         if (creatorInput == raw) {
                             OutlinedButton(
+                                enabled = !pending,
                                 onClick = { page = LinkPage.CREATOR },
                             ) { Text("Continue editing") }
                         }
-                        OutlinedButton(onClick = {
+                        OutlinedButton(enabled = !pending, onClick = {
                             if (creatorInput == raw) page = LinkPage.CREATOR
                             reviewedPack = null
                             if (creatorInput != raw) creatorInput = null
@@ -815,6 +880,19 @@ internal fun CartlinkManagement(
             }
         }
     }
+}
+
+internal fun assignCreatedCompanion(
+    context: android.content.Context,
+    game: Game,
+    id: String,
+): Boolean {
+    if (!activeProfileMayUseCompanion(context) || !CartlinkPackStore.allowed(context))return false
+    val prefs = CartlinkPreferencesStore.load(context, game)
+    if (prefs.assignedCompanionId != id) {
+        CartlinkPreferencesStore.save(context, game, prefs.withAssignedCompanion(id))
+    }
+    return CartlinkPreferencesStore.load(context, game).assignedCompanionId == id
 }
 
 @Composable

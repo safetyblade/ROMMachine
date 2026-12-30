@@ -32,7 +32,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.swordfish.lemuroid.app.mobile.feature.help.HelpCentreActivity
 import com.swordfish.lemuroid.app.shared.input.AlertDialog
-import org.json.JSONTokener
+import org.json.JSONObject
 
 // Only the packaged SDK executes here. No plugin navigation, file access, network or JS interfaces.
 @SuppressLint("SetJavaScriptEnabled")
@@ -41,15 +41,16 @@ internal fun CompanionCreator(
     modifier: Modifier,
     games: List<com.swordfish.lemuroid.lib.library.db.entity.Game>,
     original: String?,
+    assignedTargets: Set<String>,
     close: () -> Unit,
-    review: (String, CartlinkDataPack) -> Unit,
+    review: (String, CartlinkDataPack, Set<String>) -> Unit,
     export: (String, CartlinkDataPack) -> Unit,
 ) {
     val context = LocalContext.current
     var loaded by remember { mutableStateOf(false) }
     var leaving by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
-    val stages = listOf("Games", "Tools", "Customise", "Preview")
+    val stages = listOf("Games", "Build dashboard", "Customise", "Preview and install")
     var step by remember { mutableStateOf(if (original == null) 0 else 2) }
     val theme = MaterialTheme.colorScheme
     val colours =
@@ -108,28 +109,37 @@ internal fun CompanionCreator(
         }
     }
 
-    fun deliver(action: (String, CartlinkDataPack) -> Unit) {
+    fun deliver(action: (String, CartlinkDataPack, Set<String>) -> Unit) {
         if (!CartlinkPackStore.allowed(context))return
         browser.evaluateJavascript(
-            "(()=>{try{return serializePack(releasePack(pack))}catch(e){renderValidation();return null}})()",
+            "(()=>{try{return {raw:serializePack(releasePack(pack)),ids:targets().map(g=>g.key)}}" +
+                "catch(e){renderValidation();return null}})()",
         ) { result ->
             val data =
                 runCatching {
-                    val raw = JSONTokener(result).nextValue() as String
-                    raw to CartlinkPackStore.parse(raw)
+                    val response = JSONObject(result)
+                    val raw = response.getString("raw")
+                    val ids = response.getJSONArray("ids")
+                    Triple(raw, CartlinkPackStore.parse(raw), List(ids.length()) { ids.getString(it) }.toSet())
                 }.getOrNull()
             if (data == null) {
                 step = stages.lastIndex
                 error = "Check the issues listed in Preview."
             } else {
                 error = ""
-                action(data.first, data.second)
+                action(data.first, data.second, data.third)
             }
         }
     }
     LaunchedEffect(loaded, games) {
         if (loaded) {
-            val titles = org.json.JSONArray(games.map { it.title }.distinct().sorted()).toString()
+            val titles =
+                org.json.JSONArray(
+                    games.sortedBy { it.displayName() }.map {
+                        JSONObject().put("title", it.displayName()).put("platform", it.systemId)
+                            .put("key", it.cartridgeId).put("chosen", it.cartridgeId in assignedTargets)
+                    },
+                ).toString()
             val encoded = Base64.encodeToString(titles.toByteArray(), Base64.NO_WRAP)
             browser.evaluateJavascript(
                 "shelfFromBase64('$encoded')",
@@ -205,7 +215,7 @@ internal fun CompanionCreator(
                     contentPadding = PaddingValues(2.dp),
                     enabled = loaded,
                     onClick = {
-                        deliver(export)
+                        deliver { raw, pack, _ -> export(raw, pack) }
                     },
                 ) { Text("Export") }
                 Button(
