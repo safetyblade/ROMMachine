@@ -1289,17 +1289,18 @@ class VitaGameplayActivity : Emulator(), AdaptiveGuest {
     // controller through the existing Vita virtual transport, independently of touch artwork.
     private fun translatedFrame(event: android.view.InputEvent): Boolean {
         val overlay = getmOverlay() ?: return false
-        val frame = shortcuts.translate(event,true) { key,down ->
-            overlay.setCartdeckVirtualPadActive(true)
-            overlay.sendMappedButton(key,down)
-        } ?: return false
+        val frame =
+            shortcuts.translate(event, true) { key, down ->
+                overlay.setCartdeckVirtualPadActive(true)
+                overlay.sendMappedButton(key, down)
+            } ?: return false
         translatedPadActive = true
         overlay.setCartdeckVirtualPadActive(true)
-        overlay.setAxis(0,(frame.lx * 32767).toInt().toShort())
-        overlay.setAxis(1,(frame.ly * 32767).toInt().toShort())
-        overlay.setAxis(2,(frame.rx * 32767).toInt().toShort())
-        overlay.setAxis(3,(frame.ry * 32767).toInt().toShort())
-        contacts.motion(frame.rx,frame.ry,frame.rt,frame.lt,::publishContact)
+        overlay.setAxis(0, (frame.lx * 32767).toInt().toShort())
+        overlay.setAxis(1, (frame.ly * 32767).toInt().toShort())
+        overlay.setAxis(2, (frame.rx * 32767).toInt().toShort())
+        overlay.setAxis(3, (frame.ry * 32767).toInt().toShort())
+        contacts.motion(frame.rx, frame.ry, frame.rt, frame.lt, ::publishContact)
         return true
     }
 
@@ -1723,9 +1724,10 @@ class VitaGameplayActivity : Emulator(), AdaptiveGuest {
         mappingJob?.cancel()
         mappingJob =
             lifecycleScope.launch {
-                val destination = com.swordfish.lemuroid.app.shared.input.MappingDestination.key(
-                    this@VitaGameplayActivity,"vita",cartridgeId,
-                )
+                val destination =
+                    com.swordfish.lemuroid.app.shared.input.MappingDestination.key(
+                        this@VitaGameplayActivity, "vita", cartridgeId,
+                    )
                 controllerManager.getInputBindingsObservable(destination).collect { updated ->
                     releaseGameplayInputs()
                     bindings = updated

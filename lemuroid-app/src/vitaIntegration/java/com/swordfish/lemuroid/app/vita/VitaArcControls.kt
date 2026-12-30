@@ -419,26 +419,29 @@ internal class VitaArcControls(
         } else if (!pressedVirtualKeys.remove(key)) {
             return
         }
-        overlay.sendMappedButton(nativeKey,down)
+        overlay.sendMappedButton(nativeKey, down)
     }
 }
 
-internal fun InputOverlay.sendMappedButton(key:Int,down:Boolean) {
-        val id =
-            when (key) {
-                KeyEvent.KEYCODE_BUTTON_A -> InputOverlay.ControlId.a
-                KeyEvent.KEYCODE_BUTTON_B -> InputOverlay.ControlId.b
-                KeyEvent.KEYCODE_BUTTON_X -> InputOverlay.ControlId.x
-                KeyEvent.KEYCODE_BUTTON_Y -> InputOverlay.ControlId.y
-                KeyEvent.KEYCODE_BUTTON_L1 -> InputOverlay.ControlId.l1
-                KeyEvent.KEYCODE_BUTTON_R1 -> InputOverlay.ControlId.r1
-                KeyEvent.KEYCODE_BUTTON_SELECT -> InputOverlay.ControlId.select
-                KeyEvent.KEYCODE_BUTTON_START -> InputOverlay.ControlId.start
-                KeyEvent.KEYCODE_DPAD_UP -> InputOverlay.ControlId.dup
-                KeyEvent.KEYCODE_DPAD_DOWN -> InputOverlay.ControlId.ddown
-                KeyEvent.KEYCODE_DPAD_LEFT -> InputOverlay.ControlId.dleft
-                KeyEvent.KEYCODE_DPAD_RIGHT -> InputOverlay.ControlId.dright
-                else -> return
-            }
-    setButton(id,down)
+internal fun InputOverlay.sendMappedButton(
+    key: Int,
+    down: Boolean,
+) {
+    val id =
+        when (key) {
+            KeyEvent.KEYCODE_BUTTON_A -> InputOverlay.ControlId.a
+            KeyEvent.KEYCODE_BUTTON_B -> InputOverlay.ControlId.b
+            KeyEvent.KEYCODE_BUTTON_X -> InputOverlay.ControlId.x
+            KeyEvent.KEYCODE_BUTTON_Y -> InputOverlay.ControlId.y
+            KeyEvent.KEYCODE_BUTTON_L1 -> InputOverlay.ControlId.l1
+            KeyEvent.KEYCODE_BUTTON_R1 -> InputOverlay.ControlId.r1
+            KeyEvent.KEYCODE_BUTTON_SELECT -> InputOverlay.ControlId.select
+            KeyEvent.KEYCODE_BUTTON_START -> InputOverlay.ControlId.start
+            KeyEvent.KEYCODE_DPAD_UP -> InputOverlay.ControlId.dup
+            KeyEvent.KEYCODE_DPAD_DOWN -> InputOverlay.ControlId.ddown
+            KeyEvent.KEYCODE_DPAD_LEFT -> InputOverlay.ControlId.dleft
+            KeyEvent.KEYCODE_DPAD_RIGHT -> InputOverlay.ControlId.dright
+            else -> return
+        }
+    setButton(id, down)
 }

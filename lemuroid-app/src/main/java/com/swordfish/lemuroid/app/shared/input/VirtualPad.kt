@@ -102,6 +102,17 @@ internal object PadActions {
         map: Map<Int, Int>,
     ): Int = map[source]?.takeUnless { it == 0 } ?: source
 
+    // A trigger-only edit must preserve left-stick movement on digital-only systems.
+    fun guestTarget(
+        source: Int,
+        bindings: Map<InputKey, RetroKey>,
+        merged: Boolean,
+    ): Int? {
+        val explicit = bindings[InputKey(source)]?.keyCode?.takeUnless { it == 0 }
+        if (explicit != null) return explicit
+        return if (merged && source in left) dpad[left.indexOf(source)] else null
+    }
+
     fun mapped(bindings: Map<InputKey, RetroKey>): Boolean =
         bindings.any { (source, target) ->
             source.keyCode < 0 || target.keyCode < 0 ||

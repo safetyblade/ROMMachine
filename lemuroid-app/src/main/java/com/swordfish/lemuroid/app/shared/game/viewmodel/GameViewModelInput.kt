@@ -24,6 +24,7 @@ import com.swordfish.lemuroid.app.shared.input.MappingDestination
 import com.swordfish.lemuroid.app.shared.input.MotionArcGamepadPreset
 import com.swordfish.lemuroid.app.shared.input.PadActions
 import com.swordfish.lemuroid.app.shared.input.PhysicalControllerInput
+import com.swordfish.lemuroid.app.shared.input.RetroKey
 import com.swordfish.lemuroid.app.shared.input.VirtualPad
 import com.swordfish.lemuroid.app.shared.input.directionTarget
 import com.swordfish.lemuroid.app.shared.input.handle
@@ -163,9 +164,10 @@ class GameViewModelInput(
         val previous = pad.current
         update(pad)
         val pressure = hasNativeTriggers && !digitalWiiTriggers(port)
+        val guest = guestProfile(port)
         val next =
             pad.resolve(pressure) { source ->
-                val key = bindings[InputKey(source)]?.keyCode?.takeUnless { it == KeyEvent.KEYCODE_UNKNOWN }
+                val key = PadActions.guestTarget(source, bindings, guest?.mergeDPADAndLeftStickEvents == true)
                 physicalKeyForCore(systemCoreConfig.coreID, source, key)
             }
         next.edges(previous) { code, down ->

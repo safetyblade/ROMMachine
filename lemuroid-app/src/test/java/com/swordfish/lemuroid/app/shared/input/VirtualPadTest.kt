@@ -14,6 +14,15 @@ class VirtualPadTest {
 
     private fun frame() = pad.resolve(false) { stick[it] ?: it }
 
+    @Test fun unrelatedTriggerEditPreservesDigitalConsoleStickMovement() {
+        val bindings = mapOf(InputKey(104) to RetroKey(96))
+        val up = PadActions.left.first()
+        assertEquals(19, PadActions.guestTarget(up, bindings, true))
+        assertEquals(null, PadActions.guestTarget(up, bindings, false))
+        val custom = bindings + (InputKey(up) to RetroKey(97))
+        assertEquals(97, PadActions.guestTarget(up, custom, true))
+    }
+
     @Test fun cardinalMovementNeverAlsoPressesDpad() {
         listOf(0f to -1f, 0f to 1f, -1f to 0f, 1f to 0f).forEachIndexed { index, expected ->
             pad.key(19 + index, true)
