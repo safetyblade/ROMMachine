@@ -108,15 +108,21 @@ internal class PatchSession(
         }
     }
 
-    fun stagePsp(
+    var inspectionDetail = ""
+        private set
+
+    suspend fun stagePsp(
         uri: Uri,
         items: Sequence<Pair<String, Uri>>,
         useCurrent: Boolean,
+        sizeHint: () -> Long? = { null },
+        decide: suspend () -> DiscMethod = { error("Select how to prepare the PSP disc.") },
         tick: (String, Long) -> Unit,
     ): Pair<PspPlan, PatchBase> {
+        inspectionDetail = ""
         val dir = fresh()
+        val contents = PspPackage(dir, tick)
         try {
-            val contents = PspPackage(dir, tick)
             val plan =
                 try {
                     for ((name, item) in items) {
@@ -124,7 +130,7 @@ internal class PatchSession(
                             contents.directory(name)
                         } else {
                             open(item).use { input ->
-                                contents.add(name, input) {
+                                contents.add(name, input, sizeHint()) {
                                     app.contentResolver.query(item, arrayOf("_size"), null, null, null)?.use {
                                         it.moveToFirst() && !it.isNull(0) && it.getLong(0) == 0L
                                     } == true
@@ -132,7 +138,9 @@ internal class PatchSession(
                             }
                         }
                     }
-                    contents.finish(if (useCurrent) original else null)
+                    val current = if (useCurrent) original else null
+                    val choice = if (contents.needsChoice(current)) decide() else null
+                    contents.finish(current, choice)
                 } catch (e: IllegalArgumentException) {
                     if (e.message?.startsWith("Failed requirement") == false) throw e
                     val frame = e.stackTrace.firstOrNull { it.fileName?.startsWith("Psp") == true }
@@ -187,6 +195,9 @@ internal class PatchSession(
             entries = list
             modification = uri
             return plan.copy(patches = list) to base
+        } catch (failure: Exception) {
+            inspectionDetail = contents.diagnostics()
+            throw failure
         } finally {
             if (packageDir != dir)discard(dir)
         }

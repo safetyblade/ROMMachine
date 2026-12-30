@@ -16,6 +16,7 @@ import androidx.compose.runtime.setValue
 internal fun pspFolder(
     resolver: ContentResolver,
     tree: Uri,
+    sizeHint: (Long?) -> Unit,
     tick: () -> Unit,
 ) = sequence<Pair<String, Uri>> {
     val seen = mutableSetOf<String>()
@@ -27,7 +28,7 @@ internal fun pspFolder(
         }
     val queue = ArrayDeque<Pair<String, String>>()
     val parentName = root.substringAfter(':').substringBeforeLast('/', "").substringAfterLast('/').uppercase()
-    val roots = setOf("PSP", "TEXTURES", "SAVEDATA", "CHEATS", "PSP_GAME", "GAME")
+    val roots = setOf("PSP", "TEXTURES", "SAVEDATA", "CHEATS", "PSP_GAME", "GAME", "USRDIR", "SYSDIR")
     val prefix =
         when {
             name != null && name.uppercase() in roots -> "$name/"
@@ -41,7 +42,7 @@ internal fun pspFolder(
         val (id, parent) = queue.removeFirst()
         val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, id)
         requireNotNull(
-            resolver.query(children, arrayOf("document_id", "_display_name", "mime_type"), null, null, null),
+            resolver.query(children, arrayOf("document_id", "_display_name", "mime_type", "_size"), null, null, null),
         ) { "Cannot list PSP folder. Restore access and select it again." }.use {
                 cursor ->
             while (cursor.moveToNext()) {
@@ -60,6 +61,10 @@ internal fun pspFolder(
                     yield("$parent$label/" to DocumentsContract.buildDocumentUriUsingTree(tree, child))
                     queue.add(child to "$parent$label/")
                 } else {
+                    val column = cursor.getColumnIndex("_size")
+                    sizeHint(
+                        if (column >= 0 && !cursor.isNull(column)) cursor.getLong(column).takeIf { it >= 0 } else null,
+                    )
                     yield("$parent$label" to DocumentsContract.buildDocumentUriUsingTree(tree, child))
                 }
             }
@@ -80,13 +85,19 @@ internal fun PspReview(
         "PPSSPP — Recommended · ${plan.disc.id} · ${plan.disc.version ?: "Revision unknown"}",
         style = MaterialTheme.typography.titleMedium,
     )
+    Text(plan.inspection.method.label, style = MaterialTheme.typography.titleSmall)
+    if (plan.inspection.input > 0) {
+        val size = (plan.inspection.input + MB - 1) / MB
+        val expanded = (plan.inspection.staged + MB - 1) / MB
+        Text("Selected · $size MiB   Unpacked · $expanded MiB")
+    }
     plan.image?.let { Text("Prepared game · ${(it.bytes + MB - 1) / MB} MiB") }
     if (plan.parts.any { it.path.startsWith("Cheats/") }) {
         Text("Cheat settings are copied separately for each player. Importing does not enable cheats.")
     }
     if (plan.overlayCount > 0) {
         Text(
-            "ISO overlay · ${plan.overlayCount} files. Fixed-sector mods require a prebuilt ISO.",
+            "Checked ${plan.overlayCount} changes · ${plan.inspection.empty} empty files. Fixed sectors need an ISO.",
         )
     }
     if (plan.additions > 0) Text("Replaced ${plan.overlayCount - plan.additions} · Added ${plan.additions}")

@@ -124,6 +124,20 @@ internal data class MountedPad(
         return (boundary(height, dpi) - clearance).coerceAtLeast(0)
     }
 
+    fun menuHeight(
+        width: Int,
+        height: Int,
+        dpi: Float,
+        density: Float,
+    ): Int {
+        val safe = accessibleHeight(width, height, dpi, density)
+        return if (width < height && definition.structure == Structure.CLIP && visible < 100) {
+            (safe - height / 50).coerceAtLeast(0)
+        } else {
+            safe
+        }
+    }
+
     fun accessibleHeight(metrics: android.util.DisplayMetrics) =
         with(metrics) {
             accessibleHeight(widthPixels, heightPixels, ydpi, density)

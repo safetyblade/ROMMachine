@@ -43,6 +43,7 @@ import com.swordfish.lemuroid.lib.library.GameSystem
 import com.swordfish.lemuroid.lib.library.db.RetrogradeDatabase
 import com.swordfish.lemuroid.lib.library.db.entity.Game
 import com.swordfish.lemuroid.lib.library.metaSystemID
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
@@ -135,6 +136,29 @@ internal fun Cartpatch(
     var inspectionFailure by remember { mutableStateOf<String?>(null) }
     var status by remember { mutableStateOf("") }
     var job by remember { mutableStateOf<Job?>(null) }
+    var discQuestion by remember { mutableStateOf<CompletableDeferred<DiscMethod>?>(null) }
+    discQuestion?.let { answer ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { job?.cancel() },
+            title = { Text("How should these disc files be used?") },
+            text = {
+                Text(
+                    "Keep base files for updates. Build separately only for a complete game.",
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = { answer.complete(DiscMethod.OVERLAY) },
+                ) { Text("Apply replacements") }
+            },
+            dismissButton = {
+                Column {
+                    TextButton(onClick = { answer.complete(DiscMethod.ASSEMBLE) }) { Text("Build separately") }
+                    TextButton(onClick = { job?.cancel() }) { Text("Cancel") }
+                }
+            },
+        )
+    }
     var source by remember { mutableStateOf<Uri?>(null) }
     var delta by remember { mutableStateOf<Uri?>(null) }
     var ext by remember { mutableStateOf("") }
@@ -209,7 +233,8 @@ internal fun Cartpatch(
                             }
                         val phase = status.takeIf { it.matches(Regex("[a-zA-Z0-9 ·]+")) } ?: stage
                         inspectionFailure = "CARTPATCH PSP · $phase · ${cause.javaClass.simpleName} " +
-                            "${frame?.fileName ?: "provider"} ${frame?.lineNumber ?: "unknown"}"
+                            "${frame?.fileName ?: "provider"} ${frame?.lineNumber ?: "unknown"} " +
+                            session.inspectionDetail
                     }
                     status = if (failed) "$status · ${problem(e)}" else "Cancelled. Selections retained."
                 } catch (e: UnsatisfiedLinkError) {
@@ -323,18 +348,27 @@ internal fun Cartpatch(
         operation("Inspecting PSP modification") {
             val task = currentCoroutineContext()
             val primary = uris.first()
+            var declared: Long? = null
             val entries =
                 if (folder) {
-                    pspFolder(resolver, primary) {
+                    pspFolder(resolver, primary, { declared = it }) {
                         task.ensureActive()
                     }
                 } else {
                     uris.asSequence().map { label(it) to it }
                 }
             val (plan, original) =
-                session.stagePsp(primary, entries, step == 2) { action, n ->
+                session.stagePsp(primary, entries, step == 2, sizeHint = { declared }, decide = {
+                    val answer = CompletableDeferred<DiscMethod>()
+                    discQuestion = answer
+                    try {
+                        answer.await()
+                    } finally {
+                        discQuestion = null
+                    }
+                }) { action, n ->
                     task.ensureActive()
-                    val message = "$action · ${n / MB} MiB"
+                    val message = if (action == "Checking disc layout") action else "$action · ${n / MB} MiB"
                     if (status != message)status = message
                 }
             psp = dlc?.combine(plan) ?: plan
@@ -682,7 +716,7 @@ internal fun Cartpatch(
                                     }) { Text("Review or remove installed DLC") }
                                 } else {
                                     Text(
-                                        "Choose a mod ZIP, 7z or folder. PSP_GAME merges into a copy.",
+                                        "Choose a mod ZIP, 7z or folder. Disc contents determine the method.",
                                     )
                                 }
                                 TextButton(

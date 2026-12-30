@@ -218,7 +218,11 @@ private class AdaptiveWindow(private val activity: Activity) {
             if (metrics.widthPixels >= metrics.heightPixels || pad == null) {
                 content.height + bounds[1]
             } else {
-                pad.accessibleHeight(metrics)
+                if (activity is com.swordfish.lemuroid.app.mobile.feature.main.MainActivity) {
+                    with(metrics) { pad.menuHeight(widthPixels, heightPixels, ydpi, density) }
+                } else {
+                    pad.accessibleHeight(metrics)
+                }
             }
         val covered = (content.height + bounds[1] - edge).coerceIn(0, content.height)
         val inset = maxOf(covered, bottom)

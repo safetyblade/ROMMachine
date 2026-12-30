@@ -140,6 +140,9 @@ class AdaptiveProfilesTest {
         assertEquals(landscape, clip.orientation.requested(landscape))
         val visible = clip.accessibleHeight(1080, 2340, 385f, 2.75f)
         assertEquals(clip.boundary(2340, 385f) - 44, visible)
+        assertEquals(visible - 46, clip.menuHeight(1080, 2340, 385f, 2.75f))
+        assertEquals(1080, clip.menuHeight(2340, 1080, 385f, 2.75f))
+        assertEquals(2340, pad("Pro Controller").menuHeight(1080, 2340, 385f, 2.75f))
         assertEquals(1080, clip.accessibleHeight(2340, 1080, 385f, 2.75f))
         assertEquals(visible, clip.accessibleHeight(1080, 2340, 385f, 2.75f))
         assertEquals(

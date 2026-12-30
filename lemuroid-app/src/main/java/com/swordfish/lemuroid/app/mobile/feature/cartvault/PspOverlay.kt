@@ -136,10 +136,13 @@ internal object PspOverlay {
         image: File,
         parts: List<PspPart>,
         layout: Layout? = null,
+        directories: Set<String> = emptySet(),
         tick: (String, Long) -> Unit,
     ) {
         RandomAccessFile(image, "r").use { input ->
-            val manifest = index(input, tick)
+            val indexedDirs = mutableMapOf<String, String>()
+            val manifest = index(input, tick, indexedDirs)
+            require(directories.all { indexedDirs[it.uppercase()] == it }) { "Missing PSP folder in output." }
             val updates = parts.map { it.path.removePrefix("DISC/root/").uppercase() }.toSet()
             val retained = layout?.files.orEmpty() - updates
             require(
@@ -199,9 +202,7 @@ internal object PspOverlay {
                 "Disc ID or revision mismatch. Choose a matching base."
             }
         }
-        require(changes.values.all { it.bytes in 1 until PSP_IMAGE_LIMIT && it.file.length() == it.bytes }) {
-            "Empty or incomplete disc replacement. Check the package."
-        }
+        for (part in changes.values) part.verifyDiscInput()
         val entries = original.values.filter { it.bytes > 0 }.sortedBy { it.start }
         require(
             entries.zipWithNext().all {
@@ -237,7 +238,7 @@ internal object PspOverlay {
             val output = buildPspImage(root, mapped, Layout(base, original, directories), tick = tick)
             val after = PspDisc.read(output.file)
             require(after.id == disc.id && after.version == disc.version) { "Disc ID or revision changed." }
-            return output.copy(additions = additions.size)
+            return output.copy(additions = additions.size, retained = original.size - changes.size + additions.size)
         }
 
         fun padded(bytes: Long) = (bytes + SECTOR - 1) / SECTOR * SECTOR
@@ -245,6 +246,7 @@ internal object PspOverlay {
             changes.entries.sumOf { (key, part) ->
                 if (part.bytes > padded(original.getValue(key).bytes))padded(part.bytes) else 0L
             }
+        val available = root.usableSpace
         requirePspSpace(root, base.length() + growth)
         val output = File(root, "overlay.iso")
         require(output.createNewFile()) { "PSP staging destination already exists. Retry the installation." }
@@ -256,7 +258,6 @@ internal object PspOverlay {
             val buf = ByteArray(131072)
             for ((name, part) in changes) {
                 val entry = original.getValue(name)
-                require(part.bytes in 1 until PSP_IMAGE_LIMIT && entry.bytes > 0)
                 val start =
                     if (part.bytes > padded(entry.bytes)) {
                         val appended = out.length()
@@ -311,6 +312,14 @@ internal object PspOverlay {
             after.id == disc.id && after.version == disc.version,
         ) { "Disc ID or revision changed. Choose a matching base." }
         val digest = output.inputStream().use { it.digestTo(null) { n -> tick("Verifying PSP ISO", n) } }
-        return PspPart(output.name, output, digest, output.length())
+        return PspPart(
+            output.name,
+            output,
+            digest,
+            output.length(),
+            retained = original.size - changes.size,
+            required = output.length() + 70 * MB,
+            available = available,
+        )
     }
 }

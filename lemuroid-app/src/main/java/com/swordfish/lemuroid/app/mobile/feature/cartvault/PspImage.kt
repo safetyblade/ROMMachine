@@ -35,6 +35,7 @@ internal fun buildPspImage(
     extraDirectories: Set<String> = emptySet(),
     tick: (String, Long) -> Unit,
 ): PspPart {
+    entries.forEach { it.verifyDiscInput() }
     val files = entries.associateBy { it.path.removePrefix("DISC/root/") }
     val prior = layout?.files.orEmpty()
     val all = prior.values.map { it.path }.toSet() + files.keys
@@ -125,7 +126,10 @@ internal fun buildPspImage(
             sector += length
         }
     }
+    val available = root.usableSpace
     requirePspSpace(root, sector * 2048L)
+    // Empty records occupy no sectors. Avoid an end-of-volume address wrapping at 4 GiB.
+    for (path in all) if (sizes.getValue(path) == 0L && sectors.getValue(path) >= sector) sectors[path] = sector - 1
     val image = File(root, "extracted.iso")
     require(image.createNewFile()) { "PSP staging destination already exists. Retry the installation." }
     if (layout != null) {
@@ -204,7 +208,7 @@ internal fun buildPspImage(
             require(left == 0L) { "Incomplete PSP file." }
         }
     }
-    PspOverlay.verifyExtracted(image, entries, layout, tick)
+    PspOverlay.verifyExtracted(image, entries, layout, directoryPaths, tick)
     val hash = image.inputStream().use { it.digestTo(null) { n -> tick("Verifying PSP image", n) } }
-    return PspPart(image.name, image, hash, image.length())
+    return PspPart(image.name, image, hash, image.length(), required = image.length() + 70 * MB, available = available)
 }

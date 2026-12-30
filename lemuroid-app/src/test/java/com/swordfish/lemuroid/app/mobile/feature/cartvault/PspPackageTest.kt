@@ -480,7 +480,7 @@ class PspPackageTest {
         val paths =
             linkedMapOf(
                 "mod/UMD_DATA.BIN" to "ULUS-12345".toByteArray(),
-                "mod/PSP_GAME/PARAM.SFO" to sfo("DISC_ID" to "ULUS12345", "DISC_VERSION" to "1.00"),
+                "mod/PSP_GAME/PARAM.SFO" to sfo("DISC_ID" to "ULUS12345", "DISC_VERSION" to "1.02"),
                 "mod/PSP_GAME/SYSDIR/EBOOT.BIN" to "synthetic".toByteArray(),
                 "mod/PSP_GAME/SYSDIR/BOOT.BIN" to "fixture".toByteArray(),
                 "mod/PSP_GAME/SYSDIR/.0/hidden.dat" to byteArrayOf(1),
@@ -521,7 +521,11 @@ class PspPackageTest {
             pack.add(payload, zeros)
             pack.add(last, byteArrayOf(7, 8, 9).inputStream())
         }
-        val plan = pack.finish(null)
+        val selected = if (zip)null else base()
+        val plan = pack.finish(selected)
+        assertEquals(DiscMethod.ASSEMBLE, plan.inspection.method)
+        assertEquals(volume * MB, plan.inspection.staged)
+        assertEquals(0, plan.overlayCount)
         val image = plan.image!!
         val reviewed = image.file.inputStream().use { PatchInputs.base(image.path, it) { } }
         assertEquals(image.hash, reviewed.sha256)
@@ -530,6 +534,75 @@ class PspPackageTest {
         assertEquals(8, plan.assembledCount)
         assertTrue(image.bytes > volume * 1048576)
         assertEquals("ULUS12345", PspDisc.read(image.file).id)
+    }
+
+    @Test fun overlayEmptyTransitionsAndFullManifest() {
+        val tree = PspPackage(folder()) { _, _ -> }
+        tree.add("PSP_GAME/PARAM.SFO", sfo("DISC_ID" to "ULUS12345").inputStream())
+        tree.add("PSP_GAME/SYSDIR/EBOOT.BIN", "boot".byteInputStream())
+        tree.add("PSP_GAME/USRDIR/file.bin", "original".byteInputStream())
+        tree.add("PSP_GAME/USRDIR/keep.bin", "keep".byteInputStream())
+        val source = tree.finish(null).image!!.file
+        val before = source.readBytes()
+
+        fun update(
+            image: File,
+            add: Boolean,
+            value: String,
+        ): PspPlan {
+            val patch = PspPackage(folder()) { _, _ -> }
+            val zip =
+                archive {
+                    item("wrapper/PSP_GAME/USRDIR/file.bin", value.toByteArray())
+                    if (add)item("wrapper/PSP_GAME/USRDIR/new.bin", byteArrayOf())
+                    item("PSP/TEXTURES/ULUS12345/skin.png")
+                }
+            patch.add("mod.zip", zip.inputStream())
+            return patch.finish(image)
+        }
+        val empty = update(source, false, "")
+        assertEquals(DiscMethod.OVERLAY, empty.inspection.method)
+        assertEquals(1, empty.inspection.empty)
+        val grown = update(empty.image!!.file, false, "payload")
+        assertTrue(grown.image!!.bytes > empty.image.bytes)
+        val combined = update(grown.image.file, true, "")
+        assertEquals(1, combined.additions)
+        assertEquals(2, combined.inspection.empty)
+        val work = folder()
+        combined.deploy(work, combined.disc) { _, _ -> }
+        val output = combined.image!!
+        combined.writeVerification(work, combined.disc, output.file, output.hash, 120, 110)
+        val report = File(work, "psp-install-v2").readText()
+        assertTrue(report.contains("replaced=1 added=1 empty=2 retained=3"))
+        assertTrue(report.contains("manifestFiles=5"))
+        assertTrue(report.contains("TEXTURES=1"))
+        assertTrue(report.contains(output.hash))
+        assertTrue(source.readBytes().contentEquals(before))
+    }
+
+    @Test fun mandatoryEmptyAndTruncatedInputsCannotBePublished() {
+        for (name in listOf("PSP_GAME/SYSDIR/EBOOT.BIN", "PSP_GAME/PARAM.SFO", "UMD_DATA.BIN")) {
+            val p = PspPackage(folder()) { _, _ -> }
+            p.add(name, byteArrayOf().inputStream(), 0L)
+            assertThrows(IllegalArgumentException::class.java) { p.finish(base()) }
+        }
+        val p = PspPackage(folder()) { _, _ -> }
+        assertThrows(IllegalArgumentException::class.java) {
+            p.add("PSP_GAME/SYSDIR/optional", "short".byteInputStream(), 100L)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            p.add("PSP_GAME/SYSDIR/unknown", byteArrayOf().inputStream())
+        }
+    }
+
+    @Test fun bootPairWithBaseNeedsExplicitDecisionWithoutDiscEvidence() {
+        val p = PspPackage(folder()) { _, _ -> }
+        val original = base()
+        p.add("PSP_GAME/SYSDIR/EBOOT.BIN", "boot".byteInputStream())
+        p.add("PSP_GAME/PARAM.SFO", sfo("DISC_ID" to "ULUS12345", "DISC_VERSION" to "1.02").inputStream())
+        assertTrue(p.needsChoice(original))
+        assertThrows(IllegalArgumentException::class.java) { p.finish(original) }
+        assertEquals(2, p.finish(original, DiscMethod.OVERLAY).overlayCount)
     }
 
     @Test fun unsignedExtentAndCapacityBoundary() {

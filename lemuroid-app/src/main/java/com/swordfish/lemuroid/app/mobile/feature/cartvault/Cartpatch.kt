@@ -251,8 +251,10 @@ internal class Editions(context: Context, val db: RetrogradeDatabase) {
         }
         try {
             val (input, patch) = session.inputs(source, delta, original, selected)
+            val publishFree = work.usableSpace
+            var publishRequired = selected.needed(original) + (psp?.bytes ?: 0L)
             check(
-                work.usableSpace >= selected.needed(original) + (psp?.bytes ?: 0L),
+                publishFree >= publishRequired,
             ) { "Free more space before installing." }
 
             fun verify(
@@ -342,6 +344,7 @@ internal class Editions(context: Context, val db: RetrogradeDatabase) {
                     // The snapshot is app-owned and immutable. Never link the user's original.
                     runCatching { android.system.Os.link(input.path, out.path) }
                     if (!out.exists()) {
+                        publishRequired += original.size
                         check(work.usableSpace >= original.size + (psp?.bytes ?: 0L) + 65 * MB) {
                             "Free space for a separate copy of ${(original.size + MB - 1) / MB} MiB."
                         }
@@ -403,6 +406,7 @@ internal class Editions(context: Context, val db: RetrogradeDatabase) {
                     ) { "Different PSP identity. Install a separate edition to protect existing progress." }
                 }
                 psp.deploy(work, actual, ::tick)
+                psp.writeVerification(work, actual, out, digest, publishFree, publishRequired)
                 if (File(live, "psp-disabled").exists()) check(File(work, "psp-disabled").createNewFile())
             }
             report("Writing cartridge receipt · $title")

@@ -188,7 +188,15 @@ object LibretroEngineReport {
             session?.controllerEvidence?.let { appendLine("controllers=${safeField(it)}") }
             session?.directionEvidence?.let { appendLine("adaptive_directions=${safeField(it)}") }
             session?.launchEvidence?.let { appendLine("launch_events=${safeField(it)}") }
-            session?.pspEvidence?.let { appendLine("psp_launch=${safeField(it)}") }
+            session?.pspEvidence?.let { evidence ->
+                appendLine("psp_launch=${safeField(evidence.substringBefore(" PSP-2 "))}")
+                if (" PSP-2 " in evidence) {
+                    val receipt = "PSP-2 " + evidence.substringAfter(" PSP-2 ")
+                    receipt.take(2048).chunked(180).forEachIndexed { index, portion ->
+                        appendLine("psp_install_$index=${safeField(portion)}")
+                    }
+                }
+            }
             session?.pspStickRoot?.let { root ->
                 val status =
                     runCatching {

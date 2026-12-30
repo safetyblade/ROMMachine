@@ -218,10 +218,18 @@ object PspEdition {
     ): String {
         val data = PspSavedataAdapter.savedataRoot(root)
         val file = File(installation, "psp-disc")
-        val disc = if (file.isFile && file.length() < 100)file.readText() else "disc=unrecorded"
+        val disc = if (file.isFile && file.length() <= 256)file.readText() else "disc=unrecorded"
         val verified = File(root, "initial-progress").length() > 0
         val state = if (data.list()?.isNotEmpty() == true)"populated" else "empty"
-        return "$disc scope=edition-player savedata=$state writable=${data.canWrite()} seedVerified=$verified"
+        val receipt = File(installation, "psp-install-v2")
+        val evidence =
+            if (receipt.isFile && receipt.length() in 1..2048 && receipt.canonicalFile == receipt) {
+                receipt.readText().replace('\n', ' ')
+            } else {
+                ""
+            }
+        return "$disc scope=edition-player savedata=$state writable=${data.canWrite()} seedVerified=$verified $evidence"
+            .trimEnd()
     }
 
     /** Only seed an empty edition. Never merge with live groups, including after a failed launch. */
