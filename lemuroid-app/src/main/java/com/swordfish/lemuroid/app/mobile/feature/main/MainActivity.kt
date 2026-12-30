@@ -101,6 +101,8 @@ import com.swordfish.lemuroid.app.shared.game.vita.VitaInstalledCatalogue
 import com.swordfish.lemuroid.app.shared.input.AlertDialog
 import com.swordfish.lemuroid.app.shared.input.CartridgeNavigationMotion
 import com.swordfish.lemuroid.app.shared.input.InputDeviceManager
+import com.swordfish.lemuroid.app.shared.input.ShelfNavigationWindow
+import com.swordfish.lemuroid.app.shared.input.controllerNavigation
 import com.swordfish.lemuroid.app.shared.library.GameDeleteResult
 import com.swordfish.lemuroid.app.shared.library.GameDeleter
 import com.swordfish.lemuroid.app.shared.library.InstallationUnavailable
@@ -151,7 +153,8 @@ import javax.inject.Inject
 @OptIn(DelicateCoroutinesApi::class)
 class MainActivity :
     RetrogradeComponentActivity(),
-    BusyActivity {
+    BusyActivity,
+    ShelfNavigationWindow {
     @Inject
     lateinit var gameLaunchTaskHandler: GameLaunchTaskHandler
 
@@ -274,7 +277,7 @@ class MainActivity :
     }
 
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean =
-        cartridgeNavigation.dispatch(event) { key -> super.dispatchKeyEvent(key) } ||
+        cartridgeNavigation.dispatch(event) { key -> dispatchKeyEvent(key) } ||
             super.dispatchGenericMotionEvent(event)
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
@@ -283,14 +286,24 @@ class MainActivity :
             if (event.action == KeyEvent.ACTION_UP && !event.isCanceled) skip()
             return true
         }
-        if (event.keyCode == KeyEvent.KEYCODE_BUTTON_A) {
+        if (event.action == KeyEvent.ACTION_DOWN &&
+            event.keyCode in KeyEvent.KEYCODE_DPAD_UP..KeyEvent.KEYCODE_DPAD_RIGHT &&
+            window.decorView.isInTouchMode
+        ) {
+            window.decorView.requestFocusFromTouch()
+        }
+        if (event.keyCode == KeyEvent.KEYCODE_BUTTON_A || event.keyCode == KeyEvent.KEYCODE_BUTTON_B) {
             if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount > 0) return true
             return super.dispatchKeyEvent(
                 KeyEvent(
                     event.downTime,
                     event.eventTime,
                     event.action,
-                    KeyEvent.KEYCODE_DPAD_CENTER,
+                    if (event.keyCode == KeyEvent.KEYCODE_BUTTON_A) {
+                        KeyEvent.KEYCODE_DPAD_CENTER
+                    } else {
+                        KeyEvent.KEYCODE_BACK
+                    },
                     event.repeatCount,
                     event.metaState,
                     event.deviceId,
@@ -601,6 +614,16 @@ class MainActivity :
                     .value
                     .isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
             val windowFocused = achievementWindowFocused.collectAsState().value
+            val launchedByPad = remember { mutableStateOf<Int?>(null) }
+            LaunchedEffect(windowFocused) {
+                if (windowFocused) {
+                    launchedByPad.value?.let { id ->
+                        androidx.compose.runtime.withFrameNanos {}
+                        geometry.shelfFocus[id]?.requestFocus()
+                        launchedByPad.value = null
+                    }
+                }
+            }
             val safeReveal =
                 currentRoute in setOf(MainRoute.HOME, MainRoute.GEM) &&
                     foreground &&
@@ -854,7 +877,7 @@ class MainActivity :
                     if (coverGameId.value != null) {
                         Modifier.clearAndSetSemantics {}.onPreviewKeyEvent { true }
                     } else {
-                        Modifier
+                        Modifier.controllerNavigation()
                     },
                 snackbarHost = {
                     androidx.compose.foundation.layout.Column {
@@ -935,6 +958,10 @@ class MainActivity :
                 ) {
                     composable(MainRoute.HOME) {
                         HomeScreen(
+                            onStartGame = { game ->
+                                launchedByPad.value = game.id
+                                launchIfPermitted(game, false)
+                            },
                             shelfViewModel = shelfViewModel,
                             modifier = Modifier.padding(padding),
                             viewModel =

@@ -30,7 +30,19 @@ internal object AdaptiveControllers : Application.ActivityLifecycleCallbacks {
     var owner by mutableStateOf<MountedPad?>(null)
         private set
     val maximised get() = owner?.definition?.hidePad == true
-    val clipped get() = (owner?.visible ?: 100) < 100
+    private var portrait by mutableStateOf(true)
+    private var foreground: Activity? = null
+    val clipped get() = portrait && (owner?.visible ?: 100) < 100
+
+    fun updateDisplay(activity: Activity) {
+        if (activity !== foreground) return
+        val metrics = activity.resources.displayMetrics
+        val upright = metrics.widthPixels < metrics.heightPixels
+        if (portrait == upright) return
+        windows[activity]?.cancelTouch()
+        portrait = upright
+        NativeDialogs.refreshAll()
+    }
 
     fun pad(id: Int) = devices[id]
 
@@ -91,7 +103,9 @@ internal object AdaptiveControllers : Application.ActivityLifecycleCallbacks {
         if (previous != next) {
             windows.values.toList().forEach { it.applyProfile() }
             NativeDialogs.refreshAll()
-            if (next == null && previous != null && previous.visible < 100 && previous.device.id !in devices) {
+            if (portrait && next == null && previous != null && previous.visible < 100 &&
+                previous.device.id !in devices
+            ) {
                 windows.values.toList().forEach { it.recoverClip() }
             }
         }
@@ -131,6 +145,8 @@ internal object AdaptiveControllers : Application.ActivityLifecycleCallbacks {
     }
 
     override fun onActivityResumed(activity: Activity) {
+        foreground = activity
+        updateDisplay(activity)
         // Reconcile Bluetooth sleep and mode changes missed while backgrounded.
         presence?.let { update(activity.application, it.connected()) }
         windows[activity]?.applyProfile()
@@ -148,6 +164,7 @@ internal object AdaptiveControllers : Application.ActivityLifecycleCallbacks {
     ) = Unit
 
     override fun onActivityDestroyed(activity: Activity) {
+        if (foreground === activity) foreground = null
         windows.remove(activity)?.dispose()
         if (windows.isEmpty()) {
             presence?.stop()
@@ -191,12 +208,18 @@ private class AdaptiveWindow(private val activity: Activity) {
     }
 
     private fun measure() {
+        AdaptiveControllers.updateDisplay(activity)
         val pad = AdaptiveControllers.owner
         val bottom = originalBottom ?: return
         val bounds = IntArray(2)
         content.getLocationOnScreen(bounds)
         val metrics = decor.resources.displayMetrics
-        val edge = pad?.boundary(metrics.heightPixels, metrics.ydpi) ?: (content.height + bounds[1])
+        val edge =
+            if (metrics.widthPixels >= metrics.heightPixels || pad == null) {
+                content.height + bounds[1]
+            } else {
+                pad.accessibleHeight(metrics)
+            }
         val covered = (content.height + bounds[1] - edge).coerceIn(0, content.height)
         val inset = maxOf(covered, bottom)
         if (content.paddingBottom != inset) {
@@ -232,7 +255,7 @@ private class AdaptiveWindow(private val activity: Activity) {
         } else if (window.callback === input) {
             window.callback = input.original
         }
-        if (AdaptiveControllers.clipped) {
+        if ((AdaptiveControllers.owner?.visible ?: 100) < 100) {
             if (originalBottom == null) {
                 originalBottom = content.paddingBottom
                 content.addOnLayoutChangeListener(resized)
@@ -248,6 +271,8 @@ private class AdaptiveWindow(private val activity: Activity) {
             }
         }
     }
+
+    fun cancelTouch() = input.cancelTouch()
 
     fun release(ids: List<Int>? = null) = input.release(ids)
 

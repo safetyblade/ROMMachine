@@ -28,7 +28,7 @@ class AdaptiveProfilesTest {
             assertEquals(Structure.CLIP, clip.definition.structure)
             assertEquals(setOf(108, 109), clip.definition.shortcut)
             assertTrue(clip.definition.verifiedIds.isEmpty())
-            assertEquals(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, clip.orientation.requested(-1))
+            assertEquals(-1, clip.orientation.requested(-1))
             assertFalse(pad(alias, "standard").adapted)
         }
         for (name in listOf("Xbox Wireless Controller", "Pro Controller", "GameSir Pocket 10", "Wireless Controller")) {
@@ -132,6 +132,21 @@ class AdaptiveProfilesTest {
             assertTrue(short.sideBySide(three, "Auto", clipped = true))
             assertFalse(short.sideBySide(three, "Stacked", clipped = true))
         }
+    }
+
+    @Test fun clipClearanceFollowsActualRotationAndCalibration() {
+        val clip = pad("Gamesir Pocket 1")
+        val landscape = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        assertEquals(landscape, clip.orientation.requested(landscape))
+        val visible = clip.accessibleHeight(1080, 2340, 385f, 2.75f)
+        assertEquals(clip.boundary(2340, 385f) - 44, visible)
+        assertEquals(1080, clip.accessibleHeight(2340, 1080, 385f, 2.75f))
+        assertEquals(visible, clip.accessibleHeight(1080, 2340, 385f, 2.75f))
+        assertEquals(
+            1126,
+            clip.copy(assignment = PhysicalAssignment(visiblePercent = 50)).accessibleHeight(1080, 2340, 385f, 2.75f),
+        )
+        assertEquals(2340, pad("Pro Controller").accessibleHeight(1080, 2340, 385f, 2.75f))
     }
 
     @Test fun physicalFitAndHeldOutput() {

@@ -89,6 +89,8 @@ class ShelfOrganisationTest {
     private lateinit var dialogInput: androidx.compose.ui.input.InputModeManager
     private val undo = ArrayDeque<ShelfLayout>()
 
+    private val launches = mutableListOf<Int>()
+
     private fun show() {
         ui.setContent {
             input = androidx.compose.ui.platform.LocalInputModeManager.current
@@ -130,6 +132,7 @@ class ShelfOrganisationTest {
                 }
                 HomeScreen(
                     state = HomeViewModel.UIState(libraryGames = games, indexInProgress = false),
+                    onStartGame = { launches.add(it.id) },
                     onGameClicked = {
                         check(!edit)
                         previewGame = it
@@ -328,6 +331,21 @@ class ShelfOrganisationTest {
     private fun key(code: Int) {
         ui.onRoot().performKeyInput { pressKey(Key(code)) }
         ui.waitForIdle()
+    }
+
+    @Test fun browseAndLaunchWithoutArrangeMode() {
+        show()
+        ui.runOnIdle { input.requestInputMode(androidx.compose.ui.input.InputMode.Keyboard) }
+        game(2).performSemanticsAction(SemanticsActions.RequestFocus)
+        key(KeyEvent.KEYCODE_DPAD_RIGHT)
+        game(3).assertIsFocused()
+        key(KeyEvent.KEYCODE_BUTTON_START)
+        ui.runOnIdle { assertEquals(listOf(3), launches) }
+        key(KeyEvent.KEYCODE_BUTTON_R1)
+        ui.onNodeWithText("Racing").assertIsDisplayed()
+        key(KeyEvent.KEYCODE_BUTTON_L1)
+        game(2).assertIsDisplayed()
+        ui.runOnIdle { assertEquals(start, layout) }
     }
 
     @Test fun controller() {

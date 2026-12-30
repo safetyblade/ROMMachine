@@ -98,14 +98,36 @@ internal data class MountedPad(
     val assignment: PhysicalAssignment,
     val ambiguous: Boolean,
 ) {
-    val orientation = RotationPolicy.entries.find { it.name == assignment.rotation } ?: definition.orientation
+    val orientation =
+        if (definition.structure == Structure.CLIP) {
+            RotationPolicy.FOLLOW
+        } else {
+            RotationPolicy.entries.find { it.name == assignment.rotation } ?: definition.orientation
+        }
     val visible =
-        if (orientation == RotationPolicy.PORTRAIT) {
+        if (definition.structure == Structure.CLIP || orientation == RotationPolicy.PORTRAIT) {
             assignment.visiblePercent?.coerceIn(35, 100) ?: definition.visible
         } else {
             100
         }
     val adapted get() = definition.hidePad || visible < 100 || orientation != RotationPolicy.FOLLOW
+
+    // Keep the touch guard, activity and dialog on the same physical screen edge.
+    fun accessibleHeight(
+        width: Int,
+        height: Int,
+        dpi: Float,
+        density: Float,
+    ): Int {
+        if (visible == 100 || width >= height) return height
+        val clearance = (16f * density).toInt().coerceIn(0, height / 24)
+        return (boundary(height, dpi) - clearance).coerceAtLeast(0)
+    }
+
+    fun accessibleHeight(metrics: android.util.DisplayMetrics) =
+        with(metrics) {
+            accessibleHeight(widthPixels, heightPixels, ydpi, density)
+        }
 
     fun boundary(
         height: Int,

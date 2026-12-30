@@ -24,6 +24,9 @@ internal class ContactGuard {
     }
 }
 
+/** Host handles Shelf shortcuts before generic page and Back translation. */
+interface ShelfNavigationWindow
+
 /** Input is intercepted before the host (including SDL) gets the event. */
 internal class AdaptiveInput(
     val original: Window.Callback,
@@ -40,12 +43,12 @@ internal class AdaptiveInput(
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
         val pad = AdaptiveControllers.owner
-        if (pad == null || pad.visible == 100 || !event.isFromSource(InputDevice.SOURCE_TOUCHSCREEN)) {
+        if (pad == null || !AdaptiveControllers.clipped || !event.isFromSource(InputDevice.SOURCE_TOUCHSCREEN)) {
             return original.dispatchTouchEvent(event)
         }
         decor.getLocationOnScreen(location)
         val metrics = decor.resources.displayMetrics
-        val boundary = pad.boundary(metrics.heightPixels, metrics.ydpi)
+        val boundary = pad.accessibleHeight(metrics)
         val action = event.actionMasked
         if (action == MotionEvent.ACTION_DOWN) excluded.clear()
         val changed = event.actionIndex
@@ -108,7 +111,7 @@ internal class AdaptiveInput(
         }
     }
 
-    private fun cancelTouch() {
+    fun cancelTouch() {
         guard = ContactGuard()
         val cancel = last ?: return
         last = null
@@ -128,7 +131,8 @@ internal class AdaptiveInput(
             original.dispatchKeyEvent(
                 KeyEvent(
                     time, SystemClock.uptimeMillis(), if (down) KeyEvent.ACTION_DOWN else KeyEvent.ACTION_UP,
-                    code, repeat, 0, id, 0, 0, InputDevice.SOURCE_GAMEPAD,
+                    code, repeat, 0, id, 0, 0,
+                    if (guest == null && !capture) InputDevice.SOURCE_DPAD else InputDevice.SOURCE_GAMEPAD,
                 ),
             )
         }
@@ -182,7 +186,9 @@ internal class AdaptiveInput(
                 return true
             }
         }
-        if (!capture && guest == null && AdaptiveControllers.pad(id)?.adapted == true) {
+        if (!capture && guest == null && original !is ShelfNavigationWindow &&
+            AdaptiveControllers.pad(id)?.adapted == true
+        ) {
             val mapped =
                 when (event.keyCode) {
                     KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_START -> KeyEvent.KEYCODE_DPAD_CENTER

@@ -86,14 +86,14 @@ internal fun PhysicalProfilePanel(
                 save(current.copy(rotation = next.name))
             }
         }
-        if (pad.orientation == RotationPolicy.PORTRAIT) {
+        if (pad.definition.structure == Structure.CLIP || pad.orientation == RotationPolicy.PORTRAIT) {
             val metrics = androidx.compose.ui.platform.LocalContext.current.resources.displayMetrics
             val percent =
                 current.visiblePercent ?: (
                     pad.boundary(metrics.heightPixels, metrics.ydpi) * 100 /
                         metrics.heightPixels.coerceAtLeast(1)
                 )
-            Text("Visible from the top · $percent%. Adjust the estimate to the top of your clip.")
+            Text("Portrait clip edge · $percent%. A small margin protects navigation.")
             if (current.visiblePercent != null) {
                 GameMenuLink(
                     "Use estimated fit",

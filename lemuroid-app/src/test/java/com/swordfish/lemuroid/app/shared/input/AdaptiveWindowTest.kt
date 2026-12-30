@@ -42,6 +42,7 @@ class AdaptiveWindowTest {
                 val activity = lifecycle.get()
                 val decor = activity.window.decorView
                 val original = activity.findViewById<FrameLayout>(android.R.id.content)
+                val initialOrientation = activity.requestedOrientation
                 val surface = View(activity)
                 activity.setContentView(surface)
 
@@ -55,8 +56,8 @@ class AdaptiveWindowTest {
                 layout()
                 layout()
                 assertTrue(AdaptiveControllers.clipped)
-                assertEquals(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, activity.requestedOrientation)
-                assertTrue(surface.height in 500..594)
+                assertEquals(initialOrientation, activity.requestedOrientation)
+                assertTrue(surface.height in 500..578)
                 val window = activity.window.callback
 
                 fun touch(
@@ -102,6 +103,7 @@ class AdaptiveWindowTest {
                 key(0)
                 key(0)
                 AdaptiveControllers.orientation(activity, ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE)
+                assertEquals(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE, activity.requestedOrientation)
                 AdaptiveControllers.update(app, emptyList())
                 layout()
                 assertEquals(listOf(0, 1), activity.keys)

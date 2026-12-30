@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.Icon
@@ -62,6 +61,8 @@ import com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfSection
 import com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfViewModel
 import com.swordfish.lemuroid.app.mobile.feature.shelf.shelfGameKey
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.CartridgeViewport
+import com.swordfish.lemuroid.app.shared.input.DropdownMenu
+import com.swordfish.lemuroid.app.shared.input.controllerFocusRing
 import com.swordfish.lemuroid.app.shared.library.LibraryIndexScheduler
 import com.swordfish.lemuroid.app.shared.library.PendingOperationsMonitor
 import com.swordfish.lemuroid.app.shared.support.SupportActivity
@@ -88,6 +89,7 @@ fun HomeScreen(
     onToggleArrangeShelf: () -> Unit = {},
     onCustomisationStudio: () -> Unit = {},
     onRefreshLibrary: () -> Unit = {},
+    onStartGame: (Game) -> Unit = onGameClick,
 ) {
     val context = LocalContext.current
     val applicationContext = context.applicationContext
@@ -142,6 +144,7 @@ fun HomeScreen(
         modifier = modifier,
         state = state.value,
         onGameClicked = onGameClick,
+        onStartGame = onStartGame,
         onGameLongClick = onGameLongClick,
         onOpenCoreSelection = onOpenCoreSelection,
         onEnableNotificationsClicked = {
@@ -229,6 +232,7 @@ internal fun HomeScreen(
     onToggleArrangeShelf: () -> Unit = {},
     onCustomisationStudio: () -> Unit = {},
     onRefreshLibrary: () -> Unit = {},
+    onStartGame: (Game) -> Unit = onGameClicked,
 ) {
     val games =
         remember(
@@ -323,6 +327,7 @@ internal fun HomeScreen(
                         artworkRevision = state.artworkRevision,
                         drawRoomBackdrop = false,
                         viewportSizing = sizing,
+                        onStartGame = onStartGame,
                         showSectionHeadings = pageKey == "all" || query.active,
                         bottomContentPadding = if (useFloatingActions) 68.dp else 16.dp,
                         header = {
@@ -506,7 +511,11 @@ internal fun FloatingShelfActionPill(
                         .semantics {
                             contentDescription = if (filterActive) "Filter library, active" else "Filter library"
                         }
-                        .clickable(enabled = filterEnabled, role = Role.Button, onClick = onFilter)
+                        .controllerFocusRing().clickable(
+                            enabled = filterEnabled,
+                            role = Role.Button,
+                            onClick = onFilter,
+                        )
                         .padding(horizontal = 10.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -532,7 +541,7 @@ internal fun FloatingShelfActionPill(
                         Modifier
                             .heightIn(min = 40.dp)
                             .semantics { contentDescription = "Manage Shelf" }
-                            .clickable(role = Role.Button, onClick = { manageExpanded = true })
+                            .controllerFocusRing().clickable(role = Role.Button, onClick = { manageExpanded = true })
                             .padding(horizontal = 10.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -721,7 +730,7 @@ private fun CompactShelfActionItem(
                 .heightIn(min = 48.dp)
                 .alpha(if (enabled) 1f else 0.65f)
                 .semantics { contentDescription = description }
-                .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+                .controllerFocusRing().clickable(enabled = enabled, role = Role.Button, onClick = onClick)
                 .padding(horizontal = 4.dp, vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),

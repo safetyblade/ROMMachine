@@ -81,7 +81,9 @@ import com.swordfish.lemuroid.app.mobile.shared.compose.ui.CartridgeViewport
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.LocalCartridgeGeometry
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.ProductType
 import com.swordfish.lemuroid.app.shared.input.AlertDialog
+import com.swordfish.lemuroid.app.shared.input.ControllerMenuEdge
 import com.swordfish.lemuroid.app.shared.input.PhysicalControllerInput.Control
+import com.swordfish.lemuroid.app.shared.input.handle
 import com.swordfish.lemuroid.lib.library.db.entity.Game
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -166,6 +168,7 @@ fun ShelfBoard(
     bottomContentPadding: androidx.compose.ui.unit.Dp = 8.dp,
     drawRoomBackdrop: Boolean = true,
     viewportSizing: CartridgeViewport.Shelf? = null,
+    onStartGame: (Game) -> Unit = onSelect,
 ) {
     val colors = LocalShelfMaterials.current
     val byKey = remember(games) { games.associateBy { shelfGameKey(it.systemId, it.fileUri) } }
@@ -278,6 +281,8 @@ fun ShelfBoard(
         return if (from in 0 until to) DropPosition(section.id, section.cells.getOrNull(to + 1)?.id) else target
     }
 
+    val shortcut = remember(arrange, layout.revision) { ControllerMenuEdge() }
+
     fun controls(
         section: ShelfSection,
         cell: ShelfCell?,
@@ -301,6 +306,7 @@ fun ShelfBoard(
                         }
                 }
             } else if (focused == key) {
+                shortcut.clear()
                 focused = null
             }
         }.onPreviewKeyEvent {
@@ -310,6 +316,15 @@ fun ShelfBoard(
                 if (event.action == 0 && event.repeatCount == 0 && session.held == null) {
                     session.identify(event)
                     flip(cell)
+                }
+                return@onPreviewKeyEvent true
+            }
+            if (!arrange && cell?.gameKey != null && (control == Control.START || control == Control.SELECT)) {
+                if (shortcut.handle(event)) {
+                    byKey[cell.gameKey]?.let {
+                            game ->
+                        if (control == Control.START) onStartGame(game) else onLongClick(game)
+                    }
                 }
                 return@onPreviewKeyEvent true
             }

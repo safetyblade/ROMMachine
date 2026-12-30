@@ -28,6 +28,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -42,6 +44,7 @@ import com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfOrganisation
 import com.swordfish.lemuroid.app.mobile.feature.shelf.shelfControl
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.ProductType
 import com.swordfish.lemuroid.app.shared.input.PhysicalControllerInput.Control
+import com.swordfish.lemuroid.app.shared.input.controllerFocusRing
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -62,6 +65,7 @@ internal fun PagedShelfSections(
     val scope = rememberCoroutineScope()
     val tabs = rememberScrollState()
     val ids = sections.map { it.id }
+    val tabFocus = remember(ids) { ids.map { FocusRequester() } }
     val go: (String) -> Unit = { id ->
         val index = ids.indexOf(id)
         if (index >= 0) scope.launch { pager.scrollToPage(index) }
@@ -88,7 +92,7 @@ internal fun PagedShelfSections(
     ) {
         Column(
             modifier.fillMaxSize().onPreviewKeyEvent { key ->
-                if (!editing) return@onPreviewKeyEvent false
+                if (!multiple) return@onPreviewKeyEvent false
                 val event = key.nativeKeyEvent
                 val direction =
                     when (event.shelfControl()) {
@@ -98,7 +102,15 @@ internal fun PagedShelfSections(
                     }
                 if (event.action == 0 && event.repeatCount == 0 && multiple) {
                     session.identify(event)
-                    go(ids[(pager.currentPage + direction + ids.size) % ids.size])
+                    val next = (pager.currentPage + direction + ids.size) % ids.size
+                    if (editing) {
+                        go(ids[next])
+                    } else {
+                        scope.launch {
+                            pager.scrollToPage(next)
+                            tabFocus[next].requestFocus()
+                        }
+                    }
                 }
                 true
             },
@@ -135,7 +147,9 @@ internal fun PagedShelfSections(
                                 go(section.id)
                             },
                             modifier =
-                                Modifier.bringIntoViewRequester(requester).onGloballyPositioned {
+                                Modifier.focusRequester(
+                                    tabFocus[index],
+                                ).controllerFocusRing().bringIntoViewRequester(requester).onGloballyPositioned {
                                     if (editing) session.tabs[section.id] = it.boundsInRoot()
                                 },
                             shape = androidx.compose.material3.MaterialTheme.shapes.small,
@@ -161,7 +175,9 @@ internal fun PagedShelfSections(
                         FilterChip(
                             selected = active || session.tabHover == section.id,
                             modifier =
-                                Modifier.bringIntoViewRequester(requester).onGloballyPositioned {
+                                Modifier.focusRequester(
+                                    tabFocus[index],
+                                ).controllerFocusRing().bringIntoViewRequester(requester).onGloballyPositioned {
                                     if (editing) session.tabs[section.id] = it.boundsInRoot()
                                 },
                             onClick = { go(section.id) },
