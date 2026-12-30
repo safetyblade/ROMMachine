@@ -9,12 +9,18 @@ import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
@@ -27,6 +33,9 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
+import com.swordfish.lemuroid.app.mobile.feature.game.CartdeckConsoleShell
+import com.swordfish.lemuroid.app.mobile.feature.game.CartdeckMaximisedFrame
+import com.swordfish.lemuroid.app.mobile.feature.game.mountedAperture
 import com.swordfish.lemuroid.app.mobile.feature.main.CartlinkCartridgePrefs
 import com.swordfish.lemuroid.app.mobile.feature.main.CartlinkPreferencesStore
 import com.swordfish.lemuroid.app.mobile.feature.main.CartlinkProtocol
@@ -35,6 +44,8 @@ import com.swordfish.lemuroid.app.mobile.feature.main.CompanionState
 import com.swordfish.lemuroid.app.mobile.feature.main.ReferenceOverlay
 import com.swordfish.lemuroid.app.mobile.feature.main.settings
 import com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfAppearance
+import com.swordfish.lemuroid.app.mobile.shared.compose.ui.CartdeckEditionPreset
+import com.swordfish.lemuroid.app.mobile.shared.compose.ui.resolveCartdeckEdition
 import com.swordfish.lemuroid.app.shared.input.AdaptiveControllers
 import com.swordfish.lemuroid.app.shared.input.ControllerProfileStore
 import com.swordfish.touchinput.radial.settings.TouchControllerID
@@ -67,6 +78,46 @@ import java.io.File
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class CompactMenuScreensTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+
+    @Test fun mountedNativeSurfaceAndRetroApertureCoincide() {
+        val ratio = mutableStateOf(4f / 3f)
+        var native = android.graphics.Rect()
+        var retro = androidx.compose.ui.geometry.Rect.Zero
+        val tokens = compose.activity.resolveCartdeckEdition(CartdeckEditionPreset.ORIGINAL)
+        compose.setContent {
+            Box(
+                Modifier.requiredSize(360.dp, 540.dp).consumeWindowInsets(WindowInsets.safeDrawing).testTag("fixture"),
+            ) {
+                CartdeckMaximisedFrame(
+                    tokens,
+                    { native = it },
+                    presentationAspect = ratio.value,
+                    showBorder = false,
+                    mountedPortrait = true,
+                    mountedShell = { video, root -> CartdeckConsoleShell(tokens, video, root, false) },
+                )
+                Box(
+                    Modifier.fillMaxSize().mountedAperture(ratio.value, true).onGloballyPositioned {
+                        retro = it.boundsInRoot()
+                    },
+                )
+            }
+        }
+        for ((label, aspect) in listOf("four-three" to 4f / 3f, "wide" to 16f / 9f)) {
+            compose.runOnIdle { ratio.value = aspect }
+            compose.waitForIdle()
+            val outer = compose.onNodeWithTag("fixture").getUnclippedBoundsInRoot()
+            compose.runOnIdle {
+                assertEquals(348, native.width())
+                assertEquals(outer.top.value + 8f, native.top.toFloat(), .5f)
+                assertEquals(348 / aspect, native.height().toFloat(), .5f)
+                assertEquals(retro.left, native.left.toFloat(), .01f)
+                assertEquals(retro.top, native.top.toFloat(), .01f)
+                assertEquals(retro.bottom, native.bottom.toFloat(), .01f)
+            }
+            capture("mounted-$label")
+        }
+    }
 
     @Test fun adaptiveSetupFitsTheVisibleClipRegion() {
         val device =

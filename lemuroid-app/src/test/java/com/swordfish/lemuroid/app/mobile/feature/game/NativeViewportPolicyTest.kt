@@ -9,6 +9,57 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class NativeViewportPolicyTest {
+    @Test fun mountedDreamcastAndNativeUseTheSameInwardOpening() {
+        val dc = CartdeckViewportPolicy.aspect(CartdeckViewportPolicy.portraitApertureRatio(SystemID.DREAMCAST, 540f))
+        val ps2 = NativeViewportPolicy.presentationAspect(NativeViewportPolicy.Host.ARMSX2)
+        for (density in listOf(1f, 2.625f, 3f, 3.5f)) {
+            for ((width, height) in listOf(360 to 540, 1080 to 1440, 1391 to 623, 1536 to 2000)) {
+                val ref = CartdeckViewportPolicy.portraitPixels(width, height, density, dc, true)
+                assertEquals(ref, CartdeckViewportPolicy.portraitPixels(width, height, density, ps2, true))
+                assertTrue(ref.left >= 0 && ref.top >= 0 && ref.right <= width && ref.bottom <= height)
+                assertEquals(ref.height.toFloat(), ref.width / dc, .51f)
+            }
+        }
+        val ref = CartdeckViewportPolicy.portraitPixels(1080, 1440, 3f, dc, true)
+        assertEquals(NativeViewportPolicy.SurfacePixels(18, 24, 1062, 807), ref)
+        val previous = NativeViewportPolicy.fit(1044f, 1404f, ps2, 1f)
+        assertEquals(1042f, previous.width, .01f)
+        assertTrue(ref.width > previous.width)
+    }
+
+    @Test fun wideAndCombinedUseReportedImageAndTouchExtents() {
+        for (ratio in listOf(16f / 9f, 30f / 17f, 3f / 2f, 10f / 9f)) {
+            val area = CartdeckViewportPolicy.portraitPixels(1080, 1440, 3f, ratio, true)
+            assertEquals(1044, area.width)
+            assertEquals(1044 / ratio, area.height.toFloat(), .5f)
+            assertEquals(1080, CartdeckViewportPolicy.portraitPixels(1080, 1440, 3f, ratio, false).width)
+        }
+        val both = CartdeckViewportPolicy.portraitPixels(1080, 1440, 3f, 8f / 9f, true, true)
+        assertEquals(1062, both.width)
+        val centre = WiiuViewport.pointer(both.width / 2f, both.height / 2f, both.width, both.height, 8f / 9f)
+        assertTrue(centre.inside)
+        assertEquals(0, centre.x)
+        assertEquals(0, centre.y)
+    }
+
+    @Test fun dualCoresOwnTheEntireMeasuredPair() {
+        val area = CartdeckViewportPolicy.portraitPixels(1080, 1440, 3f, null, true)
+        assertEquals(NativeViewportPolicy.SurfacePixels(9, 9, 1071, 1431), area)
+        val glass =
+            com.swordfish.lemuroid.app.shared.game.DualGlass(
+                false,
+                false,
+                area.width.toFloat(),
+                area.height.toFloat(),
+                true,
+            )
+        for (three in listOf(false, true)) {
+            assertFalse(glass.sideBySide(three, "Auto", true))
+            assertTrue(glass.sideBySide(three, "Side-by-side", true))
+            assertFalse(glass.sideBySide(three, "Stacked", true))
+        }
+    }
+
     @Test
     fun allNativeHostsHaveConservativeAspectProfiles() {
         assertEquals(4f / 3f, NativeViewportPolicy.presentationAspect(NativeViewportPolicy.Host.XBOX), 0.001f)

@@ -370,6 +370,7 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
                                         }
                                     },
                                     physicalControllerConnected = physicalConnected,
+                                    combinedDisplay = presentedScreens == 3,
                                     presentationAspect =
                                     frameAspect,
                                     game = game,
@@ -407,6 +408,7 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
                                             this@WiiuVulkanRuntimeProbeActivity,
                                             current,
                                         ),
+                                    combinedScreens = presentedScreens == 3,
                                     play = play,
                                     open = {
                                         companionState.consult = true

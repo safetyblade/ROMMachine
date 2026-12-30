@@ -78,6 +78,7 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import timber.log.Timber
+import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.seconds
 
 private const val WII_POINTER_KEY = "dolphin_ir_mode"
@@ -190,10 +191,18 @@ class GameViewModelRetroGameView(
         val view = retroGameView
         val glass = dualGlass.value
         val viewport = glass?.let { "${it.width.toInt()}x${it.height.toInt()} landscape=${it.landscape}" }
+        val opening =
+            view?.takeIf { it.width > 0 && it.height > 0 }?.let {
+                val r = it.viewport
+                val left = (r.left * it.width).roundToInt()
+                val top = (r.top * it.height).roundToInt()
+                "${(r.width() * it.width).roundToInt()}x${(r.height() * it.height).roundToInt()}@$left,$top"
+            }
         return "mode=$resumeRoute attachedMs=${attachedMs ?: "unknown"} coreFrameMs=${coreFrameMs ?: "unknown"} " +
             "view=${view?.width}x${view?.height} pads=$padCount portChanges=$portChanges " +
             "keySubmitMs=${firstKeyDispatchMs ?: "unknown"} layout=${bootLayout ?: "default"} " +
-            "viewport=${viewport ?: "unknown"}" + flycastMount?.let { " $it" }.orEmpty()
+            "viewport=${viewport ?: "unknown"} aperture_px=${opening ?: "unknown"}" +
+            flycastMount?.let { " $it" }.orEmpty()
     }
 
     @Volatile private var matchedCode: String? = null

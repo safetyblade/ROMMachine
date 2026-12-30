@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.absolutePadding
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -1271,20 +1270,18 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
                                         right = (fullPos.width / scale - activePanel.right).coerceAtLeast(0f).dp,
                                         bottom = (fullPos.height / scale - activePanel.bottom).coerceAtLeast(0f).dp,
                                     )
-                                } else if (AdaptiveControllers.clipped && hardwareBorder && dual) {
-                                    Modifier.padding(6.dp)
-                                } else if (AdaptiveControllers.clipped && hardwareBorder) {
-                                    val aperture =
-                                        when (portraitApertureRatio) {
-                                            "30:17" -> 30f / 17f
-                                            "3:2" -> 1.5f
-                                            "10:9" -> 10f / 9f
-                                            else -> 4f / 3f
-                                        }
-                                    Modifier.padding(
-                                        horizontal = 6.dp,
-                                        vertical = 8.dp,
-                                    ).wrapContentSize(Alignment.TopCenter).aspectRatio(aperture)
+                                } else if (AdaptiveControllers.clipped) {
+                                    Modifier.mountedAperture(
+                                        aspect =
+                                            if (dual) {
+                                                null
+                                            } else {
+                                                CartdeckViewportPolicy.aspect(
+                                                    portraitApertureRatio,
+                                                )
+                                            },
+                                        framed = showBorder,
+                                    )
                                 } else if (isLandscape) {
                                     Modifier.windowInsetsPadding(WindowInsets.safeDrawing)
                                 } else {

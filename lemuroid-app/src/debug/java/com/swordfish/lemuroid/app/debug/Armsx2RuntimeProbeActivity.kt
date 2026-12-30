@@ -182,6 +182,7 @@ class Armsx2RuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callback, 
         )
     }
     private var menuPauseFeedback by mutableStateOf("Menu open. Engine pause is not confirmed.")
+    private var aperture = "unknown"
     private val viewportAudit = NativeRendererAudit.Tracker(NativeViewportPolicy.Host.ARMSX2)
     private var connected by mutableStateOf(false)
     private var message by mutableStateOf("Preparing PS2 cartridge…")
@@ -365,6 +366,8 @@ class Armsx2RuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callback, 
                                     onGripMenu = ::openMenu,
                                 ) { viewport ->
                                     viewportAudit.request(viewport.width(), viewport.height())
+                                    aperture = "${viewport.width()}x${viewport.height()}@" +
+                                        "${viewport.left},${viewport.top}"
                                     if (viewport.width() > 0 && viewport.height() > 0) {
                                         val old = surface.layoutParams as FrameLayout.LayoutParams
                                         if (old.width != viewport.width() || old.height != viewport.height() ||
@@ -685,7 +688,7 @@ class Armsx2RuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callback, 
                             " blend_effective=$effectiveBlend" +
                             "\nfastCDVD_requested=$fastDisc timing_effective=$effectiveDisc read_ahead=engine" +
                             "\nps2_serial=${disc.first} crc=${disc.second}" +
-                            "\nwide_patch_requested=$widescreen bundled_match=$wideMatch" +
+                            "\nwide_patch_requested=$widescreen bundled_match=$wideMatch aperture_px=$aperture" +
                             "\npresented_frames=$frames\n" + NativeApp.getPerfSnapshot() +
                             "\ngameplay=UNVERIFIED"
                         val stage = if (frames > 0) "PRESENTED" else "STARTING"
