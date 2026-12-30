@@ -37,6 +37,8 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.swordfish.lemuroid.app.shared.game.GameProcessLock
+import com.swordfish.lemuroid.app.shared.support.SupportActivity
+import com.swordfish.lemuroid.app.shared.support.SupportReport
 import com.swordfish.lemuroid.lib.library.GameSystem
 import com.swordfish.lemuroid.lib.library.db.RetrogradeDatabase
 import com.swordfish.lemuroid.lib.library.db.entity.Game
@@ -130,6 +132,7 @@ internal fun Cartpatch(
     val editions = remember(database) { Editions(context, database) }
     val resolver = context.contentResolver
     val scope = rememberCoroutineScope()
+    var inspectionFailure by remember { mutableStateOf<String?>(null) }
     var status by remember { mutableStateOf("") }
     var job by remember { mutableStateOf<Job?>(null) }
     var source by remember { mutableStateOf<Uri?>(null) }
@@ -177,6 +180,7 @@ internal fun Cartpatch(
     ) {
         if (job != null) return
         failed = false
+        inspectionFailure = null
         status = stage
         job =
             scope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
@@ -197,6 +201,16 @@ internal fun Cartpatch(
                     }
                 } catch (e: Exception) {
                     failed = isActive
+                    if (failed && stage == "Inspecting PSP modification") {
+                        val cause = e.cause ?: e
+                        val frame =
+                            cause.stackTrace.firstOrNull {
+                                it.fileName?.startsWith("Psp") == true || it.fileName == "PatchSession.kt"
+                            }
+                        val phase = status.takeIf { it.matches(Regex("[a-zA-Z0-9 ·]+")) } ?: stage
+                        inspectionFailure = "CARTPATCH PSP · $phase · ${cause.javaClass.simpleName} " +
+                            "${frame?.fileName ?: "provider"} ${frame?.lineNumber ?: "unknown"}"
+                    }
                     status = if (failed) "$status · ${problem(e)}" else "Cancelled. Selections retained."
                 } catch (e: UnsatisfiedLinkError) {
                     failed = true
@@ -476,6 +490,20 @@ internal fun Cartpatch(
                     verticalArrangement = Arrangement.spacedBy(if (compact) 5.dp else 10.dp),
                 ) {
                     if (!busy && status.isNotBlank()) Text(status, color = if (failed) colors.error else colors.primary)
+                    if (failed && !busy && status.isNotBlank()) {
+                        inspectionFailure?.let { detail ->
+                            TextButton(onClick = {
+                                val report =
+                                    SupportReport.create(
+                                        "cartpatch",
+                                        "Application problem",
+                                        detail,
+                                        system = "psp",
+                                    )
+                                context.startActivity(SupportActivity.intent(context, report))
+                            }) { Text("Review PSP support report") }
+                        }
+                    }
                     if (!wide && step in 1..3) summary()
                     when (step) {
                         0 -> {
@@ -483,7 +511,7 @@ internal fun Cartpatch(
                             Text(
                                 "Create an offline copy from Xdelta, IPS, BPS or UPS. ZIP and 7z packages welcome.",
                             )
-                            Text("PSP editions also support textures, DLC and native saves.")
+                            Text("PSP editions also support textures, DLC, cheat settings and native saves.")
                             val installed = remember(games, done) { games.filter(editions::owns) }
                             Text("Installed · ${installed.size}", style = type.titleMedium)
                             installed.forEach { game ->

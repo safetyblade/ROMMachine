@@ -45,7 +45,8 @@ internal data class PatchChoice(
             else -> null
         }
 
-    fun needed(base: PatchBase) = maxOf(target, if (format == "IPS") base.size else 0L) + 65 * MB
+    fun needed(base: PatchBase) =
+        if (format == "PSP") 65 * MB else maxOf(target, if (format == "IPS") base.size else 0L) + 65 * MB
 
     fun mismatch(base: PatchBase): String? =
         when {

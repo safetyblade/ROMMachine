@@ -128,7 +128,11 @@ internal data class PspPlan(
         require(assembledCount == 0 || completeConfirmed) { "Confirm the complete disc or select the base ISO first." }
         val selected = resources
         require(alternatives.none { set -> set.count { it in enabled } > 1 }) { "Choose one DLC variant per slot." }
-        require(selected.all { it.targetId == null || it.targetId == actual.id }) { "DLC targets another game." }
+        require(
+            selected.all {
+                it.targetId == null || it.targetId == actual.id
+            },
+        ) { "A selected PSP resource targets another game." }
         require(selected.none { it.variant != null } || actual.id == disc.id) { "Review DLC against the patched game." }
         require(selected.map { destinationKey(it.path) }.distinct().size == selected.size) {
             "Choose one version of each overlapping DLC file."
@@ -148,6 +152,9 @@ internal data class PspPlan(
         ) { "Select game resources or a save to install." }
         for (group in enabled) {
             val id = group.substringAfter('/')
+            if (group.startsWith("Cheats/")) {
+                require(id == "${actual.id}.ini") { "Cheat configuration targets another game." }
+            }
             if (group.startsWith("TEXTURES/")) {
                 require(id == actual.id) {
                     "Select a base with disc ID $id or deselect this texture pack."
@@ -259,17 +266,40 @@ internal class PspPackage(private val root: File, private val tick: (String, Lon
 
     private fun key(value: String) = Normalizer.normalize(value, Normalizer.Form.NFC).lowercase()
 
+    private val directories = linkedSetOf<String>()
+    private var wrapper: String? = null
+
+    private fun checkRoot(
+        nodes: List<String>,
+        anchor: Int,
+    ) {
+        val prefix = key(nodes.take(anchor).joinToString("/"))
+        require(wrapper == null || wrapper == prefix) { "Multiple PSP disc roots. Select just one game folder." }
+        wrapper = prefix
+    }
+
+    fun directory(name: String) {
+        val nodes = path(name)
+        val anchor = nodes.indexOfFirst { it.equals("PSP_GAME", true) }
+        if (anchor < 0) return
+        checkRoot(nodes, anchor)
+        directories += (listOf("PSP_GAME") + nodes.drop(anchor + 1)).joinToString("/")
+        require(directories.size <= 8192) { "Too many disc directories." }
+    }
+
     private fun stage(
         name: String,
         input: InputStream,
         size: Long? = null,
         crc: Long? = null,
         depth: Int = 0,
+        confirmedEmpty: () -> Boolean = { false },
     ) {
         val nodes = path(name)
         require(++count <= 50000) { "More than 50,000 files in this installation." }
         tick("Inspecting PSP files", total)
         val anchor = nodes.indexOfFirst { it.equals("PSP_GAME", true) }
+        if (anchor >= 0) checkRoot(nodes, anchor)
         val bare = nodes.indexOfFirst { it.uppercase() in setOf("SYSDIR", "USRDIR") }
         val discPath =
             when {
@@ -283,7 +313,7 @@ internal class PspPackage(private val root: File, private val tick: (String, Lon
         stream.mark(8)
         val empty = stream.read() < 0
         if (empty && discPath == null) {
-            require(size == null || size == 0L)
+            require(size == null || size == 0L) { "Truncated ZIP entry. Download a complete archive." }
             ignored++
             return
         }
@@ -293,7 +323,9 @@ internal class PspPackage(private val root: File, private val tick: (String, Lon
         require(file.parentFile!!.usableSpace > 70 * MB) { "Insufficient staging space." }
         val hash =
             if (empty) {
-                require(size == 0L && crc == 0L) { "Empty disc resource. Select the full archive." }
+                require((size == 0L && crc == 0L) || (size == null && confirmedEmpty())) {
+                    "Empty disc resource. Select the full archive."
+                }
                 check(file.createNewFile())
                 MessageDigest.getInstance("SHA-256").digest().joinToString("") { "%02x".format(it) }
             } else {
@@ -331,6 +363,7 @@ internal class PspPackage(private val root: File, private val tick: (String, Lon
                             file,
                             zip,
                             minOf(file.usableSpace - 70 * MB, (12L shl 30) - total),
+                            onDirectory = ::directory,
                         ) {
                             tick("Opening 7z", it)
                         }
@@ -346,7 +379,10 @@ internal class PspPackage(private val root: File, private val tick: (String, Lon
                     for (e in zip.entries().asSequence()) {
                         path(e.name)
                         require(names.add(key(e.name.removeSuffix("/")))) { "Duplicate archive path" }
-                        if (e.isDirectory) continue
+                        if (e.isDirectory) {
+                            directory(prefix + e.name)
+                            continue
+                        }
                         require(
                             e.size in 0..(4L shl 30) && e.size <= root.usableSpace - 70 * MB,
                         ) { "Oversized entry or insufficient storage" }
@@ -363,6 +399,27 @@ internal class PspPackage(private val root: File, private val tick: (String, Lon
             index < 0 && ext in setOf("iso", "cso") -> {
                 require(image == null) { "Choose a single PSP image." }
                 image = part
+            }
+            index < 0 && ext == "ini" && (
+                nodes.dropLast(1).lastOrNull().equals("Cheats", true) ||
+                    standardId.matches(nodes.last().dropLast(4).uppercase())
+            ) -> {
+                val id = nodes.last().dropLast(4).uppercase()
+                require(standardId.matches(id) && part.bytes in 1..MB) {
+                    "Choose a PPSSPP cheat INI named for its disc ID, up to 1 MiB."
+                }
+                val text = file.readText().removePrefix("\uFEFF")
+                val lines = text.lineSequence().map { it.trim() }
+                require(
+                    '\u0000' !in text &&
+                        lines.filter { it.startsWith("_S") }.all { it.drop(2).trim().replace("-", "") == id } &&
+                        lines.any { it.startsWith("_C0 ") || it.startsWith("_C1 ") } &&
+                        lines.any { it.startsWith("_L ") },
+                ) { "Check the cheat configuration format and its game ID." }
+                val dest = "Cheats/$id.ini"
+                require(parts.put(key(dest), part.copy(path = dest, targetId = id)) == null) {
+                    "Choose only one cheat configuration per game."
+                }
             }
             index < 0 && ext == "edat" && nodes.none { it.startsWith(".") || it == "__MACOSX" } -> {
                 require(magic !in setOf(0x7f454c46, 0x00504250, 0x7e505350)) { "Executable in place of DLC" }
@@ -426,7 +483,8 @@ internal class PspPackage(private val root: File, private val tick: (String, Lon
     fun add(
         name: String,
         input: InputStream,
-    ) = stage(name, input)
+        confirmedEmpty: () -> Boolean = { false },
+    ) = stage(name, input, confirmedEmpty = confirmedEmpty)
 
     private fun bareSaves() {
         val groups = mutableMapOf<String, String>()
@@ -509,12 +567,13 @@ internal class PspPackage(private val root: File, private val tick: (String, Lon
             val metadata = extracted.firstOrNull { it.path == "DISC/root/UMD_DATA.BIN" }
             require(metadata == null || metadata.bytes > 0) { "Empty UMD metadata." }
             require(patches.isEmpty()) { "Apply a binary patch separately before using disc replacements." }
+            tick("Planning PSP disc", extracted.sumOf { it.bytes })
             val original = image?.file ?: base
             image =
                 if (original != null) {
                     PspOverlay.apply(root, original, extracted, tick)
                 } else {
-                    buildPspImage(root, extracted, tick = tick)
+                    buildPspImage(root, extracted, extraDirectories = directories, tick = tick)
                 }
         }
         val source = requireNotNull(image?.file ?: base) { "Select the compatible PSP game first." }
@@ -594,6 +653,8 @@ internal class PspPackage(private val root: File, private val tick: (String, Lon
         require(plan.parts.isNotEmpty() || patches.isNotEmpty() || image != null) {
             "No supported PSP content. Include PSP/TEXTURES, SAVEDATA or GAME folders."
         }
+        // Only private part snapshots. The complete image has passed manifest and digest verification.
+        for (part in extracted) check(part.file.delete()) { "Cannot clear PSP staging. Retry installation." }
         return plan
     }
 

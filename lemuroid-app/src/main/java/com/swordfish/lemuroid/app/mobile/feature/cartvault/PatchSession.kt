@@ -13,6 +13,7 @@ internal class PatchSession(
         context.contentResolver.openInputStream(it) ?: throw java.io.FileNotFoundException()
     },
 ) : AutoCloseable {
+    private val app = context
     private val root = File(context.cacheDir, "cartpatch-inputs")
     private var original: File? = null
     private var packageDir: File? = null
@@ -116,8 +117,31 @@ internal class PatchSession(
         val dir = fresh()
         try {
             val contents = PspPackage(dir, tick)
-            for ((name, item) in items) open(item).use { contents.add(name, it) }
-            val plan = contents.finish(if (useCurrent) original else null)
+            val plan =
+                try {
+                    for ((name, item) in items) {
+                        if (name.endsWith("/")) {
+                            contents.directory(name)
+                        } else {
+                            open(item).use { input ->
+                                contents.add(name, input) {
+                                    app.contentResolver.query(item, arrayOf("_size"), null, null, null)?.use {
+                                        it.moveToFirst() && !it.isNull(0) && it.getLong(0) == 0L
+                                    } == true
+                                }
+                            }
+                        }
+                    }
+                    contents.finish(if (useCurrent) original else null)
+                } catch (e: IllegalArgumentException) {
+                    if (e.message?.startsWith("Failed requirement") == false) throw e
+                    val frame = e.stackTrace.firstOrNull { it.fileName?.startsWith("Psp") == true }
+                    val code = frame?.let { "${it.fileName}-${it.lineNumber}" } ?: "folder"
+                    throw IllegalArgumentException(
+                        "Check the PSP folder and disc metadata or retry the original ZIP. ($code)",
+                        e,
+                    )
+                }
             val base =
                 plan.image?.let { image ->
                     image.file.inputStream().use {

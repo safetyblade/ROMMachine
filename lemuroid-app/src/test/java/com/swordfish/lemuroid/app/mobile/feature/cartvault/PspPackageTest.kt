@@ -468,4 +468,111 @@ class PspPackageTest {
         assertEquals(setOf("DLC/beta"), next.enabled)
         assertTrue(!plan.copy(enabled=plan.groups.keys).ready)
     }
+
+    @Test fun largeFolder() = runLarge(false)
+
+    @Test fun largeZip() = runLarge(true)
+
+    private fun runLarge(zip: Boolean) {
+        val dir = folder()
+        val volume = (System.getProperty("cartdeck.psp.fixtureMiB") ?: "4").toLong().coerceIn(1L, 3160L)
+        val pack = PspPackage(dir) { _, _ -> }
+        val paths =
+            linkedMapOf(
+                "mod/UMD_DATA.BIN" to "ULUS-12345".toByteArray(),
+                "mod/PSP_GAME/PARAM.SFO" to sfo("DISC_ID" to "ULUS12345", "DISC_VERSION" to "1.00"),
+                "mod/PSP_GAME/SYSDIR/EBOOT.BIN" to "synthetic".toByteArray(),
+                "mod/PSP_GAME/SYSDIR/BOOT.BIN" to "fixture".toByteArray(),
+                "mod/PSP_GAME/SYSDIR/.0/hidden.dat" to byteArrayOf(1),
+                "mod/PSP_GAME/SYSDIR/menuPSP.bin" to byteArrayOf(2),
+            )
+        val last = "mod/PSP_GAME/USRDIR/End.dat"
+        val payload = "mod/PSP_GAME/USRDIR/Data.bin"
+        var left = volume * 1048576 - paths.values.sumOf { it.size } - 3
+        val zeros =
+            object : java.io.InputStream() {
+                override fun read(): Int = if (left-- > 0)0 else -1
+
+                override fun read(
+                    b: ByteArray,
+                    off: Int,
+                    len: Int,
+                ): Int {
+                    if (left <= 0)return -1
+                    val n = minOf(left, len.toLong()).toInt()
+                    b.fill(0, off, off + n)
+                    left -= n
+                    return n
+                }
+            }
+        if (zip) {
+            val file = File(dir, "source.zip")
+            ZipOutputStream(file.outputStream().buffered()).use { z ->
+                z.setLevel(1)
+                paths.forEach { (k, v) -> z.item(k, v) }
+                z.putNextEntry(ZipEntry(payload))
+                zeros.copyTo(z, 131072)
+                z.closeEntry()
+                z.item(last, byteArrayOf(7, 8, 9))
+            }
+            file.inputStream().use { pack.add("large.zip", it) }
+        } else {
+            paths.forEach { (k, v) -> pack.add(k, v.inputStream()) }
+            pack.add(payload, zeros)
+            pack.add(last, byteArrayOf(7, 8, 9).inputStream())
+        }
+        val plan = pack.finish(null)
+        val image = plan.image!!
+        val reviewed = image.file.inputStream().use { PatchInputs.base(image.path, it) { } }
+        assertEquals(image.hash, reviewed.sha256)
+        assertEquals(image.bytes, reviewed.size)
+        assertTrue(dir.listFiles()!!.none { it.name.startsWith("part-") })
+        assertEquals(8, plan.assembledCount)
+        assertTrue(image.bytes > volume * 1048576)
+        assertEquals("ULUS12345", PspDisc.read(image.file).id)
+    }
+
+    @Test fun unsignedExtentAndCapacityBoundary() {
+        assertEquals(Int.MIN_VALUE, pspWord(2147483648L))
+        assertEquals(-1, pspWord(4294967295L))
+        assertThrows(IllegalArgumentException::class.java) { pspWord(PSP_IMAGE_LIMIT) }
+        assertThrows(IllegalArgumentException::class.java) { requirePspSpace(folder(), PSP_IMAGE_LIMIT + 2048) }
+    }
+
+    @Test fun emptyDirectoriesAndConfirmedEmptyFiles() {
+        val pack = PspPackage(folder()) { _, _ -> }
+        pack.directory("outer/PSP_GAME/SYSDIR/.0/")
+        pack.add("outer/PSP_GAME/SYSDIR/BOOT.BIN", byteArrayOf().inputStream()) { true }
+        pack.add("outer/PSP_GAME/SYSDIR/EBOOT.BIN", byteArrayOf(1).inputStream())
+        pack.add("outer/PSP_GAME/param.sfo", sfo("DISC_ID" to "ULUS12345").inputStream())
+        val image = pack.finish(null).image!!.file
+        assertTrue(String(image.readBytes(), Charsets.ISO_8859_1).contains(".0"))
+        assertThrows(IllegalArgumentException::class.java) { pack.directory("other/PSP_GAME/") }
+    }
+
+    @Test fun configBoundToDiscEditionAndPlayer() {
+        val data = "_S ULUS-12345\n_C0 Synthetic\n_L 0x00000000 0x00000000"
+        val pack = PspPackage(folder()) { _, _ -> }
+        pack.add("PSP/CHEATS/ULUS12345.ini", data.byteInputStream())
+        val plan = pack.finish(base())
+        val dir = folder()
+        plan.deploy(dir, plan.disc) { _, _ -> }
+        val one = folder()
+        val two = folder()
+        PspEdition.prepare(one, two, dir)
+        PspEdition.prepare(two, one, dir)
+        val path = "PSP/Cheats/ULUS12345.ini"
+        val first = File(one, path)
+        assertEquals(data, first.readText())
+        first.writeText("player edit")
+        assertEquals(data, File(two, path).readText())
+        assertEquals(data, File(dir, "psp-content/$path").readText())
+        File(dir, "psp-disabled").createNewFile()
+        PspEdition.prepare(one, two, dir)
+        assertTrue(!first.exists())
+        File(dir, "psp-disabled").delete()
+        PspEdition.prepare(one, two, dir)
+        assertEquals("player edit", first.readText())
+        assertThrows(IllegalArgumentException::class.java) { pack.add("ULES12345.ini", data.byteInputStream()) }
+    }
 }

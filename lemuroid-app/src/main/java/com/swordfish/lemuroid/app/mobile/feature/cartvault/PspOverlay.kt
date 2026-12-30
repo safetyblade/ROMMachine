@@ -19,8 +19,8 @@ internal object PspOverlay {
         at: Int,
     ): Long {
         val value = b.order(ByteOrder.LITTLE_ENDIAN).getInt(at)
-        require(value == b.order(ByteOrder.BIG_ENDIAN).getInt(at + 4) && value >= 0) { "Invalid ISO extent." }
-        return value.toLong()
+        require(value == b.order(ByteOrder.BIG_ENDIAN).getInt(at + 4)) { "Invalid ISO extent." }
+        return value.toLong() and 0xffffffffL
     }
 
     private fun index(
@@ -156,7 +156,9 @@ internal object PspOverlay {
             for (part in parts) {
                 val entry =
                     requireNotNull(manifest[part.path.removePrefix("DISC/root/").uppercase()]) { "Missing PSP file." }
-                require(entry.bytes == part.bytes)
+                require(entry.bytes == part.bytes && entry.path == part.path.removePrefix("DISC/root/")) {
+                    "PSP file name or size changed during assembly."
+                }
                 input.seek(entry.start)
                 val hash = MessageDigest.getInstance("SHA-256")
                 var left = entry.bytes
@@ -197,7 +199,7 @@ internal object PspOverlay {
                 "Disc ID or revision mismatch. Choose a matching base."
             }
         }
-        require(changes.values.all { it.bytes in 1..Int.MAX_VALUE.toLong() && it.file.length() == it.bytes }) {
+        require(changes.values.all { it.bytes in 1 until PSP_IMAGE_LIMIT && it.file.length() == it.bytes }) {
             "Empty or incomplete disc replacement. Check the package."
         }
         val entries = original.values.filter { it.bytes > 0 }.sortedBy { it.start }
@@ -232,7 +234,7 @@ internal object PspOverlay {
                         }
                     part.copy(path = "DISC/root/$path")
                 }
-            val output = buildPspImage(root, mapped, Layout(base, original, directories), tick)
+            val output = buildPspImage(root, mapped, Layout(base, original, directories), tick = tick)
             val after = PspDisc.read(output.file)
             require(after.id == disc.id && after.version == disc.version) { "Disc ID or revision changed." }
             return output.copy(additions = additions.size)
@@ -243,9 +245,8 @@ internal object PspOverlay {
             changes.entries.sumOf { (key, part) ->
                 if (part.bytes > padded(original.getValue(key).bytes))padded(part.bytes) else 0L
             }
-        require(base.length() + growth <= Int.MAX_VALUE.toLong()) { "Overlay exceeds supported PSP image size." }
+        requirePspSpace(root, base.length() + growth)
         val output = File(root, "overlay.iso")
-        require(root.usableSpace > base.length() + growth + 70 * MB) { "Free space for an independent PSP image." }
         require(output.createNewFile()) { "PSP staging destination already exists. Retry the installation." }
         val hash = base.inputStream().use { it.digestTo(output) { n -> tick("Copying original ISO", n) } }
         require(output.inputStream().use { it.digestTo(null) { n -> tick("Checking original copy", n) } } == hash)
@@ -255,7 +256,7 @@ internal object PspOverlay {
             val buf = ByteArray(131072)
             for ((name, part) in changes) {
                 val entry = original.getValue(name)
-                require(part.bytes in 1..Int.MAX_VALUE.toLong() && entry.bytes > 0)
+                require(part.bytes in 1 until PSP_IMAGE_LIMIT && entry.bytes > 0)
                 val start =
                     if (part.bytes > padded(entry.bytes)) {
                         val appended = out.length()
@@ -274,6 +275,7 @@ internal object PspOverlay {
                     while (true) {
                         val n = input.read(buf)
                         if (n < 0)break
+                        require(n <= start + part.bytes - out.filePointer) { "Replacement size changed." }
                         total += n
                         tick("Applying disc replacements", total)
                         out.write(buf, 0, n)
@@ -281,8 +283,8 @@ internal object PspOverlay {
                 }
                 require(out.filePointer == start + part.bytes)
                 out.seek(entry.record + 10)
-                out.writeInt(Integer.reverseBytes(part.bytes.toInt()))
-                out.writeInt(part.bytes.toInt())
+                out.writeInt(Integer.reverseBytes(pspWord(part.bytes)))
+                out.writeInt(pspWord(part.bytes))
                 out.seek(start)
                 val digest = MessageDigest.getInstance("SHA-256")
                 var left = part.bytes

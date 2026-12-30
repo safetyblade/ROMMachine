@@ -64,11 +64,12 @@ object PspEdition {
         owner: File,
         installation: File,
     ): Boolean {
-        val plan =
+        val (id, plan) =
             File(installation, "psp-receipt").bufferedReader().use {
                 require(it.readLine() == "PSP-1")
-                require(!it.readLine().isNullOrBlank())
-                checkNotNull(it.readLine())
+                val disc = checkNotNull(it.readLine())
+                require(disc.isNotBlank())
+                disc to checkNotNull(it.readLine())
             }
         val content = File(installation, "psp-content")
         check(content.isDirectory && content.canonicalFile == content)
@@ -96,6 +97,7 @@ object PspEdition {
                 }
             }
         }
+        prepareCheats(id, psp, content, enabled)
         val marker = File(root, "initial-progress")
         val live = PspSavedataAdapter.savedataRoot(root)
         val unused = !live.exists() || live.list()?.isEmpty() == true
@@ -117,6 +119,42 @@ object PspEdition {
             }
         }
         return enabled && File(content, "PSP/TEXTURES").isDirectory
+    }
+
+    // PPSSPP can edit its INI. Keep each player's copy outside the immutable receipt tree.
+    private fun prepareCheats(
+        id: String,
+        psp: File,
+        content: File,
+        enabled: Boolean,
+    ) {
+        if (!id.matches(Regex("[A-Z]{4}[0-9]{5}"))) return
+        val source = File(content, "PSP/Cheats/$id.ini")
+        val local = File(psp.parentFile, "edition-cheats.ini")
+        val folder = File(psp, "Cheats")
+        val link = File(folder, "$id.ini")
+        if (!source.exists() && !local.exists()) return
+        check(folder.canonicalFile == folder && local.canonicalFile == local)
+        check(!Files.isSymbolicLink(local.toPath()))
+        if (Files.isSymbolicLink(link.toPath())) {
+            check(Files.readSymbolicLink(link.toPath()) == local.toPath())
+            if (!enabled || !source.exists()) Files.delete(link.toPath())
+        }
+        if (!enabled || !source.exists() || link.exists()) return
+        check(source.isFile && source.canonicalFile == source && source.length() in 1..1048576L)
+        check(folder.isDirectory || folder.mkdirs())
+        if (!local.exists()) {
+            val temp = File.createTempFile("cheats-", ".tmp", psp.parentFile)
+            try {
+                source.copyTo(temp, overwrite = true)
+                check(temp.length() == source.length())
+                Files.move(temp.toPath(), local.toPath())
+            } finally {
+                temp.delete()
+            }
+        }
+        check(local.isFile)
+        if (!Files.isSymbolicLink(link.toPath())) Files.createSymbolicLink(link.toPath(), local.toPath())
     }
 
     /** Probe the same filesystem operations as a native group, without opening any existing save. */

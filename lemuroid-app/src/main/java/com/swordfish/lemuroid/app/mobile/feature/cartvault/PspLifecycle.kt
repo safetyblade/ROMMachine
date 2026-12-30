@@ -117,7 +117,7 @@ internal data class DlcInventory(
             receipt.drop(3).map { line ->
                 val (sha, size, path) = line.split(" ", limit = 3)
                 require(
-                    path.substringBefore('/') in setOf("GAME", "TEXTURES", "SAVEDATA") &&
+                    path.substringBefore('/') in setOf("GAME", "TEXTURES", "SAVEDATA", "Cheats") &&
                         path.split('/').all { it.isNotBlank() && it != "." && it != ".." && !it.contains('\\') },
                 )
                 val file = File(directory, "psp-content/PSP/$path")

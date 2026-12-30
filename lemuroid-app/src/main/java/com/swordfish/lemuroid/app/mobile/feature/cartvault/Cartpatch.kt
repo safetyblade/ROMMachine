@@ -251,7 +251,9 @@ internal class Editions(context: Context, val db: RetrogradeDatabase) {
         }
         try {
             val (input, patch) = session.inputs(source, delta, original, selected)
-            check(work.usableSpace >= selected.needed(original)) { "Free more space before installing." }
+            check(
+                work.usableSpace >= selected.needed(original) + (psp?.bytes ?: 0L),
+            ) { "Free more space before installing." }
 
             fun verify(
                 file: File,
@@ -296,7 +298,7 @@ internal class Editions(context: Context, val db: RetrogradeDatabase) {
             require(original.detected == null || original.detected == system) { "Select the detected console." }
             require((system == "gc") == (original.detected == "gc")) { "Check the GameCube disc header." }
             require(selected.remix == null || (ext == "z64" && system == "n64")) { "Select a USA Z64 game." }
-            check(work.usableSpace >= selected.target + 64 * MB) { "Insufficient output storage." }
+            check(resources || work.usableSpace >= selected.target + 64 * MB) { "Insufficient output storage." }
             report("Preparing managed cartridge · $title")
             val id = previous?.cartridgeId ?: editionId(system, src, diff)
             val name = "edition-$id.$ext"
@@ -340,6 +342,9 @@ internal class Editions(context: Context, val db: RetrogradeDatabase) {
                     // The snapshot is app-owned and immutable. Never link the user's original.
                     runCatching { android.system.Os.link(input.path, out.path) }
                     if (!out.exists()) {
+                        check(work.usableSpace >= original.size + (psp?.bytes ?: 0L) + 65 * MB) {
+                            "Free space for a separate copy of ${(original.size + MB - 1) / MB} MiB."
+                        }
                         input.inputStream().use {
                             require(
                                 it.digestTo(out) { n -> tick("Copying PSP game", n) } == src,

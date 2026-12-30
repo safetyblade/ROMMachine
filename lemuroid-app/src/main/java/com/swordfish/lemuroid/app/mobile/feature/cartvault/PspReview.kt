@@ -27,9 +27,10 @@ internal fun pspFolder(
         }
     val queue = ArrayDeque<Pair<String, String>>()
     val parentName = root.substringAfter(':').substringBeforeLast('/', "").substringAfterLast('/').uppercase()
+    val roots = setOf("PSP", "TEXTURES", "SAVEDATA", "CHEATS", "PSP_GAME", "GAME")
     val prefix =
         when {
-            name != null && name.uppercase() in setOf("PSP", "TEXTURES", "SAVEDATA", "PSP_GAME", "GAME") -> "$name/"
+            name != null && name.uppercase() in roots -> "$name/"
             tree.authority == "com.android.externalstorage.documents" &&
                 root.substringAfterLast('/') == name &&
                 parentName in setOf("TEXTURES", "SAVEDATA", "GAME") -> "$parentName/$name/"
@@ -41,17 +42,22 @@ internal fun pspFolder(
         val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, id)
         requireNotNull(
             resolver.query(children, arrayOf("document_id", "_display_name", "mime_type"), null, null, null),
-        ).use {
+        ) { "Cannot list PSP folder. Restore access and select it again." }.use {
                 cursor ->
             while (cursor.moveToNext()) {
                 tick()
-                val child = cursor.getString(0)
-                val label = cursor.getString(1)
+                val child = cursor.getString(0).orEmpty()
                 require(
-                    seen.add(child) && seen.size <= 50000 && label.isNotBlank() &&
+                    child.isNotBlank() && seen.add(child),
+                ) { "Repeated or missing document. Select the original ZIP." }
+                require(seen.size <= 50000) { "More than 50,000 items in the PSP folder." }
+                val label = cursor.getString(1).orEmpty()
+                require(
+                    label.isNotBlank() &&
                         label !in listOf(".", "..") && '/' !in label && parent.length <= 768,
-                )
+                ) { "Invalid or overly deep PSP folder. Select the game root directly." }
                 if (cursor.getString(2) == DocumentsContract.Document.MIME_TYPE_DIR) {
+                    yield("$parent$label/" to DocumentsContract.buildDocumentUriUsingTree(tree, child))
                     queue.add(child to "$parent$label/")
                 } else {
                     yield("$parent$label" to DocumentsContract.buildDocumentUriUsingTree(tree, child))
@@ -74,6 +80,10 @@ internal fun PspReview(
         "PPSSPP — Recommended · ${plan.disc.id} · ${plan.disc.version ?: "Revision unknown"}",
         style = MaterialTheme.typography.titleMedium,
     )
+    plan.image?.let { Text("Prepared game · ${(it.bytes + MB - 1) / MB} MiB") }
+    if (plan.parts.any { it.path.startsWith("Cheats/") }) {
+        Text("Cheat settings are copied separately for each player. Importing does not enable cheats.")
+    }
     if (plan.overlayCount > 0) {
         Text(
             "ISO overlay · ${plan.overlayCount} files. Fixed-sector mods require a prebuilt ISO.",

@@ -300,6 +300,7 @@ object ArchiveReader {
         source: File,
         destination: File,
         maxBytes: Long,
+        onDirectory: (String) -> Unit = {},
         progress: (Long) -> Unit,
     ) {
         try {
@@ -320,6 +321,7 @@ object ArchiveReader {
                         require(name.length <= 1024 && !name.contains('\\'))
                         require(!ArchiveEntry.hardlinkIsSet(entry) && !ArchiveEntry.isEncrypted(entry))
                         if (ArchiveEntry.filetype(entry) == ArchiveEntry.AE_IFDIR) {
+                            onDirectory(name)
                             operation("skipping archive member") { Archive.readDataSkip(session.archive) }
                             continue
                         }
