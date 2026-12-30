@@ -76,6 +76,16 @@ class ControllerMappingDraft(initial: Map<Int, Int>) {
         conflict = null
     }
 
+    fun resetInput(
+        source: Int,
+        defaults: Map<Int, Int>,
+    ) {
+        val fallback = defaults[source]
+        change(if (fallback == null) bindings - source else bindings + (source to fallback))
+    }
+
+    fun clearInput(source: Int) = change(bindings + (source to PadActions.OFF))
+
     fun reset(defaults: Map<Int, Int>) = change(defaults)
 
     fun undo() {

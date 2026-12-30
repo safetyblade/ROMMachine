@@ -142,7 +142,7 @@ class InputDeviceManager(
         cartridgeOverrides[device.descriptor to cartridge] = cartridge?.takeIf { it.isNotBlank() }?.let {
             runCatching { profiles.hasOverride(device.descriptor, it) }.getOrDefault(false)
         } ?: false
-        return profile.buttons?.takeIf { values -> values.values.all { RetroKey(it) in OUTPUT_KEYS } }
+        return profile.buttons?.takeIf { values -> values.values.all { validOutput(it) } }
             ?.mapKeys { InputKey(it.key) }?.mapValues { RetroKey(it.value) }
     }
 
@@ -177,7 +177,7 @@ class InputDeviceManager(
         cartridge: String,
         bindings: Map<Int, Int>,
     ) = withContext(Dispatchers.IO) {
-        require(bindings.values.all { RetroKey(it) in OUTPUT_KEYS })
+        require(bindings.values.all { validOutput(it) })
         profiles.save(device.descriptor, cartridge, ControllerProfileStore.Profile(buttons = bindings))
     }
 
@@ -276,7 +276,7 @@ class InputDeviceManager(
         inputDevice: InputDevice,
         bindings: Map<InputKey, RetroKey>,
     ) = withContext(Dispatchers.IO) {
-        require(bindings.values.all { it in OUTPUT_KEYS })
+        require(bindings.values.all { validOutput(it.keyCode) })
         val oldProfile = profiles.read(inputDevice.descriptor)
         profiles.save(
             inputDevice.descriptor,
@@ -485,6 +485,9 @@ class InputDeviceManager(
                 KeyEvent.KEYCODE_BUTTON_L1,
                 KeyEvent.KEYCODE_BUTTON_R1,
             )
+
+        private fun validOutput(code: Int) =
+            RetroKey(code) in OUTPUT_KEYS || code in PadActions.sticks || code == PadActions.OFF
 
         val OUTPUT_KEYS: List<RetroKey> =
             retroKeysOf(

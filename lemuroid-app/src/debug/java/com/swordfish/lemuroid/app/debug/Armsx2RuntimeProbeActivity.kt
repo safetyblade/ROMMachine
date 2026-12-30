@@ -1035,6 +1035,10 @@ class Armsx2RuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callback, 
         }
         if (menu && physicalMapping.captureKey(event)) return true
         if (!menu && !physicalMapping.acceptsGameplay(event)) return true
+        if (!menu && hostForeground && physicalMapping.translate(event, pads[presence.port(event.deviceId) ?: 0])) {
+            sendInput()
+            return true
+        }
         if (!menu && hostForeground && event.action in setOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP) &&
             pads[presence.port(event.deviceId) ?: 0].key(mappedKey, event.action == KeyEvent.ACTION_DOWN)
         ) {
@@ -1051,7 +1055,8 @@ class Armsx2RuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callback, 
         }
         if (!physicalMapping.acceptsMotion(event)) return true
         if (!menu && hostForeground && event.isFromSource(InputDevice.SOURCE_JOYSTICK)) {
-            pads[presence.port(event.deviceId) ?: 0].motion({ physicalMapping.axis(event, it) }, event.device)
+            val pad = pads[presence.port(event.deviceId) ?: 0]
+            if (!physicalMapping.translate(event, pad))pad.motion({ physicalMapping.axis(event, it) }, event.device)
             sendInput()
             return true
         }

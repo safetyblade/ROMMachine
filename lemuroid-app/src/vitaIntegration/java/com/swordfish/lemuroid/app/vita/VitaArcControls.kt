@@ -413,8 +413,19 @@ internal class VitaArcControls(
         down: Boolean,
     ) {
         if (closed || (down && !virtualInputReady())) return
+        val nativeKey = VitaControlContract.nativeAndroidKey(key) ?: return
+        if (down) {
+            if (!pressedVirtualKeys.add(key)) return
+        } else if (!pressedVirtualKeys.remove(key)) {
+            return
+        }
+        overlay.sendMappedButton(nativeKey,down)
+    }
+}
+
+internal fun InputOverlay.sendMappedButton(key:Int,down:Boolean) {
         val id =
-            when (VitaControlContract.nativeAndroidKey(key)) {
+            when (key) {
                 KeyEvent.KEYCODE_BUTTON_A -> InputOverlay.ControlId.a
                 KeyEvent.KEYCODE_BUTTON_B -> InputOverlay.ControlId.b
                 KeyEvent.KEYCODE_BUTTON_X -> InputOverlay.ControlId.x
@@ -429,11 +440,5 @@ internal class VitaArcControls(
                 KeyEvent.KEYCODE_DPAD_RIGHT -> InputOverlay.ControlId.dright
                 else -> return
             }
-        if (down) {
-            if (!pressedVirtualKeys.add(key)) return
-        } else if (!pressedVirtualKeys.remove(key)) {
-            return
-        }
-        overlay.setButton(id, down)
-    }
+    setButton(id,down)
 }

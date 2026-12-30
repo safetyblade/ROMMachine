@@ -41,7 +41,8 @@ internal class ControllerPressAssignment {
         code: Int,
         down: Boolean,
     ) {
-        if (waiting && id == deviceId && ControllerHardwareProfile.bindable(code) && edge.handle(id, code, down)) {
+        val supported = ControllerHardwareProfile.bindable(code) || code in PadActions.sticks
+        if (waiting && id == deviceId && supported && edge.handle(id, code, down)) {
             complete(code)
         }
     }

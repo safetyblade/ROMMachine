@@ -4,6 +4,8 @@ package com.swordfish.lemuroid.app.shared.input
 class ControllerInputProbe(private val clockMillis: () -> Long = { System.nanoTime() / 1_000_000 }) {
     data class Axis(val value: Float, val minimum: Float, val maximum: Float)
 
+    internal var directions = emptyMap<Int, Float>()
+        private set
     val physical = PhysicalControllerInput.State()
 
     fun motion(
@@ -12,6 +14,29 @@ class ControllerInputProbe(private val clockMillis: () -> Long = { System.nanoTi
     ) {
         val ranges = PhysicalControllerInput.eventRanges(event)
         physical.motion({ event.getAxisValue(it) }, ranges, profile)
+        val normalized = AdaptiveControllers.pad(event.deviceId)?.definition?.normalizePad == true
+        directions =
+            PadActions.axes { code ->
+                val axis =
+                    if (normalized) {
+                        when (code) {
+                            0, 1 -> return@axes 0f
+                            android.view.MotionEvent.AXIS_HAT_X -> if (event.getAxisValue(code) == 0f)0 else code
+                            android.view.MotionEvent.AXIS_HAT_Y -> if (event.getAxisValue(code) == 0f)1 else code
+                            else -> code
+                        }
+                    } else {
+                        code
+                    }
+                PhysicalControllerInput.sampleAxis({ event.getAxisValue(it) }, ranges, axis, profile)
+            }
+    }
+
+    internal fun preview(bindings: Map<Int, Int>): VirtualPad.Frame {
+        val pad = VirtualPad()
+        pad.samples(directions)
+        held.forEach { pad.key(it, true) }
+        return pad.resolve(false) { PadActions.output(it, bindings) }
     }
 
     private val since = mutableMapOf<Int, Long>()
@@ -61,6 +86,7 @@ class ControllerInputProbe(private val clockMillis: () -> Long = { System.nanoTi
     fun clear() {
         since.clear()
         repeated.clear()
+        directions = emptyMap()
         physical.clear()
         buttons.clear()
         observed.clear()

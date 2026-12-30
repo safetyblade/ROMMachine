@@ -1624,6 +1624,7 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback, Adaptive
             lifecycleScope,
             Ps3Engine.CONTROLLER,
             cartridge = game?.cartridgeId,
+            console = game?.systemId,
             portCapacity = 7,
         ) { device -> presence.port(device.id) }
     }
@@ -1672,10 +1673,20 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback, Adaptive
                 openMenu()
                 return true
             }
-            key(port, mappedKey, down)
+            if (!translatedPad(event, port)) key(port, mappedKey, down)
             return true
         }
         return super.dispatchKeyEvent(event)
+    }
+
+    private fun translatedPad(
+        event: android.view.InputEvent,
+        port: Int,
+    ): Boolean {
+        val frame = physicalMapping.translate(event, false) { code, down -> key(port, code, down) } ?: return false
+        axis(port, 0, frame.lx, -frame.ly)
+        axis(port, 1, frame.rx, -frame.ry)
+        return true
     }
 
     override fun onGenericMotionEvent(event: MotionEvent): Boolean {
@@ -1687,6 +1698,7 @@ class Ps3RuntimeActivity : ComponentActivity(), SurfaceHolder.Callback, Adaptive
         if (!physicalMapping.acceptsMotion(event)) return true
         if (!menu && event.isFromSource(InputDevice.SOURCE_JOYSTICK)) {
             val port = presence.port(event.deviceId) ?: return super.onGenericMotionEvent(event)
+            if (translatedPad(event, port))return true
             axis(port, 0, event.getAxisValue(MotionEvent.AXIS_X), -event.getAxisValue(MotionEvent.AXIS_Y))
             val right = ControllerHardwareProfile.rightStickAxes(event.device)
             axis(port, 1, event.getAxisValue(right.first), -event.getAxisValue(right.second))

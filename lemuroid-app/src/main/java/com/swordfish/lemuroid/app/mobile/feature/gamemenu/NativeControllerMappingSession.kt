@@ -2,6 +2,7 @@ package com.swordfish.lemuroid.app.mobile.feature.gamemenu
 
 import android.content.Context
 import android.view.InputDevice
+import android.view.InputEvent
 import android.view.KeyEvent
 import android.view.MotionEvent
 import androidx.compose.runtime.Composable
@@ -9,6 +10,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.swordfish.lemuroid.app.shared.game.xbox.XboxPadState
 import com.swordfish.lemuroid.app.shared.input.AdaptiveControllers
 import com.swordfish.lemuroid.app.shared.input.ControllerChordGate
 import com.swordfish.lemuroid.app.shared.input.ControllerHardwareProfile
@@ -21,7 +23,10 @@ import com.swordfish.lemuroid.app.shared.input.InputDeviceManager
 import com.swordfish.lemuroid.app.shared.input.InputKey
 import com.swordfish.lemuroid.app.shared.input.MappingDestination
 import com.swordfish.lemuroid.app.shared.input.NativeControllerKeyMapping
+import com.swordfish.lemuroid.app.shared.input.PadActions
+import com.swordfish.lemuroid.app.shared.input.PhysicalControllerInput
 import com.swordfish.lemuroid.app.shared.input.RetroKey
+import com.swordfish.lemuroid.app.shared.input.VirtualPad
 import com.swordfish.lemuroid.app.shared.input.handle
 import com.swordfish.lemuroid.app.shared.settings.GameShortcut
 import com.swordfish.lemuroid.app.shared.settings.GameShortcutType
@@ -77,6 +82,7 @@ internal class NativeControllerMappingSession(
     private var selected: InputDevice? = null
     private var enabledIds: Set<Int>? = null
     private val heldOutputs = NativeControllerKeyMapping.HeldOutputs()
+    private var captureAxis: Int? = null
     private var draft by mutableStateOf<ControllerMappingDraft?>(null)
     private var pending by mutableStateOf<Int?>(null)
     private var guidedSwap by mutableStateOf(false)
@@ -185,6 +191,7 @@ internal class NativeControllerMappingSession(
         bindingJob = null
         captureChord.clear()
         chord.clear()
+        virtual.clear()
         navigationHats.clear()
         liveBindings = { emptyMap() }
         referenceBindings = liveBindings
@@ -196,6 +203,7 @@ internal class NativeControllerMappingSession(
     }
 
     fun retainDevices(ids: Set<Int>) {
+        virtual.keys.retainAll(ids)
         navigationHats.keys.retainAll(ids)
         chord.retainDevices(ids)
         captureChord.retainDevices(ids)
@@ -257,12 +265,57 @@ internal class NativeControllerMappingSession(
         )
     }
 
+    private val virtual = mutableMapOf<Int, VirtualPad>()
+
+    fun translate(
+        event: InputEvent,
+        destination: XboxPadState,
+    ): Boolean {
+        val frame = translate(event, true) { key, down -> destination.key(key, down) } ?: return false
+        destination.motion(frame::axis)
+        return true
+    }
+
+    fun translate(
+        event: InputEvent,
+        pressure: Boolean,
+        emit: (Int, Boolean) -> Unit,
+    ): VirtualPad.Frame? {
+        val bindings = liveBindings(event.device)
+        if (!PadActions.mapped(bindings))return null
+        val pad = virtual.getOrPut(event.deviceId) { VirtualPad() }
+        val previous = pad.current
+        when (event) {
+            is KeyEvent ->
+                pad.key(
+                    ControllerHardwareProfile.normalizeBindableKey(event),
+                    !event.isCanceled && event.action == KeyEvent.ACTION_DOWN,
+                )
+            is MotionEvent -> {
+                val ranges = PhysicalControllerInput.eventRanges(event)
+                val profile = manager.calibration(event.device)
+                pad.motion { code ->
+                    PhysicalControllerInput.sampleAxis({ event.getAxisValue(it) }, ranges, code, profile)
+                }
+            }
+        }
+        val next =
+            pad.resolve(pressure) { source ->
+                val target = bindings[InputKey(source)]?.keyCode
+                if (target != null && target < 0)target else NativeControllerKeyMapping.output(source, target)
+            }
+        next.edges(previous, emit)
+        return next
+    }
+
     fun cancelInput() {
+        virtual.clear()
         heldOutputs.clear()
         cancelCapture()
     }
 
     private fun cancelCapture() {
+        captureAxis = null
         pressAssignment.clear()
         pending = null
         guidedSwap = false
@@ -336,7 +389,10 @@ internal class NativeControllerMappingSession(
                 probe.key(mappedKey, event.action == KeyEvent.ACTION_DOWN)
                 probeRevision++
             }
-            if (pressAssignment.capture(event)) return true
+            if (pressAssignment.capture(event)) {
+                if (!pressAssignment.waiting)captureAxis = null
+                return true
+            }
             if (guidedSwap && managerKey(mappedKey) && captureEdge.handle(event)) {
                 val first = swapFirst
                 if (first == null) {
@@ -357,6 +413,7 @@ internal class NativeControllerMappingSession(
             }
             val target = pending
             if (target != null && managerKey(mappedKey) && captureEdge.handle(event)) {
+                captureAxis = null
                 draft?.assign(mappedKey, target)
                 pending = null
                 revision++
@@ -379,7 +436,24 @@ internal class NativeControllerMappingSession(
                 .forEach { (code, down) -> probe.key(code, down) }
             probeRevision++
         }
-        val assigning = pending != null || guidedSwap || pressAssignment.active
+        val assigning = pending != null || guidedSwap || pressAssignment.waiting
+        if (assigning && !guidedSwap && event.deviceId == selected?.id) {
+            val value = captureAxis
+            if (value == null) {
+                captureAxis = probe.directions.entries.firstOrNull { it.value >= .65f }?.key
+                captureAxis?.let { pressAssignment.captureHat(event.deviceId, it, true) }
+            } else if ((probe.directions[value] ?: 0f) < .35f) {
+                pressAssignment.captureHat(event.deviceId, value, false)
+                pending?.let {
+                    draft?.assign(value, it)
+                    pending = null
+                    revision++
+                }
+                captureAxis = null
+                navigationHats.remove(event.deviceId)
+            }
+            return
+        }
         val normalized = AdaptiveControllers.pad(event.deviceId)?.definition?.normalizePad == true
         navigationHats.getOrPut(event.deviceId) { ControllerHatEdges() }
             .navigation(
@@ -415,7 +489,9 @@ internal class NativeControllerMappingSession(
     fun Panel() {
         PhysicalControllerMappingPanel(
             inputDeviceManager = manager,
-            inventory = controller?.let(NativeControlInventory::forController),
+            inventory = controller?.let(NativeControlInventory::forHoldTray),
+            controller = controller,
+            vita = console == "vita",
             cartridge = cartridge,
             portCapacity = portCapacity,
             outputLabel = { code ->
@@ -474,10 +550,7 @@ internal class NativeControllerMappingSession(
                 }
             },
             runtimePort = if (runtime) playerPort else null,
-            captureHatBindings =
-                selected?.let {
-                    AdaptiveControllers.pad(it.id)?.definition?.normalizePad
-                } == true,
+            captureHatBindings = true,
             pressAssignment = pressAssignment,
             captureTarget = pending,
             guidedSwapPrompt =

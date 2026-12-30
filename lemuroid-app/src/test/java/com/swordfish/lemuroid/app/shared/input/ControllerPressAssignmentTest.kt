@@ -12,6 +12,19 @@ import org.robolectric.RobolectricTestRunner
 
 @RunWith(RobolectricTestRunner::class)
 class ControllerPressAssignmentTest {
+    @Test fun stickCaptureWaitsForSelectedDeviceRelease() {
+        val capture = ControllerPressAssignment()
+        val axis = PadActions.right.first()
+        capture.start(4)
+        capture.captureHat(4, axis, true)
+        capture.captureHat(5, axis, false)
+        org.junit.Assert.assertTrue(capture.waiting)
+        capture.captureHat(4, axis, false)
+        org.junit.Assert.assertEquals(axis, capture.source)
+        capture.clear()
+        org.junit.Assert.assertFalse(capture.active)
+    }
+
     private fun event(
         device: Int,
         action: Int,
