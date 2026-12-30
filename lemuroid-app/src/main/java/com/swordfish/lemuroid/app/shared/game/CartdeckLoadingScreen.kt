@@ -155,14 +155,15 @@ internal fun CartdeckLoadingScreen(
             Modifier.fillMaxSize().padding(bottom = if (onCancel != null) 72.dp else 0.dp),
             contentAlignment = Alignment.Center,
         ) {
+            val compact = com.swordfish.lemuroid.app.shared.input.AdaptiveControllers.clipped
             Column(
                 modifier =
                     Modifier.fillMaxWidth(0.84f).widthIn(max = 420.dp)
                         .clip(slot).background(panel).border(2.dp, bezel, slot)
                         .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 22.dp, vertical = 28.dp),
+                        .padding(horizontal = 22.dp, vertical = if (compact) 12.dp else 28.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(15.dp),
+                verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 15.dp),
             ) {
                 Text(
                     text = "CARTDECK",
@@ -171,7 +172,7 @@ internal fun CartdeckLoadingScreen(
                     fontWeight = FontWeight.Bold,
                     letterSpacing = 2.sp,
                 )
-                Canvas(Modifier.size(width = 105.dp, height = 128.dp)) {
+                Canvas(if (compact) Modifier.size(72.dp, 88.dp) else Modifier.size(width = 105.dp, height = 128.dp)) {
                     // Stylised cartridge physically entering the C-slot.
                     val w = size.width
                     val h = size.height

@@ -302,7 +302,13 @@ internal class NativeControllerMappingSession(
                         }
                     draft =
                         ControllerMappingDraft(
-                            inherited ?: bindings.mapKeys { it.key.keyCode }.mapValues { it.value.keyCode },
+                            (
+                                if (AdaptiveControllers.pad(device.id)?.definition?.normalizePad == true) {
+                                    (19..22).associateWith { it }
+                                } else {
+                                    emptyMap()
+                                }
+                            ) + (inherited ?: bindings.mapKeys { it.key.keyCode }.mapValues { it.value.keyCode }),
                         )
                 }
             }

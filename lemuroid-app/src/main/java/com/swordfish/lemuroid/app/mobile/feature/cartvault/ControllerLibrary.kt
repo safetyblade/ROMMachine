@@ -258,6 +258,10 @@ private fun PadBindings(
     val id = pad.descriptor
     val live = attached.filter { it.descriptor == id }
     val device = live.singleOrNull()
+    val clipPad =
+        device?.let {
+            com.swordfish.lemuroid.app.shared.input.AdaptiveControllers.pad(it.id)?.definition?.normalizePad
+        } == true
     val store = manager.profiles
     var version by remember { mutableIntStateOf(0) }
     val draft =
@@ -469,8 +473,11 @@ private fun PadBindings(
             selected = actions.firstOrNull()
         }) { Text("Guided mapping") }
         com.swordfish.lemuroid.app.mobile.feature.gamemenu.ControllerMappingVisual(
+            clipPad = clipPad,
             family = pad.family,
-            available = pad.available.filter(ControllerHardwareProfile::bindable).toSet(),
+            available =
+                (pad.available + if (clipPad) (19..22).toList() else emptyList())
+                    .filter(ControllerHardwareProfile::bindable).toSet(),
             held = held,
             bindings = bindings,
             targetName = ::label,

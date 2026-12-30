@@ -134,7 +134,7 @@ internal class AdaptiveInput(
         }
         val token = id to code
         repeats.remove(token)?.let { decor.removeCallbacks(it) }
-        if (down && guest == null) {
+        if (down && guest == null && !capture) {
             val task =
                 object : Runnable {
                     var count = 0
@@ -153,8 +153,15 @@ internal class AdaptiveInput(
 
     private fun digital(id: Int): PhysicalDirections? {
         val pad = AdaptiveControllers.pad(id) ?: return null
-        // Leave native pause menus and mapping capture to the existing probe and HAT edge decoder.
-        if (capture || guest?.guestOwnsDirections == false) return null
+        // Only opt-in mapping windows consume normalised directions. Preserve other capture paths.
+        if (guest?.guestOwnsDirections == false) return null
+        if (capture && (
+                !pad.definition.normalizePad ||
+                    (original as? ControllerCaptureWindow)?.captureDigitalDirections != true
+            )
+        ) {
+            return null
+        }
         if (guest != null && !pad.definition.normalizePad && !pad.assignment.cardinal) return null
         if (!pad.adapted) return null
         return directions.getOrPut(id) { PhysicalDirections(pad.assignment.cardinal) }
@@ -213,7 +220,15 @@ internal class AdaptiveInput(
         val x = event.getAxisValue(MotionEvent.AXIS_X)
         val y = event.getAxisValue(MotionEvent.AXIS_Y)
         pad.motion(hatX, hatY, if (stick) 0f else x, if (stick) 0f else y) { code, down -> direction(id, code, down) }
-        if (guest != null) {
+        if (guest != null || capture) {
+            if (profile.definition.normalizePad &&
+                profile.device.axes.all {
+                    it == MotionEvent.AXIS_X ||
+                        it == MotionEvent.AXIS_Y || it == MotionEvent.AXIS_HAT_X || it == MotionEvent.AXIS_HAT_Y
+                }
+            ) {
+                return true
+            }
             // Forward independent triggers and right stick without replaying the same physical pad.
             val coordinates = MotionEvent.PointerCoords()
             val properties = MotionEvent.PointerProperties()

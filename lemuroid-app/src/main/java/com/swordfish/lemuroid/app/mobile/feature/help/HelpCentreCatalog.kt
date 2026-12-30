@@ -1159,6 +1159,17 @@ internal object HelpCentreCatalog {
                         "Save plain UTF-8 as a .json file. Offline data cannot run code, read ROMs or fetch content. " +
                             "Approve only the instruments you expect. For updates retain pack, card and tool IDs, " +
                             "change version and keep operating settings compatible to preserve progress.",
+                        "For counter, health, resource and score keep min below max within ±1,000,000. " +
+                            "Keep initial and target inside that range. step and down are 1–1,000,000. Use 1–6 " +
+                            "presets (1–86,400 seconds), 1–16 points (64 each), 2–4 players (24). For status " +
+                            "use 1–9,999 turns and a targetName up to 32 characters. For dice use 1–20 dice with " +
+                            "2–1,000 sides and modifier within ±10,000. Calculator operations are add, subtract, " +
+                            "multiply, divide or percent. A unit is up to 16 characters.",
+                        "Alternative interactive kinds use id and kind without tools. combo has steps (input and " +
+                            "optional note), checklist has entries (id and label), map has region and markers " +
+                            "(id, label, x and y from 0 to 1), progress has label, target and initial. calculator " +
+                            "takes operation, left and right labels, initialLeft and initialRight. comparison uses " +
+                            "values with label and value. Keep interactive data within 3,000 UTF-8 bytes.",
                         "Preview each card, then validate. For your own file use CARTLINK → Import companion and " +
                             "choose offline JSON. Check errors, duplicate IDs, title spelling and requested " +
                             "instruments before approval. Review any AI output and keep the original before replacing.",

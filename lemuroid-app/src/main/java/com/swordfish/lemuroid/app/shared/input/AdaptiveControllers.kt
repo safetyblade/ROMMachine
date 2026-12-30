@@ -19,7 +19,9 @@ interface AdaptiveGuest {
 }
 
 /** Keep mapping capture on raw physical events. */
-interface ControllerCaptureWindow
+interface ControllerCaptureWindow {
+    val captureDigitalDirections: Boolean get() = false
+}
 
 internal object AdaptiveControllers : Application.ActivityLifecycleCallbacks {
     private val windows = mutableMapOf<Activity, AdaptiveWindow>()

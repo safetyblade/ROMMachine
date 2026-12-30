@@ -56,7 +56,7 @@ class AdaptiveWindowTest {
                 layout()
                 assertTrue(AdaptiveControllers.clipped)
                 assertEquals(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, activity.requestedOrientation)
-                assertTrue(surface.height in 1..432)
+                assertTrue(surface.height in 500..630)
                 val window = activity.window.callback
 
                 fun touch(
@@ -107,7 +107,7 @@ class AdaptiveWindowTest {
                 assertEquals(listOf(0, 1), activity.keys)
                 assertEquals(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE, activity.requestedOrientation)
                 assertEquals(0, original.paddingBottom)
-                assertTrue(surface.height > 432)
+                assertTrue(surface.height > 630)
                 assertTrue(activity.window.callback === activity)
             }
         } finally {

@@ -26,6 +26,7 @@ import kotlinx.coroutines.launch
 
 /** Settings and cartridge entry points use the same editor, tester and store as native hosts. */
 open class ControllerSettingsActivity : ComponentActivity(), ControllerCaptureWindow {
+    override val captureDigitalDirections = true
     private var editorMotion: ((MotionEvent) -> Unit)? = null
     private var editorKey: ((KeyEvent) -> Boolean)? = null
     private lateinit var session: NativeControllerMappingSession

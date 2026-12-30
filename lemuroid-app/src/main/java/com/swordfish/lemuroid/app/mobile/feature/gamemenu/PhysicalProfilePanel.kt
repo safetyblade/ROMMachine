@@ -88,7 +88,11 @@ internal fun PhysicalProfilePanel(
         }
         if (pad.orientation == RotationPolicy.PORTRAIT) {
             val metrics = androidx.compose.ui.platform.LocalContext.current.resources.displayMetrics
-            val percent = pad.boundary(metrics.heightPixels, metrics.ydpi) * 100 / metrics.heightPixels.coerceAtLeast(1)
+            val percent =
+                current.visiblePercent ?: (
+                    pad.boundary(metrics.heightPixels, metrics.ydpi) * 100 /
+                        metrics.heightPixels.coerceAtLeast(1)
+                )
             Text("Visible from the top · $percent%. Adjust the estimate to the top of your clip.")
             if (current.visiblePercent != null) {
                 GameMenuLink(
