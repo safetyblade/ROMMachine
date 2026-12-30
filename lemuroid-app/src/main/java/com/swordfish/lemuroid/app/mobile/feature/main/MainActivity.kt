@@ -866,6 +866,26 @@ class MainActivity :
                 // Fail closed: Android Back never leaves JUNIOR Playroom without fresh Manager auth.
             }
 
+            val dockAboveContent = com.swordfish.lemuroid.app.shared.input.AdaptiveControllers.clipped
+            val productDock: @androidx.compose.runtime.Composable () -> Unit = {
+                MainNavigationBar(
+                    currentRoute = currentRoute,
+                    navController = navController,
+                    arrangingShelf = arrangingShelf.value,
+                    canUndoShelf = shelfState.canUndo,
+                    onDoneArrange = { arrangingShelf.value = false },
+                    onEditTools = { shelfEditTools.value = true },
+                    onUndoShelf = shelfViewModel::undo,
+                    juniorMode = inJuniorSession,
+                    onSwitchPlayer = {
+                        if (inJuniorSession) {
+                            requestAuthenticatedJuniorExit()
+                        } else {
+                            navController.navigateToRoute(MainRoute.PROFILES)
+                        }
+                    },
+                )
+            }
             Scaffold(
                 contentWindowInsets =
                     if (compactProductHeight()) {
@@ -908,40 +928,25 @@ class MainActivity :
                     }
                 },
                 topBar = {
-                    MainTopBar(
-                        currentRoute = currentRoute,
-                        navController = navController,
-                        mainUIState = mainUIState,
-                        onUpdateQueryString = { mainViewModel.changeQueryString(it) },
-                        activeProfile = profileHost.activeProfile,
-                        onOpenProfiles = {
-                            if (inJuniorSession) {
-                                requestAuthenticatedJuniorExit()
-                            } else {
-                                navController.navigateToRoute(MainRoute.PROFILES)
-                            }
-                        },
-                    )
+                    androidx.compose.foundation.layout.Column {
+                        MainTopBar(
+                            currentRoute = currentRoute,
+                            navController = navController,
+                            mainUIState = mainUIState,
+                            onUpdateQueryString = { mainViewModel.changeQueryString(it) },
+                            activeProfile = profileHost.activeProfile,
+                            onOpenProfiles = {
+                                if (inJuniorSession) {
+                                    requestAuthenticatedJuniorExit()
+                                } else {
+                                    navController.navigateToRoute(MainRoute.PROFILES)
+                                }
+                            },
+                        )
+                        if (dockAboveContent) productDock()
+                    }
                 },
-                bottomBar = {
-                    MainNavigationBar(
-                        currentRoute = currentRoute,
-                        navController = navController,
-                        arrangingShelf = arrangingShelf.value,
-                        canUndoShelf = shelfState.canUndo,
-                        onDoneArrange = { arrangingShelf.value = false },
-                        onEditTools = { shelfEditTools.value = true },
-                        onUndoShelf = shelfViewModel::undo,
-                        juniorMode = inJuniorSession,
-                        onSwitchPlayer = {
-                            if (inJuniorSession) {
-                                requestAuthenticatedJuniorExit()
-                            } else {
-                                navController.navigateToRoute(MainRoute.PROFILES)
-                            }
-                        },
-                    )
-                },
+                bottomBar = { if (!dockAboveContent) productDock() },
             ) { padding ->
                 NavHost(
                     modifier = Modifier.fillMaxSize(),

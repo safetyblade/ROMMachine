@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
@@ -26,11 +27,13 @@ import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathFillType
+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import com.swordfish.lemuroid.R
@@ -43,6 +46,7 @@ import com.swordfish.lemuroid.app.mobile.feature.shelf.drawCartdeckLighting
 import com.swordfish.lemuroid.app.mobile.feature.shelf.drawCartdeckMaterialFinish
 import com.swordfish.lemuroid.app.mobile.feature.shelf.drawCartdeckSurfaceDesign
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.CartdeckEditionTokens
+import com.swordfish.lemuroid.app.shared.input.AdaptiveControllers
 
 /**
  * The only image aperture is measured from the existing LibretroDroid renderer.
@@ -65,7 +69,11 @@ internal fun CartdeckConsoleShell(
     minimal: Boolean = false,
     mountedPivotDeck: Boolean = false,
     finishId: String = CartdeckSurfaceDesign.FINISH_NONE,
+    preview: Boolean = false,
 ) {
+    if (!preview && AdaptiveControllers.clipped && !isLandscape && !minimal) {
+        GripFinish(tokens, patternId, finishId, highContrast)
+    }
     val hole = CartdeckHardwareGeometry.inRoot(videoBounds, rootBounds)
     val controls = controlBounds.mapNotNull { CartdeckHardwareGeometry.inRoot(it, rootBounds) }
 
@@ -605,3 +613,72 @@ internal fun exteriorTrim(
 ): Float =
     minOf(requested, video.left, video.top, width - video.right, height - video.bottom)
         .takeIf { it >= 1f } ?: 0f
+
+// Draw only into the excluded part of the window. No extra game surface or input target.
+@Composable
+private fun GripFinish(
+    tokens: CartdeckEditionTokens,
+    pattern: String,
+    finish: String,
+    contrast: Boolean,
+) {
+    val content = LocalView.current.rootView.findViewById<android.view.View>(android.R.id.content) ?: return
+    val density = LocalDensity.current
+    DisposableEffect(content, density, tokens, pattern, finish, contrast) {
+        val scope = CanvasDrawScope()
+        val decoration =
+            object : android.graphics.drawable.Drawable() {
+                override fun setAlpha(alpha: Int) = Unit
+
+                override fun setColorFilter(colorFilter: android.graphics.ColorFilter?) = Unit
+
+                override fun getOpacity() = android.graphics.PixelFormat.TRANSLUCENT
+
+                override fun draw(canvas: android.graphics.Canvas) {
+                    val h = content.paddingBottom
+                    val w = content.width
+                    if (h < content.height / 10 || h <= 0 || w <= 0 || content.height <= w)return
+                    val saved = canvas.save()
+                    try {
+                        canvas.clipRect(0, content.height - h, w, content.height)
+                        canvas.translate(0f, (content.height - h).toFloat())
+                        scope.draw(
+                            density,
+                            androidx.compose.ui.unit.LayoutDirection.Ltr,
+                            androidx.compose.ui.graphics.Canvas(canvas),
+                            androidx.compose.ui.geometry.Size(w.toFloat(), h.toFloat()),
+                        ) face@{
+                            val edge = 8.dp.toPx()
+                            if (size.minDimension <= edge * 4)return@face
+                            val panel = Rect(edge, 0f, size.width - edge, size.height - edge)
+                            drawRect(tokens.chassis, panel.topLeft, panel.size)
+                            if (!contrast) {
+                                drawCartdeckSurfaceDesign(
+                                    patternId = pattern, stampId = CartdeckSurfaceDesign.STAMP_NONE, frame = panel,
+                                    exclusions = emptyList(),
+                                    lineColour = tokens.accent, stampColour = tokens.onChassis,
+                                    cellSize = maxOf(23.dp.toPx(), size.width / 14f), clearance = 7.dp.toPx(),
+                                    patternTint = tokens.details["patternInk"], finishId = finish,
+                                )
+                            }
+                        }
+                    } finally {
+                        canvas.restoreToCount(saved)
+                    }
+                }
+            }
+
+        fun resize() {
+            decoration.setBounds(0, 0, content.width, content.height)
+            decoration.invalidateSelf()
+        }
+        val listener = android.view.View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> resize() }
+        content.addOnLayoutChangeListener(listener)
+        content.overlay.add(decoration)
+        resize()
+        onDispose {
+            content.removeOnLayoutChangeListener(listener)
+            content.overlay.remove(decoration)
+        }
+    }
+}

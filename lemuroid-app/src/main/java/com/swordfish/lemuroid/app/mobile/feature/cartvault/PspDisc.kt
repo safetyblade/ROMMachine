@@ -1,6 +1,5 @@
 package com.swordfish.lemuroid.app.mobile.feature.cartvault
 
-import com.swordfish.lemuroid.lib.storage.ps3.Ps3Metadata
 import java.io.File
 import java.io.RandomAccessFile
 import java.nio.ByteBuffer
@@ -111,8 +110,50 @@ internal data class PspDisc(val id: String, val version: String?, val title: Str
                 fromSfo(child(game, "PARAM.SFO"))
             }
 
+        // PPSSPP ParamSFOData::ReadSFO reads UTF-8 up to the first NUL or max length.
+        // User-edited discs may omit unused capacity or exclude the terminator from param_len.
+        private fun discFields(bytes: ByteArray): Map<String, String> {
+            require(bytes.size in 20..1048576) { "Incomplete PARAM.SFO header." }
+            val b = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+            require(b.int == 0x46535000) { "PARAM.SFO is not a PSP metadata file." }
+            b.int // The engine treats version as advisory.
+            val keys = b.int
+            val data = b.int
+            val count = b.int
+            require(count in 1..256 && keys >= 20 + count * 16 && data in keys..bytes.size) {
+                "Invalid PARAM.SFO directory. Check the supplied disc files."
+            }
+            val fields = mutableMapOf<String, String>()
+            repeat(count) {
+                val key = keys + (b.short.toInt() and 65535)
+                val type = b.short.toInt() and 65535
+                val length = b.int
+                val capacity = b.int
+                val offset = data.toLong() + (b.int.toLong() and 0xffffffffL)
+                require(
+                    key in keys until data && length in 0..1048576 && capacity in length..1048576 &&
+                        offset + length <= bytes.size,
+                ) { "Invalid PARAM.SFO entry ${it + 1}. Check the full package." }
+                var end = key
+                while (end < data && bytes[end] != 0.toByte() && end - key <= 128) end++
+                require(end < data && end - key in 1..128) { "Invalid PARAM.SFO key at entry ${it + 1}." }
+                val name = String(bytes, key, end - key, Charsets.US_ASCII)
+                if (name !in setOf("DISC_ID", "DISC_VERSION", "TITLE")) return@repeat
+                require(type == 0x204 && name !in fields) { "Ambiguous PSP field $name." }
+                val start = offset.toInt()
+                val limit = minOf(start + capacity, bytes.size)
+                var stop = start
+                while (stop < limit && bytes[stop] != 0.toByte())stop++
+                require(stop <= start + length && (stop < limit || stop == start + capacity)) {
+                    "Truncated PSP field $name."
+                }
+                fields[name] = String(bytes, start, stop - start, Charsets.UTF_8)
+            }
+            return fields
+        }
+
         fun fromSfo(bytes: ByteArray): PspDisc {
-            val fields = requireNotNull(Ps3Metadata.fields(bytes)) { "Unreadable PSP metadata" }
+            val fields = discFields(bytes)
             val id = fields["DISC_ID"].orEmpty()
             require(
                 id.length in 1..64 &&

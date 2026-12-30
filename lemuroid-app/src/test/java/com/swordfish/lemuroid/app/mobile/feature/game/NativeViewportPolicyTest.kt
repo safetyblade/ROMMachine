@@ -9,6 +9,25 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class NativeViewportPolicyTest {
+    @Test fun everyRegisteredSystemUsesItsAvailablePortraitAperture() {
+        for (system in SystemID.entries) {
+            val dual = CartdeckViewportPolicy.portraitMode(system) == CartdeckViewportPolicy.PortraitMode.DUAL_SCREEN
+            for ((width, height) in listOf(945 to 1316, 1080 to 1440, 1440 to 1830, 1080 to 880)) {
+                val ratio = CartdeckViewportPolicy.portraitApertureRatio(system, height / 3f)
+                val aspect = if (dual)null else CartdeckViewportPolicy.aspect(ratio)
+                val glass = CartdeckViewportPolicy.portraitPixels(width, height, 3f, aspect, true)
+                assertTrue(glass.left >= 0 && glass.right <= width && glass.top >= 0 && glass.bottom <= height)
+                if (dual) {
+                    assertEquals(width - 18, glass.width)
+                    assertEquals(height - 18, glass.height)
+                } else {
+                    assertTrue(glass.width == width - 36 || glass.height == height - 48)
+                    assertEquals(glass.width.toFloat(), glass.height * requireNotNull(aspect), 1f)
+                }
+            }
+        }
+    }
+
     @Test fun mountedDreamcastAndNativeUseTheSameInwardOpening() {
         val dc = CartdeckViewportPolicy.aspect(CartdeckViewportPolicy.portraitApertureRatio(SystemID.DREAMCAST, 540f))
         val ps2 = NativeViewportPolicy.presentationAspect(NativeViewportPolicy.Host.ARMSX2)

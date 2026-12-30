@@ -3,7 +3,6 @@ package com.swordfish.lemuroid.app.mobile.feature.main
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -84,7 +83,7 @@ private fun field(
     initial: String = "",
     numeric: Boolean = false,
 ) {
-    OutlinedTextField(s[k].ifEmpty { initial }, {
+    CompanionField(s[k].ifEmpty { initial }, {
         if (k == "Score") s["undoScore"] = s[k].ifEmpty { "0" }
         s[k] = if (numeric) it.filter(Char::isDigit).take(10) else it.take(80)
     }, label = { Text(label) }, singleLine = true)

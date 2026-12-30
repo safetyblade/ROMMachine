@@ -4,7 +4,6 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.os.SystemClock
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -366,7 +365,7 @@ internal fun PublicInstrument(
                     MiniNav(index, lines.size, "note") { s["note"] = it.toString() }
                 }
             } else {
-                OutlinedTextField(note, { s["text"] = it.take(600) }, label = { Text("Personal notes") })
+                CompanionField(note, { s["text"] = it.take(600) }, label = { Text("Personal notes") })
             }
         }
         "dice" -> {
@@ -407,7 +406,7 @@ internal fun PublicInstrument(
                     }
                 }
             } else {
-                for (k in listOf("Left", "Right")) OutlinedTextField(s[k], { s[k] = it.take(16) }, label = { Text(k) })
+                for (k in listOf("Left", "Right")) CompanionField(s[k], { s[k] = it.take(16) }, label = { Text(k) })
             }
             val a = s["Left"].ifBlank { if (mini)"0" else "" }.toDoubleOrNull()
             val b = s["Right"].ifBlank { if (mini)"0" else "" }.toDoubleOrNull()

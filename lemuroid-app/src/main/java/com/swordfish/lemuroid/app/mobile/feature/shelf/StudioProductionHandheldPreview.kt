@@ -116,6 +116,7 @@ internal fun StudioProductionHandheldPreview(
                 ) {
                     Box(Modifier.fillMaxSize().background(resolved.tokens.bezel)) {
                         CartdeckConsoleShell(
+                            preview = true,
                             tokens = resolved.tokens,
                             videoBounds = rect(viewport),
                             rootBounds = Rect(0f, 0f, width * density.density, logicalHeight * density.density),

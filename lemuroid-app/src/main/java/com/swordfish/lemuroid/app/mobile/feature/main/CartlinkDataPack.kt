@@ -13,7 +13,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -372,7 +371,7 @@ internal fun CartlinkPackPanel(
         Text("${pack.name} · ${pack.version}", style = MaterialTheme.typography.titleMedium)
         if (pack.description.isNotEmpty())Text(pack.description)
         Text("Offline data pack · ${pack.license}", style = MaterialTheme.typography.bodySmall)
-        OutlinedTextField(value = query, onValueChange = {
+        CompanionField(value = query, onValueChange = {
             query = it.take(100)
             prefs.edit().putString("query", query).apply()
         }, label = { Text("Search companion") }, singleLine = true, modifier = Modifier.fillMaxWidth())

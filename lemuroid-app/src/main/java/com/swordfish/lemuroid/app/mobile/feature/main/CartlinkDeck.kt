@@ -3,7 +3,6 @@ package com.swordfish.lemuroid.app.mobile.feature.main
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -159,7 +158,7 @@ private fun Field(
     save: () -> Unit,
     numeric: Boolean = false,
 ) {
-    OutlinedTextField(o.optString(k), { v ->
+    CompanionField(o.optString(k), { v ->
         if (!numeric || v.isEmpty() || v.toIntOrNull() in 0..999999) {
             o.put(k, v.take(600))
             save()
@@ -354,7 +353,7 @@ private fun DeckPanel(
         if (setup) {
             Field(active, "name", "Build name", save)
             Field(active, "note", "Build notes", save)
-            OutlinedTextField(s["entry"], { s["entry"] = it.take(120) }, label = { Text("Manual entry") })
+            CompanionField(s["entry"], { s["entry"] = it.take(120) }, label = { Text("Manual entry") })
             ToolButton("Add entry") {
                 if (s["entry"].isNotBlank()) {
                     selected.put(JSONObject().put("name", s["entry"]).put("count", 1))
@@ -443,7 +442,7 @@ private fun DeckPanel(
             "Checklist", "Crafting" -> {
                 if (tool == "Crafting" && pinned("Checklist")) continue
                 val checks = doc.list("checks")
-                OutlinedTextField(s["task"], { s["task"] = it.take(200) }, label = { Text("Objective") })
+                CompanionField(s["task"], { s["task"] = it.take(200) }, label = { Text("Objective") })
                 ToolButton("Add objective") {
                     if (s["task"].isNotBlank()) {
                         addCheck(s["task"])

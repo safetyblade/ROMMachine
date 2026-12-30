@@ -535,7 +535,11 @@ internal fun Cartpatch(
                                         system = "psp",
                                     )
                                 context.startActivity(SupportActivity.intent(context, report))
-                            }) { Text("Review PSP support report") }
+                            }) {
+                                Text(
+                                    "Review PSP support report · ${com.swordfish.lemuroid.BuildConfig.VERSION_CODE}",
+                                )
+                            }
                         }
                     }
                     if (!wide && step in 1..3) summary()

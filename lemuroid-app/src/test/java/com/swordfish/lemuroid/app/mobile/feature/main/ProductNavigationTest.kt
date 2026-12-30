@@ -30,6 +30,23 @@ class ProductNavigationTest {
 
     private lateinit var controller: NavHostController
 
+    @Test fun mountedSearchUsesLocalKeysAndCommitsOnlyOnDone() {
+        var query = ""
+        compose.setContent {
+            CartridgeLibraryTheme {
+                CompanionField("", { query = it }, label = { Text("Search companion") }, clipped = true)
+            }
+        }
+        compose.onNodeWithText("Search companion").performClick()
+        compose.onNodeWithText("a").performClick()
+        compose.onNodeWithText("Cancel").performClick()
+        compose.runOnIdle { assertEquals("", query) }
+        compose.onNodeWithText("Search companion").performClick()
+        compose.onNodeWithText("b").performClick()
+        compose.onNodeWithText("Done").performClick()
+        compose.runOnIdle { assertEquals("b", query) }
+    }
+
     private fun mount(start: MainRoute) {
         compose.setContent {
             CartridgeLibraryTheme {

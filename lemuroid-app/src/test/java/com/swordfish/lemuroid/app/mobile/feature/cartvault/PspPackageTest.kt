@@ -536,6 +536,39 @@ class PspPackageTest {
         assertEquals("ULUS12345", PspDisc.read(image.file).id)
     }
 
+    @Test fun wrappedPartialFolderAndZipAcceptVerifiedEmptyAssetsAlongsideArtwork() {
+        val tree = PspPackage(folder()) { _, _ -> }
+        tree.add("PSP_GAME/PARAM.SFO", sfo("DISC_ID" to "ULUS12345", "DISC_VERSION" to "1.01").inputStream())
+        tree.add("PSP_GAME/SYSDIR/EBOOT.BIN", "boot".byteInputStream())
+        tree.add("PSP_GAME/USRDIR/old.bin", "original".byteInputStream())
+        tree.add("PSP_GAME/ICON0.PNG", "old".byteInputStream())
+        tree.add("UMD_DATA.BIN", "ULUS-12345".byteInputStream())
+        val source = tree.finish(null).image!!.file
+        val before = source.readBytes()
+        val files =
+            mapOf(
+                "update/PSP_GAME/USRDIR/old.bin" to byteArrayOf(),
+                "update/PSP_GAME/USRDIR/empty.bin" to byteArrayOf(),
+                "update/PSP_GAME/ICON0.png" to "updated".toByteArray(),
+                "update/PSP_GAME/xICON0.png" to "extra".toByteArray(),
+            )
+        for (zip in listOf(false, true)) {
+            val patch = PspPackage(folder()) { _, _ -> }
+            if (zip) {
+                patch.add("update.zip", archive { files.forEach { (k, v) -> item(k, v) } }.inputStream())
+            } else {
+                files.forEach { (k, v) -> patch.add(k, v.inputStream(), v.size.toLong()) }
+            }
+            val plan = patch.finish(source)
+            assertEquals(DiscMethod.OVERLAY, plan.inspection.method)
+            assertEquals(2, plan.inspection.empty)
+            assertEquals(2, plan.additions)
+            assertEquals(4, plan.overlayCount)
+            assertEquals(PspDisc.read(source), PspDisc.read(plan.image!!.file))
+            assertTrue(source.readBytes().contentEquals(before))
+        }
+    }
+
     @Test fun overlayEmptyTransitionsAndFullManifest() {
         val tree = PspPackage(folder()) { _, _ -> }
         tree.add("PSP_GAME/PARAM.SFO", sfo("DISC_ID" to "ULUS12345").inputStream())
@@ -603,6 +636,23 @@ class PspPackageTest {
         assertTrue(p.needsChoice(original))
         assertThrows(IllegalArgumentException::class.java) { p.finish(original) }
         assertEquals(2, p.finish(original, DiscMethod.OVERLAY).overlayCount)
+    }
+
+    @Test fun editedDiscFieldsFollowPspStringBounds() {
+        val raw = sfo("DISC_ID" to "ULUS12345", "TITLE" to "Test")
+        val table = ByteBuffer.wrap(raw).order(ByteOrder.LITTLE_ENDIAN)
+        table.putInt(4, 0x100)
+        table.putInt(24, 9)
+        table.putInt(44, 128)
+        val end = table.getInt(12) + 15
+        val packed = raw.copyOf(end)
+        val result = PspDisc.fromSfo(packed)
+        assertEquals("ULUS12345", result.id)
+        assertEquals("Test", result.title)
+        assertThrows(IllegalArgumentException::class.java) { PspDisc.fromSfo(packed.copyOf(end - 2)) }
+        table.putInt(32, -1)
+        assertThrows(IllegalArgumentException::class.java) { PspDisc.fromSfo(raw) }
+        assertThrows(IllegalArgumentException::class.java) { PspDisc.fromSfo(sfo("DISC_ID" to "A", "DISC_ID" to "B")) }
     }
 
     @Test fun unsignedExtentAndCapacityBoundary() {

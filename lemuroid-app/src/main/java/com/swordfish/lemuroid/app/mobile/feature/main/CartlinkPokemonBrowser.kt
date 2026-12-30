@@ -16,7 +16,6 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -477,7 +476,7 @@ internal fun CartlinkPokemonBrowser(
                     }, label = { Text(label) })
                 }
             }
-            OutlinedTextField(
+            CompanionField(
                 value = query,
                 onValueChange = {
                     selected = null
@@ -560,7 +559,7 @@ internal fun CartlinkPokemonBrowser(
                 if (rows == null && failure == null) Text("Loading…")
                 if (rows != null) {
                     if (rows.size > 6) {
-                        OutlinedTextField(
+                        CompanionField(
                             filter,
                             { filter = it.take(60) },
                             label = { Text("Filter $section") },
