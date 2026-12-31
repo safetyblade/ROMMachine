@@ -25,6 +25,7 @@ class PSPModernCoreConfigTest {
             )
         val options = PSPModernCoreConfig.configure(candidate).defaultSettings
         assertEquals(options.size, options.map { it.key }.distinct().size)
+        assertEquals("enabled", options.single { it.key == "ppsspp_memstick_inserted" }.value)
         assertEquals("opengl", options.single { it.key == "ppsspp_backend" }.value)
         assertEquals("JIT", options.single { it.key == "ppsspp_cpu_core" }.value)
         assertEquals("disabled", options.single { it.key == "ppsspp_frameskip" }.value)

@@ -57,6 +57,9 @@
     <string name="setting_desmume_screens_layout">Screens layout</string>
     <string name="setting_desmume_frameskip">Frameskip</string>
     <string name="setting_melonds_screen_layout">Screens layout</string>
+    <string name="setting_ds_right_stylus">Stylus control with the right stick</string>
+    <string name="setting_ds_touch_mode">Touch input (screen or controller)</string>
+    <string name="setting_3ds_stick_function">Right stick (C-Stick or stylus)</string>
     <string name="setting_melonds_threaded_renderer">Threaded renderer</string>
     <string name="setting_melonds_jit_enable">Dynamic recompiler</string>
     <string name="setting_melonds_mic_input">Microphone mode</string>

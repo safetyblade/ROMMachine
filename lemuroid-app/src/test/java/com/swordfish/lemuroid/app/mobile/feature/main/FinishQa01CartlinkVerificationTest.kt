@@ -631,6 +631,26 @@ class FinishQa01CartlinkVerificationTest {
     }
 
     @Test
+    fun automaticPortraitCardFitsUnderTheMeasuredAperture() {
+        val safe = Rect(6f, 6f, 354f, 534f)
+        for (aspect in listOf(4f / 3f, 16f / 9f, 30f / 17f)) {
+            val opening =
+                com.swordfish.lemuroid.app.mobile.feature.game.CartdeckViewportPolicy.portraitPixels(
+                    360,
+                    540,
+                    1f,
+                    aspect,
+                    true,
+                )
+            val frame = CartlinkFrame(Rect(6f, 8f, 354f, opening.bottom.toFloat()))
+            val size = IntSize(212, 202)
+            val offset = frame.place(safe, size, Offset(1f, 0f), true, 12f)
+            assertTrue(offset.y + safe.top >= opening.bottom)
+            assertTrue(offset.y + safe.top + size.height <= safe.bottom)
+        }
+    }
+
+    @Test
     fun measuredControllerCollisionTakesPriorityOverGlassAndSnapping() {
         val screen = Rect(0f, 0f, 840f, 390f)
         val video = Rect(160f, 0f, 680f, 390f)

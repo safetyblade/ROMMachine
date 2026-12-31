@@ -116,12 +116,22 @@ internal fun CartIdentityJourney(
     var confirmDiscard by rememberSaveable { mutableStateOf(false) }
     val baseline =
         if (adding && kind == ProfileKind.STANDARD) CartProfileIdentity() else initial
+    val cueClock = com.swordfish.lemuroid.app.mobile.feature.shelf.LocalStudioClock.current
+    val lastCart = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(identity.cart) }
+    androidx.compose.runtime.LaunchedEffect(identity.cart) {
+        if (lastCart.value != identity.cart) {
+            cueClock?.signal(
+                com.swordfish.lemuroid.app.mobile.feature.shelf.CartEvent.OUTFIT,
+            )
+        }
+        lastCart.value = identity.cart
+    }
     val dirty = identity != baseline || (adding && name.isNotBlank())
     val scroll = rememberScrollState()
 
     fun navigate(next: IdentityPage) {
         if (!busy) {
-            if (next == IdentityPage.BUILD || next == IdentityPage.MOTION) encoded = identity.copy(icon = null).encode()
+            if (next == IdentityPage.BUILD) encoded = identity.copy(icon = null).encode()
             pageName = next.name
         }
     }
@@ -236,7 +246,13 @@ internal fun CartIdentityJourney(
                 }
             }
             IdentityWorkspace(
-                identity.takeUnless { page == IdentityPage.ADD },
+                if (page == IdentityPage.MOTION) {
+                    identity.copy(
+                        icon = null,
+                    )
+                } else {
+                    identity.takeUnless { page == IdentityPage.ADD }
+                },
                 "Live profile identity preview",
                 Modifier.weight(1f),
             ) {
@@ -384,7 +400,7 @@ internal fun CartIdentityJourney(
                 }
             }
             when (page) {
-                IdentityPage.MOTION -> JourneyAction("Save identity", busy, saveCart)
+                IdentityPage.MOTION -> JourneyAction("Save identity", busy) { commit() }
                 IdentityPage.BUILD -> JourneyAction("Save CARTY", busy, saveCart)
                 IdentityPage.QUICK -> JourneyAction("Use this identity", busy) { commit() }
                 IdentityPage.COLOUR -> JourneyAction("Save colour", busy) { commit() }

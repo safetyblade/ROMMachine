@@ -922,6 +922,7 @@ class NativeCoreActivity : SDLActivity(), AdaptiveGuest {
         if (!ready || leaving || menuShowing) return
         releaseTouch()
         routers.forEach { it.clear() }
+        physicalMapping.cancelInput()
         pads.forEach { it.clear() }
         sendHardware()
         captureMappingTarget = null
@@ -1095,6 +1096,7 @@ class NativeCoreActivity : SDLActivity(), AdaptiveGuest {
             return true
         }
         val hardware = pads[port]
+        if (translateHardware(event, port))return true
         if (event.device?.let(ControllerHardwareProfile::isGameplayPad) == true &&
             source in XboxButtonBindingStore.editableKeys
         ) {
@@ -1128,6 +1130,20 @@ class NativeCoreActivity : SDLActivity(), AdaptiveGuest {
         return super.dispatchKeyEvent(event)
     }
 
+    private fun translateHardware(
+        event: android.view.InputEvent,
+        port: Int,
+    ): Boolean {
+        if (!physicalMapping.hasCanonicalBinding(event.device, true) &&
+            xboxBindings.hasCustom(event.device, registryGame()?.fileUri?.toString())
+        ) {
+            return false
+        }
+        if (!physicalMapping.translate(event, pads[port]))return false
+        sendHardware(port)
+        return true
+    }
+
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
         if (menuOpen) physicalMapping.observeMotion(event)
         if (menuOpen && event.deviceId == nativeMappingDevice?.id) {
@@ -1148,6 +1164,7 @@ class NativeCoreActivity : SDLActivity(), AdaptiveGuest {
         if (ready && event.isFromSource(android.view.InputDevice.SOURCE_JOYSTICK) &&
             event.device?.let(ControllerHardwareProfile::isGameplayPad) == true
         ) {
+            if (translateHardware(event, port))return true
             hardware.motion({ axis -> physicalMapping.axis(event, axis) }, event.device)
             sendHardware(port)
             return true

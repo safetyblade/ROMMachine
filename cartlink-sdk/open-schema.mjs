@@ -45,6 +45,7 @@ const oneOf = instrumentNames.map((type) => {
       id,
       type: { const: type },
       label: string(40),
+      ...(type === 'notes' ? { starter: string(240) } : {}),
       revision: integer(1, 9999),
       scope: { const: 'cartridge' },
       reset: { enum: ['initial', 'confirm'] },

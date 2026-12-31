@@ -29,9 +29,13 @@ data class LibretroReportSession(
     val audioPerformance: String? = null,
     val launchEvidence: String? = null,
     val controllerEvidence: String? = null,
+    val directionEvidence: String? = null,
     val geometryEvidence: String? = null,
     val displayEvidence: String? = null,
     val patchEvidence: String? = null,
+    val pspEvidence: String? = null,
+    val pspStickRoot: String? = null,
+    val tracePage: File? = null,
 ) : Serializable
 
 object LibretroEngineReport {
@@ -182,7 +186,29 @@ object LibretroEngineReport {
             session?.displayEvidence?.let { appendLine("display=${safeField(it)}") }
             session?.patchEvidence?.let { appendLine("widescreen_patch=${safeField(it)}") }
             session?.controllerEvidence?.let { appendLine("controllers=${safeField(it)}") }
+            session?.directionEvidence?.let { appendLine("adaptive_directions=${safeField(it)}") }
             session?.launchEvidence?.let { appendLine("launch_events=${safeField(it)}") }
+            session?.pspEvidence?.let { evidence ->
+                appendLine("psp_launch=${safeField(evidence.substringBefore(" PSP-2 "))}")
+                if (" PSP-2 " in evidence) {
+                    val receipt = "PSP-2 " + evidence.substringAfter(" PSP-2 ")
+                    receipt.take(2048).chunked(180).forEachIndexed { index, portion ->
+                        appendLine("psp_install_$index=${safeField(portion)}")
+                    }
+                }
+            }
+            session?.pspStickRoot?.let { root ->
+                val status =
+                    runCatching {
+                        com.swordfish.lemuroid.lib.saves.PspEdition.saveSummary(File(root))
+                    }.getOrDefault(UNAVAILABLE)
+                appendLine("psp_savedata_at_report=$status")
+                val trace = PspSaveTrace.read(session.tracePage)
+                trace.lineSequence().forEachIndexed { index, line ->
+                    val label = if (index == 0)"psp_guest_save" else "psp_guest_detail_$index"
+                    appendLine("$label=${safeField(line.trim())}")
+                }
+            }
             appendLine("media_route=${safeField(session?.mediaRoute)}")
             appendLine("graphics=${safeField(session?.graphics)}")
             appendLine("core_video_callback_observed=${session?.coreFrameObserved?.toString() ?: UNAVAILABLE}")

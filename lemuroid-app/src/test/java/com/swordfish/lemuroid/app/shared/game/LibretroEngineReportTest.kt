@@ -12,6 +12,15 @@ import java.io.File
 import java.util.Properties
 
 class LibretroEngineReportTest {
+    @Test fun pspTraceFiltersOldAndPrivateMessages() {
+        val lines = sequenceOf("10 write=4", "25 write=3", "30 writeResult=0", "32 reply=0", "44 write=/private")
+        val trace = PspSaveTrace.summary(lines, 20)
+        assertTrue(trace.contains("sampledWrites=1 results=1"))
+        assertTrue(trace.contains("writeResult=0x0"))
+        assertFalse(trace.contains("private"))
+        assertEquals("unavailable", PspSaveTrace.summary(emptySequence(), 20))
+    }
+
     @get:Rule
     val temporaryFolder = TemporaryFolder()
 
@@ -134,5 +143,26 @@ class LibretroEngineReportTest {
         assertTrue("dolphin_timing_3=wbfs_reads=3" in report)
         assertTrue("dolphin_timing_4=[redacted]" in report)
         assertFalse("/private" in report)
+    }
+
+    @Test fun nativeCountersSeparateCapacityUsageAndSubmission() {
+        val page = java.nio.ByteBuffer.allocate(192).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        page.putInt(4).putInt(36, 1).putInt(40, 0).putInt(64, 1).putInt(68, 1)
+        page.putInt(120, 1).putInt(124, 2).putInt(160, 1).putInt(164, 123)
+        val report = PspSaveTrace.snapshot(page.array())
+        assertTrue("freeKiB=1@0" in report && "usedKiB=1@123" in report)
+        assertTrue("init=1@1" in report && "request=0@-" in report && "confirm=1@2" in report)
+        assertTrue(report.lines().all { it.length <= 200 })
+    }
+
+    @Test fun guestHandshakeDistinguishesNoRequestFromIncompleteWrite() {
+        val page = java.nio.ByteBuffer.allocate(64).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        assertEquals("no v3 core handshake at retro_load_game", PspSaveTrace.snapshot(page.array()))
+        page.putInt(3)
+        assertEquals(true, PspSaveTrace.snapshot(page.array()).contains("request=0@-"))
+        page.putInt(1).putInt(1).putInt(1).putInt(1)
+        assertEquals(true, PspSaveTrace.snapshot(page.array()).contains("write=1@1 writeResult=0@-"))
+        page.putInt(1).putInt(-1)
+        assertEquals(true, PspSaveTrace.snapshot(page.array()).contains("writeResult=1@0xffffffff"))
     }
 }

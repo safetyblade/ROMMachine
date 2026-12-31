@@ -140,8 +140,21 @@ internal fun encode(layout: ShelfLayout): String =
                 put("edition", layout.appearance.edition)
                 put("highContrast", layout.appearance.highContrast)
                 put("reducedMotion", layout.appearance.reducedMotion)
+                put("clipPanelMode", layout.appearance.clipPanel.mode.name)
+                put("clipPanelColour", layout.appearance.clipPanel.colour)
                 put("custom", JSONObject(layout.appearance.custom))
                 put("appearanceVersion", 2)
+                if (layout.appearance.sectionLooks.isNotEmpty()) {
+                    val looks = JSONObject()
+                    layout.appearance.sectionLooks.forEach { (id, look) ->
+                        require(look.sectionLooks.isEmpty() && look.profiles.isEmpty())
+                        looks.put(
+                            id,
+                            JSONObject(encode(ShelfLayout(appearance = look))).getJSONObject("appearance"),
+                        )
+                    }
+                    put("sectionLooks", looks)
+                }
                 put("activeProfileId", layout.appearance.activeProfileId ?: JSONObject.NULL)
                 put("curatedDesignId", layout.appearance.curatedDesignId ?: JSONObject.NULL)
                 put("patternId", layout.appearance.patternId)
@@ -244,8 +257,22 @@ internal fun decode(json: String): ShelfLayout {
         appearance =
             ShelfAppearance(
                 edition = appearance.getString("edition"),
+                sectionLooks =
+                    appearance.optJSONObject("sectionLooks")?.let { looks ->
+                        looks.keys().asSequence().associateWith { id ->
+                            val record = looks.getJSONObject(id)
+                            require(!record.has("sectionLooks"))
+                            decode(JSONObject(encode(ShelfLayout())).put("appearance", record).toString()).appearance
+                        }
+                    }.orEmpty(),
                 highContrast = appearance.optBoolean("highContrast"),
                 reducedMotion = appearance.optBoolean("reducedMotion"),
+                clipPanel =
+                    ClipPanel(
+                        ClipPanelMode.entries.firstOrNull { it.name == appearance.optString("clipPanelMode") }
+                            ?: ClipPanelMode.NATIVE,
+                        appearance.optLong("clipPanelColour", ClipPanel().colour),
+                    ),
                 custom = custom.keys().asSequence().associateWith { custom.getLong(it) },
                 profiles =
                     (0 until profiles.length()).map { index ->

@@ -95,7 +95,8 @@ export interface InstrumentBase {
 }
 type RangeConfig = {initial:number; min:number; max:number; step:number; down?:number; unit?:string; target?:number};
 export type PublicInstrument = InstrumentBase & (
- | {type:"stopwatch"|"lap"|"notes"}
+ | {type:"stopwatch"|"lap"}
+ | {type:"notes";starter?:string}
  | {type:"countdown";presets:number[]}
  | {type:"split"|"sector"|"checklist";points:string[]}
  | ({type:"health"|"resource"|"counter"} & RangeConfig)

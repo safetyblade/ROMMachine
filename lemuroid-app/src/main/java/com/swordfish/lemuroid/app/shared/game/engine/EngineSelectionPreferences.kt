@@ -6,10 +6,12 @@ import com.swordfish.lemuroid.app.shared.game.EmulatorCompatibilityPreferences
 import com.swordfish.lemuroid.app.shared.game.ps2next.Armsx2Storage
 import com.swordfish.lemuroid.lib.BuildConfig
 import com.swordfish.lemuroid.lib.game.rii.Riivolution
+import com.swordfish.lemuroid.lib.library.CoreID
 import com.swordfish.lemuroid.lib.library.GameSystem
 import com.swordfish.lemuroid.lib.library.SystemCoreConfig
 import com.swordfish.lemuroid.lib.library.SystemID
 import com.swordfish.lemuroid.lib.library.db.entity.Game
+import com.swordfish.lemuroid.lib.saves.PspEdition
 import java.io.File
 import java.io.RandomAccessFile
 import java.security.MessageDigest
@@ -35,12 +37,47 @@ class EngineSelectionPreferences(
 
     private val preferences = context.getSharedPreferences("cartdeck_engine_registry_v1", Context.MODE_PRIVATE)
 
+    fun managedPsp(game: Game?) = game != null && PspEdition.managed(context, game)
+
+    internal fun freshPsp(
+        game: Game,
+        history: Boolean,
+        automatic: Boolean,
+    ): Boolean =
+        game.systemId == "psp" && (game.lastPlayedAt ?: 0L) == 0L && !history &&
+            (automatic || !EmulatorCompatibilityPreferences(context).oldLegacyChoice(game.id))
+
+    // A failed launch writes lastSelected and may update play history before a single guest frame.
+    internal fun automaticPsp(
+        game: Game,
+        last: String?,
+        stable: String?,
+        preference: String?,
+    ): Boolean {
+        if (game.systemId != "psp" || stable != null || preference != null && preference != AUTOMATIC) return false
+        if (preference == AUTOMATIC) return true
+        if (last == null) return freshPsp(game, false, false)
+        return !EmulatorCompatibilityPreferences(context).oldLegacyChoice(game.id)
+    }
+
+    fun fastMemoryDisabled(game: Game) = preferences.getBoolean("safeMemory_${game.cartridgeId}", false)
+
+    fun safeMemory(
+        game: Game,
+        disable: Boolean,
+    ): Boolean =
+        game.systemId == "psp" && preferences.edit().putBoolean("safeMemory_${game.cartridgeId}", disable).commit()
+
     fun preferred(
         system: SystemID,
         game: Game? = null,
     ): String? =
-        game?.let { preferences.getString(gameKey(it), null) }
-            ?: preferences.getString("system_${system.dbname}", null)
+        if (managedPsp(game)) {
+            CoreID.PPSSPP_MODERN.coreName
+        } else {
+            game?.let { preferences.getString(gameKey(it), null) }
+                ?: preferences.getString("system_${system.dbname}", null)
+        }
 
     fun setPreferred(
         system: GameSystem,
@@ -48,6 +85,7 @@ class EngineSelectionPreferences(
         game: Game? = null,
     ): Boolean {
         if (engineId != null) {
+            if (managedPsp(game) && engineId != CoreID.PPSSPP_MODERN.coreName)return false
             val engine = NativeEngineRegistry.engines(system).firstOrNull { it.id == engineId } ?: return false
             if (!NativeEngineRegistry.eligibility(context, engine).eligible) return false
         }
@@ -166,6 +204,8 @@ class EngineSelectionPreferences(
             } else {
                 null
             }
+        val managed = managedPsp(game)
+        val modern = CoreID.PPSSPP_MODERN.coreName
         val savedPreference = preferred(system.id, game)
         val explicit =
             savedPreference?.takeUnless { it == AUTOMATIC } ?: migratedChoice.takeIf { savedPreference == null }
@@ -183,6 +223,16 @@ class EngineSelectionPreferences(
                 }?.id
         val default =
             when {
+                automaticPsp(game, event.getProperty("lastSelected"), stable, savedPreference) &&
+                    engines.any {
+                        val format =
+                            game.fileName.substringAfterLast('.', "").lowercase().takeUnless {
+                                    ext ->
+                                ext == "zip"
+                            }
+                        it.id == modern && NativeEngineRegistry.eligibility(context, it, format).eligible
+                    }
+                -> modern
                 ps2 -> ps2AutomaticEngine(playDefault, configuredArmsx2, biosReady)
                 system.id == SystemID.PLAYSTATION_3 ->
                     engines
@@ -207,13 +257,34 @@ class EngineSelectionPreferences(
                 ?: throw SelectionException("Engine unavailable. Choose an installed engine in cartridge settings.")
         // ZIP membership is validated by the existing archive loader after extraction.
         val extension =
-            if (engine.manifest != null && !Riivolution.installed(game)) {
+            if (engine.manifest != null && !Riivolution.installed(game) &&
+                !(managed && game.fileName.endsWith(".pspdir"))
+            ) {
                 game.fileName.substringAfterLast('.', "").lowercase().takeUnless {
                     it == "zip" && engine.host != NativeEngineRegistry.Host.XENIA_ANDROID
                 }
             } else {
                 null
             }
+        if (managed) {
+            val folder =
+                try {
+                    PspEdition.installation(context, game)
+                } catch (_: IllegalStateException) {
+                    null
+                }
+            if (folder == null) {
+                throw SelectionException(
+                    "Restore or repair this PSP image in CARTPATCH. Progress is retained.",
+                )
+            }
+            if (!compatibility.available(system.id)) {
+                throw SelectionException(
+                    "Requires PPSSPP — Recommended. Check PSP setup and space.",
+                    modern,
+                )
+            }
+        }
         val eligibility = NativeEngineRegistry.eligibility(context, engine, extension)
         if (!eligibility.eligible) {
             throw SelectionException(
@@ -224,8 +295,14 @@ class EngineSelectionPreferences(
         }
         val failed = event.getProperty("failed.${engine.id}") == identity(engine)
         if (failed) {
+            if (managed) {
+                throw SelectionException(
+                    "Verify this edition in CARTPATCH, then retry PPSSPP — Recommended in cartridge settings.",
+                    engine.id,
+                )
+            }
             val alternative =
-                if (!ps2 && fallbackPolicy(system.id) == FallbackPolicy.NEXT_MANUAL_LAUNCH) {
+                if (!managed && !ps2 && fallbackPolicy(system.id) == FallbackPolicy.NEXT_MANUAL_LAUNCH) {
                     // Only an established, previously successful engine is eligible for unattended fallback.
                     engines.firstOrNull {
                         it.id in proven &&

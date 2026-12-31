@@ -1066,6 +1066,10 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback, AdaptiveGue
         }
         if (menuOpen && physicalMapping.captureKey(event)) return true
         if (!menuOpen && !physicalMapping.acceptsGameplay(event)) return true
+        if (!menuOpen && foreground && physicalMapping.translate(event, pads[presence.port(event.deviceId) ?: 0])) {
+            sendInputs()
+            return true
+        }
         if (menuOpen || !foreground) return super.dispatchKeyEvent(event)
         if (pads[presence.port(event.deviceId) ?: 0].key(mappedKey, event.action == KeyEvent.ACTION_DOWN)) {
             sendInputs()
@@ -1081,7 +1085,8 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback, AdaptiveGue
         }
         if (!physicalMapping.acceptsMotion(event)) return true
         if (!menuOpen && foreground && event.isFromSource(android.view.InputDevice.SOURCE_JOYSTICK)) {
-            pads[presence.port(event.deviceId) ?: 0].motion({ physicalMapping.axis(event, it) }, event.device)
+            val pad = pads[presence.port(event.deviceId) ?: 0]
+            if (!physicalMapping.translate(event, pad))pad.motion({ physicalMapping.axis(event, it) }, event.device)
             sendInputs()
             return true
         }

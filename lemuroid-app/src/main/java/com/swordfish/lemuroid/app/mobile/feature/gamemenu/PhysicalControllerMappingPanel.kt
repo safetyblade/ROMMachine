@@ -36,12 +36,15 @@ import com.swordfish.lemuroid.app.shared.input.ControllerPortRegistry
 import com.swordfish.lemuroid.app.shared.input.ControllerPressAssignment
 import com.swordfish.lemuroid.app.shared.input.InputDeviceManager
 import com.swordfish.lemuroid.app.shared.input.MappingScope
+import com.swordfish.lemuroid.app.shared.input.PadActions
 import com.swordfish.lemuroid.app.shared.input.PhysicalControllerInput
+import com.swordfish.lemuroid.app.shared.input.RetroKey
 import com.swordfish.lemuroid.app.shared.input.ShortcutBindingUpdater
 import com.swordfish.lemuroid.app.shared.settings.GameShortcutType
 import com.swordfish.touchinput.radial.settings.NativeControlIcon
 import com.swordfish.touchinput.radial.settings.NativeControlInventory
 import com.swordfish.touchinput.radial.settings.NativeControlKind
+import com.swordfish.touchinput.radial.settings.TouchControllerID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -52,6 +55,8 @@ import kotlinx.coroutines.withContext
 internal fun PhysicalControllerMappingPanel(
     inputDeviceManager: InputDeviceManager,
     inventory: NativeControlInventory?,
+    controller: TouchControllerID? = inventory?.controller,
+    vita: Boolean = false,
     runtimePort: ((InputDevice) -> Int?)? = null,
     cartridge: String? = null,
     portCapacity: Int = 16,
@@ -119,7 +124,7 @@ internal fun PhysicalControllerMappingPanel(
             }.orEmpty()
         }
     val targets = inventory?.controls?.flatMap { listOfNotNull(it.keyCode, it.pressCode) }?.toMutableSet()
-    if (inventory?.controls?.any { it.kind == NativeControlKind.DPAD } == true) {
+    if (controller == TouchControllerID.PSP || inventory?.controls?.any { it.kind == NativeControlKind.DPAD } == true) {
         targets?.addAll(
             listOf(
                 KeyEvent.KEYCODE_DPAD_UP,
@@ -130,7 +135,13 @@ internal fun PhysicalControllerMappingPanel(
         )
     }
 
+    if (controller == TouchControllerID.GAMECUBE)targets?.add(104)
+
     fun targetName(code: Int): String {
+        PadActions.specialLabel(controller, code)?.let { return it }
+        PadActions.label(code)?.let { return it }
+        if (vita && code == 104)return "Rear touch"
+        if (vita && code == 105)return "Front touch"
         outputLabel(code)?.let { return it }
         val spec = inventory?.controls?.firstOrNull { it.keyCode == code }
         return when (spec?.icon) {
@@ -148,8 +159,9 @@ internal fun PhysicalControllerMappingPanel(
     val mappingKeys =
         InputDeviceManager.OUTPUT_KEYS.filter {
             it.keyCode != KeyEvent.KEYCODE_UNKNOWN && it.keyCode != KeyEvent.KEYCODE_BUTTON_MODE &&
-                (targets == null || it.keyCode in targets)
-        }
+                (targets == null || it.keyCode in targets) &&
+                PadActions.supports(controller, it.keyCode, vita)
+        } + PadActions.actions(controller).map { RetroKey(it) }
 
     Column {
         Text(
@@ -175,9 +187,15 @@ internal fun PhysicalControllerMappingPanel(
             } + if (perCartridge) (if (customised) " · Customised" else " · Inherited") else "",
             style = MaterialTheme.typography.bodySmall,
         )
+        LaunchedEffect(pressAssignment.waiting, captureTarget) {
+            if (pressAssignment.waiting || captureTarget != null) {
+                kotlinx.coroutines.delay(15000)
+                onCancel()
+            }
+        }
         if (pressAssignment.waiting) {
             Text("Press and release a physical button", style = MaterialTheme.typography.titleLarge)
-            Text("Listening to ${selected.name}. Menu and Guide remain reserved.")
+            Text("Or move a stick or trigger and release it. Menu and Guide remain reserved.")
             if (!captureHatBindings) Text("Digital hat axes are test-only on this host.")
             GameMenuLink("Cancel capture", onClick = onCancel)
             return@Column
@@ -185,13 +203,23 @@ internal fun PhysicalControllerMappingPanel(
         val detected = pressAssignment.source
         if (detected != null) {
             Text("Detected: ${physicalName(detected)}", style = MaterialTheme.typography.titleLarge)
-            Text("Current action: ${bindings[detected]?.let(::targetName) ?: "Unassigned"}")
+            Text("Current action: ${targetName(PadActions.output(detected,bindings))}")
             Text("Choose an action", style = MaterialTheme.typography.titleMedium)
             GameMenuLink("Press another button") {
                 onCancel()
                 pressAssignment.start(selected.id)
             }
             GameMenuLink("Cancel assignment", onClick = onCancel)
+            GameMenuLink("Clear input") {
+                draft?.clearInput(detected)
+                pressAssignment.clear()
+                onDraftChanged()
+            }
+            GameMenuLink("Reset input to device default") {
+                draft?.resetInput(detected, defaults)
+                pressAssignment.clear()
+                onDraftChanged()
+            }
             mappingKeys.forEach { action ->
                 val current = bindings[detected] == action.keyCode
                 GameMenuLink(targetName(action.keyCode) + if (current) " · Current" else "") {
@@ -230,7 +258,34 @@ internal fun PhysicalControllerMappingPanel(
                 enabled = draft != null && !capturing && mappingKeys.isNotEmpty(),
                 modifier = Modifier.fillMaxWidth(),
             ) { Text("Map a button") }
-            Text("Press a physical button, then choose what it does.", style = MaterialTheme.typography.bodySmall)
+            Text("Move a stick or press a button, then choose its action.", style = MaterialTheme.typography.bodySmall)
+            val normalized =
+                com.swordfish.lemuroid.app.shared.input.AdaptiveControllers.pad(selected.id)
+                    ?.definition?.normalizePad == true
+            val axes = selected.motionRanges.map { it.axis }.toSet()
+            val sources = PadActions.sources(axes, normalized)
+            val actions = PadActions.actions(controller)
+            if (actions.isNotEmpty() && !capturing && draft != null) {
+                if (PadActions.left.first() in actions && PadActions.left.first() !in sources && perCartridge) {
+                    Text("For games that need a stick, try analogue movement on this cartridge.")
+                }
+                if (PadActions.left.first() in actions) {
+                    GameMenuLink("Use D-pad as left stick") {
+                        onReset(bindings + PadActions.dpad.zip(PadActions.left))
+                    }
+                }
+                if (PadActions.right.first() in PadActions.actions(controller)) {
+                    GameMenuLink("Use D-pad as right stick") {
+                        onReset(bindings + PadActions.dpad.zip(PadActions.right))
+                    }
+                }
+                if (controller == TouchControllerID.PSP && PadActions.dpad.any { bindings[it] in PadActions.left }) {
+                    Text("To keep D-pad actions, use Map a button and assign L2 or R2 to a direction.")
+                }
+                GameMenuLink("Restore D-pad directions") {
+                    onReset(bindings + PadActions.dpad.associateWith { it })
+                }
+            }
         }
         if (draft?.dirty == true && draft.conflict == null) {
             Text("Unsaved mapping changes", style = MaterialTheme.typography.titleMedium)
@@ -335,9 +390,20 @@ internal fun PhysicalControllerMappingPanel(
             remember(selected.id, selected.descriptor) {
                 PhysicalControllerInput.hardware(selected)
             }
+        val clipPad =
+            selected.let {
+                com.swordfish.lemuroid.app.shared.input.AdaptiveControllers.pad(it.id)?.definition?.normalizePad
+            } == true
+        val motionSources = PadActions.sources(hardware.ranges.keys, clipPad)
+        val availableInputs =
+            (hardware.keys + observed + motionSources)
+                .filter { ControllerHardwareProfile.bindable(it) || it in PadActions.sticks }.toSet()
+        if (clipPad && !testing) PhysicalProfilePanel(selected, inputDeviceManager.profiles)
         ControllerMappingVisual(
+            clipPad = clipPad,
             family = hardware.family,
-            available = (hardware.keys + observed).filter(ControllerHardwareProfile::bindable).toSet(),
+            available =
+            availableInputs,
             held = held,
             bindings = bindings,
             targetName = ::targetName,
@@ -348,7 +414,14 @@ internal fun PhysicalControllerMappingPanel(
             showMappings = !showMappings
         }
         if (showMappings) {
-            Text("Current mappings", style = MaterialTheme.typography.titleMedium)
+            Text("Physical input → Console action", style = MaterialTheme.typography.titleMedium)
+            for (source in availableInputs) {
+                val target = PadActions.output(source, bindings)
+                GameMenuLink("${physicalName(source)} → ${targetName(target)}", enabled = !capturing) {
+                    sourceToEdit = source
+                }
+            }
+            Text("Choose an action to capture its input")
         }
         if (showMappings) {
             mappingKeys.forEach { original ->
@@ -403,7 +476,7 @@ internal fun PhysicalControllerMappingPanel(
         }
         if (testing) {
             val extra =
-                (hardware.keys + observed).filter {
+                (hardware.keys + observed + if (clipPad) (19..22).toList() else emptyList()).filter {
                     it in KeyEvent.KEYCODE_BUTTON_1..KeyEvent.KEYCODE_BUTTON_16
                 }
             for (code in extra) {
@@ -419,6 +492,16 @@ internal fun PhysicalControllerMappingPanel(
                 title = { Text("Map ${physicalName(source)}") },
                 text = {
                     Column(Modifier.verticalScroll(rememberScrollState())) {
+                        GameMenuLink("Clear input") {
+                            draft?.clearInput(source)
+                            sourceToEdit = null
+                            onDraftChanged()
+                        }
+                        GameMenuLink("Reset input to device default") {
+                            draft?.resetInput(source, defaults)
+                            sourceToEdit = null
+                            onDraftChanged()
+                        }
                         for (key in mappingKeys) {
                             GameMenuLink(targetName(key.keyCode)) {
                                 draft?.requestAssignment(source, key.keyCode)
@@ -520,6 +603,26 @@ internal fun PhysicalControllerMappingPanel(
             }
         }
         if (testing) {
+            val active = held + probe.directions.filterValues { it > .4f }.keys
+            Text(
+                active.joinToString(" · ") { "${physicalName(it)} → ${targetName(PadActions.output(it,bindings))}" }
+                    .ifEmpty { "No input held" },
+            )
+            val result = probe.preview(bindings)
+
+            fun coordinate(
+                x: Float,
+                y: Float,
+            ) = "${(x * 100).toInt()}%, ${(y * 100).toInt()}%"
+            if (PadActions.left.first() in PadActions.actions(controller)) {
+                Text("Left stick · " + coordinate(result.lx, result.ly))
+            }
+            if (PadActions.right.first() in PadActions.actions(controller)) {
+                Text(
+                    "Right stick · " + coordinate(result.rx, result.ry),
+                )
+            }
+            Text("Buttons · " + result.buttons.joinToString { targetName(it) }.ifEmpty { "None" })
             Text("Input test: ${probe.lastEvent}")
             Text("Held / simultaneous chord: ${held.joinToString(" + ") { physicalName(it) }.ifEmpty { "None" }}")
             if (showDiagnostics) {
@@ -541,7 +644,7 @@ internal fun PhysicalControllerMappingPanel(
                             "DPAD hats are test-only in this native host. "
                         }
                     ) +
-                    "Stick and trigger axis remapping is unavailable.",
+                    "Move a stick or squeeze a trigger to test the assigned action.",
                 style = MaterialTheme.typography.bodySmall,
             )
         }
@@ -612,7 +715,7 @@ internal fun PhysicalControllerMappingPanel(
                     },
                 saved = draft.savedBindings,
                 current = bindings,
-                available = (hardware.keys + observed).filter(ControllerHardwareProfile::bindable).toSet(),
+                available = availableInputs,
                 targets = mappingKeys.map { it.keyCode }.toSet(),
                 enabled = !editing && draft.conflict == null,
                 onPreview = onReset,

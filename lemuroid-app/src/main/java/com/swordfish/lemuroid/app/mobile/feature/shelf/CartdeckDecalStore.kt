@@ -156,9 +156,11 @@ internal class CartdeckDecalStore(private val context: Context) {
         val retained =
             buildSet {
                 others.forEach { other ->
+                    other.sectionLooks.values.mapNotNull { it.decal?.assetId }.forEach(::add)
                     other.decal?.assetId?.let(::add)
                     other.profiles.mapNotNull { it.decal?.assetId }.forEach(::add)
                 }
+                saved.sectionLooks.values.mapNotNull { it.decal?.assetId }.forEach(::add)
                 saved.decal?.assetId?.let(::add)
                 saved.profiles.mapNotNull { it.decal?.assetId }.forEach(::add)
             }

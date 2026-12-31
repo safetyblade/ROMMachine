@@ -261,8 +261,23 @@ class VitaRuntimeGateActivity : ComponentActivity() {
                         }
                         val nativeRoot = File(NativeLib.getCurrentEmulatorPath()).canonicalFile
                         diagnosticStage = "GUEST_DEPENDENCIES"
-                        GameSessionCheckpoint(this@VitaRuntimeGateActivity).observe("VITA_GUEST_DEPENDENCIES")
+                        val checkpoint = GameSessionCheckpoint(this@VitaRuntimeGateActivity)
+                        val name = titles.first { it.id == titleId }.name
+                        val health = VitaGameData.setupStatus(nativeRoot, titleId, name)
+                        val data =
+                            when {
+                                health.dataReadable -> "readable"
+                                health.dataRequired -> "missing_or_invalid"
+                                else -> "undeclared"
+                            }
+                        val missing = health.requirements.count { !it.available }
+                        val tail = "title=$titleId app=${health.installed} ux0=resolved data=$data missing=$missing"
+                        checkpoint.observe("VITA_GUEST_DEPENDENCIES", mapOf("diagnosticTail" to tail))
                         VitaDependencies.prepare(nativeRoot, titleId)
+                        checkpoint.observe(
+                            "VITA_PORT_PREFLIGHT",
+                            mapOf("diagnosticTail" to "$tail preflight=completed"),
+                        )
                         if (titleId == VitaGameData.DOUBLE_DRAGON) {
                             VitaGameData.verify(nativeRoot, titleId)
                         }
@@ -453,8 +468,10 @@ class VitaRuntimeGateActivity : ComponentActivity() {
                                                 )
                                         installedId = title.id
                                         val nativeRoot = File(NativeLib.getCurrentEmulatorPath()).canonicalFile
+                                        val conflicts = VitaGameData.restoreLocal(filesDir.canonicalFile, title.id)
                                         val status = VitaGameData.verify(nativeRoot, title.id)
                                         receipt = "${title.name} · $status"
+                                        if (conflicts > 0) receipt += " $conflicts local files retained separately."
                                     }
                                 } else {
                                     val suffix =
@@ -1213,6 +1230,7 @@ class VitaGameplayActivity : Emulator(), AdaptiveGuest {
         if (!gameplayControlsVisible() || !VitaLifecyclePolicy.acceptsController(arcPhysicalDevice, event.deviceId)) {
             return true
         }
+        if (translatedFrame(event))return true
         if (event.keyCode == KeyEvent.KEYCODE_BUTTON_L2 || event.keyCode == KeyEvent.KEYCODE_BUTTON_R2) {
             val mapped =
                 event.device?.let {
@@ -1265,7 +1283,33 @@ class VitaGameplayActivity : Emulator(), AdaptiveGuest {
         y: Float,
     ): Boolean = getmOverlay()?.cartdeckRearTouch(action, id, x, y) == true
 
+    private var translatedPadActive = false
+
+    // SDL only advertises axes physically present. For cross-type mappings route the whole
+    // controller through the existing Vita virtual transport, independently of touch artwork.
+    private fun translatedFrame(event: android.view.InputEvent): Boolean {
+        val overlay = getmOverlay() ?: return false
+        val frame =
+            shortcuts.translate(event, true) { key, down ->
+                overlay.setCartdeckVirtualPadActive(true)
+                overlay.sendMappedButton(key, down)
+            } ?: return false
+        translatedPadActive = true
+        overlay.setCartdeckVirtualPadActive(true)
+        overlay.setAxis(0, (frame.lx * 32767).toInt().toShort())
+        overlay.setAxis(1, (frame.ly * 32767).toInt().toShort())
+        overlay.setAxis(2, (frame.rx * 32767).toInt().toShort())
+        overlay.setAxis(3, (frame.ry * 32767).toInt().toShort())
+        contacts.motion(frame.rx, frame.ry, frame.rt, frame.lt, ::publishContact)
+        return true
+    }
+
     private fun releaseControllerKeys() {
+        if (translatedPadActive) {
+            shortcuts.cancelInput()
+            getmOverlay()?.setCartdeckVirtualPadActive(false)
+            translatedPadActive = false
+        }
         contacts.clear(::publishContact)
         val held = pressedControllerKeys.values.toList()
         pressedControllerKeys.clear()
@@ -1364,6 +1408,7 @@ class VitaGameplayActivity : Emulator(), AdaptiveGuest {
         val resolver = bindings ?: return true
         val device = event.device ?: return true
         if (resolver(device).isEmpty()) return true
+        if (translatedFrame(event))return true
         val calibration = controllerManager.calibration(device)
         val ranges = PhysicalControllerInput.eventRanges(event)
 
@@ -1679,7 +1724,11 @@ class VitaGameplayActivity : Emulator(), AdaptiveGuest {
         mappingJob?.cancel()
         mappingJob =
             lifecycleScope.launch {
-                controllerManager.getInputBindingsObservable(cartridgeId).collect { updated ->
+                val destination =
+                    com.swordfish.lemuroid.app.shared.input.MappingDestination.key(
+                        this@VitaGameplayActivity, "vita", cartridgeId,
+                    )
+                controllerManager.getInputBindingsObservable(destination).collect { updated ->
                     releaseGameplayInputs()
                     bindings = updated
                 }

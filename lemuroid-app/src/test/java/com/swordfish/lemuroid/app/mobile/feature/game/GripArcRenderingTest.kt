@@ -80,6 +80,51 @@ class GripArcRenderingTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 
     @Test
+    fun mountedStickTracksRotationReleasesAndCancelsWhenHidden() {
+        val events = mutableListOf<Offset?>()
+        var visible by mutableStateOf(true)
+        val root = Rect(0f, 0f, 390f, 510f)
+        val area = checkNotNull(mountedStickArea(root, Rect(0f, 0f, 390f, 220f), 1f))
+        compose.setContent {
+            Box(Modifier.requiredSize(390.dp, 510.dp)) {
+                if (visible) MountedStick(area, root, Color.Cyan) { events.add(it) }
+            }
+        }
+        val stick = compose.onNodeWithContentDescription("Left analogue stick")
+        stick.assertIsDisplayed().performTouchInput {
+            down(center)
+            moveTo(center + Offset(40f, 0f))
+            moveTo(center + Offset(30f, 30f))
+            moveTo(center + Offset(0f, 40f))
+            up()
+        }
+        compose.runOnIdle {
+            assertTrue(events.filterNotNull().any { it.x > .6f && it.y > .6f })
+            assertNull(events.last())
+        }
+        stick.performTouchInput { down(center + Offset(-40f, 0f)) }
+        compose.runOnIdle {
+            assertTrue(checkNotNull(events.last()).x < -.9f)
+            visible = false
+        }
+        compose.runOnIdle { assertNull(events.last()) }
+    }
+
+    @Test
+    fun mountedPreferenceSurvivesReloadAndKeepsOtherControls() {
+        val store = PivotArcSettingsStore(compose.activity)
+        val original = store.read()
+        try {
+            store.save(original.copy(mountedStick = true))
+            assertEquals(original.copy(mountedStick = true), PivotArcSettingsStore(compose.activity).read())
+            store.save(store.read().copy(mountedStick = false))
+            assertEquals(original.copy(mountedStick = false), store.read())
+        } finally {
+            store.save(original)
+        }
+    }
+
+    @Test
     fun vitaLandscapeTracksIndependentPointersAndNeutralAfterRelease() {
         val safe = fixtureSafe(true)
         val preferred = PivotArcBounds(138f, 25f, 582f, 274.75f)

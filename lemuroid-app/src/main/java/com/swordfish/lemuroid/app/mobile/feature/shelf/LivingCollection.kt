@@ -29,7 +29,6 @@ import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.isActive
@@ -41,9 +40,12 @@ internal val LocalDraftCart =
     }
 
 @Composable
-internal fun Celebration(success: Boolean) {
+internal fun Celebration(
+    success: Boolean,
+    event: CartEvent = CartEvent.ACHIEVEMENT,
+) {
     val clock = LocalStudioClock.current
-    LaunchedEffect(success) { if (success) clock?.react() }
+    LaunchedEffect(success, event) { if (success) clock?.signal(event) }
 }
 
 @Composable
@@ -62,6 +64,51 @@ internal class StudioClock {
     val time = mutableLongStateOf(0L)
     var users by mutableIntStateOf(0)
     var reaction by mutableLongStateOf(0L)
+
+    var cue by mutableStateOf(CartEvent.HELLO)
+    var cueTime by mutableLongStateOf(0L)
+
+    private var pending: CartEvent? = null
+    private var lastReturn = 0
+
+    fun entered(revision: Int) {
+        if (revision > lastReturn) {
+            lastReturn = revision
+            signal(CartEvent.RETURN)
+        } else if (revision == 0 && time.longValue == 0L && cue == CartEvent.HELLO) {
+            signal(CartEvent.HELLO)
+        }
+    }
+
+    fun launch(approved: Boolean) {
+        if (approved) signal(CartEvent.LAUNCH)
+    }
+
+    fun applied(confirmed: Boolean) {
+        if (confirmed) signal(CartEvent.APPLIED)
+    }
+
+    fun advance(delta: Long) {
+        time.longValue += delta
+        if (time.longValue - cueTime >= 1600L) pending?.let { signal(it) }
+    }
+
+    fun signal(event: CartEvent) {
+        // Achievement reveal and return can arrive in either order in the same frame.
+        if (time.longValue - cueTime < 1600L &&
+            (
+                (cue == CartEvent.RETURN && event == CartEvent.ACHIEVEMENT) ||
+                    (cue == CartEvent.ACHIEVEMENT && event == CartEvent.RETURN)
+            )
+        ) {
+            pending = event
+            return
+        }
+        pending = null
+        cue = event
+        cueTime = time.longValue
+        react()
+    }
 
     fun react() {
         reaction = time.longValue
@@ -96,14 +143,18 @@ internal fun LivingCollection(
                     if (previous == 0L) previous = now
                     val delta = now - previous
                     if (delta >= 30000000L) {
-                        clock.time.longValue += (delta.coerceAtMost(100000000L) / 1000000f / scale).toLong()
+                        clock.advance((delta.coerceAtMost(100000000L) / 1000000f / scale).toLong())
                         previous = now
                     }
                 }
             }
         }
     }
-    CompositionLocalProvider(LocalStudioClock provides if (enabled && allowed) clock else null) {
+    val currentSection = remember { mutableStateOf<String?>(null) }
+    CompositionLocalProvider(
+        LocalSectionFocus provides currentSection,
+        LocalStudioClock provides if (enabled && allowed) clock else null,
+    ) {
         com.swordfish.lemuroid.app.mobile.shared.compose.ui.CartridgeLibraryTheme(appearance, content)
     }
 }
@@ -189,17 +240,39 @@ internal object MotionLibrary {
         ]
 }
 
+internal fun String.motionKey(): Int = hashCode() and Int.MAX_VALUE
+
+private val motionSources by lazy {
+    CartdeckCuratedDesigns.designs.associate { it.id.motionKey() to it.id }
+}
+
+private val overlaySources by lazy {
+    OverlayRecipe.collections.entries.associate { it.value.pattern to it.key }
+}
+
 internal class MotionStyle(a: ShelfAppearance) {
     // Named variants preserve artwork IDs even when the curated collection ID is cleared.
     private val collection =
-        a.curatedDesignId ?: StudioEleven.designs.getOrNull(Adjustment.Source.read(a) - 1)?.id
-            ?: a.patternId.removeSuffix("-pattern").takeIf {
-                it.startsWith("c06-") || it.startsWith("c07-") || it.startsWith("c08-")
-            }
+        a.curatedDesignId ?: motionSources[Adjustment.Origin.read(a)]
+            ?: StudioEleven.designs.getOrNull(Adjustment.Source.read(a) - 1)?.id
+            ?: overlaySources[a.patternId] ?: a.patternId.removeSuffix("-pattern").takeIf {
+            it.startsWith("c06-") || it.startsWith("c07-") || it.startsWith("c08-")
+        }
     private val edition = StudioEleven.designs.firstOrNull { it.id == collection }
     val world = Adjustment.World.read(a).takeIf { it != 0 } ?: edition?.colours?.get("studio.Source")?.toInt() ?: 0
     private val recipe = MotionLibrary.find(collection)
+    val ascension = collection == "c06-ascension"
+    val flow = Adjustment.Flow.read(a).takeIf { it != 0 } ?: if (ascension) 4 else 1
+    val trace =
+        if (Adjustment.Trace.key in a.custom) {
+            Adjustment.Trace.factor(a)
+        } else if (ascension) {
+            .78f
+        } else {
+            0f
+        }
     val sky = Adjustment.Atmosphere.read(a).takeIf { it != 0 } ?: recipe?.sky ?: 1
+    val second = Adjustment.Layer.read(a).takeIf { it in 2..14 && it != sky }
     val finish = Adjustment.Sheen.read(a).takeIf { it != 0 } ?: recipe?.finish ?: 1
     val collectionCharacter = recipe?.character ?: 1
     val character = Adjustment.Character.read(a).takeIf { it != 0 } ?: collectionCharacter
@@ -220,6 +293,9 @@ internal class MotionStyle(a: ShelfAppearance) {
     val speed = Adjustment.Tempo.factor(a)
     val period = 6800 + (collection.orEmpty().hashCode() and 4095)
 
+    // Positive offsets peak earlier. Higher row indices are physically lower.
+    fun rowOffset(row: Int) = row * if (direction == 3) .15f else -.15f
+
     fun cycle(
         time: Long,
         offset: Float = 0f,
@@ -235,6 +311,7 @@ internal fun Modifier.livingFinish(
     active: Boolean,
     seed: Int,
     layer: Int = 0,
+    front: Boolean = false,
 ): Modifier {
     val style = remember(a) { MotionStyle(a) }
     val mode =
@@ -249,9 +326,16 @@ internal fun Modifier.livingFinish(
             else -> style.finish
         }
     val wide = layer == 1
-    val scenery = wide && style.world in 1..5
-    if (a.highContrast || (mode == 1 && !active && !scenery))return this
-    val clock = if (mode == 1 && !active) null else studioClock(a)
+    val scenery = wide && (style.world in 1..5 || style.second != null || style.flow > 1)
+    if (a.highContrast || (mode == 1 && !active && !scenery && (layer != 0 || style.trace == 0f)))return this
+    val clock =
+        if (mode == 1 && !active && style.trace == 0f && style.second == null && !scenery) {
+            null
+        } else {
+            studioClock(
+                a,
+            )
+        }
     val expanded = if (wide)mode >= 6 else mode >= 8
     if (clock == null && !expanded && !scenery)return this
     val ink =
@@ -270,8 +354,39 @@ internal fun Modifier.livingFinish(
             translationY = -lift
         }
     }.clipToBounds().drawWithCache {
+        val extra =
+            if (wide) {
+                style.second?.let {
+                    CollectionEffects(
+                        size,
+                        it,
+                        ink,
+                        0,
+                        Adjustment.Density.factor(a) * .7f,
+                        Adjustment.Depth.factor(a),
+                        style.direction == 3,
+                    )
+                }
+            } else {
+                null
+            }
+        val energy =
+            if (wide && style.flow > 1) {
+                CollectionEffects(
+                    size,
+                    13 + style.flow,
+                    ink,
+                    0,
+                    Adjustment.Density.factor(a),
+                    Adjustment.Depth.factor(a),
+                    style.direction == 3,
+                )
+            } else {
+                null
+            }
+        val contour = if (layer == 0)ShellLight(size, front, mode, ink, style) else null
         val fx =
-            if (expanded || scenery) {
+            if (layer != 0 && (expanded || scenery)) {
                 CollectionEffects(
                     size,
                     mode,
@@ -312,6 +427,12 @@ internal fun Modifier.livingFinish(
         onDrawWithContent {
             drawContent()
             val t = if (clock == null) .25f else style.cycle(clock.time.longValue, (seed and 15) / 16f)
+            if (contour != null) {
+                with(contour) { paint(if (drift)t else .25f, if (clock == null).43f else style.amount, active) }
+                return@onDrawWithContent
+            }
+            if (energy != null) with(energy) { room(t, if (clock == null) .2f else style.amount) }
+            if (extra != null)with(extra) { room((t + .37f) % 1f, if (clock == null).28f else style.amount * .68f) }
             if (fx != null) {
                 val power = (if (clock == null) .43f else style.amount).coerceAtMost(1f)
                 with(fx) {
@@ -400,38 +521,47 @@ internal fun MotionControls(
     a: ShelfAppearance,
     change: (Map<String, Long>) -> Unit,
     reset: (String) -> Unit,
+    materials: Boolean = false,
 ) {
-    var open by remember { mutableStateOf(false) }
-    TextButton(onClick = { open = !open }) { Text(if (open) "Close Motion & Effects" else "Motion & Effects") }
-    if (!open) return
-    Text("Choose a collection rhythm, then tune individual effects. Still pauses all decorative motion.")
-    val sample = LocalDraftCart.current
-    CompositionLocalProvider(LocalShelfAppearance provides a) {
-        com.swordfish.lemuroid.app.shared.profile.MiniatureCartAvatar(
-            sample.cart,
-            "CARTY motion preview",
-            Modifier.size(100.dp),
-            sample.motion,
-        )
-    }
-    Text("Personal movement follows My CARTY → Motion.")
+    Text(if (materials) "Material and contour" else "Combine an energy layer with two atmospheres.")
+    val style = remember(a) { MotionStyle(a) }
+    Text(
+        listOf(
+            Adjustment.Atmosphere.options[style.sky],
+            Adjustment.Sheen.options[style.finish],
+            Adjustment.Direction.options[style.direction],
+            Adjustment.Flow.options[style.flow],
+        ).joinToString(" · "),
+    )
     val groups =
         remember {
             mapOf(
                 "Rhythm" to listOf(Adjustment.Motion, Adjustment.Energy, Adjustment.Tempo, Adjustment.Direction),
                 "Environment" to
                     listOf(
-                        Adjustment.World, Adjustment.Atmosphere, Adjustment.Tint,
+                        Adjustment.World, Adjustment.Atmosphere, Adjustment.Layer, Adjustment.Tint,
                         Adjustment.Density, Adjustment.Depth,
                     ),
-                "Materials" to listOf(Adjustment.Sheen, Adjustment.Drift),
+                "Materials" to listOf(Adjustment.Sheen, Adjustment.Trace, Adjustment.Drift),
                 "Rails" to listOf(Adjustment.Pulse, Adjustment.Lower),
                 "Hardware" to listOf(Adjustment.Hardware, Adjustment.HardwareFinish),
                 "Navigation" to listOf(Adjustment.Interface),
             )
         }
-    var page by remember { mutableStateOf("Rhythm") }
-    WorkshopTabs(groups.keys.toList(), page, { it }) { page = it }
+    var page by remember(materials) { mutableStateOf(if (materials) "Materials" else "Environment") }
+    if (!materials) {
+        Text("Energy layer")
+        WorkshopTabs(Adjustment.Flow.options.indices.toList(), Adjustment.Flow.read(a), {
+            Adjustment.Flow.options[it]
+        }) { change(mapOf(Adjustment.Flow.key to it.toLong())) }
+        TextButton(onClick = { reset(Adjustment.Flow.key) }) { Text("Reset energy layer") }
+        if (a.highContrast || a.reducedMotion || style.amount == 0f) {
+            Text("Motion is paused by the current accessibility or rhythm settings.")
+        } else if (Adjustment.Density.read(a) == 0) {
+            Text("Increase particle density to see energy effects.")
+        }
+        WorkshopTabs(groups.keys.filterNot { it == "Materials" }, page, { it }) { page = it }
+    }
     groups.getValue(page).forEach { item ->
         val value = item.read(a)
         Text(item.title + if (item.options.isEmpty()) " · $value%" else "")

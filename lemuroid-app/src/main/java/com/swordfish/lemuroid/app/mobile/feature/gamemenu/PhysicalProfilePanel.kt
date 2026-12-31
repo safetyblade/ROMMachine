@@ -86,23 +86,44 @@ internal fun PhysicalProfilePanel(
                 save(current.copy(rotation = next.name))
             }
         }
-        if (pad.orientation == RotationPolicy.PORTRAIT) {
-            Text("Visible from the top · ${pad.visible}%. Adjust to your clip. 48% is an estimate.")
-            GameMenuLink("Less visible screen", enabled = pad.visible > 35) {
-                save(current.copy(visiblePercent = (pad.visible - 2).coerceAtLeast(35)))
+        if (pad.definition.structure == Structure.CLIP || pad.orientation == RotationPolicy.PORTRAIT) {
+            val metrics = androidx.compose.ui.platform.LocalContext.current.resources.displayMetrics
+            val percent =
+                current.visiblePercent ?: (
+                    pad.boundary(metrics.heightPixels, metrics.ydpi) * 100 /
+                        metrics.heightPixels.coerceAtLeast(1)
+                )
+            Text("Portrait clip edge · $percent%. A small margin protects navigation.")
+            if (current.visiblePercent != null) {
+                GameMenuLink(
+                    "Use estimated fit",
+                ) { save(current.copy(visiblePercent = null)) }
             }
-            GameMenuLink("More visible screen", enabled = pad.visible < 100) {
-                save(current.copy(visiblePercent = (pad.visible + 2).coerceAtMost(100)))
+            GameMenuLink("Less visible screen", enabled = percent > 35) {
+                save(current.copy(visiblePercent = (percent - 2).coerceAtLeast(35)))
+            }
+            GameMenuLink("More visible screen", enabled = percent < 100) {
+                save(current.copy(visiblePercent = (percent + 2).coerceAtMost(100)))
             }
             Text("Android keyboards, permission prompts and file pickers may need the clip removed. Back cancels.")
         }
         if (pad.definition.normalizePad) {
-            if (!current.cardinal) {
-                val mode = if (current.stickMode) "Left stick" else "D-pad"
-                GameMenuLink("Hardware X/Y mode in games · $mode") {
-                    save(current.copy(stickMode = !current.stickMode))
+            val mode =
+                when {
+                    current.stickMode -> "Left stick (digital)"
+                    current.forceDpad -> "D-pad"
+                    else -> "Automatic"
                 }
+            GameMenuLink("Direction output · $mode") {
+                save(
+                    when {
+                        current.stickMode -> current.copy(stickMode = false, forceDpad = true)
+                        current.forceDpad -> current.copy(forceDpad = false)
+                        else -> current.copy(stickMode = true)
+                    },
+                )
             }
+            Text("Automatic uses the main stick for GameCube and Wii Nunchuk, and the D-pad otherwise.")
             Text("Default menu · Start + Select. A saved shortcut takes priority. No second stick is added.")
         }
         GameMenuLink("Four-direction lock · " + if (current.cardinal) "On" else "Off") {

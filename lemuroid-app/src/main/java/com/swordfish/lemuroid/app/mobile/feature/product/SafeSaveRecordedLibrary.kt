@@ -34,6 +34,7 @@ import com.swordfish.lemuroid.lib.library.SystemID
 import com.swordfish.lemuroid.lib.library.db.entity.Game
 import com.swordfish.lemuroid.lib.library.db.entity.PlayerProfile
 import com.swordfish.lemuroid.lib.saves.CartridgeSaveBinding
+import com.swordfish.lemuroid.lib.saves.PspEdition
 import com.swordfish.lemuroid.lib.saves.safesave.BoundSaveRestore
 import com.swordfish.lemuroid.lib.saves.safesave.PspSavedataAdapter
 import com.swordfish.lemuroid.lib.saves.safesave.RoomSafeSaveIndex
@@ -580,7 +581,8 @@ private fun <T> withPspStore(
             checkNotNull(NativeEngineRegistry.version(context, engine)) {
                 "PPSSPP Modern engine provenance is unavailable"
             }
-        val root = File(DirectoriesManager(context).getSavesDirectory(), "engines/${engine.id}").canonicalFile
+        val owner = File(DirectoriesManager(context).getSavesDirectory(), "engines/${engine.id}").canonicalFile
+        val root = if (PspEdition.installation(context, game) != null) PspEdition.stick(context, game, owner) else owner
         val snapshots = File(context.noBackupFilesDir, "safesave/psp-snapshots").canonicalFile
         check(snapshots.isDirectory || snapshots.mkdirs()) { "Cannot create SafeSave snapshot storage" }
         val database = SafeSaveDatabase.create(context.applicationContext)

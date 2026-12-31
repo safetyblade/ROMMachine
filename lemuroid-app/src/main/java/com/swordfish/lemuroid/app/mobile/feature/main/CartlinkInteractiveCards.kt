@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -367,7 +366,7 @@ internal fun CartlinkInteractiveBody(reference: CartlinkReference) {
                     if (!glance) MiniOperands(left, right, operation) { a, b -> update("$a|$b") }
                 } else {
                     Text(operation, style = MaterialTheme.typography.labelMedium)
-                    OutlinedTextField(
+                    CompanionField(
                         value = left,
                         onValueChange = { update(it.filter { c -> c in "0123456789.-" }.take(20) + "|" + right) },
                         label = { Text(card.left) },
@@ -375,7 +374,7 @@ internal fun CartlinkInteractiveBody(reference: CartlinkReference) {
                         modifier = Modifier.fillMaxWidth(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     )
-                    OutlinedTextField(
+                    CompanionField(
                         value = right,
                         onValueChange = { update(left + "|" + it.filter { c -> c in "0123456789.-" }.take(20)) },
                         label = { Text(card.right) },

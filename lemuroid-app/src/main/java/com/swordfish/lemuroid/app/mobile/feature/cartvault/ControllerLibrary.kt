@@ -44,6 +44,7 @@ import com.swordfish.lemuroid.app.shared.input.ControllerMappingDraft
 import com.swordfish.lemuroid.app.shared.input.ControllerProfileStore
 import com.swordfish.lemuroid.app.shared.input.InputDeviceManager
 import com.swordfish.lemuroid.app.shared.input.MappingDestination
+import com.swordfish.lemuroid.app.shared.input.PadActions
 import com.swordfish.lemuroid.app.shared.input.SavedPads
 import com.swordfish.lemuroid.lib.library.GameSystem
 import com.swordfish.lemuroid.lib.library.NativeGameSystems
@@ -185,7 +186,7 @@ internal fun ConsoleEditor(
     controller: TouchControllerID?,
     capture: (((KeyEvent) -> Boolean)?) -> Unit,
     back: () -> Unit,
-    motion: (((android.view.MotionEvent) -> Unit)?) -> Unit = {},
+    motion: (((android.view.MotionEvent) -> Boolean)?) -> Unit = {},
 ) {
     val context = LocalContext.current
     val manager = padManager()
@@ -250,7 +251,7 @@ private fun PadBindings(
     key: String,
     controller: TouchControllerID?,
     capture: (((KeyEvent) -> Boolean)?) -> Unit,
-    motion: (((android.view.MotionEvent) -> Unit)?) -> Unit,
+    motion: (((android.view.MotionEvent) -> Boolean)?) -> Unit,
     markDirty: (Boolean) -> Unit,
     resetConfirm: () -> Unit,
     dirty: Boolean,
@@ -258,6 +259,10 @@ private fun PadBindings(
     val id = pad.descriptor
     val live = attached.filter { it.descriptor == id }
     val device = live.singleOrNull()
+    val clipPad =
+        device?.let {
+            com.swordfish.lemuroid.app.shared.input.AdaptiveControllers.pad(it.id)?.definition?.normalizePad
+        } == true
     val store = manager.profiles
     var version by remember { mutableIntStateOf(0) }
     val draft =
@@ -290,7 +295,7 @@ private fun PadBindings(
     var guided by remember(device?.id) { mutableStateOf(false) }
     var testing by remember(device?.id) { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
-    val inventory = remember(controller) { controller?.let(NativeControlInventory::forController) }
+    val inventory = remember(controller) { controller?.let(NativeControlInventory::forHoldTray) }
     val buttons =
         remember(inventory) {
             InputDeviceManager.OUTPUT_KEYS.map { it.keyCode }.filter(
@@ -301,14 +306,21 @@ private fun PadBindings(
         buttons.filter {
                 code ->
             inventory == null ||
-                code in 19..22 ||
+                code in 19..22 || (code == 104 && controller == TouchControllerID.GAMECUBE) ||
                 inventory.controls.any {
                     it.keyCode == code ||
                         it.pressCode == code
                 }
-        }.ifEmpty { buttons }
+        }.ifEmpty { buttons }.filter {
+            PadActions.supports(controller, it, key.contains("|vita|"))
+        } + PadActions.actions(controller)
+    val physicalAxes = PadActions.sources(device?.motionRanges.orEmpty().map { it.axis }.toSet(), clipPad)
 
     fun label(code: Int): String {
+        PadActions.specialLabel(controller, code)?.let { return it }
+        PadActions.label(code)?.let { return it }
+        if (key.contains("|vita|") && code == 104)return "Rear touch"
+        if (key.contains("|vita|") && code == 105)return "Front touch"
         val spec = inventory?.controls?.firstOrNull { it.keyCode == code }
         return when (spec?.icon?.name) {
             "CROSS" -> "Cross"
@@ -330,6 +342,24 @@ private fun PadBindings(
     fun assign(code: Int) {
         if (draft.requestAssignment(code, selected ?: return)) advance() else revision++
     }
+    var listening by remember(selected, device?.id) { mutableStateOf(false) }
+    var armed by remember(listening) { mutableStateOf<Int?>(null) }
+    androidx.activity.compose.BackHandler(listening || testing || selected != null) {
+        if (listening) {
+            listening = false
+        } else {
+            testing = false
+            selected = null
+            guided = false
+        }
+    }
+    LaunchedEffect(listening, testing) {
+        if (listening || testing) {
+            kotlinx.coroutines.delay(if (listening)15000L else 30000L)
+            listening = false
+            testing = false
+        }
+    }
     val owner = LocalLifecycleOwner.current
     val life by owner.lifecycle.currentStateFlow.collectAsState()
     LaunchedEffect(life) {
@@ -349,13 +379,30 @@ private fun PadBindings(
     SideEffect {
         markDirty(draft.dirty || draft.conflict != null)
         motion { event ->
-            if (testing &&
+            if ((testing || listening) &&
                 device != null &&
                 event.deviceId == device.id &&
                 event.device?.descriptor == id
             ) {
                 probe.motion(event, manager.calibration(device))
                 device.motionRanges.forEach { probe.axis(it.axis, event.getAxisValue(it.axis)) }
+                if (listening) {
+                    val code = armed
+                    if (code == null) {
+                        armed = probe.directions.entries.firstOrNull { it.value >= .65f }?.key
+                    } else if ((probe.directions[code] ?: 0f) < .35f) {
+                        listening = false
+                        assign(code)
+                    }
+                } else {
+                    message =
+                        probe.directions.filterValues { it > .4f }.keys.joinToString(" · ") {
+                            physical(it) + " → " + label(PadActions.output(it, draft.bindings))
+                        }
+                }
+                true
+            } else {
+                false
             }
         }
         capture { event ->
@@ -364,25 +411,21 @@ private fun PadBindings(
                 event.deviceId != device.id ||
                 event.device?.descriptor != id ||
                 !ControllerHardwareProfile.bindable(code) ||
-                (
-                    !testing &&
-                        selected == null
-                ) ||
+                (!testing && !listening) ||
                 draft.conflict != null
             ) {
                 false
             } else {
-                if (testing) held = if (event.action == KeyEvent.ACTION_UP) held - code else held + code
-                if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
-                    if (testing) {
-                        message = physical(code) +
-                            " → " +
-                            (draft.bindings[code]?.let(::label) ?: "Unassigned")
-                    } else {
-                        assign(
-                            code,
-                        )
-                    }
+                if (testing) {
+                    held = if (event.action == KeyEvent.ACTION_UP) held - code else held + code
+                    message = physical(code) + " → " + label(PadActions.output(code, draft.bindings))
+                } else if (event.isCanceled) {
+                    listening = false
+                } else if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0 && armed == null) {
+                    armed = code
+                } else if (event.action == KeyEvent.ACTION_UP && code == armed) {
+                    listening = false
+                    assign(code)
                 }
                 true
             }
@@ -415,6 +458,16 @@ private fun PadBindings(
     } else if (source != null) {
         VaultSection("Choose console action for " + physical(source!!))
         OutlinedButton(onClick = { source = null }) { Text("Cancel") }
+        OutlinedButton(onClick = {
+            draft.clearInput(source!!)
+            source = null
+            revision++
+        }) { Text("Clear input") }
+        OutlinedButton(onClick = {
+            draft.resetInput(source!!, pad.fallback)
+            source = null
+            revision++
+        }) { Text("Reset input to device default") }
         actions.forEach { action ->
             OutlinedButton(modifier = Modifier.fillMaxWidth(), onClick = {
                 draft.requestAssignment(source!!, action)
@@ -424,14 +477,17 @@ private fun PadBindings(
         }
     } else if (selected != null) {
         VaultSection("Choose input for " + label(selected!!))
-        if (device != null)Text("Press a controller button or choose below")
+        if (device != null) {
+            OutlinedButton(onClick = { listening = !listening }) {
+                Text(if (listening)"Listening · Cancel" else "Listen for a button or direction")
+            }
+        }
         OutlinedButton(onClick = {
             selected = null
             guided = false
         }) { Text("Stop mapping") }
-        (buttons + bindings.keys.filter(ControllerHardwareProfile::bindable)).distinct().chunked(
-            2,
-        ).forEach {
+        val sources = buttons + physicalAxes + pad.available + bindings.keys.filter(ControllerHardwareProfile::bindable)
+        sources.distinct().chunked(2).forEach {
                 row ->
             Row {
                 row.forEach {
@@ -469,8 +525,11 @@ private fun PadBindings(
             selected = actions.firstOrNull()
         }) { Text("Guided mapping") }
         com.swordfish.lemuroid.app.mobile.feature.gamemenu.ControllerMappingVisual(
+            clipPad = clipPad,
             family = pad.family,
-            available = pad.available.filter(ControllerHardwareProfile::bindable).toSet(),
+            available =
+                (pad.available + if (clipPad) (19..22).toList() else emptyList())
+                    .filter(ControllerHardwareProfile::bindable).toSet(),
             held = held,
             bindings = bindings,
             targetName = ::label,
@@ -486,6 +545,15 @@ private fun PadBindings(
                     }) { Text("Swap ${physical(a)}/${physical(b)}") }
                 }
             }
+        }
+        if (PadActions.left.first() in actions) {
+            OutlinedButton(onClick = {
+                draft.reset(bindings + PadActions.dpad.zip(PadActions.left))
+                revision++
+            }) { Text("Use D-pad as left stick") }
+        }
+        physicalAxes.forEach { code ->
+            SystemToolRow(physical(code), label(PadActions.output(code, bindings))) { source = code }
         }
         VaultSection("Physical input → Console action")
         actions.forEach { code ->

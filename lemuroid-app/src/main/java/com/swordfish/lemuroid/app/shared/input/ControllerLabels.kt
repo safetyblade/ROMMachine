@@ -8,7 +8,7 @@ object ControllerLabels {
         code: Int,
         family: ControllerHardwareProfile.Family = ControllerHardwareProfile.Family.GENERIC,
     ): String =
-        when (code) {
+        PadActions.label(code) ?: when (code) {
             KeyEvent.KEYCODE_DPAD_UP -> "D-pad Up"
             KeyEvent.KEYCODE_DPAD_DOWN -> "D-pad Down"
             KeyEvent.KEYCODE_DPAD_LEFT -> "D-pad Left"
@@ -51,7 +51,7 @@ object ControllerLabels {
         }
 
     fun xboxOutput(code: Int): String =
-        when (code) {
+        PadActions.label(code) ?: when (code) {
             KeyEvent.KEYCODE_BUTTON_L1 -> "White"
             KeyEvent.KEYCODE_BUTTON_R1 -> "Black"
             KeyEvent.KEYCODE_BUTTON_THUMBL -> "Left Stick Press"

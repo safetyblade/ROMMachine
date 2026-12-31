@@ -77,6 +77,7 @@ fun DisplaySettingsScreen(
     scrollable: Boolean = true,
     coreConfig: SystemCoreConfig? = null,
     initialSection: String? = null,
+    openStudio: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current.applicationContext
     val store = remember(context) { DisplaySettingsStore(context) }
@@ -952,11 +953,11 @@ fun DisplaySettingsScreen(
 
     @Composable
     fun androidx.compose.foundation.layout.ColumnScope.Borders() {
-        GameMenuAppearanceLink()
+        if (openStudio != null) GameMenuLink("Customisation Studio", onClick = openStudio) else GameMenuAppearanceLink()
         Text("Hardware uses the console border. Minimal and Off leave more room for gameplay.")
         for ((landscape, field) in listOf(true to "landscapeBorder", false to "portraitBorder")) {
             Text(
-                if (landscape) "Landscape border" else "Portrait border",
+                if (landscape) "Landscape border · Hardware View" else "Portrait border",
                 style = MaterialTheme.typography.titleMedium,
             )
             val options =
@@ -982,6 +983,11 @@ fun DisplaySettingsScreen(
                     enabled = editable,
                 ) {
                     save(field, border.name)
+                }
+            }
+            if ((if (landscape) snapshot.own.landscapeBorder else snapshot.own.portraitBorder) != null) {
+                GameMenuLink(if (game == null) "Reset to Hardware" else "Inherit global border", enabled = editable) {
+                    save(field, null)
                 }
             }
         }
@@ -1077,7 +1083,7 @@ fun DisplaySettingsScreen(
                 TextButton(onClick = { helpOpen = true }) { Text("Help") }
             }
             Text(
-                if (game == null) "Your global gameplay appearance" else game.displayName(),
+                if (game == null) "Global defaults · Existing overrides take priority" else game.displayName(),
                 style = MaterialTheme.typography.bodyMedium,
             )
             if (game != null) {

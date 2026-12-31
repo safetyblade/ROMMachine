@@ -24,6 +24,14 @@ import java.util.zip.ZipFile
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28], application = Application::class)
 class SupportReportTest {
+    @Test fun confirmedPspIdentityCanPopulateReport() {
+        val trace = "psp_guest_save=v4 disc=ULUS12345 request=0@-"
+
+        fun report(system: String) = SupportReport.create("gameplay", "Game problem", trace, system = system)
+        assertEquals("ULUS12345", report("psp")["discSerial"])
+        assertEquals(SupportReport.NOT_CAPTURED, report("ps2")["discSerial"])
+    }
+
     @Test
     fun sparseReportMatchesIntakeFieldLimits() {
         val report =

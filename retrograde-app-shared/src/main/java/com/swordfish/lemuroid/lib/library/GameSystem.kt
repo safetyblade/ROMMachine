@@ -950,6 +950,10 @@ data class GameSystem(
                             exposedSettings =
                                 listOf(
                                     ExposedSetting(
+                                        "desmume_pointer_device_r",
+                                        R.string.setting_ds_right_stylus,
+                                    ),
+                                    ExposedSetting(
                                         "desmume_screens_layout",
                                         R.string.setting_desmume_screens_layout,
                                         arrayListOf(
@@ -983,6 +987,10 @@ data class GameSystem(
                             CoreID.MELONDS,
                             exposedSettings =
                                 listOf(
+                                    ExposedSetting(
+                                        "melonds_touch_mode",
+                                        R.string.setting_ds_touch_mode,
+                                    ),
                                     ExposedSetting(
                                         "melonds_screen_layout1",
                                         R.string.setting_melonds_screen_layout,
@@ -1253,6 +1261,10 @@ data class GameSystem(
                                 ),
                             exposedSettings =
                                 listOf(
+                                    ExposedSetting(
+                                        "citra_analog_function",
+                                        R.string.setting_3ds_stick_function,
+                                    ),
                                     ExposedSetting(
                                         "citra_layout_option",
                                         R.string.setting_citra_layout_option,

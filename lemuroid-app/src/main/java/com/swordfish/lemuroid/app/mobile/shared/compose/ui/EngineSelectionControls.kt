@@ -38,7 +38,26 @@ fun EngineSelectionControls(
         revision++
     }
     val selected = remember(system.id, game?.fileUri, revision) { preferences.preferred(system.id, game) }
-    val engines = remember(system.id, assetsReady) { NativeEngineRegistry.engines(system) }
+    val managed = preferences.managedPsp(game)
+    val engines =
+        remember(system.id, assetsReady, managed) {
+            NativeEngineRegistry.engines(system).filter { !managed || it.id == "ppsspp_modern" }
+        }
+    if (system.id == SystemID.PSP && game != null) {
+        val safe = remember(revision, game.cartridgeId) { preferences.fastMemoryDisabled(game) }
+        Column {
+            if (managed)Text("This edition requires PPSSPP — Recommended for separate saves and resources.")
+            OutlinedButton(onClick = {
+                if (preferences.safeMemory(game, !safe))revision++
+            }) {
+                Text(if (safe)"Fast Memory off · Restore default" else "Disable Fast Memory for this game")
+            }
+            Text(
+                "PPSSPP — Recommended only. Reopen the game after changing this setting.",
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+    }
     val eligible = engines.filter { NativeEngineRegistry.eligibility(context, it).eligible }
     val ps2 = system.id == SystemID.PLAYSTATION_2
     if (!ps2 && eligible.size <= 1) {

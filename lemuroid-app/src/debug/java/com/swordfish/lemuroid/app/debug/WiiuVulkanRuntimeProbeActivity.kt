@@ -370,6 +370,7 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
                                         }
                                     },
                                     physicalControllerConnected = physicalConnected,
+                                    combinedDisplay = presentedScreens == 3,
                                     presentationAspect =
                                     frameAspect,
                                     game = game,
@@ -407,6 +408,7 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
                                             this@WiiuVulkanRuntimeProbeActivity,
                                             current,
                                         ),
+                                    combinedScreens = presentedScreens == 3,
                                     play = play,
                                     open = {
                                         companionState.consult = true
@@ -1092,6 +1094,12 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
         }
         if (menuOpen && physicalMapping.captureKey(event)) return true
         if (!menuOpen && !physicalMapping.acceptsGameplay(event)) return true
+        if (!menuOpen && hostForeground &&
+            physicalPad(event.deviceId)?.let { physicalMapping.translate(event, it) } == true
+        ) {
+            sendInput()
+            return true
+        }
         if (!menuOpen && hostForeground && event.action in setOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP) &&
             physicalPad(event.deviceId)?.key(mappedKey, event.action == KeyEvent.ACTION_DOWN) == true
         ) {
@@ -1108,7 +1116,9 @@ class WiiuVulkanRuntimeProbeActivity : ComponentActivity(), SurfaceHolder.Callba
         }
         if (!physicalMapping.acceptsMotion(event)) return true
         if (!menuOpen && hostForeground && event.isFromSource(InputDevice.SOURCE_JOYSTICK)) {
-            physicalPad(event.deviceId)?.motion({ physicalMapping.axis(event, it) }, event.device)
+            physicalPad(event.deviceId)?.let { pad ->
+                if (!physicalMapping.translate(event, pad))pad.motion({ physicalMapping.axis(event, it) }, event.device)
+            }
             sendInput()
             return true
         }

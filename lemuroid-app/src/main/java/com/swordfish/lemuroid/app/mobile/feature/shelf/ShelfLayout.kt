@@ -4,6 +4,9 @@ import java.security.MessageDigest
 import java.util.Locale
 import java.util.UUID
 
+internal fun List<ShelfSection>.findShelfCell(id: String): ShelfCell? =
+    firstNotNullOfOrNull { section -> section.cells.firstOrNull { it.id == id } }
+
 enum class CartridgeFacing { SPINE, FRONT }
 
 /** Presentation state only. Never use cells as ROM, game or save records. */
@@ -60,6 +63,15 @@ data class NamedAppearance(
     val sectionStyle: ShelfBanner? = null,
 )
 
+enum class ClipPanelMode(val title: String) {
+    NATIVE("Native"),
+    BLACK("Plain black"),
+    SOLID("Solid colour"),
+    DYNAMIC("Dynamic"),
+}
+
+data class ClipPanel(val mode: ClipPanelMode = ClipPanelMode.NATIVE, val colour: Long = 0xFF184A56L)
+
 /**
  * V1 edition/custom fields remain the applied palette and continue to be
  * readable from existing shelf-layout-v1.json installs. The optional V2
@@ -83,6 +95,8 @@ data class ShelfAppearance(
     val handheldStyle: String? = null,
     val cartridgeStyle: String? = null,
     val bannerId: String = "signature",
+    val sectionLooks: Map<String, ShelfAppearance> = emptyMap(),
+    val clipPanel: ClipPanel = ClipPanel(),
 ) {
     fun choosePreset(id: String): ShelfAppearance {
         if (id in listOf("original", "pink", "green")) {
@@ -203,6 +217,10 @@ data class ShelfLayout(
         require(CartdeckSurfaceDesign.validPattern(appearance.patternId))
         require(CartdeckSurfaceDesign.validStamp(appearance.stampId))
         require(CartdeckSurfaceDesign.validFinish(appearance.finishId))
+        appearance.sectionLooks.forEach { (id, look) ->
+            require(id.isNotBlank() && look.sectionLooks.isEmpty() && look.profiles.isEmpty())
+            ShelfLayout(appearance = look).validate()
+        }
         appearance.decal?.validate()
         appearance.lighting.validate()
         require(
@@ -499,10 +517,19 @@ fun retiredShelfKey(cartridgeId: String): String = "retired:$cartridgeId"
 fun shelfGameKey(
     system: String,
     fileUri: String,
-): String =
-    MessageDigest.getInstance("SHA-256")
-        .digest((system + "\u0000" + fileUri).toByteArray(Charsets.UTF_8))
-        .joinToString("") { "%02x".format(it) }
+): String {
+    val digest =
+        MessageDigest.getInstance("SHA-256")
+            .digest((system + "\u0000" + fileUri).toByteArray(Charsets.UTF_8))
+    val hex = "0123456789abcdef"
+    return buildString(digest.size * 2) {
+        for (byte in digest) {
+            val value = byte.toInt() and 255
+            append(hex[value ushr 4])
+            append(hex[value and 15])
+        }
+    }
+}
 
 /** Explicit empty rows remain full rows at every screen width. */
 data class ShelfRow(

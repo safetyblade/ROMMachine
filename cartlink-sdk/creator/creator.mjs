@@ -113,11 +113,43 @@ function instrumentEditor(root,c){
  }
  for(const k of ["players","points","presets"])if(k in x)box.append(field(({players:"Players",points:"Ordered entries",presets:"Seconds"})[k]+" · one per line",x[k].join("\n"),v=>{x[k]=v.split(/\r?\n/).map(t=>t.trim()).filter(Boolean).map(t=>k==="presets"?Number(t):t);changed()},{type:"textarea"}))
  if("unit"in x||x.type==="calculator")box.append(field("Unit",x.unit||"",v=>{if(v)x.unit=v;else delete x.unit;changed()},{max:16}))
+ if(x.type==="notes")box.append(field("Starting text (optional)",x.starter,v=>{if(v)x.starter=v;else delete x.starter;changed()},{max:240}))
  if("targetName"in x)box.append(textField("Target name",x,"targetName",32))
  if(x.type==="calculator")box.append(field("Operation",x.operation,v=>{x.operation=v;changed()},{options:["add","subtract","multiply","divide","percent"]}))
  box.append(field("Reset",x.reset||"initial",v=>{x.reset=v;changed()},{options:["initial","confirm"]}),field("Initially",x.collapsed?"collapsed":"expanded",v=>{x.collapsed=v==="collapsed";changed()},{options:["expanded","collapsed"]}))
  root.append(box)
  })
+}
+// All preview clocks use one temporary ticker, independent of installed instruments.
+let previewTick
+function previewClock(box,x,state){
+ const readout=element("strong")
+ const elapsed=()=>(state.elapsed||0)+(state.started==null?0:performance.now()-state.started)
+ const refresh=()=>{
+   const remaining=(state.duration??x.presets?.[0])*1000-elapsed()
+   const seconds=x.presets?Math.max(0,remaining/1000):elapsed()/1000
+   readout.textContent=seconds.toFixed(1)+" s"
+   if(remaining<=0&&x.presets){state.started=null;state.elapsed=0;readout.updateClock=null;box.querySelectorAll("button")[x.presets.length].textContent="Restart"}
+ }
+ if(x.presets)for(const duration of x.presets)box.append(previewAction(duration+" s",()=>{state.elapsed=0;state.started=null;state.duration=duration}))
+ box.append(readout,previewAction(state.started!=null?"Pause":"Start",()=>{
+   if(state.started==null)state.started=performance.now()
+   else {state.elapsed=elapsed();state.started=null}
+ }),previewAction("Reset",()=>{state.elapsed=0;state.started=null;state.times=[]}))
+ if(x.points||x.type==="lap"){
+   const times=state.times??=[]
+   if(!x.points||times.length<x.points.length)box.append(previewAction(x.points?.[times.length]||"Lap",()=>{
+     if(times.length<100)times.push((elapsed()/1000).toFixed(1)+" s")
+   }))
+   if(times.length)box.append(element("p",times.join(" · ")))
+ }
+ readout.updateClock=refresh
+ refresh()
+ if(state.started!=null&&!previewTick)previewTick=setInterval(()=>{
+   const clocks=Array.from(document.querySelectorAll("#card-preview strong")).filter(c=>c.updateClock&&c.getClientRects().length)
+   if(!clocks.length){clearInterval(previewTick);previewTick=null}
+   for(const c of clocks)c.updateClock()
+ },100)
 }
 function previewPanel(root,c){
  previewState.instruments??=Object.create(null)
@@ -137,7 +169,7 @@ function previewPanel(root,c){
  if(compact)box.append(element("strong",label+(x.shortLabel||x.label)))
  else box.append(previewAction((state.fold?"▸ ":"▾ ")+x.label,()=>state.fold=!state.fold))
  if(compact&&(mode==="micro"||state.fold||x.compact==="read")){
- const value="initial" in x?state[0]??x.initial:x.points?x.points[0]:x.presets?x.presets[0]+" s":x.type==="notes"?state.note||"Notes":x.type==="turn"?"Turn "+((state.turn||0)+1):x.type==="dice"?x.count+"d"+x.sides:x.type==="status"?x.turns+" turns":x.type==="calculator"?"0":"0:00.00"
+ const value="initial" in x?state[0]??x.initial:x.points?x.points[0]:x.presets?x.presets[0]+" s":x.type==="notes"?state.note??x.starter??"Notes":x.type==="turn"?"Turn "+((state.turn||0)+1):x.type==="dice"?x.count+"d"+x.sides:x.type==="status"?x.turns+" turns":x.type==="calculator"?"0":"0:00.00"
  box.append(element("p",value))
  }else if(!state.fold){
  if("initial"in x){
@@ -149,12 +181,23 @@ function previewPanel(root,c){
  const n=state.turn||0
  box.append(element("p","Turn "+(n+1)+" · "+x.players[n%x.players.length]),previewAction("Next turn",()=>state.turn=n+1))
  }else if(x.type==="checklist")x.points.forEach((p,i)=>box.append(previewAction((state[i]?"✓ ":"○ ")+p,()=>state[i]=!state[i])))
- else if(x.type==="status")box.append(element("p",x.targetName+" · "+x.turns+" turns"))
- else if(x.type==="notes")box.append(field("Preview note",state.note,v=>state.note=v))
- else if(x.type==="dice")box.append(element("p",x.count+"d"+x.sides+" + "+x.modifier))
- else if(x.type==="calculator")box.append(element("p","Left · "+x.operation+" · Right"))
- else if(compact)box.append(element("p",x.presets?x.presets[0]+" s":"0:00.00"),previewAction(state.run?"Pause":"Start",()=>state.run=!state.run))
- else box.append(element("strong",x.presets?x.presets.join(" / ")+" seconds":"0:00.00"),element("p",x.points?.join(" → ")||"Start · Pause · Reset"))
+ else if(x.type==="status"){
+   const turns=state.turns??x.turns
+   box.append(element("p",x.targetName+" · "+turns+" turns"),previewAction("Next turn",()=>state.turns=Math.max(0,turns-1)))
+ }
+ else if(x.type==="notes")box.append(field("Preview note",state.note??x.starter,v=>state.note=v,{type:"textarea",max:600}))
+ else if(x.type==="dice"){
+   box.append(element("p",state.roll??(x.count+"d"+x.sides+" + "+x.modifier)),previewAction("Roll",()=>{
+     state.roll=x.modifier
+     for(let i=0;i<Math.min(20,x.count);i++)state.roll+=1+Math.floor(Math.random()*x.sides)
+   }))
+ }else if(x.type==="calculator"){
+   const answer=element("p")
+   const compute=()=>answer.textContent=(calculate(x.operation,state.a??0,state.b??0)??"Check numbers")+" "+(x.unit||"")
+   for(const k of ["a","b"])box.append(field(k==="a"?"Left":x.operation+" by",state[k],v=>{state[k]=v;compute()},{type:"number"}))
+   box.append(answer);compute()
+ }else previewClock(box,x,state)
+
  }
  grid.append(box)
  }
@@ -204,6 +247,7 @@ function renderEditor(){
 function bar(fraction){const box=element("div",undefined,"bar"),fill=element("span");fill.style.width=Math.max(0,Math.min(100,Number(fraction)*100||0))+"%";box.append(fill);return box}
 function previewAction(text,fn){return button(text,()=>{fn();renderPreview()})}
 function renderPreview(){
+  clearInterval(previewTick);previewTick=null;
   const root=$("card-preview"),r=pack.records[selected];root.replaceChildren();if(!r){root.append(element("p","Select a record to preview."));return}
   if(previewRecord!==r){previewRecord=r;previewState={}}
   if(r.interactive?.kind==="panel"&&["portrait","landscape","float","micro"].includes($("mode").value)){previewPanel(root,r.interactive);return}

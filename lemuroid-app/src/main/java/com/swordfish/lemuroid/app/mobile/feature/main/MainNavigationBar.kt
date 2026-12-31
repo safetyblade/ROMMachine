@@ -42,6 +42,7 @@ import com.swordfish.lemuroid.app.mobile.feature.shelf.navigationLift
 import com.swordfish.lemuroid.app.mobile.feature.shelf.panelColour
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.ProductType
 import com.swordfish.lemuroid.app.shared.input.AdaptiveControllers
+import com.swordfish.lemuroid.app.shared.input.controllerFocusRing
 
 /** Editing replaces the library's navigation dock; non-Home routes never inherit it. */
 internal fun showShelfEditDock(
@@ -106,14 +107,14 @@ fun MainNavigationBar(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         TextButton(
-                            modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp).controllerFocusRing(),
                             onClick = { navController.navigateToRoute(MainRoute.JUNIOR_PLAYROOM) },
                         ) {
                             Text("Playroom", color = materials.interactionAccent)
                         }
                         if (onSwitchPlayer != null) {
                             TextButton(
-                                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                                modifier = Modifier.weight(1f).heightIn(min = 48.dp).controllerFocusRing(),
                                 onClick = onSwitchPlayer,
                             ) {
                                 Text("Switch player", color = materials.sectionText)
@@ -141,19 +142,19 @@ fun MainNavigationBar(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         TextButton(
-                            modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp).controllerFocusRing(),
                             onClick = onDoneArrange,
                         ) {
                             Text(stringResource(R.string.cartdeck_done))
                         }
                         TextButton(
-                            modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp).controllerFocusRing(),
                             onClick = onEditTools,
                         ) {
                             Text("Tools", maxLines = 1)
                         }
                         TextButton(
-                            modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp).controllerFocusRing(),
                             enabled = canUndoShelf,
                             onClick = onUndoShelf,
                         ) {
@@ -207,7 +208,7 @@ private fun ProductDock(
                 TextButton(
                     onClick = { navController.navigateToProduct(route) },
                     modifier =
-                        Modifier.weight(1f).heightIn(min = 48.dp)
+                        Modifier.weight(1f).heightIn(min = 48.dp).controllerFocusRing()
                             .navigationLift(currentRoute == route && route != MainRoute.CARTLINK),
                 ) {
                     val color = if (currentRoute == route) materials.interactionAccent else materials.sectionText
@@ -235,6 +236,7 @@ private fun ProductDock(
     NavigationBar(containerColor = dock, tonalElevation = 0.dp) {
         destinations.forEach { (route, title, mark) ->
             NavigationBarItem(
+                modifier = Modifier.controllerFocusRing(),
                 selected = currentRoute == route,
                 onClick = { navController.navigateToProduct(route) },
                 icon = {

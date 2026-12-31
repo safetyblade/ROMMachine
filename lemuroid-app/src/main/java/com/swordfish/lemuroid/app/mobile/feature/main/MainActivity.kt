@@ -14,7 +14,10 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.verticalScroll
@@ -87,6 +90,7 @@ import com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfEditToolsDialog
 import com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfSection
 import com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfViewModel
 import com.swordfish.lemuroid.app.mobile.feature.shelf.StudioDestination
+import com.swordfish.lemuroid.app.mobile.feature.shelf.withStudioDesign
 import com.swordfish.lemuroid.app.mobile.feature.shortcuts.ShortcutsGenerator
 import com.swordfish.lemuroid.app.mobile.feature.systems.MetaSystemsScreen
 import com.swordfish.lemuroid.app.mobile.feature.systems.MetaSystemsViewModel
@@ -100,6 +104,8 @@ import com.swordfish.lemuroid.app.shared.game.vita.VitaInstalledCatalogue
 import com.swordfish.lemuroid.app.shared.input.AlertDialog
 import com.swordfish.lemuroid.app.shared.input.CartridgeNavigationMotion
 import com.swordfish.lemuroid.app.shared.input.InputDeviceManager
+import com.swordfish.lemuroid.app.shared.input.ShelfNavigationWindow
+import com.swordfish.lemuroid.app.shared.input.controllerNavigation
 import com.swordfish.lemuroid.app.shared.library.GameDeleteResult
 import com.swordfish.lemuroid.app.shared.library.GameDeleter
 import com.swordfish.lemuroid.app.shared.library.InstallationUnavailable
@@ -150,7 +156,8 @@ import javax.inject.Inject
 @OptIn(DelicateCoroutinesApi::class)
 class MainActivity :
     RetrogradeComponentActivity(),
-    BusyActivity {
+    BusyActivity,
+    ShelfNavigationWindow {
     @Inject
     lateinit var gameLaunchTaskHandler: GameLaunchTaskHandler
 
@@ -273,7 +280,7 @@ class MainActivity :
     }
 
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean =
-        cartridgeNavigation.dispatch(event) { key -> super.dispatchKeyEvent(key) } ||
+        cartridgeNavigation.dispatch(event) { key -> dispatchKeyEvent(key) } ||
             super.dispatchGenericMotionEvent(event)
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
@@ -282,14 +289,24 @@ class MainActivity :
             if (event.action == KeyEvent.ACTION_UP && !event.isCanceled) skip()
             return true
         }
-        if (event.keyCode == KeyEvent.KEYCODE_BUTTON_A) {
+        if (event.action == KeyEvent.ACTION_DOWN &&
+            event.keyCode in KeyEvent.KEYCODE_DPAD_UP..KeyEvent.KEYCODE_DPAD_RIGHT &&
+            window.decorView.isInTouchMode
+        ) {
+            window.decorView.requestFocusFromTouch()
+        }
+        if (event.keyCode == KeyEvent.KEYCODE_BUTTON_A || event.keyCode == KeyEvent.KEYCODE_BUTTON_B) {
             if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount > 0) return true
             return super.dispatchKeyEvent(
                 KeyEvent(
                     event.downTime,
                     event.eventTime,
                     event.action,
-                    KeyEvent.KEYCODE_DPAD_CENTER,
+                    if (event.keyCode == KeyEvent.KEYCODE_BUTTON_A) {
+                        KeyEvent.KEYCODE_DPAD_CENTER
+                    } else {
+                        KeyEvent.KEYCODE_BACK
+                    },
                     event.repeatCount,
                     event.metaState,
                     event.deviceId,
@@ -444,7 +461,6 @@ class MainActivity :
             // Shelf edit state belongs to the shared chrome, not to a scrolled
             // Home header. The existing ShelfViewModel owns all saved layout data.
             val arrangingShelf = rememberSaveable { mutableStateOf(false) }
-            val sectionAppearanceFirst = remember { mutableStateOf(false) }
             val editingSection = remember { mutableStateOf<ShelfSection?>(null) }
             val creatingSection = remember { mutableStateOf(false) }
             val shelfEditTools = remember { mutableStateOf(false) }
@@ -587,6 +603,10 @@ class MainActivity :
                     .value
 
             val returnRevision = achievementReturn.collectAsState().value
+            val reactionClock = com.swordfish.lemuroid.app.mobile.feature.shelf.LocalStudioClock.current
+            LaunchedEffect(reactionClock, returnRevision) {
+                reactionClock?.entered(returnRevision)
+            }
             val gemRevision =
                 com.swordfish.lemuroid.app.gemrating.GemShelfPresentation.revision
                     .collectAsState()
@@ -597,6 +617,16 @@ class MainActivity :
                     .value
                     .isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
             val windowFocused = achievementWindowFocused.collectAsState().value
+            val launchedByPad = remember { mutableStateOf<Int?>(null) }
+            LaunchedEffect(windowFocused) {
+                if (windowFocused) {
+                    launchedByPad.value?.let { id ->
+                        androidx.compose.runtime.withFrameNanos {}
+                        geometry.shelfFocus[id]?.requestFocus()
+                        launchedByPad.value = null
+                    }
+                }
+            }
             val safeReveal =
                 currentRoute in setOf(MainRoute.HOME, MainRoute.GEM) &&
                     foreground &&
@@ -755,6 +785,7 @@ class MainActivity :
                                         .open(applicationContext)
                                         .approvedFor(active.profileId)
                             }
+                        reactionClock?.launch(allowed)
                         if (allowed) {
                             if (restart) gameInteractor.onGameRestart(game) else gameInteractor.onGamePlay(game)
                         } else {
@@ -764,6 +795,7 @@ class MainActivity :
                         }
                     }
                 } else {
+                    reactionClock?.launch(true)
                     if (restart) gameInteractor.onGameRestart(game) else gameInteractor.onGamePlay(game)
                 }
             }
@@ -837,18 +869,41 @@ class MainActivity :
                 // Fail closed: Android Back never leaves JUNIOR Playroom without fresh Manager auth.
             }
 
+            val dockAboveContent = com.swordfish.lemuroid.app.shared.input.AdaptiveControllers.clipped
+            val productDock: @androidx.compose.runtime.Composable () -> Unit = {
+                MainNavigationBar(
+                    currentRoute = currentRoute,
+                    navController = navController,
+                    arrangingShelf = arrangingShelf.value,
+                    canUndoShelf = shelfState.canUndo,
+                    onDoneArrange = { arrangingShelf.value = false },
+                    onEditTools = { shelfEditTools.value = true },
+                    onUndoShelf = shelfViewModel::undo,
+                    juniorMode = inJuniorSession,
+                    onSwitchPlayer = {
+                        if (inJuniorSession) {
+                            requestAuthenticatedJuniorExit()
+                        } else {
+                            navController.navigateToRoute(MainRoute.PROFILES)
+                        }
+                    },
+                )
+            }
             Scaffold(
                 contentWindowInsets =
-                    if (compactProductHeight()) {
-                        androidx.compose.foundation.layout.WindowInsets.safeDrawing
-                    } else {
-                        androidx.compose.material3.ScaffoldDefaults.contentWindowInsets
-                    },
+                    productInsets(
+                        if (compactProductHeight()) {
+                            WindowInsets.safeDrawing
+                        } else {
+                            androidx.compose.material3.ScaffoldDefaults.contentWindowInsets
+                        },
+                        dockAboveContent,
+                    ),
                 modifier =
                     if (coverGameId.value != null) {
                         Modifier.clearAndSetSemantics {}.onPreviewKeyEvent { true }
                     } else {
-                        Modifier
+                        Modifier.controllerNavigation()
                     },
                 snackbarHost = {
                     androidx.compose.foundation.layout.Column {
@@ -879,40 +934,25 @@ class MainActivity :
                     }
                 },
                 topBar = {
-                    MainTopBar(
-                        currentRoute = currentRoute,
-                        navController = navController,
-                        mainUIState = mainUIState,
-                        onUpdateQueryString = { mainViewModel.changeQueryString(it) },
-                        activeProfile = profileHost.activeProfile,
-                        onOpenProfiles = {
-                            if (inJuniorSession) {
-                                requestAuthenticatedJuniorExit()
-                            } else {
-                                navController.navigateToRoute(MainRoute.PROFILES)
-                            }
-                        },
-                    )
+                    androidx.compose.foundation.layout.Column {
+                        MainTopBar(
+                            currentRoute = currentRoute,
+                            navController = navController,
+                            mainUIState = mainUIState,
+                            onUpdateQueryString = { mainViewModel.changeQueryString(it) },
+                            activeProfile = profileHost.activeProfile,
+                            onOpenProfiles = {
+                                if (inJuniorSession) {
+                                    requestAuthenticatedJuniorExit()
+                                } else {
+                                    navController.navigateToRoute(MainRoute.PROFILES)
+                                }
+                            },
+                        )
+                        if (dockAboveContent) productDock()
+                    }
                 },
-                bottomBar = {
-                    MainNavigationBar(
-                        currentRoute = currentRoute,
-                        navController = navController,
-                        arrangingShelf = arrangingShelf.value,
-                        canUndoShelf = shelfState.canUndo,
-                        onDoneArrange = { arrangingShelf.value = false },
-                        onEditTools = { shelfEditTools.value = true },
-                        onUndoShelf = shelfViewModel::undo,
-                        juniorMode = inJuniorSession,
-                        onSwitchPlayer = {
-                            if (inJuniorSession) {
-                                requestAuthenticatedJuniorExit()
-                            } else {
-                                navController.navigateToRoute(MainRoute.PROFILES)
-                            }
-                        },
-                    )
-                },
+                bottomBar = { if (!dockAboveContent) productDock() },
             ) { padding ->
                 NavHost(
                     modifier = Modifier.fillMaxSize(),
@@ -929,6 +969,10 @@ class MainActivity :
                 ) {
                     composable(MainRoute.HOME) {
                         HomeScreen(
+                            onStartGame = { game ->
+                                launchedByPad.value = game.id
+                                launchIfPermitted(game, false)
+                            },
                             shelfViewModel = shelfViewModel,
                             modifier = Modifier.padding(padding),
                             viewModel =
@@ -945,14 +989,7 @@ class MainActivity :
                             onOpenCoreSelection = { navController.navigateToRoute(MainRoute.SETTINGS_CORES_SELECTION) },
                             hiddenCartridges = hiddenFromShelf,
                             arrange = arrangingShelf.value,
-                            onSectionEdit = {
-                                sectionAppearanceFirst.value = false
-                                editingSection.value = it
-                            }, onSectionAppearance = {
-                                sectionAppearanceFirst.value = true
-                                editingSection.value = it
-                            },
-                            saveSyncEnabled = mainUIState.saveSyncEnabled,
+                            onSectionEdit = { editingSection.value = it },
                             operationsInProgress = mainUIState.operationInProgress,
                             shelfAvailable = shelfReady,
                             onToggleArrangeShelf = { arrangingShelf.value = !arrangingShelf.value },
@@ -1581,12 +1618,7 @@ class MainActivity :
             }
             if (creatingSection.value || editingSection.value != null) {
                 SectionEditor(
-                    appearanceFirst = editingSection.value != null && sectionAppearanceFirst.value,
                     section = editingSection.value,
-                    savedStyles =
-                        shelfState.layout?.appearance?.profiles.orEmpty().mapNotNull {
-                            it.sectionStyle
-                        }.distinct(),
                     onDismiss = {
                         creatingSection.value = false
                         editingSection.value = null
@@ -1601,6 +1633,7 @@ class MainActivity :
                     activeKind != com.swordfish.lemuroid.app.shared.profile.ProfileKind.JUNIOR &&
                         (activeProfile != null || profileHost.state.profiles.isEmpty())
                 ShelfAppearanceEditor(
+                    sections = shelfState.layout.sections,
                     appearance = shelfState.layout.appearance,
                     exchange =
                         com.swordfish.lemuroid.app.mobile.feature.shelf.DesignExchange(
@@ -1618,8 +1651,17 @@ class MainActivity :
                         editingAppearance.value = false
                         incomingDesign.value = null
                     },
-                    onSave = { newAppearance ->
-                        shelfViewModel.edit(recordUndo = false) { it.copy(appearance = newAppearance) }
+                    onSave = { newAppearance, banners ->
+                        shelfViewModel.editConfirmed(false, { published ->
+                            reactionClock?.applied(
+                                published.appearance == newAppearance &&
+                                    banners.all { (id, banner) ->
+                                        published.sections.any { it.id == id && it.banner == banner }
+                                    },
+                            )
+                        }) { layout ->
+                            layout.withStudioDesign(newAppearance, banners)
+                        }
                     },
                     initialDestination = studioDestination.value,
                     playerName = activeProfile?.displayName ?: "Owner",
@@ -2035,3 +2077,9 @@ class MainActivity :
         }
     }
 }
+
+// AdaptiveWindow already ends the mounted app above the physical grip and system navigation.
+internal fun productInsets(
+    insets: WindowInsets,
+    mounted: Boolean,
+): WindowInsets = if (mounted) insets.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top) else insets

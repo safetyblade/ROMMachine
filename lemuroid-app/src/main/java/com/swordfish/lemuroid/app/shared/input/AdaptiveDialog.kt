@@ -2,6 +2,10 @@ package com.swordfish.lemuroid.app.shared.input
 
 import android.view.Gravity
 import android.view.View
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialogDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -21,7 +25,7 @@ internal fun MountedDialogWindow(explicit: android.view.Window? = null) {
             generateSequence<View>(view) { it.parent as? View }
                 .filterIsInstance<DialogWindowProvider>().firstOrNull()
         )?.window ?: return
-    DisposableEffect(window, pad) {
+    DisposableEffect(window, pad, AdaptiveControllers.clipped) {
         val release = adapt(window, pad)
         onDispose { release() }
     }
@@ -64,23 +68,24 @@ private fun adapt(
     val decor = window.decorView
     val original = window.callback
     val adapter = AdaptiveInput(original, null, decor)
+    val clipped = AdaptiveControllers.clipped
     val height = window.attributes.height
     val gravity = window.attributes.gravity
     val offset = window.attributes.y
     window.callback = adapter
 
     fun fit() {
-        if (pad.visible == 100) return
+        if (!clipped) return
         val bounds = IntArray(2)
         decor.getLocationOnScreen(bounds)
-        val available = pad.boundary(decor.resources.displayMetrics.heightPixels)
+        val available = pad.accessibleHeight(decor.resources.displayMetrics)
         val attrs = window.attributes
         val inset = decor.rootWindowInsets?.systemWindowInsetTop ?: 0
         val max = (available - maxOf(inset, bounds[1].coerceIn(0, available / 4))).coerceAtLeast(1)
         if (decor.height > max && attrs.height != max) window.setLayout(attrs.width, max)
     }
     val resize = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> fit() }
-    if (pad.visible < 100) {
+    if (clipped) {
         window.setGravity(Gravity.TOP or Gravity.CENTER_HORIZONTAL)
         decor.addOnLayoutChangeListener(resize)
         decor.post { if (window.callback === adapter) fit() }
@@ -89,7 +94,7 @@ private fun adapt(
         decor.removeOnLayoutChangeListener(resize)
         adapter.release()
         if (window.callback === adapter) window.callback = original
-        if (pad.visible < 100) {
+        if (clipped) {
             window.attributes =
                 window.attributes.apply {
                     this.gravity = gravity
@@ -142,4 +147,33 @@ internal fun AlertDialog(
         textContentColor = textContentColor,
         properties = properties,
     )
+}
+
+// A platform popup measures against the entire display, ignoring the activity's clip inset.
+@Composable
+internal fun DropdownMenu(
+    expanded: Boolean,
+    onDismissRequest: () -> Unit,
+    modifier: Modifier = Modifier,
+    properties: androidx.compose.ui.window.PopupProperties =
+        androidx.compose.ui.window.PopupProperties(
+            focusable = true,
+        ),
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    if (!AdaptiveControllers.clipped) {
+        androidx.compose.material3.DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = onDismissRequest,
+            modifier = modifier,
+            properties = properties,
+            content = content,
+        )
+    } else if (expanded) {
+        Dialog(onDismissRequest) {
+            androidx.compose.material3.Surface(shape = androidx.compose.material3.MaterialTheme.shapes.medium) {
+                Column(modifier.controllerNavigation().verticalScroll(rememberScrollState()), content = content)
+            }
+        }
+    }
 }

@@ -1,6 +1,7 @@
 package com.swordfish.lemuroid.app.mobile.feature.game
 
 import com.swordfish.lemuroid.lib.library.SystemID
+import kotlin.math.roundToInt
 
 /**
  * Standard manufactured 4:3 portrait glass, with the v2101 flexible opening
@@ -44,6 +45,45 @@ object CartdeckViewportPolicy {
             SystemID.PSP -> "30:17"
             else -> STANDARD_RATIO
         }
+
+    internal fun aspect(ratio: String): Float =
+        when (ratio) {
+            "30:17" -> 30f / 17f
+            "3:2" -> 1.5f
+            "10:9" -> 10f / 9f
+            "16:9" -> 16f / 9f
+            else -> 4f / 3f
+        }
+
+    /** Bounds are already inside the controller exclusion and display cutout.
+     * Null aspect gives the dual-screen core all the glass for its selected arrangement.
+     */
+    internal fun portraitPixels(
+        width: Int,
+        height: Int,
+        density: Float,
+        aspect: Float?,
+        framed: Boolean,
+        combined: Boolean = false,
+    ): NativeViewportPolicy.SurfacePixels {
+        require(width >= 0 && height >= 0 && density.isFinite() && density > 0f)
+        require(aspect == null || aspect.isFinite() && aspect > 0f)
+        val side =
+            when {
+                !framed -> 0
+                combined || aspect == null -> (3 * density).roundToInt()
+                else -> (6 * density).roundToInt()
+            }.coerceAtMost(width / 2)
+        val top =
+            (if (framed && !combined && aspect != null) (8 * density).roundToInt() else side)
+                .coerceAtMost(height / 2)
+        val availableWidth = width - side * 2
+        val availableHeight = height - top * 2
+        val w = if (aspect == null) availableWidth else minOf(availableWidth, (availableHeight * aspect).roundToInt())
+        val h = if (aspect == null) availableHeight else minOf(availableHeight, (w / aspect).roundToInt())
+        val left = (width - w) / 2
+        return NativeViewportPolicy.SurfacePixels(left, top, left + w, top + h)
+    }
 
     data class NormalizedRect(
         val left: Float,

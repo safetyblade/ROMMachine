@@ -26,6 +26,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.layoutId
@@ -52,6 +53,7 @@ import com.swordfish.lemuroid.lib.preferences.SharedPreferencesHelper
 import com.swordfish.touchinput.radial.LemuroidPadTheme
 import com.swordfish.touchinput.radial.LocalCartdeckControlBounds
 import com.swordfish.touchinput.radial.LocalLemuroidPadTheme
+import com.swordfish.touchinput.radial.layouts.shared.ComposeTouchLayouts
 import com.swordfish.touchinput.radial.settings.TouchControllerID
 import com.swordfish.touchinput.radial.settings.TouchControllerSettingsManager
 import gg.padkit.PadKit
@@ -82,6 +84,7 @@ internal fun XboxGameControls(
     onViewportUnavailable: () -> Unit = {},
     appearanceOverride: ShelfAppearance? = null,
     controlOpacity: Float = 1f,
+    combinedDisplay: Boolean = false,
     onViewport: (AndroidRect) -> Unit,
 ) {
     val context = LocalContext.current
@@ -139,7 +142,9 @@ internal fun XboxGameControls(
             }
         val border = display.effective.touchBorder(landscape, !physicalControllerConnected && !isTv)
         if (AdaptiveControllers.maximised || landscape && (physicalControllerConnected || isTv)) {
-            ReportCartlinkFrame(null, emptyList())
+            val shell = AdaptiveControllers.clipped && border == DisplaySettingsStore.Border.STANDARD
+            if (AdaptiveControllers.clipped) GripFinish(resolved, shell)
+            if (!AdaptiveControllers.clipped) ReportCartlinkFrame(null, emptyList())
             val rearSpace = if (pivotSystem == SystemID.PLAYSTATION_VITA) 56.dp else 0.dp
             Box(Modifier.fillMaxSize().padding(bottom = rearSpace)) {
                 CartdeckMaximisedFrame(
@@ -151,6 +156,35 @@ internal fun XboxGameControls(
                     lighting = resolved.lighting,
                     highContrast = appearance.highContrast,
                     surroundArt = display.effective.surroundArt,
+                    mountedPortrait = AdaptiveControllers.clipped,
+                    combined = combinedDisplay,
+                    onMountedStick =
+                        if (AdaptiveControllers.clipped && supportsMountedStick(controllerId) &&
+                            rememberPivotArcSettings().value.mountedStick
+                        ) {
+                            { point ->
+                                // PadKit expresses upward motion as positive Y.
+                                val axis = point?.let { Offset(it.x, -it.y) } ?: Offset.Zero
+                                val id = ComposeTouchLayouts.MOTION_SOURCE_LEFT_STICK
+                                onInput(listOf(InputEvent.ContinuousDirection(id, axis)))
+                            }
+                        } else {
+                            null
+                        },
+                    mountedShell =
+                        if (shell) {
+                            { video, root ->
+                                CartdeckConsoleShell(
+                                    tokens = tokens, videoBounds = video, rootBounds = root,
+                                    isLandscape = false, isDualScreen = combinedDisplay, patternId = resolved.patternId,
+                                    stampId = resolved.stampId, finishId = resolved.finishId,
+                                    decal = resolved.decal, lighting = resolved.lighting,
+                                    highContrast = appearance.highContrast,
+                                )
+                            }
+                        } else {
+                            null
+                        },
                 )
             }
             return@BoxWithConstraints

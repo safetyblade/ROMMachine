@@ -29,8 +29,11 @@ internal class GameplayAudioSettings(
     private val preferences = context.getSharedPreferences("cartdeck_gameplay_audio", Context.MODE_PRIVATE)
     private val prefix = "player.${player.length}.$player."
 
-    fun inherited(system: SystemID): GameplayAudio =
-        read("system.${system.dbname}") ?: read("default") ?: GameplayAudio()
+    fun playerDefault(): GameplayAudio = read("default") ?: GameplayAudio()
+
+    fun resetDefault(system: SystemID?) = write(system?.let { "system.${it.dbname}" } ?: "default", null)
+
+    fun inherited(system: SystemID): GameplayAudio = read("system.${system.dbname}") ?: playerDefault()
 
     fun read(
         system: SystemID,

@@ -19,6 +19,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import com.swordfish.lemuroid.R
+import com.swordfish.lemuroid.app.mobile.feature.shelf.CartEvent
+import com.swordfish.lemuroid.app.mobile.feature.shelf.CharacterCues
 import com.swordfish.lemuroid.app.mobile.feature.shelf.LocalShelfAppearance
 import com.swordfish.lemuroid.app.mobile.feature.shelf.MotionStyle
 import com.swordfish.lemuroid.app.mobile.feature.shelf.studioClock
@@ -46,8 +48,8 @@ internal fun MiniatureCartAvatar(
             0 -> motion.collectionCharacter
             else -> personal.personality
         }
-    val clock = if (character == 7 || personal.intensity == 0 || personal.parts == 0) null else studioClock(appearance)
-    val changed = remember(identity, personal, clock) { clock?.time?.longValue ?: 0L }
+    val clock = if (character == 7 || personal.intensity == 0) null else studioClock(appearance)
+
     val layers =
         remember(identity) {
             val accent = Color(identity.colours.accent)
@@ -61,7 +63,13 @@ internal fun MiniatureCartAvatar(
         }
     // The approved legacy stack starts with four shared arm planes, then feet and shell.
     val arms = remember(layers) { layers[2].take(4) }
-    val shellLayers = remember(layers) { layers[2].drop(4) }
+    val feet = remember(layers) { layers[2].drop(4).take(1) }
+    val shellLayers = remember(layers) { layers[2].drop(5) }
+    // The expansion masters share paired arm and leg paths behind the shell.
+    val body = remember(identity.body) { CartyExpansionVectors.bodies[identity.body.name] }
+    val shoulders = remember(body) { body?.take(1) }
+    val legs = remember(body) { body?.drop(1)?.take(1) }
+    val casing = remember(body) { body?.drop(2) }
     Canvas(modifier.semantics { contentDescription = description }) {
         if (clock == null && legacyLayers.isNotEmpty() &&
             drawApprovedCartArtwork(resources, legacyLayers)
@@ -86,71 +94,37 @@ internal fun MiniatureCartAvatar(
         }
 
         val now = clock?.time?.longValue ?: 0L
-        val strength = if (clock == null) 0f else (motion.amount * personal.intensity * .01f).coerceAtMost(1f)
+        val elapsed = (now - (clock?.cueTime ?: 0L)).coerceAtLeast(0L)
+        val cue = clock?.cue ?: CartEvent.HELLO
+        val demoPhase = elapsed * personal.speed * .01f / CharacterCues.phrase(character)
+        val demo = cue == CartEvent.DEMO && demoPhase < 1f
+        val reacting = elapsed < 1600L && personal.permits(cue)
+        val weight = if (demo || reacting) 1f else motion.amount
+        val strength = if (clock == null) 0f else (weight * personal.intensity * .01f).coerceAtMost(1f)
         val time = now * motion.speed * personal.speed * .01f
-        val elapsed = (now - maxOf(changed, clock?.reaction ?: 0L))
-        val greeting = if (!personal.active(2)) 0f else (1f - elapsed / 920f).coerceIn(0f, 1f) * sin(elapsed * .014f)
-        val beat =
-            time *
-                when (character) {
-                    2 -> .0034f
-                    3 -> .0011f
-                    4 -> .0028f
-                    else -> .0019f
-                }
-        val idle = personal.active(0)
-        val wave = if (idle) sin(beat) else 0f
-        val sway = if (idle) sin(beat * .5f) else 0f
-        val leap = wave.coerceAtLeast(0f)
-        val lean =
-            when (character) {
-                9 -> 2f * leap
-                10 -> 2f * wave * sway
-                12 -> 2.4f * sway
-                13 -> 2f * wave
-                14 -> 2f * wave
-                15 -> 2.5f * sway
-                17 -> 2f * wave * wave
-                else -> 0f
+        val track =
+            when {
+                reacting -> CharacterCues.events[cue]
+                demo || personal.active(0) -> CharacterCues.personalities[character]
+                else -> null
             }
-        val bounce =
-            when (character) {
-                2 -> wave * wave * 4f
-                3 -> wave * .7f
-                4 -> kotlin.math.round(wave * 2f)
-                5 -> wave * wave * wave
-                6 -> wave * 4f
-                8 -> 2f * wave * wave
-                9 -> -2f * leap
-                10 -> 3f * wave * sway
-                11 -> 5f * leap * leap
-                12 -> kotlin.math.abs(wave) * 2f
-                13 -> 3f * sway - wave
-                14 -> kotlin.math.abs(wave) * 4f
-                15 -> sway * sway * 2f
-                16 -> 2f * leap
-                17 -> 4f * leap - 1.5f * wave
-                else -> wave * 1.5f
+        val phase =
+            when {
+                reacting -> elapsed / 1600f
+                demo -> demoPhase
+                else -> CharacterCues.idlePhase(character, time)
             }
-        val tilt =
-            (
-                when (character) {
-                    2 -> wave * 4f
-                    5 -> kotlin.math.round(wave) * 1.2f
-                    6 -> sway * 3f
-                    8 -> -3f * leap
-                    9 -> leap * 7f
-                    10 -> 6f * wave * wave * sway
-                    11 -> -4f * leap
-                    12 -> 3f * sway
-                    13 -> -2f * wave
-                    14 -> 5f * wave
-                    15 -> 2f * wave * sway
-                    16 -> 4f * wave + greeting * 6f
-                    17 -> -4f * wave * wave
-                    else -> if (idle) sin(beat * .4f) else 0f
-                } + greeting * 9f
-            ) * strength
+        val greeting = if (reacting) sin(phase * 3.14159f) else 0f
+        val beat = (if (demo || reacting) phase else time / CharacterCues.phrase(character)) * 6.283185f
+        val wave = if (character != 5 && (demo || personal.active(0))) sin(beat) else 0f
+        val stance = if (track != null) CharacterCues.posture(character, phase) * strength else 0f
+        val accentPhase = if (track == null) 0f else phase
+        val look = CharacterCues.accent(character, accentPhase, 3)
+        val nod = CharacterCues.accent(character, accentPhase, 2)
+        val step = CharacterCues.accent(character, accentPhase, 1) * strength
+        val lean = (track?.sample(phase, 0) ?: 0f) + if (reacting) look * .6f else 0f
+        val bounce = (track?.sample(phase, 1) ?: 0f) + if (reacting || demo)0f else wave * .6f
+        val tilt = ((track?.sample(phase, 2) ?: 0f) + nod * .55f) * strength
         val blink =
             if (!personal.active(
                     1,
@@ -164,7 +138,7 @@ internal fun MiniatureCartAvatar(
             if (!personal.active(3)) {
                 0f
             } else {
-                (sin(beat + 1.2f) + greeting * 2f) * strength *
+                (sin(beat + 1.2f) + greeting * 2f + bounce * .42f) * strength *
                     when (identity.accessory) {
                         CartAccessory.ANTENNA -> 6f
                         CartAccessory.CAPE -> 4f
@@ -195,15 +169,15 @@ internal fun MiniatureCartAvatar(
             }
         }
         withTransform({
-            translate(lean * unit * strength, -(bounce + greeting*5f) * unit * strength)
+            translate(lean * unit * strength, -bounce * unit * strength)
             rotate(tilt, center)
             scale(
-                1f + (if (character == 11 || character == 8) .045f * leap * strength else 0f),
-                1f + wave * .017f * strength,
+                1f + stance,
+                1f - stance * .65f + wave * .017f * strength,
                 center,
             )
         }) {
-            withTransform({ rotate(swing, center) }) {
+            withTransform({ rotate(swing + if (personal.active(3)) nod * strength else 0f, center) }) {
                 // 2. Rear accessory plane
                 if (identity.accessory.rearPlane) {
                     val rearBitmap = layers[1]
@@ -230,48 +204,65 @@ internal fun MiniatureCartAvatar(
                 } else {
                     emptyList()
                 }
-            val salute =
-                if (!personal.active(2)) {
-                    0f
-                } else {
-                    (1f - elapsed / 1100f).coerceIn(0f, 1f) * kotlin.math.abs(sin(elapsed * .009f))
-                }
-            val armPose =
-                (
-                    salute * 110f +
-                        when (character) {
-                            11 -> leap * 80f
-                            14 -> leap * 40f
-                            16 -> leap * 54f
-                            else -> 0f
-                        }
-                ) * strength
-            val usedLegacyBodyBitmap =
+            val armPose = (track?.sample(phase, 3) ?: 0f) * strength
+            val leftArm =
                 when {
-                    bodyBitmap.isEmpty() -> false
-                    armPose < .1f -> drawApprovedCartArtwork(resources, bodyBitmap)
-                    else -> {
-                        val leftArm = if (character == 11) armPose else -wave * strength * 6f
-                        withTransform({
-                            rotate(leftArm, Offset(left + unit * 25f, top + unit * 48f))
-                            clipRect(0f, 0f, center.x, size.height)
-                        }) { drawApprovedCartArtwork(resources, arms) }
-                        withTransform({
-                            rotate(-armPose, Offset(left + unit * 75f, top + unit * 48f))
-                            clipRect(center.x, 0f, size.width, size.height)
-                        }) { drawApprovedCartArtwork(resources, arms) }
-                        drawApprovedCartArtwork(resources, shellLayers)
-                    }
+                    reacting && (cue == CartEvent.ACHIEVEMENT || cue == CartEvent.INSTALL) -> armPose
+                    else -> CharacterCues.accent(character, accentPhase, 0) * strength
                 }
-            if (!usedLegacyBodyBitmap) {
-                inUnitSpace {
-                    val vectorBody = CartyExpansionVectors.bodies[identity.body.name]
-                    if (vectorBody != null) {
-                        drawPrimitives(vectorBody, shell, accent, ink, light)
+            val usedLegacyBodyBitmap = bodyBitmap.isNotEmpty()
+            val articulated = kotlin.math.abs(step) + kotlin.math.abs(leftArm) + kotlin.math.abs(armPose) > .1f
+
+            fun limb(
+                sideSign: Int,
+                leg: Boolean,
+            ) {
+                val lift = if (leg) (step * sideSign).coerceAtLeast(0f) else 0f
+                val angle =
+                    if (leg) {
+                        step * 4f
+                    } else if (sideSign < 0) {
+                        leftArm
                     } else {
-                        drawLegacyCanvasBody(identity.body, shell, accent, ink, light)
+                        -armPose
+                    }
+                val anchor =
+                    Offset(
+                        center.x + sideSign * (if (leg) 14f else 25f) * unit,
+                        top + unit * (if (leg) 78f else 48f),
+                    )
+                withTransform({
+                    translate(0f, -lift * unit)
+                    rotate(angle, anchor)
+                    if (sideSign < 0) {
+                        clipRect(0f, 0f, center.x, size.height)
+                    } else {
+                        clipRect(center.x, 0f, size.width, size.height)
+                    }
+                }) {
+                    if (usedLegacyBodyBitmap) {
+                        drawApprovedCartArtwork(resources, if (leg) feet else arms)
+                    } else {
+                        val pair = if (leg) legs else shoulders
+                        if (pair != null) inUnitSpace { drawPrimitives(pair, shell, accent, ink, light) }
                     }
                 }
+            }
+            when {
+                articulated && (usedLegacyBodyBitmap || casing != null) -> {
+                    limb(-1, true)
+                    limb(1, true)
+                    limb(-1, false)
+                    limb(1, false)
+                    if (usedLegacyBodyBitmap) {
+                        drawApprovedCartArtwork(resources, shellLayers)
+                    } else if (casing != null) {
+                        inUnitSpace { drawPrimitives(casing, shell, accent, ink, light) }
+                    }
+                }
+                usedLegacyBodyBitmap -> drawApprovedCartArtwork(resources, bodyBitmap)
+                body != null -> inUnitSpace { drawPrimitives(body, shell, accent, ink, light) }
+                else -> inUnitSpace { drawLegacyCanvasBody(identity.body, shell, accent, ink, light) }
             }
 
             if (personal.active(5) && strength > 0f) {
@@ -282,15 +273,8 @@ internal fun MiniatureCartAvatar(
                     strength * (.28f + .2f * sin(beat)),
                 )
             }
-            withTransform({
-                if (personal.active(
-                        1,
-                    )
-                ) {
-                    translate((lean * .5f + greeting) * strength * unit, -greeting * strength * unit)
-                }
-                scale(1f, 1f - blink * .92f, Offset(center.x, top + unit * 43f))
-            }) {
+
+            fun expression() {
                 // 4. Expression plane
                 val exprBitmap =
                     if (usedLegacyBodyBitmap && identity.expression.legacyApproved) {
@@ -310,6 +294,22 @@ internal fun MiniatureCartAvatar(
                         }
                     }
                 }
+            }
+            if (personal.active(1) && strength > 0f && (track != null || blink > 0f)) {
+                // Keep the original mouth visible during a blink, including single-path faces.
+                val split = top + unit * 49f
+                withTransform({
+                    rotate(nod * strength, Offset(center.x, top + unit * 43f))
+                    translate((look + greeting) * strength * unit, -greeting * strength * unit)
+                    scale(1f, 1f - blink * .92f, Offset(center.x, top + unit * 43f))
+                    clipRect(0f, 0f, size.width, split)
+                }) { expression() }
+                withTransform({
+                    scale(1f + greeting * strength * .2f + stance, 1f, Offset(center.x, split))
+                    clipRect(0f, split, size.width, size.height)
+                }) { expression() }
+            } else {
+                expression()
             }
             // 5. Decal plane (anchor 65, 69)
             if (identity.decal != CartDecal.NONE) {

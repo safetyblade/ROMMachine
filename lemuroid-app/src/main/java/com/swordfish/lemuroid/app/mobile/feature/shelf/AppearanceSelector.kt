@@ -594,9 +594,10 @@ internal fun CartdeckConsoleHardwarePreview(
 /** Unified Studio entry point replacing the legacy appearance sheet without duplicating persistence. */
 @Composable
 internal fun ShelfAppearanceEditor(
+    sections: List<ShelfSection> = emptyList(),
     appearance: ShelfAppearance,
     onDismiss: () -> Unit,
-    onSave: (ShelfAppearance) -> Unit,
+    onSave: (ShelfAppearance, Map<String, ShelfBanner?>) -> Unit,
     initialDestination: StudioDestination = StudioDestination.HOME,
     exchange: DesignExchange? = null,
     initialCreatorDomain: CreatorDomain = CreatorDomain.HARDWARE,
@@ -608,9 +609,11 @@ internal fun ShelfAppearanceEditor(
     onSwitchPlayer: (() -> Unit)? = null,
 ) {
     CustomisationStudioDialog(
+        sections = sections,
         appearance = appearance,
         onDismiss = onDismiss,
-        onSave = onSave,
+        onSave = { onSave(it, emptyMap()) },
+        onPublish = onSave,
         initialDestination = initialDestination,
         initialCreatorDomain = initialCreatorDomain, exchange = exchange,
         playerName = playerName,

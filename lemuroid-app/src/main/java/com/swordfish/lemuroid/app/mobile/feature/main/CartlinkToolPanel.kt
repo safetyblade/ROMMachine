@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.sizeIn
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -392,7 +391,7 @@ internal fun ToolPanel(
                                 ) { store.toggle("done$i") }
                             }
                         ToolV1.NOTES ->
-                            OutlinedTextField(
+                            CompanionField(
                                 value = store["notes"],
                                 onValueChange = { store["notes"] = it.take(2048) },
                                 modifier = Modifier.fillMaxWidth(),
@@ -490,7 +489,7 @@ internal fun SimpleClock(
     val clock = ToolClock.read(store[tool.name])
     val limit = if (tool == ToolV1.COUNTDOWN) (store["seconds"].toLongOrNull() ?: preset.toLong()) * 1000 else null
     if (!miniMode && limit != null && !clock.running && !publicMode) {
-        OutlinedTextField(
+        CompanionField(
             store["seconds"],
             { value -> store["seconds"] = value.filter(Char::isDigit).take(6) },
             label = { Text("Seconds (60)") },

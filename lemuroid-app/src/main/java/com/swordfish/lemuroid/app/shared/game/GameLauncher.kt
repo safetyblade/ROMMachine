@@ -355,6 +355,7 @@ class GameLauncher(
                         PlayStationModernCoreConfig.configure(
                             requireNotNull(selection.engine.config),
                         ),
+                        enginePreferences.fastMemoryDisabled(game),
                     )
                 val coreConfig =
                     if (

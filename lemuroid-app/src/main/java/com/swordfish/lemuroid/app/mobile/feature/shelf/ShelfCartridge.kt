@@ -60,7 +60,7 @@ internal fun ShelfCartridge(
     var focused by remember { mutableStateOf(false) }
     Box(
         modifier.size(frontWidth, frontWidth * (390f / 320f))
-            .livingFinish(LocalShelfAppearance.current, focused, game.id)
+            .livingFinish(LocalShelfAppearance.current, focused, game.id, front = true)
             .onGloballyPositioned {
                 if (registerGeometry) {
                     geometry.update(

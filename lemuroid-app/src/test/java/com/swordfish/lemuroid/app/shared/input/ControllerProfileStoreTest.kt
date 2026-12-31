@@ -13,6 +13,23 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28])
 class ControllerProfileStoreTest {
+    @Test fun virtualDirectionsRoundTripOnlyForSelectedCartridge() {
+        val root = temporary.newFolder()
+        val store = ControllerProfileStore(root)
+        val console = MappingDestination.key("player", "psp", null)
+        val game = MappingDestination.key("player", "psp", "one")
+        val defaults = mapOf(19 to 19)
+        val custom = PadActions.dpad.zip(PadActions.left).toMap() + (105 to PadActions.OFF)
+        store.save("device", console, ControllerProfileStore.Profile(buttons = defaults))
+        store.save("device", game, ControllerProfileStore.Profile(buttons = custom))
+        val reopened = ControllerProfileStore(root)
+        assertEquals(custom, reopened.read("device", game).buttons)
+        assertEquals(defaults, reopened.read("device", MappingDestination.key("player", "psp", "two")).buttons)
+        assertFalse(reopened.hasOverride("device", MappingDestination.key("other", "psp", "one")))
+        reopened.useDevice("device", game)
+        assertEquals(defaults, reopened.read("device", game).buttons)
+    }
+
     @get:Rule val temporary = TemporaryFolder()
 
     @Test fun cartridgeOverrideDeviceDefaultAndCalibrationRoundTripAcrossReaders() {

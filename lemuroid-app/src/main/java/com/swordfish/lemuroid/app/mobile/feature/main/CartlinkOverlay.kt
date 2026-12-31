@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -88,6 +89,7 @@ import coil.compose.AsyncImage
 import com.swordfish.lemuroid.R
 import com.swordfish.lemuroid.app.mobile.feature.shelf.drawCartdeckSurfaceDesign
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.rememberGameplayAppearance
+import com.swordfish.lemuroid.app.shared.input.AdaptiveControllers
 import com.swordfish.lemuroid.lib.library.SystemID
 import com.swordfish.lemuroid.lib.library.db.entity.Game
 import org.json.JSONArray
@@ -353,6 +355,7 @@ internal fun ReferenceOverlay(
     enabled: Boolean,
     trainerInput: CartlinkRuntimeInput? = null,
     mappedButtons: (() -> Map<String, String>)? = null,
+    combinedScreens: Boolean? = null,
     play: @Composable () -> Unit,
     open: () -> Unit,
 ) {
@@ -499,19 +502,29 @@ internal fun ReferenceOverlay(
     BoxWithConstraints(Modifier.fillMaxSize()) {
         var dock by remember(store, state.layoutRevision) { mutableStateOf(store.getBoolean("dock", false)) }
         var left by remember(store) { mutableStateOf(store.getBoolean("left", false)) }
-        val canSplit = maxWidth > maxHeight && maxWidth >= 660.dp && maxHeight >= 260.dp
-        val dual = game.systemId in setOf(SystemID.NDS.dbname, SystemID.NINTENDO_3DS.dbname, SystemID.WII_U.dbname)
+        val attached = AdaptiveControllers.clipped
+        val portrait = attached || maxWidth <= maxHeight
+        val canSplit = !portrait && maxWidth >= 660.dp && maxHeight >= 260.dp
+        val dual =
+            game.systemId in setOf(SystemID.NDS.dbname, SystemID.NINTENDO_3DS.dbname) ||
+                (game.systemId == SystemID.WII_U.dbname && (!portrait || combinedScreens != false))
         val visible = card != null && !state.hidden && !state.fullyHidden
         var edge by remember(store, state.layoutRevision) { mutableStateOf(store.getString("edge", "").orEmpty()) }
-        val horizontal = visible && compact && !turned && (edge.isNotEmpty() || dual && !canSplit)
+        // A compact companion floats over a portrait screen pair unless deliberately docked.
+        // An explicit dock is an overlay there, so it cannot change the stylus transform.
+        val portraitPair = portrait && dual
+        val horizontal =
+            visible && compact && !turned &&
+                (edge.isNotEmpty() || dual && !portrait && !canSplit || dock && attached)
+        val below = edge == "bottom" || (attached && edge.isEmpty())
         val split = !horizontal && (dock || dual && compact) && canSplit && visible
         var measured by remember(store, compact, micro) { mutableStateOf(if (micro)144.dp else 202.dp) }
-        val stripAnchor = if (edge == "bottom") Alignment.BottomCenter else Alignment.TopCenter
+        val stripAnchor = if (below) Alignment.BottomCenter else Alignment.TopCenter
         val stripHeight = minOf(maxHeight * 0.45f, measured + 12.dp)
         val density = LocalDensity.current
         val placementLabel =
             when {
-                horizontal -> if (edge == "bottom") "Bottom" else "Top"
+                horizontal -> if (below) "Bottom" else "Top"
                 split -> if (left) "Docked left" else "Docked right"
                 else -> "Floating"
             }
@@ -525,7 +538,8 @@ internal fun ReferenceOverlay(
             val safePadding = WindowInsets.safeDrawing.asPaddingValues()
             val allocation =
                 when {
-                    horizontal && edge == "bottom" ->
+                    portraitPair -> PaddingValues(0.dp)
+                    horizontal && below ->
                         PaddingValues(
                             bottom = stripHeight + safePadding.calculateBottomPadding(),
                         )
@@ -534,7 +548,8 @@ internal fun ReferenceOverlay(
                     left -> PaddingValues(start = dockWidth + safePadding.calculateStartPadding(direction))
                     else -> PaddingValues(end = dockWidth + safePadding.calculateEndPadding(direction))
                 }
-            Box(Modifier.fillMaxSize().padding(allocation)) { play() }
+            val playArea = Modifier.fillMaxSize().padding(allocation)
+            Box(if (portrait) playArea.consumeWindowInsets(allocation) else playArea) { play() }
         }
         if (state.fullyHidden || (card == null && !state.quick)) return@BoxWithConstraints
         val icon = card == null || state.hidden

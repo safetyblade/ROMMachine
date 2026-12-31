@@ -68,8 +68,15 @@ class ShelfViewModel(context: Context) : ViewModel() {
     }
 
     fun reconcile(games: List<Game>) {
-        identities = games.associate { shelfGameKey(it.systemId, it.fileUri) to it.displayName() }
-        systemsByGameKey = games.associate { shelfGameKey(it.systemId, it.fileUri) to it.systemId }
+        val titles = LinkedHashMap<String, String>(games.size)
+        val systems = LinkedHashMap<String, String>(games.size)
+        for (game in games) {
+            val key = shelfGameKey(game.systemId, game.fileUri)
+            titles[key] = game.displayName()
+            systems[key] = game.systemId
+        }
+        identities = titles
+        systemsByGameKey = systems
         edit(recordUndo = false) { layout ->
             if (refreshJournal.pending()) layout else layout.reconcile(identities)
         }
@@ -77,6 +84,14 @@ class ShelfViewModel(context: Context) : ViewModel() {
 
     fun edit(
         recordUndo: Boolean = true,
+        transform: (ShelfLayout) -> ShelfLayout,
+    ) {
+        editConfirmed(recordUndo, {}, transform)
+    }
+
+    fun editConfirmed(
+        recordUndo: Boolean,
+        onPublished: (ShelfLayout) -> Unit,
         transform: (ShelfLayout) -> ShelfLayout,
     ) {
         viewModelScope.launch {
@@ -88,6 +103,7 @@ class ShelfViewModel(context: Context) : ViewModel() {
                         while (undo.size > 10) undo.removeFirst()
                     }
                     mutableState.value = State(after, canUndo = undo.isNotEmpty())
+                    onPublished(after)
                 }.onFailure {
                         error ->
                     mutableState.value =

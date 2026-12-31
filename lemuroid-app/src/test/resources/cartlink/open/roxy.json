@@ -1,0 +1,91 @@
+{
+    "schemaVersion": 1,
+    "type": "data",
+    "id": "pack-9ljvyq-1qgt9e8-109mgro",
+    "name": "Roxy's GM Office",
+    "version": "1.0.0",
+    "games": [
+        "WWE SmackDown vs. Raw 2006"
+    ],
+    "license": "My own content for personal use",
+    "records": [
+        {
+            "id": "card-smh5fg-1jetinm-10jod2w",
+            "category": "Dashboard",
+            "title": "Roxy's GM Office",
+            "body": "Track your game here.",
+            "attributes": [],
+            "interactive": {
+                "kind": "panel",
+                "tools": [
+                    {
+                        "id": "tool-1tp980t-rp5lbb-1kxfhh",
+                        "type": "counter",
+                        "label": "Booking Week",
+                        "revision": 1,
+                        "scope": "cartridge",
+                        "reset": "initial",
+                        "collapsed": false,
+                        "initial": 1,
+                        "min": 0,
+                        "max": 9999,
+                        "step": 1
+                    },
+                    {
+                        "id": "tool-cb4eni-yrcfwg-15g4to",
+                        "type": "counter",
+                        "label": "Five-Star Matches",
+                        "revision": 1,
+                        "scope": "cartridge",
+                        "reset": "initial",
+                        "collapsed": false,
+                        "initial": 0,
+                        "min": 0,
+                        "max": 9999,
+                        "step": 1
+                    },
+                    {
+                        "id": "tool-6r43r9-1nmy5vk-1tncz7r",
+                        "type": "notes",
+                        "label": "Rivalries and Storylines",
+                        "revision": 1,
+                        "scope": "cartridge",
+                        "reset": "initial",
+                        "collapsed": false,
+                        "starter": "Opening night"
+                    },
+                    {
+                        "id": "tool-72zlde-qo4lxb-1w69tu6",
+                        "type": "checklist",
+                        "label": "Checklist",
+                        "revision": 1,
+                        "scope": "cartridge",
+                        "reset": "initial",
+                        "collapsed": false,
+                        "points": [
+                            "Review contracts",
+                            "Check fatigue",
+                            "Develop rivalries",
+                            "Book matches",
+                            "Review show results"
+                        ]
+                    }
+                ],
+                "id": "panel-1pk52kj-eqmsc7-4vzdva"
+            },
+            "gameId": "WWE SmackDown vs. Raw 2006",
+            "editionId": "psp"
+        }
+    ],
+    "instruments": [
+        "counter",
+        "notes",
+        "checklist"
+    ],
+    "release": {
+        "provider": "pack-9ljvyq-1qgt9e8-109mgro",
+        "sourceRevision": "1.0.0",
+        "exportedAt": "2026-12-30T12:03:53.420Z",
+        "minimumContract": "CL-OPEN-01"
+    }
+}

@@ -168,8 +168,8 @@ internal object VitaDependencies {
         id: String,
     ) {
         clearSession(root)
-        if (id != VitaGameData.GTA) return
         VitaGameData.launchIssue(root, id)?.let { error(it) }
+        if (id != VitaGameData.GTA) return
         val alias = path(root, ALIAS)
         if (!alias.exists() && !path(root, "ur0/data/external/libshacccg.suprx").exists()) {
             check(valid(root, shader)) { "Reimport the Vita shader library." }

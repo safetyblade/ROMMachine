@@ -19,7 +19,9 @@ interface AdaptiveGuest {
 }
 
 /** Keep mapping capture on raw physical events. */
-interface ControllerCaptureWindow
+interface ControllerCaptureWindow {
+    val captureDigitalDirections: Boolean get() = false
+}
 
 internal object AdaptiveControllers : Application.ActivityLifecycleCallbacks {
     private val windows = mutableMapOf<Activity, AdaptiveWindow>()
@@ -28,7 +30,18 @@ internal object AdaptiveControllers : Application.ActivityLifecycleCallbacks {
     var owner by mutableStateOf<MountedPad?>(null)
         private set
     val maximised get() = owner?.definition?.hidePad == true
-    val clipped get() = (owner?.visible ?: 100) < 100
+    private var portrait by mutableStateOf(true)
+    private var foreground: Activity? = null
+    val clipped get() = portrait && (owner?.visible ?: 100) < 100
+
+    fun updateDisplay(activity: Activity) {
+        if (activity !== foreground) return
+        val upright = activity.window.decorView.isPortraitWindow()
+        if (portrait == upright) return
+        windows[activity]?.cancelTouch()
+        portrait = upright
+        NativeDialogs.refreshAll()
+    }
 
     fun pad(id: Int) = devices[id]
 
@@ -89,7 +102,9 @@ internal object AdaptiveControllers : Application.ActivityLifecycleCallbacks {
         if (previous != next) {
             windows.values.toList().forEach { it.applyProfile() }
             NativeDialogs.refreshAll()
-            if (next == null && previous != null && previous.visible < 100 && previous.device.id !in devices) {
+            if (portrait && next == null && previous != null && previous.visible < 100 &&
+                previous.device.id !in devices
+            ) {
                 windows.values.toList().forEach { it.recoverClip() }
             }
         }
@@ -129,6 +144,8 @@ internal object AdaptiveControllers : Application.ActivityLifecycleCallbacks {
     }
 
     override fun onActivityResumed(activity: Activity) {
+        foreground = activity
+        updateDisplay(activity)
         // Reconcile Bluetooth sleep and mode changes missed while backgrounded.
         presence?.let { update(activity.application, it.connected()) }
         windows[activity]?.applyProfile()
@@ -146,6 +163,7 @@ internal object AdaptiveControllers : Application.ActivityLifecycleCallbacks {
     ) = Unit
 
     override fun onActivityDestroyed(activity: Activity) {
+        if (foreground === activity) foreground = null
         windows.remove(activity)?.dispose()
         if (windows.isEmpty()) {
             presence?.stop()
@@ -171,6 +189,18 @@ private class AdaptiveWindow(private val activity: Activity) {
     private val input = AdaptiveInput(window.callback, activity as? AdaptiveGuest, decor)
     private val resized = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> measure() }
     private var originalBottom: Int? = null
+
+    // A layout callback runs after the children have been measured. Android can clear the
+    // padding change's layout request as it unwinds that same pass. Retry before presenting.
+    private val remeasure =
+        object : android.view.ViewTreeObserver.OnPreDrawListener {
+            override fun onPreDraw(): Boolean {
+                decor.viewTreeObserver.removeOnPreDrawListener(this)
+                content.requestLayout()
+                return false
+            }
+        }
+
     var originalOrientation = activity.requestedOrientation
     private var locked = false
 
@@ -189,15 +219,28 @@ private class AdaptiveWindow(private val activity: Activity) {
     }
 
     private fun measure() {
+        AdaptiveControllers.updateDisplay(activity)
         val pad = AdaptiveControllers.owner
         val bottom = originalBottom ?: return
         val bounds = IntArray(2)
-        content.getLocationInWindow(bounds)
-        val edge = pad?.boundary(decor.height) ?: decor.height
+        content.getLocationOnScreen(bounds)
+        val metrics = decor.resources.displayMetrics
+        val edge =
+            if (decor.width <= 0 || !decor.isPortraitWindow() || pad == null) {
+                content.height + bounds[1]
+            } else {
+                if (activity is com.swordfish.lemuroid.app.mobile.feature.main.MainActivity) {
+                    pad.menuHeight(decor.width, decor.height, metrics.ydpi, metrics.density)
+                } else {
+                    pad.accessibleHeight(decor.width, decor.height, metrics.ydpi, metrics.density)
+                }
+            }
         val covered = (content.height + bounds[1] - edge).coerceIn(0, content.height)
         val inset = maxOf(covered, bottom)
         if (content.paddingBottom != inset) {
             content.setPadding(content.paddingLeft, content.paddingTop, content.paddingRight, inset)
+            decor.viewTreeObserver.removeOnPreDrawListener(remeasure)
+            decor.viewTreeObserver.addOnPreDrawListener(remeasure)
         }
     }
 
@@ -229,7 +272,7 @@ private class AdaptiveWindow(private val activity: Activity) {
         } else if (window.callback === input) {
             window.callback = input.original
         }
-        if (AdaptiveControllers.clipped) {
+        if ((AdaptiveControllers.owner?.visible ?: 100) < 100) {
             if (originalBottom == null) {
                 originalBottom = content.paddingBottom
                 content.addOnLayoutChangeListener(resized)
@@ -246,13 +289,23 @@ private class AdaptiveWindow(private val activity: Activity) {
         }
     }
 
+    fun cancelTouch() = input.cancelTouch()
+
     fun release(ids: List<Int>? = null) = input.release(ids)
 
     fun dispose() {
         recovery?.dismiss()
+        decor.viewTreeObserver.removeOnPreDrawListener(remeasure)
         release()
         if (window.callback === input) window.callback = input.original
         content.removeOnLayoutChangeListener(resized)
         decor.removeOnLayoutChangeListener(resized)
     }
+}
+
+// Resource metrics can still describe the previous rotation. Never measure the padded game child here.
+private fun android.view.View.isPortraitWindow(): Boolean {
+    if (width > 0 && height > 0) return width < height
+    val metrics = resources.displayMetrics
+    return metrics.widthPixels < metrics.heightPixels
 }

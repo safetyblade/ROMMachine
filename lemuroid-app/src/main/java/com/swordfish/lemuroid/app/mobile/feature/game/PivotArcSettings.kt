@@ -22,6 +22,7 @@ data class PivotArcSettings(
     val offsetYdp: Float = 0f,
     val pspAnalogPrimary: Boolean = false,
     val orientation: ControlsOrientation = ControlsOrientation.AUTOMATIC,
+    val mountedStick: Boolean = false,
 )
 
 /**
@@ -52,7 +53,15 @@ class PivotArcSettingsStore(context: Context) {
                 ControlsOrientation.valueOf(preferences.getString("orientation", null).orEmpty())
             }.getOrDefault(ControlsOrientation.AUTOMATIC)
         // Earlier builds persisted the preview's applied translation. It is not a chassis-relative offset.
-        return PivotArcSettings(mode, hand, readOffset("dx"), readOffset(CHASSIS_Y), pspAnalogPrimary, orientation)
+        return PivotArcSettings(
+            mode,
+            hand,
+            readOffset("dx"),
+            readOffset(CHASSIS_Y),
+            pspAnalogPrimary,
+            orientation,
+            mountedStick = preferences.getBoolean("mounted_stick", false),
+        )
     }
 
     fun save(value: PivotArcSettings) {
@@ -65,6 +74,7 @@ class PivotArcSettingsStore(context: Context) {
             .putFloat(CHASSIS_Y, value.offsetYdp)
             .putBoolean("psp_analog_primary", value.pspAnalogPrimary)
             .putString("orientation", value.orientation.name)
+            .putBoolean("mounted_stick", value.mountedStick)
             .apply()
     }
 

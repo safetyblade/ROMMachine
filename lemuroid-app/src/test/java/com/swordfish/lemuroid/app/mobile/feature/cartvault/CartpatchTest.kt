@@ -378,4 +378,126 @@ class CartpatchTest {
                 db.close()
             }
         }
+
+    @Test fun folderCartridgePublishesAndSurvivesSessionClose() =
+        runBlocking {
+            val context = RuntimeEnvironment.getApplication()
+            val db =
+                Room.inMemoryDatabaseBuilder(
+                    context,
+                    RetrogradeDatabase::class.java,
+                ).allowMainThreadQueries().build()
+            val session = PatchSession(context)
+            val files =
+                mapOf(
+                    "PSP/GAME/Example/UMD_DATA.BIN" to "ULUS-12345".toByteArray(),
+                    "PSP/GAME/Example/PSP_GAME/PARAM.SFO" to PspPackageTest().sfo("DISC_ID" to "ULUS12345"),
+                    "PSP/GAME/Example/PSP_GAME/SYSDIR/EBOOT.BIN" to "boot".toByteArray(),
+                    "PSP/GAME/Example/PSP_GAME/USRDIR/Content" to "data".toByteArray(),
+                    "PSP/TEXTURES/ULUS12345/kit.png" to "art".toByteArray(),
+                ).map { (name, data) -> name to Uri.fromFile(temp.newFile().apply { writeBytes(data) }) }
+            try {
+                val editions = Editions(context, db)
+                editions.recover()
+                val source = files.first().second
+                val (plan, base) =
+                    session.stagePsp(source, files.asSequence(), false, folderChoice = {
+                        DiscMethod.DIRECTORY
+                    }) { _, _ -> }
+                val game =
+                    editions.publish(
+                        source, source, "pspdir", "psp", "Test folder", null, null, session, {},
+                        plan.patches.single(), base, plan.copy(completeConfirmed = true),
+                    )
+                session.close()
+                val dir = checkNotNull(com.swordfish.lemuroid.lib.saves.PspEdition.installation(context, game))
+                val disc = com.swordfish.lemuroid.lib.saves.PspEdition.discDirectory(dir)
+                assertEquals("data", File(disc, "PSP_GAME/USRDIR/Content").readText())
+                assertEquals("art", File(dir, "psp-content/PSP/TEXTURES/ULUS12345/kit.png").readText())
+                assertTrue(editions.owns(game))
+                session.stageBase(Uri.parse(game.fileUri), game.fileName) {}
+                editions.removePsp(game)
+                assertFalse(dir.exists())
+            } finally {
+                session.close()
+                db.close()
+            }
+        }
+
+    @Test fun pspTransactionRecoversAndPreservesOriginal() {
+        runBlocking {
+            val context = RuntimeEnvironment.getApplication()
+            val db =
+                Room.inMemoryDatabaseBuilder(
+                    context,
+                    RetrogradeDatabase::class.java,
+                ).allowMainThreadQueries().build()
+            val fixture = PspPackageTest()
+            fixture.temp.create()
+            val session = PatchSession(context)
+            try {
+                val editions = Editions(context, db)
+                editions.recover()
+                val original = fixture.base()
+                val source = Uri.fromFile(original)
+                val texture = temp.newFile().apply { writeText("test") }
+                val change = Uri.fromFile(texture)
+                session.stageBase(source, "fixture.iso") {}
+                val (plan, reviewed) =
+                    session.stagePsp(
+                        change,
+                        sequenceOf("PSP/TEXTURES/ULUS12345/kit.png" to change),
+                        true,
+                    ) { _, _ -> }
+
+                suspend fun publish(
+                    old: com.swordfish.lemuroid.lib.library.db.entity.Game? = null,
+                    approved: Boolean = false,
+                ) = editions.publish(
+                    source, change, "iso", "psp", "Test edition", null, old, session, {},
+                    plan.patches.single(), reviewed, plan.copy(replaceApproved = approved),
+                )
+                val game = publish()
+                val dir = editions.file(game).parentFile!!
+                assertTrue(original.readBytes().contentEquals(editions.file(game).readBytes()))
+                assertTrue(runCatching { publish() }.isFailure)
+                check(dir.renameTo(File(dir.path + ".removing")))
+                editions.recover()
+                verifyPsp(dir)
+                val refusal = runCatching { publish(game) }.exceptionOrNull()
+                assertEquals("Review replacement of existing resources.", refusal?.message)
+                verifyPsp(dir)
+                assertEquals(game.cartridgeId, publish(game, approved = true).cartridgeId)
+                val uri = Uri.parse(game.fileUri)
+                val staged = session.stageBase(uri, game.fileName) {}
+                val add = session.stagePsp(change, sequenceOf("extra/item.edat" to change), true) { _, _ -> }.first
+                val extra = DlcInventory.read(dir).combine(add).toggle("DLC/extra")
+
+                suspend fun edit(
+                    plan: PspPlan,
+                    delta: Uri,
+                ) = editions.publish(
+                    uri, delta, "iso", "psp", "Test edition", null, game, session, {},
+                    plan.patches.single(), staged, plan.copy(replaceApproved = true),
+                )
+                assertEquals(game.cartridgeId, edit(extra, change).cartridgeId)
+                val item = File(dir, "psp-content/PSP/GAME/ULUS12345/item.edat")
+                assertEquals("test", item.readText())
+                val remove = session.installedDlc(DlcInventory.read(dir)).toggle("Installed · DLC/extra")
+                assertEquals(game.cartridgeId, edit(remove, Uri.EMPTY).cartridgeId)
+                assertFalse(item.exists())
+                assertEquals("test", File(dir, "psp-content/PSP/TEXTURES/ULUS12345/kit.png").readText())
+                verifyPsp(dir)
+                editions.removePsp(game)
+                editions.recover()
+                assertFalse(dir.exists())
+                assertTrue(original.isFile && texture.isFile)
+                assertTrue(db.gameDao().selectByCartridgeId(game.cartridgeId) == null)
+            } finally {
+                session.close()
+                fixture.temp.delete()
+                db.close()
+            }
+        }
+    }
 }

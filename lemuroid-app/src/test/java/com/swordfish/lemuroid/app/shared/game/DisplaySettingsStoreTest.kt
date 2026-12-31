@@ -39,7 +39,12 @@ class DisplaySettingsStoreTest {
     }
 
     @Test fun standardTouchChassisRespectsInheritedAndLocalOverrides() {
-        val store = DisplaySettingsStore(temporary.newFolder())
+        val folder = temporary.newFolder()
+        val store = DisplaySettingsStore(folder)
+        store.set("one", "portraitBorder", "OFF")
+        val reopened = DisplaySettingsStore(folder)
+        assertEquals(DisplaySettingsStore.Border.OFF, reopened.read("one").effective.border(false))
+        assertEquals(DisplaySettingsStore.Border.STANDARD, reopened.read("one").effective.border(true))
         assertEquals(DisplaySettingsStore.Border.STANDARD, store.read("one").effective.touchBorder(true, true))
         assertEquals(DisplaySettingsStore.Border.STANDARD, store.read("one").effective.touchBorder(true, false))
         store.set(null, "landscapeBorder", "MINIMAL")

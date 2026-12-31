@@ -1,6 +1,8 @@
 package com.swordfish.lemuroid.app.mobile.feature.main
 
 import android.app.Application
+import android.content.ComponentName
+import android.content.pm.ActivityInfo
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -29,6 +31,43 @@ class ProductNavigationTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 
     private lateinit var controller: NavHostController
+
+    @Test fun rotationKeepsVaultInstallationHostAndItsCompositionAlive() {
+        val context = compose.activity
+        val host = ComponentName(context, MainActivity::class.java)
+        val info = context.packageManager.getActivityInfo(host, 0)
+        val rotation =
+            ActivityInfo.CONFIG_ORIENTATION or ActivityInfo.CONFIG_SCREEN_SIZE or
+                ActivityInfo.CONFIG_SMALLEST_SCREEN_SIZE or ActivityInfo.CONFIG_SCREEN_LAYOUT
+        assertEquals(rotation, info.configChanges and rotation)
+    }
+
+    @Test fun mountedTopDockDoesNotReserveSystemNavigationBelowShelf() {
+        val bars = androidx.compose.foundation.layout.WindowInsets(8, 32, 6, 118)
+        val density = androidx.compose.ui.unit.Density(2.5f)
+        val mounted = productInsets(bars, true)
+        assertEquals(0, mounted.getBottom(density))
+        assertEquals(32, mounted.getTop(density))
+        assertEquals(8, mounted.getLeft(density, androidx.compose.ui.unit.LayoutDirection.Ltr))
+        assertEquals(118, productInsets(bars, false).getBottom(density))
+    }
+
+    @Test fun mountedSearchUsesLocalKeysAndCommitsOnlyOnDone() {
+        var query = ""
+        compose.setContent {
+            CartridgeLibraryTheme {
+                CompanionField("", { query = it }, label = { Text("Search companion") }, clipped = true)
+            }
+        }
+        compose.onNodeWithText("Search companion").performClick()
+        compose.onNodeWithText("a").performClick()
+        compose.onNodeWithText("Cancel").performClick()
+        compose.runOnIdle { assertEquals("", query) }
+        compose.onNodeWithText("Search companion").performClick()
+        compose.onNodeWithText("b").performClick()
+        compose.onNodeWithText("Done").performClick()
+        compose.runOnIdle { assertEquals("b", query) }
+    }
 
     private fun mount(start: MainRoute) {
         compose.setContent {

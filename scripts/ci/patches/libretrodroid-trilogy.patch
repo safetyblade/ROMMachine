@@ -23,10 +23,18 @@ index e6067a3..52c6ffd 100644
 @@ -1 +1,2 @@
 +#include "trilogy.h"
  /*
-@@ -281,2 +282,12 @@ bool Environment::callback_environment(unsigned cmd, void *data) {
+@@ -281,2 +282,20 @@ bool Environment::callback_environment(unsigned cmd, void *data) {
  bool Environment::handle_callback_environment(unsigned cmd, void *data) {
 +    // Private, versioned core-host handshake. Only scalar counters cross this boundary.
 +    if (cmd == 0x43440101u) return cartdeck::trilogy.active.load();
++    if (cmd == 0x43440103u && data && cartdeck::trilogy.active) {
++        const auto* values = static_cast<const unsigned*>(data);
++        if (values[0] != 1) return false;
++        auto& costs = cartdeck::trilogy.costs;
++        for (size_t i = 1; i < costs.size(); ++i) costs[i] = values[i];
++        costs[0] = 1;
++        return true;
++    }
 +    if (cmd == 0x43440102u && data && cartdeck::trilogy.active) {
 +        const auto* values = static_cast<const unsigned*>(data);
 +        if (values[0] != 1) return false;
@@ -84,7 +92,7 @@ new file mode 100644
 index 0000000..7a52c81
 --- /dev/null
 +++ b/libretrodroid/src/main/cpp/trilogy.h
-@@ -0,0 +1,82 @@
+@@ -0,0 +1,89 @@
 +#pragma once
 +#include <algorithm>
 +#include <array>
@@ -102,12 +110,14 @@ index 0000000..7a52c81
 +    std::atomic<long long> lastCallback{0};
 +    std::array<std::atomic<unsigned>, 5> runs{};
 +    std::array<std::atomic<unsigned>, 20> guest{};
++    std::array<std::atomic<unsigned>, 6> costs{};
 +    static long long now() {
 +        return std::chrono::duration_cast<std::chrono::microseconds>(
 +            std::chrono::steady_clock::now().time_since_epoch()).count();
 +    }
 +    void start(bool enabled) {
 +        active = false;
++        for (auto& v : costs) v = 0;
 +        for (auto& v : guest) v = 0;
 +        for (auto& v : runs) v = 0;
 +        lastCallback = 0;
@@ -154,6 +164,11 @@ index 0000000..7a52c81
 +        s += " max=" + n(runMaxUs) + " callback_gap_max_us=" + n(callbackMaxUs) + " prime_callbacks=" + n(holds);
 +        s += " run_thread_cpu_at_peak_us=" + n(threadUsAtPeak) + " fifo_short_callbacks=" +
 +            n(shortCallbacks) + " max_consecutive_short=" + n(longestShort);
++        if (costs[0]) {
++            s += "|ram_readbacks=" + n(costs[1]) + " max_us=" + n(costs[2]) +
++                " total_ms=" + n(costs[3]) + " gpu_loop_wall_ms=" + n(costs[4]) +
++                " gpu_loop_thread_cpu_ms=" + n(costs[5]);
++        }
 +        if (!guest[0]) return s + "|guest=warming";
 +        return s + "|guest_speed_permille=" + n(guest[1]) + " dual=" + n(guest[2]) +
 +            " shader=" + n(guest[3]) + " wait=" + n(guest[4]) + " compiler_threads_config=" + n(guest[5]) +

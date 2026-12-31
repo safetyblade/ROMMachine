@@ -403,6 +403,20 @@ private fun HelpArticleReader(
                     color = MaterialTheme.colorScheme.onSurface,
                 )
             }
+            if (article.id == "cartlink_creator") {
+                val context = androidx.compose.ui.platform.LocalContext.current
+                for ((label, value) in listOf(
+                    "JSON example" to HelpCentreCatalog.creatorExample,
+                    "Dashboard JSON" to HelpCentreCatalog.panelExample,
+                    "AI prompt" to HelpCentreCatalog.creatorPrompt,
+                )) {
+                    androidx.compose.foundation.text.selection.SelectionContainer { Text(value) }
+                    androidx.compose.material3.OutlinedButton(onClick = {
+                        val clipboard = context.getSystemService(android.content.ClipboardManager::class.java)
+                        clipboard?.setPrimaryClip(android.content.ClipData.newPlainText(label, value))
+                    }) { Text("Copy $label") }
+                }
+            }
             if (article.actions.isNotEmpty()) {
                 HorizontalDivider()
                 Text(

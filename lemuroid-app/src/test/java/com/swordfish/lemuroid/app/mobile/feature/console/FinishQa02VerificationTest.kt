@@ -598,4 +598,55 @@ class FinishQa02VerificationTest {
         compose.onAllNodesWithText("Required").onFirst().assertExists()
         saveScreenshot("vita-landscape-high-contrast-large-font")
     }
+
+    @Test
+    fun vitaDataDestinationAndRenamedDistribution() {
+        val app = VitaDocument("Port.vpk", android.net.Uri.EMPTY)
+        val data = VitaDocument("Assets.zip.vpk", android.net.Uri.parse("content://files/2"))
+        assertEquals("Assets.zip", selectInstallSet(listOf(app, data)).second.single().name)
+        compose.setContent {
+            CartridgeLibraryTheme(appearanceFor("thunder")) {
+                CartdeckSafeSaveTheme {
+                    Surface(Modifier.fillMaxSize()) {
+                        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp)) {
+                            VitaManagement(
+                                authorise = { true },
+                                onCatalogueChanged = {},
+                                previewState =
+                                    VitaManagementPreviewState(
+                                        firmwareObserved = true,
+                                        fontsObserved = true,
+                                        nativeTitles =
+                                            listOf(
+                                                VitaInstalledCatalogue.Title("TEST00012", "Example Port"),
+                                            ),
+                                    ),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        compose.onNodeWithText("Install Game or Port").assertIsDisplayed()
+        saveScreenshot("vita-port-home")
+        compose.onNodeWithText("Additional Data").performScrollTo().performClick()
+        compose.onNodeWithText("Example Port · TEST00012").performScrollTo().performClick()
+        compose.onNodeWithText("Installation recipe").performScrollTo().performClick()
+        compose.onNodeWithText("Load recipe").performScrollTo().assertIsDisplayed()
+        saveScreenshot("vita-add-resources")
+    }
+
+    @Test
+    fun vitaReadinessObservationsAreBoundToTheInstalledBuild() {
+        val context = compose.activity
+        val owner = com.swordfish.lemuroid.app.shared.game.vita.VitaReadiness
+        val file = File(context.filesDir, "cartdeck/vita-firmware-observation")
+        val build = context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime
+        owner.recordFirmwareObservation(context, true, true)
+        assertEquals("$build:true:true", file.readText())
+        file.writeText("${build - 1}:true:true")
+        assertFalse(owner.components(context).ready)
+        owner.recordFirmwareObservation(context, true, true)
+        assertEquals("$build:true:true", file.readText())
+    }
 }

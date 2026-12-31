@@ -14,32 +14,43 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathFillType
+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.swordfish.lemuroid.R
 import com.swordfish.lemuroid.app.mobile.feature.shelf.CartdeckDecalLayer
 import com.swordfish.lemuroid.app.mobile.feature.shelf.CartdeckLighting
 import com.swordfish.lemuroid.app.mobile.feature.shelf.CartdeckPersonalDecal
 import com.swordfish.lemuroid.app.mobile.feature.shelf.CartdeckSurfaceDesign
+import com.swordfish.lemuroid.app.mobile.feature.shelf.ClipPanelMode
 import com.swordfish.lemuroid.app.mobile.feature.shelf.colorContrast
 import com.swordfish.lemuroid.app.mobile.feature.shelf.drawCartdeckLighting
 import com.swordfish.lemuroid.app.mobile.feature.shelf.drawCartdeckMaterialFinish
 import com.swordfish.lemuroid.app.mobile.feature.shelf.drawCartdeckSurfaceDesign
+import com.swordfish.lemuroid.app.mobile.feature.shelf.drawClipPanel
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.CartdeckEditionTokens
+import com.swordfish.lemuroid.app.mobile.shared.compose.ui.ResolvedCartdeckAppearance
 
 /**
  * The only image aperture is measured from the existing LibretroDroid renderer.
@@ -66,7 +77,20 @@ internal fun CartdeckConsoleShell(
     val hole = CartdeckHardwareGeometry.inRoot(videoBounds, rootBounds)
     val controls = controlBounds.mapNotNull { CartdeckHardwareGeometry.inRoot(it, rootBounds) }
 
-    BoxWithConstraints(Modifier.fillMaxSize()) {
+    // The wide portrait opening can cross the chassis chamfers. Even-odd fill alone
+    // paints the parts of the opening outside the chassis back in. Protect the whole
+    // video rectangle from the shell, including its separate badges and finish layers.
+    val surround =
+        if (isLandscape || hole == null || minimal) {
+            Modifier
+        } else {
+            Modifier.drawWithContent {
+                clipRect(hole.left, hole.top, hole.right, hole.bottom, ClipOp.Difference) {
+                    this@drawWithContent.drawContent()
+                }
+            }
+        }
+    BoxWithConstraints(Modifier.fillMaxSize().then(surround)) {
         val density = LocalDensity.current
         if (minimal) {
             Canvas(Modifier.fillMaxSize()) {
@@ -589,3 +613,82 @@ internal fun exteriorTrim(
 ): Float =
     minOf(requested, video.left, video.top, width - video.right, height - video.bottom)
         .takeIf { it >= 1f } ?: 0f
+
+// Draw only into the excluded part of the window. No extra game surface or input target.
+@Composable
+internal fun GripFinish(
+    resolved: ResolvedCartdeckAppearance,
+    nativeShell: Boolean,
+) {
+    val panel = resolved.source.clipPanel
+    if (panel.mode == ClipPanelMode.NATIVE && !nativeShell) return
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val animate = panel.mode == ClipPanelMode.DYNAMIC && !resolved.source.reducedMotion && !resolved.source.highContrast
+    val content = LocalView.current.rootView.findViewById<android.view.View>(android.R.id.content) ?: return
+    val density = LocalDensity.current
+    DisposableEffect(content, density, resolved, lifecycle) {
+        val scope = CanvasDrawScope()
+        val decoration =
+            object : android.graphics.drawable.Drawable() {
+                override fun setAlpha(alpha: Int) = Unit
+
+                override fun setColorFilter(colorFilter: android.graphics.ColorFilter?) = Unit
+
+                override fun getOpacity() = android.graphics.PixelFormat.TRANSLUCENT
+
+                override fun draw(canvas: android.graphics.Canvas) {
+                    val h = content.paddingBottom
+                    val w = content.width
+                    if (h < content.height / 10 || h <= 0 || w <= 0 || content.height <= w)return
+                    val saved = canvas.save()
+                    try {
+                        canvas.clipRect(0, content.height - h, w, content.height)
+                        canvas.translate(0f, (content.height - h).toFloat())
+                        scope.draw(
+                            density,
+                            androidx.compose.ui.unit.LayoutDirection.Ltr,
+                            androidx.compose.ui.graphics.Canvas(canvas),
+                            androidx.compose.ui.geometry.Size(w.toFloat(), h.toFloat()),
+                        ) {
+                            val phase = if (animate) (android.os.SystemClock.uptimeMillis() % 4000L) / 4000f else 0.5f
+                            drawClipPanel(resolved, phase)
+                        }
+                    } finally {
+                        canvas.restoreToCount(saved)
+                    }
+                }
+            }
+
+        fun resize() {
+            decoration.setBounds(0, content.height - content.paddingBottom, content.width, content.height)
+            decoration.invalidateSelf()
+        }
+        val listener = android.view.View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> resize() }
+        content.addOnLayoutChangeListener(listener)
+        val pulse =
+            object : Runnable {
+                override fun run() {
+                    if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                        decoration.invalidateSelf()
+                        content.postDelayed(this, 100L)
+                    }
+                }
+            }
+        val observer =
+            androidx.lifecycle.LifecycleEventObserver { _, event ->
+                if (event == Lifecycle.Event.ON_RESUME) content.post(pulse)
+                if (event == Lifecycle.Event.ON_PAUSE) content.removeCallbacks(pulse)
+            }
+        if (animate) lifecycle.addObserver(observer)
+        content.overlay.add(decoration)
+        resize()
+        onDispose {
+            content.removeOnLayoutChangeListener(listener)
+            if (animate) {
+                lifecycle.removeObserver(observer)
+                content.removeCallbacks(pulse)
+            }
+            content.overlay.remove(decoration)
+        }
+    }
+}

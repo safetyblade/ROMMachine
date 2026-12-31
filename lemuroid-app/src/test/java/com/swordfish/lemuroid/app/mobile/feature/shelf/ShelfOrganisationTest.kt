@@ -4,20 +4,15 @@ import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.view.KeyEvent
-import android.view.View
-import android.view.ViewGroup
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.semantics.SemanticsNode
-import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithText
@@ -27,6 +22,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
@@ -93,6 +89,8 @@ class ShelfOrganisationTest {
     private lateinit var dialogInput: androidx.compose.ui.input.InputModeManager
     private val undo = ArrayDeque<ShelfLayout>()
 
+    private val launches = mutableListOf<Int>()
+
     private fun show() {
         ui.setContent {
             input = androidx.compose.ui.platform.LocalInputModeManager.current
@@ -134,6 +132,7 @@ class ShelfOrganisationTest {
                 }
                 HomeScreen(
                     state = HomeViewModel.UIState(libraryGames = games, indexInProgress = false),
+                    onStartGame = { launches.add(it.id) },
                     onGameClicked = {
                         check(!edit)
                         previewGame = it
@@ -204,7 +203,9 @@ class ShelfOrganisationTest {
         ui.onNodeWithText("◆  Racing").assertIsDisplayed()
         capture("custom-racing")
         ui.onNodeWithText("Manage Shelf").performClick()
-        ui.onNodeWithText("Section Appearance").assertIsDisplayed()
+        ui.onNodeWithText("Section Appearance").assertDoesNotExist()
+        ui.onNodeWithText("Shelf appearance").assertDoesNotExist()
+        ui.onNodeWithText("Customisation Studio").assertIsDisplayed()
     }
 
     @Test fun illustratedTabs() {
@@ -332,6 +333,21 @@ class ShelfOrganisationTest {
         ui.waitForIdle()
     }
 
+    @Test fun browseAndLaunchWithoutArrangeMode() {
+        show()
+        ui.runOnIdle { input.requestInputMode(androidx.compose.ui.input.InputMode.Keyboard) }
+        game(2).performSemanticsAction(SemanticsActions.RequestFocus)
+        key(KeyEvent.KEYCODE_DPAD_RIGHT)
+        game(3).assertIsFocused()
+        key(KeyEvent.KEYCODE_BUTTON_START)
+        ui.runOnIdle { assertEquals(listOf(3), launches) }
+        key(KeyEvent.KEYCODE_BUTTON_R1)
+        ui.onNodeWithText("Racing").assertIsDisplayed()
+        key(KeyEvent.KEYCODE_BUTTON_L1)
+        game(2).assertIsDisplayed()
+        ui.runOnIdle { assertEquals(start, layout) }
+    }
+
     @Test fun controller() {
         show()
         ui.runOnIdle { edit = true }
@@ -413,89 +429,46 @@ class ShelfOrganisationTest {
     }
 
     @Test fun banner() {
-        show()
-        ui.runOnIdle { edit = true }
-        ui.waitForIdle()
-        ui.mainClock.autoAdvance = false
-
-        fun advance() {
-            repeat(20) {
-                ui.mainClock.advanceTimeBy(32)
-                org.robolectric.Shadows.shadowOf(
-                    android.os.Looper.getMainLooper(),
-                ).idleFor(java.time.Duration.ofMillis(32))
-            }
+        ui.setContent {
+            CustomisationStudioScreen(
+                appearance = layout.appearance,
+                onDismiss = { error("Editor exited before Close") },
+                onSave = { error("Expected coordinated publish") },
+                onPublish = { look, banners -> layout = layout.withStudioDesign(look, banners) },
+                sections = layout.sections,
+            )
         }
-
-        fun viewRoot(v: View): ViewRootForTest? {
-            if (v is ViewRootForTest) return v
-            if (v is ViewGroup) for (i in 0 until v.childCount) viewRoot(v.getChildAt(i))?.let { return it }
-            return null
-        }
-
-        fun nodes(n: SemanticsNode): List<SemanticsNode> = listOf(n) + n.children.flatMap { nodes(it) }
 
         fun tap(label: String) {
-            advance()
-            ui.runOnUiThread {
-                val decor =
-                    if (opened == null) {
-                        ui.activity.window.decorView
-                    } else {
-                        org.robolectric.shadows.ShadowDialog.getLatestDialog()!!.window!!.decorView
-                    }
-                val all = nodes(viewRoot(decor)!!.semanticsOwner.rootSemanticsNode)
-                val buttons = all.filter { it.config.getOrNull(SemanticsActions.OnClick) != null }
-                val btn =
-                    buttons.firstOrNull {
-                        it.config.getOrNull(SemanticsProperties.Text)?.any {
-                                t ->
-                            t.text == label
-                        } == true
-                    } ?: error("missing $label in " + buttons.map { it.config.getOrNull(SemanticsProperties.Text) })
-                assertTrue(btn.config[SemanticsActions.OnClick].action!!.invoke())
-            }
-            advance()
+            ui.onNodeWithText(label).performScrollTo().assertIsDisplayed().performClick()
         }
-        tap("Edit section")
-        tap("Appearance")
+
+        ui.onNodeWithText("Global").assertIsDisplayed().performClick()
+        tap("Arcade")
+        ui.onNodeWithText("Edit selected (1)").performClick()
+        tap("Section banner")
         tap("Show banner")
-        advance()
-        ui.runOnUiThread {
-            val view = org.robolectric.shadows.ShadowDialog.getLatestDialog()!!.window!!.decorView
-            val image = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
-            view.draw(Canvas(image))
-            val target = File("build/reports/shelf-edit/appearance.png")
-            target.parentFile!!.mkdirs()
-            target.outputStream().use { image.compress(Bitmap.CompressFormat.PNG, 100, it) }
-            image.recycle()
-        }
+        capture("appearance")
         tap("♥")
+        ui.onNodeWithText("♥").assertIsSelected()
         tap("Pine")
+        ui.onNodeWithText("Pine").assertIsSelected()
         tap("Use taller banner")
-        ui.runOnUiThread {
-            val v = org.robolectric.shadows.ShadowDialog.getLatestDialog()!!.window!!.decorView
-            val bitmap = Bitmap.createBitmap(v.width, v.height, Bitmap.Config.ARGB_8888)
-            v.draw(Canvas(bitmap))
-            val file = File("build/reports/shelf-edit/banner-editor.png")
-            file.parentFile!!.mkdirs()
-            file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
-            bitmap.recycle()
-        }
-        tap("Save")
+        capture("banner-editor")
+        ui.onNodeWithText("Apply · 1").performClick()
+        ui.waitForIdle()
         assertEquals("♥", layout.sections[1].banner!!.icon)
         assertEquals("Pine", layout.sections[1].banner!!.accent)
         assertEquals(false, layout.sections[1].banner!!.compact)
-        tap("Edit section")
-        tap("Appearance")
+        assertEquals(start.appearance, layout.appearance)
         tap("Disable banner")
-        tap("Save")
+        ui.onNodeWithText("Apply · 1").performClick()
+        ui.waitForIdle()
         assertEquals(false, layout.sections[1].banner!!.enabled)
-        tap("Edit section")
-        tap("Appearance")
         tap("Reset banner")
-        tap("Save")
+        ui.onNodeWithText("Reset banner").assertDoesNotExist()
+        ui.onNodeWithText("Apply · 1").performClick()
+        ui.waitForIdle()
         assertEquals(start, layout)
-        ui.mainClock.autoAdvance = true
     }
 }

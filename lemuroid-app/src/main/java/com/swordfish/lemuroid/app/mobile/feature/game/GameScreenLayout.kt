@@ -117,6 +117,13 @@ object GameScreenLayout {
         allowTouchOverlay: Boolean,
     ): Boolean = activePanel || !dedicatedHardwareLayout && (fullscreenWithGamepad || allowTouchOverlay)
 
+    // Controller overlay support is a capability, not a request to cover the default chassis.
+    internal fun defaultHardwareDeck(
+        unset: Boolean,
+        specialisedLayout: Boolean,
+        physical: Boolean,
+    ): Boolean = unset && !specialisedLayout && !physical
+
     internal fun gripArcLandscapeSideWidth(availableWidth: Dp): Dp = (availableWidth * 0.24f).coerceIn(132.dp, 260.dp)
 
     /** Reserve the central utility rail before enlarging the landscape thumb zones. */

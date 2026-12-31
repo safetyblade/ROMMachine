@@ -18,13 +18,19 @@ import androidx.compose.ui.res.stringResource
 import androidx.documentfile.provider.DocumentFile
 import androidx.navigation.NavController
 import com.swordfish.lemuroid.R
+import com.swordfish.lemuroid.app.mobile.feature.game.ControlsOrientation
+import com.swordfish.lemuroid.app.mobile.feature.game.PivotArcSettingsStore
+import com.swordfish.lemuroid.app.mobile.feature.game.rememberPivotArcSettings
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.CartdeckMenuRow
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.ControllerSettingsActivity
+import com.swordfish.lemuroid.app.mobile.feature.gamemenu.DisplaySettingsScreen
+import com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameplayAudioPanel
 import com.swordfish.lemuroid.app.mobile.feature.main.MainRoute
 import com.swordfish.lemuroid.app.mobile.feature.main.navigateToRoute
 import com.swordfish.lemuroid.app.mobile.feature.shelf.CartdeckCuratedDesigns
 import com.swordfish.lemuroid.app.mobile.feature.shelf.LocalShelfAppearance
 import com.swordfish.lemuroid.app.shared.filemanager.FileManagerEntry
+import com.swordfish.lemuroid.app.shared.game.GameplayAudioSettings
 import com.swordfish.lemuroid.app.shared.input.AlertDialog
 import com.swordfish.lemuroid.app.shared.library.LibraryIndexScheduler
 import com.swordfish.lemuroid.app.shared.startup.CartdeckStartupSound
@@ -64,52 +70,86 @@ fun SettingsScreen(
 
     var section by rememberSaveable { mutableStateOf<String?>(null) }
     BackHandler(enabled = section != null) { section = null }
-    LemuroidSettingsPage(modifier = modifier) {
-        val selected = section
-        if (selected == null) {
-            if (onOpenAppearance != null) {
-                val appearance = LocalShelfAppearance.current
-                val current = CartdeckCuratedDesigns.displayTitle(appearance)
-                CartdeckMenuRow(
-                    title = { Text("Customisation") },
-                    supporting = { Text(current) },
-                    onClick = onOpenAppearance,
-                )
-            }
-            StartupSoundSettings()
-            CartdeckMenuRow(
-                title = { Text("Help Centre") },
-                supporting = { Text("Offline setup, console guides & troubleshooting") },
-                onClick = onOpenHelp,
-            )
-            val sections =
-                listOf("Controllers", "Display & gameplay", "Shelf & library", "System & advanced")
-            for (name in sections) {
-                CartdeckMenuRow(title = { Text(name) }, onClick = { section = name })
-            }
-        } else {
-            TextButton(onClick = { section = null }) { Text("‹ Settings") }
-            when (selected) {
-                "Controllers" -> InputSettings(navController)
-                "Display & gameplay" -> GeneralSettings(navController)
-                "Shelf & library" ->
-                    RomsSettings(
-                        state = state,
-                        onChangeFolder = { viewModel.changeLocalStorageFolder() },
-                        indexingInProgress = indexingInProgress,
-                        scanInProgress = scanInProgress,
-                        onSupportedGames = { navController.navigateToRoute(MainRoute.SETTINGS_SUPPORTED_GAMES) },
-                        navController = navController,
-                    )
-                "System & advanced" ->
-                    MiscSettings(
-                        indexingInProgress = indexingInProgress,
-                        onOpenRecovery = onOpenRecovery,
-                        isSaveSyncSupported = state.isSaveSyncSupported,
-                        navController = navController,
-                    )
+    androidx.compose.runtime.key(section) {
+        LemuroidSettingsPage(modifier = modifier) {
+            val selected = section
+            if (selected == null) {
+                GlobalSettingsMenu { name ->
+                    if (name == "Help Centre")onOpenHelp() else section = name
+                }
+            } else {
+                TextButton(onClick = { section = null }) { Text("‹ Settings") }
+                when (selected) {
+                    "Controllers" -> InputSettings(navController)
+                    "Appearance", "Display", "Graphics" -> {
+                        DisplaySettingsScreen(
+                            scrollable = false,
+                            initialSection = selected,
+                            openStudio = onOpenAppearance,
+                        )
+                        if (selected == "Display") GeneralSettings(navController)
+                    }
+                    "Audio" -> {
+                        val context = LocalContext.current
+                        val store = remember(context) { GameplayAudioSettings(context) }
+                        var audio by remember(store) { mutableStateOf(store.playerDefault()) }
+                        Text(
+                            "Audio · Player default",
+                            style = androidx.compose.material3.MaterialTheme.typography.titleLarge,
+                        )
+                        Text("Console and cartridge overrides take priority.")
+                        GameplayAudioPanel(
+                            audio,
+                            onChange = {
+                                audio = it
+                                store.saveDefault(null, it)
+                            },
+                            onReset = {
+                                store.resetDefault(null)
+                                audio = store.playerDefault()
+                            },
+                            playerDefaults = true,
+                        )
+                        StartupSoundSettings()
+                    }
+                    "Shelf & Library" ->
+                        RomsSettings(
+                            state = state,
+                            onChangeFolder = { viewModel.changeLocalStorageFolder() },
+                            indexingInProgress = indexingInProgress,
+                            scanInProgress = scanInProgress,
+                            onSupportedGames = { navController.navigateToRoute(MainRoute.SETTINGS_SUPPORTED_GAMES) },
+                            navController = navController,
+                        )
+                    "System & Advanced" ->
+                        MiscSettings(
+                            indexingInProgress = indexingInProgress,
+                            onOpenRecovery = onOpenRecovery,
+                            isSaveSyncSupported = state.isSaveSyncSupported,
+                            navController = navController,
+                        )
+                }
             }
         }
+    }
+}
+
+@Composable
+internal fun GlobalSettingsMenu(select: (String) -> Unit) {
+    val current = CartdeckCuratedDesigns.displayTitle(LocalShelfAppearance.current)
+    for ((name, summary) in listOf(
+        "Appearance" to "Customisation Studio · $current",
+        "Display" to "Screen fit, position and gameplay orientation",
+        "Graphics" to "Image quality, effects and colour",
+        "Controllers" to "Layouts, physical controllers and feedback",
+        "Audio" to "Game volume, audio priority and startup sound",
+        "Shelf & Library" to "Folders, scanning and library preferences",
+        "System & Advanced" to "Profiles, autosave, recovery and support",
+        "Help Centre" to "Offline guides and troubleshooting",
+    )) {
+        CartdeckMenuRow(title = { Text(name) }, supporting = { Text(summary) }, onClick = {
+            select(name)
+        })
     }
 }
 
@@ -163,8 +203,16 @@ private fun MiscSettings(
 ) {
     val context = LocalContext.current
     LemuroidCardSettingsGroup(
-        title = { Text("System & advanced") },
+        title = { Text("System & Advanced") },
     ) {
+        LemuroidSettingsSwitch(
+            state = booleanPreferenceState(R.string.pref_key_autosave, true),
+            title = { Text(text = stringResource(id = R.string.settings_title_enable_autosave)) },
+        )
+        LemuroidSettingsMenuLink(
+            title = { Text("Advanced display settings") },
+            onClick = { navController.navigateToRoute(MainRoute.SETTINGS_DISPLAY) },
+        )
         LemuroidSettingsMenuLink(
             title = { Text("Help Centre") },
             subtitle = { Text("Search offline guides and troubleshooting") },
@@ -297,21 +345,21 @@ private fun InputSettings(navController: NavController) {
 
 @Composable
 private fun GeneralSettings(navController: NavController) {
-    LemuroidCardSettingsGroup(
-        title = { Text("Display & gameplay") },
-    ) {
-        LemuroidSettingsMenuLink(
-            title = { Text("Display") },
-            onClick = { navController.navigateToRoute(MainRoute.SETTINGS_DISPLAY) },
-        )
+    val context = LocalContext.current
+    val store = remember(context) { PivotArcSettingsStore(context) }
+    val current by rememberPivotArcSettings()
+    LemuroidCardSettingsGroup(title = { Text("Gameplay orientation") }) {
+        for (choice in ControlsOrientation.entries) {
+            val name = choice.name.lowercase().replaceFirstChar { it.uppercaseChar() }
+            CartdeckMenuRow(
+                title = { Text(name + if (current.orientation == choice) " · selected" else "") },
+                onClick = { store.save(store.read().copy(orientation = choice)) },
+            )
+        }
         LemuroidSettingsMenuLink(
             title = { Text("SmartVisual") },
             subtitle = { Text("Per-game and per-system presentation profiles") },
             onClick = { navController.navigateToRoute(MainRoute.SETTINGS_SMARTVISUAL) },
-        )
-        LemuroidSettingsSwitch(
-            state = booleanPreferenceState(R.string.pref_key_autosave, true),
-            title = { Text(text = stringResource(id = R.string.settings_title_enable_autosave)) },
         )
         LemuroidSettingsMenuLink(
             title = { Text("Display & SmartVisual help") },
@@ -342,7 +390,7 @@ private fun RomsSettings(
             }.getOrNull() ?: emptyDirectory
         }
 
-    LemuroidCardSettingsGroup(title = { Text("Shelf & library") }) {
+    LemuroidCardSettingsGroup(title = { Text("Shelf & Library") }) {
         LemuroidSettingsMenuLink(
             title = { Text(text = stringResource(id = R.string.directory)) },
             subtitle = { Text(text = currentDirectoryName) },

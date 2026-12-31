@@ -56,13 +56,14 @@ internal data class CoverPlacement(
     val zoom: Float = 1f,
     val x: Float = 0f,
     val y: Float = 0f,
+    val signature: Boolean = false,
 ) {
-    fun encode() = listOf(mode.name, zoom, x, y).joinToString("|")
+    fun encode() = listOf(mode.name, zoom, x, y).joinToString("|") + if (signature) "|SIGNATURE" else ""
 
     companion object {
         fun read(encoded: String?): CoverPlacement {
             val parts = encoded?.split('|') ?: return CoverPlacement()
-            if (parts.size != 4) return CoverPlacement()
+            if (parts.size !in 4..5) return CoverPlacement()
             val mode = CoverMode.entries.firstOrNull { it.name == parts[0] } ?: return CoverPlacement()
 
             fun number(
@@ -70,7 +71,13 @@ internal data class CoverPlacement(
                 range: ClosedFloatingPointRange<Float>,
                 fallback: Float,
             ) = parts[i].toFloatOrNull()?.takeIf { it in range } ?: fallback
-            return CoverPlacement(mode, number(1, 1f..3f, 1f), number(2, -1f..1f, 0f), number(3, -1f..1f, 0f))
+            return CoverPlacement(
+                mode,
+                number(1, 1f..3f, 1f),
+                number(2, -1f..1f, 0f),
+                number(3, -1f..1f, 0f),
+                parts.getOrNull(4) == "SIGNATURE",
+            )
         }
     }
 }
@@ -203,15 +210,20 @@ internal fun CoverPicture(
                 },
             ),
     )
+    if (placement.signature) CoverSignature()
 }
 
 @Composable
-internal fun CoverEditor(game: Game) {
+internal fun CoverEditor(
+    game: Game,
+    onPreview: (CoverPlacement) -> Unit = {},
+) {
     val prefs = preferences()
     val id = game.cartridgeId
     val saved = coverPlacement(id)
     var encoded by rememberSaveable(id) { mutableStateOf(saved.encode()) }
     val draft = remember(encoded) { CoverPlacement.read(encoded) }
+    androidx.compose.runtime.SideEffect { onPreview(draft) }
     val wide = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp >= 580
     val preview: @Composable () -> Unit = {
         CompositionLocalProvider(LocalCoverPreview provides draft) {
@@ -227,6 +239,22 @@ internal fun CoverEditor(game: Game) {
         if (wide)preview()
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             if (!wide)Box(Modifier.align(Alignment.CenterHorizontally)) { preview() }
+            Text("Artwork treatment", style = MaterialTheme.typography.titleSmall)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (signature in listOf(false, true)) {
+                    val label = if (signature) "CARTDECK Signature" else "Original"
+                    FilterChip(
+                        selected = draft.signature == signature,
+                        onClick = { encoded = draft.copy(signature = signature).encode() },
+                        label = { Text(label) },
+                        modifier =
+                            Modifier.weight(1f).heightIn(min = 48.dp).semantics {
+                                contentDescription = "Artwork treatment $label"
+                            },
+                    )
+                }
+            }
+            Text("Image fit", style = MaterialTheme.typography.titleSmall)
             CoverMode.entries.chunked(2).forEach { modes ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     modes.forEach { mode ->
@@ -265,7 +293,9 @@ internal fun CoverEditor(game: Game) {
                     enabled = draft != saved,
                     onClick = { prefs.edit().putString(id, encoded).apply() },
                 ) { Text("Save framing") }
-                TextButton(onClick = { encoded = CoverPlacement().encode() }) { Text("Reset framing") }
+                TextButton(onClick = { encoded = CoverPlacement(signature = draft.signature).encode() }) {
+                    Text("Reset framing")
+                }
             }
             Text(
                 if (saved == draft)"Saved framing" else "Preview · Save to keep changes",
@@ -273,4 +303,5 @@ internal fun CoverEditor(game: Game) {
             )
         }
     }
+    ArtworkTools(game, draft)
 }

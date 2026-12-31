@@ -24,6 +24,9 @@ internal class ContactGuard {
     }
 }
 
+/** Host handles Shelf shortcuts before generic page and Back translation. */
+interface ShelfNavigationWindow
+
 /** Input is intercepted before the host (including SDL) gets the event. */
 internal class AdaptiveInput(
     val original: Window.Callback,
@@ -40,12 +43,12 @@ internal class AdaptiveInput(
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
         val pad = AdaptiveControllers.owner
-        if (pad == null || pad.visible == 100 || !event.isFromSource(InputDevice.SOURCE_TOUCHSCREEN)) {
+        if (pad == null || !AdaptiveControllers.clipped || !event.isFromSource(InputDevice.SOURCE_TOUCHSCREEN)) {
             return original.dispatchTouchEvent(event)
         }
         decor.getLocationOnScreen(location)
-        val height = if (original is android.app.Activity) decor.height else decor.resources.displayMetrics.heightPixels
-        val boundary = pad.boundary(height)
+        val metrics = decor.resources.displayMetrics
+        val boundary = pad.accessibleHeight(metrics)
         val action = event.actionMasked
         if (action == MotionEvent.ACTION_DOWN) excluded.clear()
         val changed = event.actionIndex
@@ -108,7 +111,7 @@ internal class AdaptiveInput(
         }
     }
 
-    private fun cancelTouch() {
+    fun cancelTouch() {
         guard = ContactGuard()
         val cancel = last ?: return
         last = null
@@ -128,13 +131,14 @@ internal class AdaptiveInput(
             original.dispatchKeyEvent(
                 KeyEvent(
                     time, SystemClock.uptimeMillis(), if (down) KeyEvent.ACTION_DOWN else KeyEvent.ACTION_UP,
-                    code, repeat, 0, id, 0, 0, InputDevice.SOURCE_GAMEPAD,
+                    code, repeat, 0, id, 0, 0,
+                    if (guest == null && !capture) InputDevice.SOURCE_DPAD else InputDevice.SOURCE_GAMEPAD,
                 ),
             )
         }
         val token = id to code
         repeats.remove(token)?.let { decor.removeCallbacks(it) }
-        if (down && guest == null) {
+        if (down && guest == null && !capture) {
             val task =
                 object : Runnable {
                     var count = 0
@@ -153,8 +157,15 @@ internal class AdaptiveInput(
 
     private fun digital(id: Int): PhysicalDirections? {
         val pad = AdaptiveControllers.pad(id) ?: return null
-        // Leave native pause menus and mapping capture to the existing probe and HAT edge decoder.
-        if (capture || guest?.guestOwnsDirections == false) return null
+        // Only opt-in mapping windows consume normalised directions. Preserve other capture paths.
+        if (guest?.guestOwnsDirections == false) return null
+        if (capture && (
+                !pad.definition.normalizePad ||
+                    (original as? ControllerCaptureWindow)?.captureDigitalDirections != true
+            )
+        ) {
+            return null
+        }
         if (guest != null && !pad.definition.normalizePad && !pad.assignment.cardinal) return null
         if (!pad.adapted) return null
         return directions.getOrPut(id) { PhysicalDirections(pad.assignment.cardinal) }
@@ -175,7 +186,9 @@ internal class AdaptiveInput(
                 return true
             }
         }
-        if (!capture && guest == null && AdaptiveControllers.pad(id)?.adapted == true) {
+        if (!capture && guest == null && original !is ShelfNavigationWindow &&
+            AdaptiveControllers.pad(id)?.adapted == true
+        ) {
             val mapped =
                 when (event.keyCode) {
                     KeyEvent.KEYCODE_BUTTON_A, KeyEvent.KEYCODE_BUTTON_START -> KeyEvent.KEYCODE_DPAD_CENTER
@@ -207,12 +220,21 @@ internal class AdaptiveInput(
         val hatY = event.getAxisValue(MotionEvent.AXIS_HAT_Y)
         val profile = AdaptiveControllers.pad(id) ?: return original.dispatchGenericMotionEvent(event)
         val stick =
-            guest != null && !profile.assignment.cardinal && profile.assignment.stickMode &&
+            guest != null && !profile.definition.normalizePad && !profile.assignment.cardinal &&
+                profile.assignment.stickMode &&
                 !pad.digitalHeld && hatX == 0f && hatY == 0f
         val x = event.getAxisValue(MotionEvent.AXIS_X)
         val y = event.getAxisValue(MotionEvent.AXIS_Y)
         pad.motion(hatX, hatY, if (stick) 0f else x, if (stick) 0f else y) { code, down -> direction(id, code, down) }
-        if (guest != null) {
+        if (guest != null || capture) {
+            if (profile.definition.normalizePad &&
+                profile.device.axes.all {
+                    it == MotionEvent.AXIS_X ||
+                        it == MotionEvent.AXIS_Y || it == MotionEvent.AXIS_HAT_X || it == MotionEvent.AXIS_HAT_Y
+                }
+            ) {
+                return true
+            }
             // Forward independent triggers and right stick without replaying the same physical pad.
             val coordinates = MotionEvent.PointerCoords()
             val properties = MotionEvent.PointerProperties()

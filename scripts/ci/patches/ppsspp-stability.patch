@@ -184,3 +184,423 @@ index 63f1ed8..7e74ede 100644
  	}
  
  	sz = std::min(BUFSIZE / 2, sz);
+diff --git a/Core/CoreTiming.cpp b/Core/CoreTiming.cpp
+index 2e7ac15..c993a22 100644
+--- a/Core/CoreTiming.cpp
++++ b/Core/CoreTiming.cpp
+@@ -360,2 +360,10 @@ void RemoveEvent(int event_type)
+ void ProcessEvents() {
++	// Nested callbacks can advance time. Let the outer loops drain overdue work.
++	static int depth = 0;
++	if (depth >= 8)
++		return;
++	struct DepthGuard {
++		DepthGuard() { depth++; }
++		~DepthGuard() { depth--; }
++	} guard;
+ 	while (first) {
+diff --git a/Core/HLE/sceMpeg.cpp b/Core/HLE/sceMpeg.cpp
+index 2afdd34..a758e0a 100644
+--- a/Core/HLE/sceMpeg.cpp
++++ b/Core/HLE/sceMpeg.cpp
+@@ -508,2 +508,3 @@ static u32 sceMpegCreate(u32 mpegAddr, u32 dataPtr, u32 size, u32 ringbufferAddr
+ 	g_mpegCtxs[mpegHandle] = ctx;
++	pmp_ContextList.remove(mpegAddr);
+
+@@ -951,2 +952,6 @@ static bool decodePmpVideo(PSPPointer<SceMpegRingBuffer> ringbuffer, u32 pmpctxA
+ 		if (got_picture){
++			if (pCodecCtx->width != mediaengine->m_desWidth || pCodecCtx->height != mediaengine->m_desHeight) {
++				ERROR_LOG(Log::Mpeg, "Unexpected PMP video size %dx%d", pCodecCtx->width, pCodecCtx->height);
++				return false;
++			}
+ 			SwsContext *img_convert_ctx = NULL;
+@@ -970,2 +975,3 @@ static bool decodePmpVideo(PSPPointer<SceMpegRingBuffer> ringbuffer, u32 pmpctxA
+ 				pFrame->linesize, 0, pCodecCtx->height, pFrameRGB->data, pFrameRGB->linesize);
++			sws_freeContext(img_convert_ctx);
+ 			if (swsRet < 0){
+@@ -974,4 +980,3 @@ static bool decodePmpVideo(PSPPointer<SceMpegRingBuffer> ringbuffer, u32 pmpctxA
+ 			}
+-			// free sws context
+-			sws_freeContext(img_convert_ctx);
++
+
+diff --git a/Core/HW/MpegDemux.cpp b/Core/HW/MpegDemux.cpp
+index ab5dcd5..b968899 100644
+--- a/Core/HW/MpegDemux.cpp
++++ b/Core/HW/MpegDemux.cpp
+@@ -50,3 +50,3 @@ void MpegDemux::DoState(PointerWrap &p) {
+ bool MpegDemux::addStreamData(const u8 *buf, int addSize) {
+-	if (m_readSize + addSize > m_len)
++	if (addSize < 0 || m_readSize < 0 || m_readSize > m_len || addSize > m_len - m_readSize)
+ 		return false;
+diff --git a/Core/CartdeckSaveTrace.h b/Core/CartdeckSaveTrace.h
+new file mode 100644
+index 0000000..f02b9ac
+--- /dev/null
++++ b/Core/CartdeckSaveTrace.h
+@@ -0,0 +1,43 @@
++#pragma once
++#include <cstdint>
++#include <cstdlib>
++#include <cstring>
++#include <fcntl.h>
++#include <sys/mman.h>
++#include <unistd.h>
++
++// One process-local, bounded record. Never touch a guest buffer or save file.
++inline uint32_t *cartdeckTrace = nullptr;
++inline void CartdeckTraceEnd() {
++    if (cartdeckTrace) munmap(cartdeckTrace, 192);
++    cartdeckTrace = nullptr;
++}
++inline void CartdeckTraceStart() {
++    CartdeckTraceEnd();
++    const char *path = getenv("CARTDECK_TRACE_V4");
++    if (!path || !*path) return;
++    int fd = open(path, O_RDWR | O_NOFOLLOW | O_CLOEXEC);
++    if (fd < 0) return;
++    if (lseek(fd, 0, SEEK_END) == 192) {
++        void *page = mmap(nullptr, 192, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
++        if (page != MAP_FAILED) {
++            cartdeckTrace = static_cast<uint32_t *>(page);
++            memset(page, 0, 192);
++            cartdeckTrace[0] = 4;
++        }
++    }
++    close(fd);
++}
++// First five pairs retain their offsets. Bytes 44..59 hold the bounded disc ID.
++enum class CdEvent : unsigned {
++    request, write, writeResult, reply, freeKiB,
++    init, initResult, stick, fat, ioThread, timing, rootMatch,
++    confirm, openWrite, mkdirOk, writeBytes, shortWrite, usedKiB, capacityQuery, discError,
++};
++inline void CartdeckSaveTrace(CdEvent event, uint32_t value) {
++    if (!cartdeckTrace) return;
++    const unsigned i = static_cast<unsigned>(event);
++    const unsigned offset = i < 5 ? 1 + i * 2 : 16 + (i - 5) * 2;
++    __atomic_store_n(cartdeckTrace + offset + 1, value, __ATOMIC_RELAXED);
++    __atomic_add_fetch(cartdeckTrace + offset, 1u, __ATOMIC_RELEASE);
++}
+diff --git a/libretro/libretro.cpp b/libretro/libretro.cpp
+index 3b2f103..03d1ff5 100644
+--- a/libretro/libretro.cpp
++++ b/libretro/libretro.cpp
+@@ -1300,9 +1300,13 @@ void retro_init(void)
+    init_output_audio_buffer(2048);
+ }
+ 
++#include "Core/CartdeckSaveTrace.h"
++#include "Core/Util/PathUtil.h"
++static unsigned cdConfirmHeld;
+ void retro_deinit(void)
+ {
+    g_threadManager.Teardown();
++   CartdeckTraceEnd();
+    g_logManager.Shutdown();
+    log_cb = NULL;
+ 
+@@ -1506,6 +1510,8 @@ static void retro_check_backend(void)
+ 
+ bool retro_load_game(const struct retro_game_info *game)
+ {
++   CartdeckTraceStart();
++   cdConfirmHeld = 0;
+    retro_pixel_format fmt = retro_pixel_format::RETRO_PIXEL_FORMAT_XRGB8888;
+    if (!environ_cb(RETRO_ENVIRONMENT_SET_PIXEL_FORMAT, &fmt))
+    {
+@@ -1655,6 +1661,10 @@ static void retro_input(void)
+       }
+    }
+ 
++   // Count only rising Cross (1) / Circle (2) edges after submission.
++   unsigned confirm = ((ret >> RETRO_DEVICE_ID_JOYPAD_B) & 1) | (((ret >> RETRO_DEVICE_ID_JOYPAD_A) & 1) << 1);
++   if (confirm & ~cdConfirmHeld) CartdeckSaveTrace(CdEvent::confirm, confirm & ~cdConfirmHeld);
++   cdConfirmHeld = confirm;
+    float x_left = input_state_cb(0, RETRO_DEVICE_ANALOG, RETRO_DEVICE_INDEX_ANALOG_LEFT, RETRO_DEVICE_ID_ANALOG_X) / 32767.0f;
+    float y_left = input_state_cb(0, RETRO_DEVICE_ANALOG, RETRO_DEVICE_INDEX_ANALOG_LEFT, RETRO_DEVICE_ID_ANALOG_Y) / -32767.0f;
+    float x_right = input_state_cb(0, RETRO_DEVICE_ANALOG, RETRO_DEVICE_INDEX_ANALOG_RIGHT, RETRO_DEVICE_ID_ANALOG_X) / 32767.0f;
+@@ -1729,6 +1739,13 @@ void retro_run(void)
+       // BootState is BootState::Complete.
+       // Here's where we finish the boot process.
+       coreState = CORE_RUNNING_CPU;
++      if (cartdeckTrace) {
++         const char *expected = getenv("CARTDECK_PSP_SAVE_ROOT");
++         if (expected && *expected)
++            CartdeckSaveTrace(CdEvent::rootMatch, GetSysDirectory(DIRECTORY_SAVEDATA) == Path(expected) / "PSP" / "SAVEDATA");
++         const auto id = g_paramSFO.GetDiscID();
++         memcpy(cartdeckTrace + 11, id.data(), id.size() > 16 ? 16 : id.size());
++      }
+       g_bootErrorString.clear();
+       g_pendingBoot = false;
+ 
+diff --git a/Core/Dialog/PSPSaveDialog.cpp b/Core/Dialog/PSPSaveDialog.cpp
+index 07ed871..815c382 100644
+--- a/Core/Dialog/PSPSaveDialog.cpp
++++ b/Core/Dialog/PSPSaveDialog.cpp
+@@ -15,6 +15,7 @@
+ // Official git repository and contact information can be found at
+ // https://github.com/hrydgard/ppsspp and http://www.ppsspp.org/.
+ 
++#include "Core/CartdeckSaveTrace.h"
+ #include <algorithm>
+ #include <ctime>
+ #include <thread>
+@@ -135,6 +136,7 @@ int PSPSaveDialog::Init(int paramAddr) {
+ 	}
+ 	Memory::Memcpy(&request, requestAddr, size);
+ 	Memory::Memcpy(&originalRequest, requestAddr, size);
++	CartdeckSaveTrace(CdEvent::request, (u32)request.mode);
+ 
+ 	param.SetIgnoreTextures(IsNotVisibleAction((SceUtilitySavedataType)(u32)request.mode));
+ 	param.ClearSFOCache();
+@@ -1095,8 +1097,10 @@ int PSPSaveDialog::Update(int animSpeed)
+ 		break;
+ 	}
+ 
+-	if (ReadStatus() == SCE_UTILITY_STATUS_FINISHED || pendingStatus == SCE_UTILITY_STATUS_FINISHED)
++	if (ReadStatus() == SCE_UTILITY_STATUS_FINISHED || pendingStatus == SCE_UTILITY_STATUS_FINISHED) {
++		CartdeckSaveTrace(CdEvent::reply, (u32)request.common.result);
+ 		Memory::Memcpy(requestAddr, &request, request.common.size, "SaveDialogParam");
++	}
+ 	param.ClearSFOCache();
+ 	
+ 	return 0;
+diff --git a/Core/Dialog/SavedataParam.cpp b/Core/Dialog/SavedataParam.cpp
+index 209e238..400c91e 100644
+--- a/Core/Dialog/SavedataParam.cpp
++++ b/Core/Dialog/SavedataParam.cpp
+@@ -15,6 +15,7 @@
+ // Official git repository and contact information can be found at
+ // https://github.com/hrydgard/ppsspp and http://www.ppsspp.org/.
+ 
++#include "Core/CartdeckSaveTrace.h"
+ #include <algorithm>
+ #include <memory>
+ #include "Common/Log.h"
+@@ -409,12 +410,17 @@ int SavedataParam::DeleteData(SceUtilitySavedataParam* param) {
+ }
+ 
+ int SavedataParam::Save(SceUtilitySavedataParam* param, const std::string &saveDirName, bool secureMode) {
++	CartdeckSaveTrace(CdEvent::write, param ? (u32)param->mode : 255);
++	auto report = [](int code) {
++		CartdeckSaveTrace(CdEvent::writeResult, (u32)code);
++		return code;
++	};
+ 	if (!param) {
+-		return SCE_UTILITY_SAVEDATA_ERROR_SAVE_MS_NOSPACE;
++		return report(SCE_UTILITY_SAVEDATA_ERROR_SAVE_MS_NOSPACE);
+ 	}
+ 	if (param->dataSize > param->dataBufSize) {
+ 		ERROR_LOG_REPORT(Log::sceUtility, "Savedata buffer overflow: %d / %d", param->dataSize, param->dataBufSize);
+-		return SCE_UTILITY_SAVEDATA_ERROR_RW_BAD_PARAMS;
++		return report(SCE_UTILITY_SAVEDATA_ERROR_RW_BAD_PARAMS);
+ 	}
+ 	auto validateSize = [](const PspUtilitySavedataFileData &data) {
+ 		if (data.buf.IsValid() && data.bufSize < data.size) {
+@@ -424,16 +430,16 @@ int SavedataParam::Save(SceUtilitySavedataParam* param, const std::string &saveD
+ 		return true;
+ 	};
+ 	if (!validateSize(param->icon0FileData) || !validateSize(param->icon1FileData) || !validateSize(param->pic1FileData) || !validateSize(param->snd0FileData)) {
+-		return SCE_UTILITY_SAVEDATA_ERROR_RW_BAD_PARAMS;
++		return report(SCE_UTILITY_SAVEDATA_ERROR_RW_BAD_PARAMS);
+ 	}
+ 
+ 	if (param->secureVersion > 3) {
+ 		ERROR_LOG_REPORT(Log::sceUtility, "Savedata version requested on save: %d", param->secureVersion);
+-		return SCE_UTILITY_SAVEDATA_ERROR_SAVE_PARAM;
++		return report(SCE_UTILITY_SAVEDATA_ERROR_SAVE_PARAM);
+ 	} else if (param->secureVersion != 0) {
+ 		if (param->secureVersion != 1 && !HasKey(param) && secureMode) {
+ 			ERROR_LOG_REPORT(Log::sceUtility, "Savedata version with missing key on save: %d", param->secureVersion);
+-			return SCE_UTILITY_SAVEDATA_ERROR_SAVE_PARAM;
++			return report(SCE_UTILITY_SAVEDATA_ERROR_SAVE_PARAM);
+ 		}
+ 		INFO_LOG(Log::sceUtility, "Savedata version requested on save: %d", param->secureVersion);
+ 	}
+@@ -475,7 +481,7 @@ int SavedataParam::Save(SceUtilitySavedataParam* param, const std::string &saveD
+ 		bool hasKey = decryptMode > 1;
+ 		if (hasKey && !HasKey(param)) {
+ 			delete[] cryptedData;
+-			return SCE_UTILITY_SAVEDATA_ERROR_SAVE_PARAM;
++			return report(SCE_UTILITY_SAVEDATA_ERROR_SAVE_PARAM);
+ 		}
+ 
+ 		if (EncryptData(decryptMode, cryptedData, &cryptedSize, &aligned_len, cryptedHash, (hasKey ? param->key : 0)) != 0) {
+@@ -582,7 +588,7 @@ int SavedataParam::Save(SceUtilitySavedataParam* param, const std::string &saveD
+ 			if (!WritePSPFile(filePath, data_, saveSize)) {
+ 				ERROR_LOG(Log::sceUtility, "Error writing file %s", filePath.c_str());
+ 				delete[] cryptedData;
+-				return SCE_UTILITY_SAVEDATA_ERROR_SAVE_MS_NOSPACE;
++				return report(SCE_UTILITY_SAVEDATA_ERROR_SAVE_MS_NOSPACE);
+ 			}
+ 		}	
+ 		delete[] cryptedData;
+@@ -612,7 +618,7 @@ int SavedataParam::Save(SceUtilitySavedataParam* param, const std::string &saveD
+ 			WritePSPFile(snd0path, param->snd0FileData.buf, param->snd0FileData.size);
+ 		}
+ 	}
+-	return 0;
++	return report(0);
+ }
+ 
+ int SavedataParam::Load(SceUtilitySavedataParam *param, const std::string &saveDirName, int saveId, bool secureMode) {
+diff --git a/Core/HW/MemoryStick.cpp b/Core/HW/MemoryStick.cpp
+index b3ba0eb..c48f1ff 100644
+--- a/Core/HW/MemoryStick.cpp
++++ b/Core/HW/MemoryStick.cpp
+@@ -15,6 +15,7 @@
+ // Official git repository and contact information can be found at
+ // https://github.com/hrydgard/ppsspp and http://www.ppsspp.org/.
+ 
++#include "Core/CartdeckSaveTrace.h"
+ #include <algorithm>
+ #include <string>
+ #include <vector>
+@@ -80,6 +81,7 @@ void MemoryStick_DoState(PointerWrap &p) {
+ }
+ 
+ MemStickState MemoryStick_State() {
++	CartdeckSaveTrace(CdEvent::stick, (u32)memStickState);
+ 	return memStickState;
+ }
+ 
+@@ -89,6 +91,7 @@ MemStickFatState MemoryStick_FatState() {
+ 		memStickFatState = PSP_FAT_MEMORYSTICK_STATE_ASSIGNED;
+ 		memStickNeedsAssign = false;
+ 	}
++	CartdeckSaveTrace(CdEvent::fat, (u32)memStickFatState);
+ 	return memStickFatState;
+ }
+ 
+@@ -105,10 +108,12 @@ static uint64_t ComputeSizeOfSavedataForGame(const Path &saveFolder, const std::
+ 			continue;
+ 		space += File::ComputeRecursiveDirectorySize(saveFolder / dir.name);
+ 	}
++	CartdeckSaveTrace(CdEvent::usedKiB, space / 1024);
+ 	return space;
+ }
+ 
+ u64 MemoryStick_FreeSpace(std::string gameID) {
++	CartdeckSaveTrace(CdEvent::capacityQuery, 1);
+ 	double start = time_now_d();
+ 	INFO_LOG(Log::IO, "Calculating free disk space (%s)", gameID.c_str());
+ 
+@@ -147,6 +152,7 @@ u64 MemoryStick_FreeSpace(std::string gameID) {
+ 	}
+ 
+ 	u64 space = std::min(simulatedFreeSpace, realFreeSpace);
++	CartdeckSaveTrace(CdEvent::freeKiB, space / 1024);
+ 
+ 	INFO_LOG(Log::IO, "Done calculating free disk space (%0.3f s): %llu", time_now_d() - start, (unsigned long long)space);
+ 
+diff --git a/Core/FileSystems/DirectoryFileSystem.cpp b/Core/FileSystems/DirectoryFileSystem.cpp
+index 3534e30..7dea82e 100644
+--- a/Core/FileSystems/DirectoryFileSystem.cpp
++++ b/Core/FileSystems/DirectoryFileSystem.cpp
+@@ -516,6 +516,11 @@ void DirectoryFileSystem::CloseAll() {
+ 	entries.clear();
+ }
+ 
++#include "Core/CartdeckSaveTrace.h"
++static bool CdSavedata(const std::string &path) {
++	return startsWithNoCase(path, "/PSP/SAVEDATA/") || startsWithNoCase(path, "PSP/SAVEDATA/");
++}
++
+ bool DirectoryFileSystem::MkDir(const std::string &dirname) {
+ 	bool result;
+ 	if (flags & FileSystemFlags::CASE_SENSITIVE) {
+@@ -531,7 +536,9 @@ bool DirectoryFileSystem::MkDir(const std::string &dirname) {
+ 		result = File::CreateFullPath(GetLocalPath(dirname));
+ 	}
+ 	MemoryStick_NotifyWrite();
+-	return ReplayApplyDisk(ReplayAction::MKDIR, result, CoreTiming::GetGlobalTimeUs()) != 0;
++	const bool ok = ReplayApplyDisk(ReplayAction::MKDIR, result, CoreTiming::GetGlobalTimeUs()) != 0;
++	if (CdSavedata(dirname)) CartdeckSaveTrace(CdEvent::mkdirOk, ok);
++	return ok;
+ }
+ 
+ bool DirectoryFileSystem::RmDir(const std::string &dirname) {
+@@ -635,6 +642,8 @@ int DirectoryFileSystem::OpenFile(std::string filename, FileAccess access, const
+ 	}
+ 
+ 	err = ReplayApplyDisk(ReplayAction::FILE_OPEN, err, CoreTiming::GetGlobalTimeUs());
++	if ((access & (FILEACCESS_WRITE | FILEACCESS_CREATE | FILEACCESS_APPEND)) && CdSavedata(filename))
++		CartdeckSaveTrace(CdEvent::openWrite, err);
+ 	if (err != 0) {
+ 		std::string errorString;
+ 		int logError;
+@@ -723,6 +732,10 @@ size_t DirectoryFileSystem::WriteFile(u32 handle, const u8 *pointer, s64 size, i
+ 	EntryMap::iterator iter = entries.find(handle);
+ 	if (iter != entries.end()) {
+ 		size_t bytesWritten = iter->second.hFile.Write(pointer,size);
++		if (CdSavedata(iter->second.guestFilename)) {
++			CartdeckSaveTrace(CdEvent::writeBytes, (u32)bytesWritten);
++			if (bytesWritten != (size_t)size) CartdeckSaveTrace(CdEvent::shortWrite, (u32)bytesWritten);
++		}
+ 		return bytesWritten;
+ 	} else {
+ 		//This shouldn't happen...
+diff --git a/Core/HLE/sceIo.cpp b/Core/HLE/sceIo.cpp
+index 32f19be..c1614ae 100644
+--- a/Core/HLE/sceIo.cpp
++++ b/Core/HLE/sceIo.cpp
+@@ -340,6 +340,7 @@ static void IoAsyncCleanupThread(int fd) {
+ 	}
+ }
+ 
++#include "Core/CartdeckSaveTrace.h"
+ static int GetIOTimingMethod() {
+ 	if (PSP_CoreParameter().compat.flags().ForceUMDDelay) {
+ 		return IOTIMING_REALISTIC;
+@@ -693,6 +694,8 @@ void __IoInit() {
+ 	ioManager.SetThreadEnabled(true);
+ 	Core_ListenLifecycle(&__IoWakeManager);
+ 	ioManagerThread = std::thread(&__IoManagerThread);
++	CartdeckSaveTrace(CdEvent::ioThread, ioManagerThreadEnabled);
++	CartdeckSaveTrace(CdEvent::timing, GetIOTimingMethod());
+ 
+ 	__KernelRegisterWaitTypeFuncs(WAITTYPE_ASYNCIO, __IoAsyncBeginCallback, __IoAsyncEndCallback);
+ 
+@@ -1545,6 +1548,8 @@ static FileNode *__IoOpen(int &error, const char *filename, int flags, int mode)
+ 	} else {
+ 		h = pspFileSystem.OpenFile(filename, (FileAccess)(access | (int)FileAccess::FILEACCESS_PPSSPP_QUIET));
+ 		if (h < 0) {
++			if (startsWithNoCase(filename, "disc0:") || startsWithNoCase(filename, "umd0:"))
++				CartdeckSaveTrace(CdEvent::discError, (u32)h);
+ 			error = h;
+ 			return nullptr;
+ 		}
+diff --git a/Core/HLE/sceUtility.cpp b/Core/HLE/sceUtility.cpp
+index 881828b..1cdac2d 100644
+--- a/Core/HLE/sceUtility.cpp
++++ b/Core/HLE/sceUtility.cpp
+@@ -508,7 +508,9 @@ static int UtilityFinishDialog(int type) {
+ 	return hleLogError(Log::sceUtility, 0, "invalid dialog type?");
+ }
+ 
++#include "Core/CartdeckSaveTrace.h"
+ static int sceUtilitySavedataInitStart(u32 paramAddr) {
++	CartdeckSaveTrace(CdEvent::init, 1);
+ 	if (currentDialogActive && currentDialogType != UtilityDialogType::SAVEDATA) {
+ 		if (PSP_CoreParameter().compat.flags().YugiohSaveFix) {
+ 			WARN_LOG_REPORT(Log::sceUtility, "Yugioh Savedata Correction (state=%d)", lastSaveStateVersion);
+@@ -522,6 +524,7 @@ static int sceUtilitySavedataInitStart(u32 paramAddr) {
+ 				KernelVolatileMemUnlock(0);
+ 			}
+ 		} else {
++			CartdeckSaveTrace(CdEvent::initResult, (u32)SCE_ERROR_UTILITY_WRONG_TYPE);
+ 			return hleLogWarning(Log::sceUtility, SCE_ERROR_UTILITY_WRONG_TYPE, "wrong dialog type");
+ 		}
+ 	}
+@@ -530,7 +533,9 @@ static int sceUtilitySavedataInitStart(u32 paramAddr) {
+ 	// we should block until it's done?
+ 
+ 	ActivateDialog(UtilityDialogType::SAVEDATA);
+-	return hleLogDebug(Log::sceUtility, saveDialog->Init(paramAddr));
++	const auto result = saveDialog->Init(paramAddr);
++	CartdeckSaveTrace(CdEvent::initResult, (u32)result);
++	return hleLogDebug(Log::sceUtility, result);
+ }
+ 
+ static int sceUtilitySavedataShutdownStart() {

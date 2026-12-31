@@ -20,7 +20,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -47,6 +46,7 @@ import com.swordfish.lemuroid.app.shared.cartvault.ByteFormat
 import com.swordfish.lemuroid.app.shared.filemanager.StorageManagementSnapshot
 import com.swordfish.lemuroid.app.shared.game.GameProcessLock
 import com.swordfish.lemuroid.app.shared.input.AlertDialog
+import com.swordfish.lemuroid.app.shared.input.DropdownMenu
 import com.swordfish.lemuroid.app.shared.library.LibraryHealth
 import com.swordfish.lemuroid.app.shared.library.removeOrphan
 import com.swordfish.lemuroid.lib.library.db.RetrogradeDatabase
@@ -345,7 +345,15 @@ internal fun StorageManagerPanel(
             summary,
         ).putString("activity", history.take(5).joinToString("\n")).apply()
         notice = summary + error
-        if (count == batch.size) withContext(Dispatchers.Main) { celebration?.react() }
+        if (count > 0 && count == batch.size && action in
+            setOf(
+                StorageAction.REMOVE, StorageAction.UNINSTALL, StorageAction.DELETE_SOURCE, StorageAction.OFFLOAD,
+            )
+        ) {
+            withContext(Dispatchers.Main) {
+                celebration?.signal(com.swordfish.lemuroid.app.mobile.feature.shelf.CartEvent.CLEAN)
+            }
+        }
         selected = selected - completed
         if (action != StorageAction.RESTORE && action != StorageAction.LINK && action != StorageAction.OFFLOAD) {
             if (detail?.let { it in completed } == true) detail = null

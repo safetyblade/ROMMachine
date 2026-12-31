@@ -39,6 +39,7 @@ import com.swordfish.lemuroid.lib.library.db.entity.Game
 import com.swordfish.lemuroid.lib.migration.DesmumeMigrationHandler
 import com.swordfish.lemuroid.lib.saves.EmulatorMigrationBackup
 import com.swordfish.lemuroid.lib.saves.ProfileRuntimeSaves
+import com.swordfish.lemuroid.lib.saves.PspEdition
 import com.swordfish.lemuroid.lib.saves.SaveState
 import com.swordfish.lemuroid.lib.saves.SavesCoherencyEngine
 import com.swordfish.lemuroid.lib.saves.SavesManager
@@ -191,6 +192,11 @@ class GameLoader(
                         }
                     } else {
                         runCatching {
+                            if (system.id == SystemID.PSP && game.fileName.endsWith(".pspdir")) {
+                                check(systemCoreConfig.coreID == CoreID.PPSSPP_MODERN)
+                                val owner = checkNotNull(PspEdition.installation(appContext, game))
+                                return@runCatching RomFiles.Standard(listOf(PspEdition.discDirectory(owner)))
+                            }
                             val useVFS = systemCoreConfig.supportsLibretroVFS && directLoad
                             val dataFiles = retrogradeDatabase.dataFileDao().selectDataFilesForGame(game.id)
                             kotlinx.coroutines.runInterruptible {
@@ -313,9 +319,29 @@ class GameLoader(
                         directoriesManager.getSavesDirectory()
                     }
 
-                val savesDirectory = Riivolution.saveDirectory(savesRoot, game)
-
-                if (systemCoreConfig.coreID == CoreID.PPSSPP_MODERN) {
+                val edition = PspEdition.installation(appContext, game)
+                val savesDirectory =
+                    if (edition != null) {
+                        require(
+                            systemCoreConfig.coreID == CoreID.PPSSPP_MODERN,
+                        ) { "Choose PPSSPP Modern for this independent edition." }
+                        PspEdition.stick(appContext, game, savesRoot)
+                    } else {
+                        Riivolution.saveDirectory(savesRoot, game)
+                    }
+                val textures =
+                    edition?.let {
+                        try {
+                            PspEdition.prepare(savesDirectory, savesRoot, it)
+                        } catch (e: Exception) {
+                            if (e is kotlinx.coroutines.CancellationException)throw e
+                            val recovery =
+                                "Check free space and verify PSP resources in CARTPATCH. " +
+                                    "Repair with a matching save. Existing progress stays safe."
+                            throw GameLoaderException(GameLoaderError.DiscFamily(recovery), e)
+                        }
+                    }
+                if (edition == null && profileRuntime == null && systemCoreConfig.coreID == CoreID.PPSSPP_MODERN) {
                     // The baseline has already been backed up above. Seed standard PSP
                     // savedata only; candidate progress and incompatible states stay isolated.
                     com.swordfish.lemuroid.lib.saves.PSPSavedataSeed.seedIfAbsent(
@@ -323,6 +349,31 @@ class GameLoader(
                         savesDirectory,
                     )
                 }
+
+                val stickEvidence =
+                    if (system.id == SystemID.PSP) {
+                        try {
+                            val result = PspEdition.checkMemoryStick(savesDirectory)
+                            val details =
+                                when {
+                                    edition != null -> PspEdition.evidence(savesDirectory, edition)
+                                    profileRuntime != null -> "scope=profile"
+                                    systemCoreConfig.coreID == CoreID.PPSSPP_MODERN -> "scope=modern"
+                                    else -> "scope=legacy"
+                                }
+                            "$result $details"
+                        } catch (failure: Exception) {
+                            if (failure is kotlinx.coroutines.CancellationException) throw failure
+                            throw GameLoaderException(
+                                GameLoaderError.DiscFamily(
+                                    "Check PSP Memory Stick access and free space, then reopen the game.",
+                                ),
+                                failure,
+                            )
+                        }
+                    } else {
+                        null
+                    }
 
                 emit(
                     LoadingState.Ready(
@@ -335,6 +386,11 @@ class GameLoader(
                             coreVariables,
                             systemDirectory,
                             savesDirectory,
+                            textures,
+                            stickEvidence,
+                            edition != null && File(edition, "psp-cheats-enabled").isFile &&
+                                !File(edition, "psp-disabled").exists() &&
+                                File(edition, "psp-content/PSP/Cheats").isDirectory,
                         ),
                     ),
                 )
@@ -390,5 +446,8 @@ class GameLoader(
         val coreVariables: Array<CoreVariable>,
         val systemDirectory: File,
         val savesDirectory: File,
+        val pspTextures: Boolean? = null,
+        val pspEvidence: String? = null,
+        val editionCheats: Boolean = false,
     )
 }

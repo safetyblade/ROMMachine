@@ -26,7 +26,8 @@ import kotlinx.coroutines.launch
 
 /** Settings and cartridge entry points use the same editor, tester and store as native hosts. */
 open class ControllerSettingsActivity : ComponentActivity(), ControllerCaptureWindow {
-    private var editorMotion: ((MotionEvent) -> Unit)? = null
+    override val captureDigitalDirections = true
+    private var editorMotion: ((MotionEvent) -> Boolean)? = null
     private var editorKey: ((KeyEvent) -> Boolean)? = null
     private lateinit var session: NativeControllerMappingSession
 
@@ -156,7 +157,7 @@ open class ControllerSettingsActivity : ComponentActivity(), ControllerCaptureWi
 
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
         if (::session.isInitialized) {
-            editorMotion?.invoke(event)
+            if (editorMotion?.invoke(event) == true)return true
             session.observeMotion(event)
             if (event.isFromSource(android.view.InputDevice.SOURCE_JOYSTICK)) return true
         }

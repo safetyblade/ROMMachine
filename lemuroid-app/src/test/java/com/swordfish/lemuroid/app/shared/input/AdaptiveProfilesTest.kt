@@ -3,6 +3,7 @@ package com.swordfish.lemuroid.app.shared.input
 import android.content.pm.ActivityInfo
 import com.swordfish.lemuroid.app.mobile.feature.game.NativeViewportPolicy
 import com.swordfish.lemuroid.app.shared.game.DualGlass
+import com.swordfish.touchinput.radial.settings.TouchControllerID
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -27,7 +28,7 @@ class AdaptiveProfilesTest {
             assertEquals(Structure.CLIP, clip.definition.structure)
             assertEquals(setOf(108, 109), clip.definition.shortcut)
             assertTrue(clip.definition.verifiedIds.isEmpty())
-            assertEquals(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, clip.orientation.requested(-1))
+            assertEquals(-1, clip.orientation.requested(-1))
             assertFalse(pad(alias, "standard").adapted)
         }
         for (name in listOf("Xbox Wireless Controller", "Pro Controller", "GameSir Pocket 10", "Wireless Controller")) {
@@ -36,7 +37,7 @@ class AdaptiveProfilesTest {
         val anko = pad("Xbox Wireless Controller", "telescopic")
         assertEquals(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE, anko.orientation.requested(-1))
         assertEquals(100, anko.visible)
-        assertEquals(48, pad("Pro Controller", "pocket-1").visible)
+        assertEquals(66, pad("Pro Controller", "pocket-1").visible)
         assertFalse(pad("Pro Controller", "pocket-1", collision = true).adapted)
         assertTrue(pad("Pro Controller", "pocket-1", id = 75).adapted)
         assertEquals(7, PhysicalProfiles.catalogue.map { it.structure }.distinct().size)
@@ -69,7 +70,7 @@ class AdaptiveProfilesTest {
         val clip = pad("Gamesir Pocket 1")
         for ((width, height) in listOf(720 to 1280, 1080 to 2340, 1440 to 3200)) {
             val safe = clip.boundary(height)
-            assertEquals(height * 48 / 100, safe)
+            assertEquals(height * 66 / 100, safe)
             for (aspect in listOf(4f / 3, 16f / 9, 3f)) {
                 val fit = requireNotNull(NativeViewportPolicy.fit(width.toFloat(), safe.toFloat(), aspect))
                 assertTrue(fit.left >= 0 && fit.top >= 0 && fit.right <= width && fit.bottom <= safe)
@@ -120,5 +121,59 @@ class AdaptiveProfilesTest {
         pad.key(19, false, emit)
         pad.clear(emit)
         assertEquals(listOf(19 to true, 19 to false, 22 to true, 22 to false), edges)
+    }
+
+    @Test fun clipLayoutMaximisesBothScreensAndHonoursExplicitChoices() {
+        for (three in listOf(true, false)) {
+            val glass = DualGlass(false, false, 1080f, 1500f, true)
+            assertFalse(glass.sideBySide(three, "Auto", clipped = true))
+            assertTrue(glass.sideBySide(three, "Side-by-side", clipped = true))
+            val short = glass.copy(height = 390f)
+            assertTrue(short.sideBySide(three, "Auto", clipped = true))
+            assertFalse(short.sideBySide(three, "Stacked", clipped = true))
+        }
+    }
+
+    @Test fun clipClearanceFollowsActualRotationAndCalibration() {
+        val clip = pad("Gamesir Pocket 1")
+        val landscape = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        assertEquals(landscape, clip.orientation.requested(landscape))
+        val visible = clip.accessibleHeight(1080, 2340, 385f, 2.75f)
+        assertEquals(clip.boundary(2340, 385f) - 44, visible)
+        assertEquals(visible - 46, clip.menuHeight(1080, 2340, 385f, 2.75f))
+        assertEquals(1080, clip.menuHeight(2340, 1080, 385f, 2.75f))
+        assertEquals(2340, pad("Pro Controller").menuHeight(1080, 2340, 385f, 2.75f))
+        assertEquals(1080, clip.accessibleHeight(2340, 1080, 385f, 2.75f))
+        assertEquals(visible, clip.accessibleHeight(1080, 2340, 385f, 2.75f))
+        assertEquals(
+            1126,
+            clip.copy(assignment = PhysicalAssignment(visiblePercent = 50)).accessibleHeight(1080, 2340, 385f, 2.75f),
+        )
+        assertEquals(2340, pad("Pro Controller").accessibleHeight(1080, 2340, 385f, 2.75f))
+    }
+
+    @Test fun physicalFitAndHeldOutput() {
+        val clip = pad("Gamesir Pocket 1")
+        assertTrue(clip.boundary(2340, 385f) in 1540..1560)
+        assertEquals(400 * 52 / 25.4f, (2340 - clip.boundary(2340, 400f)).toFloat(), 1f)
+        assertEquals(clip.boundary(2340, 400f) + 200, clip.boundary(2540, 400f))
+        assertEquals(1170, clip.copy(assignment = PhysicalAssignment(visiblePercent = 50)).boundary(2340, 400f))
+        assertEquals(1f to -1f, heldDirection(0, listOf(0 to 22, 0 to 19, 1 to 21)))
+        assertEquals(0f to -1f, heldDirection(0, listOf(0 to 19)))
+        assertEquals(0f to 0f, heldDirection(0, emptyList()))
+    }
+
+    @Test fun axisOnlyDirectionsReachTheGuestControl() {
+        for (code in 19..22) {
+            assertEquals(code, directionTarget(code, 0, true))
+            assertEquals(0, directionTarget(code, 0, false))
+            assertEquals(96, directionTarget(code, 96, true))
+        }
+        val assignment = PhysicalAssignment()
+        assertTrue(assignment.useStick(TouchControllerID.GAMECUBE))
+        assertTrue(assignment.useStick(TouchControllerID.WII_NUNCHUK))
+        assertFalse(assignment.useStick(TouchControllerID.WII_SIDEWAYS))
+        assertFalse(assignment.copy(forceDpad = true).useStick(TouchControllerID.GAMECUBE))
+        assertTrue(assignment.copy(stickMode = true).useStick(null))
     }
 }

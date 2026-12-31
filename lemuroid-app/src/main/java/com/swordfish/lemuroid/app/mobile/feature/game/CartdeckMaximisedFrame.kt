@@ -4,7 +4,9 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -21,9 +23,12 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
+import com.swordfish.lemuroid.app.mobile.feature.main.ReportCartlinkFrame
 import com.swordfish.lemuroid.app.mobile.feature.shelf.CartdeckLighting
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.CartdeckEditionTokens
 import android.graphics.Rect as AndroidRect
@@ -43,28 +48,40 @@ internal fun CartdeckMaximisedFrame(
     lighting: CartdeckLighting = CartdeckLighting(),
     highContrast: Boolean = false,
     surroundArt: String? = null,
+    mountedPortrait: Boolean = false,
+    combined: Boolean = false,
+    onMountedStick: ((Offset?) -> Unit)? = null,
+    mountedShell: (@Composable (Rect?, Rect?) -> Unit)? = null,
 ) {
-    val trim = if (showBorder) 6.dp else 0.dp
+    val trim = if (showBorder || mountedShell != null) 6.dp else 0.dp
     var root by remember { mutableStateOf<Rect?>(null) }
     var video by remember { mutableStateOf<Rect?>(null) }
+    val safe =
+        if (mountedPortrait) {
+            WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
+        } else {
+            WindowInsets.safeDrawing
+        }
     BoxWithConstraints(
-        Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing)
+        Modifier.fillMaxSize().windowInsetsPadding(safe)
             .onGloballyPositioned { root = it.boundsInRoot() },
     ) {
-        val density = LocalDensity.current
-        val safeMargin = if (isTv) 32.dp else trim
-        val availableWidth = (maxWidth - safeMargin * 2).coerceAtLeast(0.dp)
-        val availableHeight = (maxHeight - safeMargin * 2).coerceAtLeast(0.dp)
-        // Work in Dp after converting the one-pixel raster guard. The final
-        // AndroidRect is rounded inward, never spilling into the glass.
-        val guardDp = with(density) { 1f.toDp() }
-        val fit =
-            NativeViewportPolicy.fit(
-                availableWidth.value,
-                availableHeight.value,
-                presentationAspect,
-                guardDp.value,
-            )
+        val placement =
+            if (mountedPortrait) {
+                Modifier.fillMaxSize().mountedAperture(presentationAspect, showBorder || mountedShell != null, combined)
+            } else {
+                val density = LocalDensity.current
+                val safeMargin = if (isTv) 32.dp else trim
+                val fit =
+                    NativeViewportPolicy.fit(
+                        (maxWidth - safeMargin * 2).value,
+                        (maxHeight - safeMargin * 2).value,
+                        presentationAspect,
+                        with(density) { 1f.toDp().value },
+                    )
+                if (fit.width <= 0f || fit.height <= 0f) return@BoxWithConstraints
+                Modifier.align(Alignment.Center).size(fit.width.dp, fit.height.dp)
+            }
         if (showBorder) {
             Canvas(Modifier.fillMaxSize()) {
                 val edge = trim.toPx()
@@ -88,27 +105,48 @@ internal fun CartdeckMaximisedFrame(
                 )
             }
         }
-        if (showBorder) SmartVisualSurround(surroundArt, video, root)
-        if (fit.width > 0f && fit.height > 0f) {
-            Box(
-                Modifier
-                    .align(Alignment.Center)
-                    .size(fit.width.dp, fit.height.dp)
-                    .onGloballyPositioned { coordinates ->
-                        val bounds = coordinates.boundsInRoot()
-                        video = bounds
-                        NativeViewportPolicy.inwardPixels(
-                            bounds.left,
-                            bounds.top,
-                            bounds.right,
-                            bounds.bottom,
-                        )?.let { pixels ->
-                            onViewport(
-                                AndroidRect(pixels.left, pixels.top, pixels.right, pixels.bottom),
-                            )
-                        }
-                    },
-            )
+        val panel = root
+        val stick =
+            if (mountedPortrait && onMountedStick != null) {
+                mountedStickArea(panel, video, LocalDensity.current.density)
+            } else {
+                null
+            }
+        if (mountedPortrait) ReportCartlinkFrame(video, listOfNotNull(stick))
+        mountedShell?.invoke(video, root)
+        if (showBorder || mountedShell != null) SmartVisualSurround(surroundArt, video, root)
+        Box(
+            placement.onGloballyPositioned { coordinates ->
+                val bounds = coordinates.boundsInRoot()
+                video = bounds
+                NativeViewportPolicy.inwardPixels(
+                    bounds.left,
+                    bounds.top,
+                    bounds.right,
+                    bounds.bottom,
+                )?.let { pixels ->
+                    onViewport(
+                        AndroidRect(pixels.left, pixels.top, pixels.right, pixels.bottom),
+                    )
+                }
+            },
+        )
+        if (stick != null && panel != null && onMountedStick != null) {
+            MountedStick(stick, panel, tokens.accent, onMountedStick)
         }
     }
 }
+
+/** Both hosts measure the actual video child, keeping the outer allocation for the shell. */
+internal fun Modifier.mountedAperture(
+    aspect: Float?,
+    framed: Boolean,
+    combined: Boolean = false,
+): Modifier =
+    layout { child, constraints ->
+        val width = constraints.maxWidth
+        val height = constraints.maxHeight
+        val pixels = CartdeckViewportPolicy.portraitPixels(width, height, density, aspect, framed, combined)
+        val measured = child.measure(Constraints.fixed(pixels.width, pixels.height))
+        layout(width, height) { measured.place(pixels.left, pixels.top) }
+    }

@@ -71,3 +71,108 @@ with tempfile.TemporaryDirectory() as tmp:
     subprocess.run(['c++','-std=c++17','-x','c++','-','-o',binary], input=code, text=True, check=True)
     subprocess.run([binary], check=True)
 print('PPSSPP saturation, destruction, retry, long gap and shutdown worker passed')
+
+# Run the actual scheduler guard against a chain of callbacks that re-enter ProcessEvents.
+timing = (root / "Core/CoreTiming.cpp").read_text()
+events = timing[timing.index("void ProcessEvents() {"):timing.index("void ForceCheck()")]
+demux = (root / "Core/HW/MpegDemux.cpp").read_text()
+start = demux.index("bool MpegDemux::addStreamData(")
+append = demux[start:demux.index("\n}", start)+2]
+test = r"""
+#include <cassert>
+#include <climits>
+#include <cstring>
+#include <vector>
+using s64 = long long;
+using u8 = unsigned char;
+#define _dbg_assert_msg_(v, ...) assert(v)
+struct MpegDemux {
+    int m_len=4, m_readSize=0;
+    u8 m_buf[4]{};
+    bool addStreamData(const u8*,int);
+};
+struct Event { int type=0, userdata=0, time=0; Event* next=nullptr; };
+Event *first;
+int GetTicks(){ return 1; }
+void FreeEvent(Event*) {}
+void ProcessEvents();
+int count=0, nesting=0, maximum=0;
+struct Handler {
+    void callback(int id,int) {
+        assert(id == count++);
+        maximum=std::max(maximum,++nesting);
+        ProcessEvents();
+        --nesting;
+    }
+};
+std::vector<Handler> event_types(1);
+""" + events + append + """
+int main(){
+    std::vector<Event> burst(50000);
+    for (int i=49999;i>=0;--i) {
+        burst[i].next=first;
+        burst[i].userdata=i;
+        first=&burst[i];
+    }
+    ProcessEvents();
+    assert(count==50000 && maximum==8 && !first);
+    MpegDemux d;
+    const u8 data[]={1,2,3,4};
+    assert(d.addStreamData(data,1));
+    assert(!d.addStreamData(data,-1) && !d.addStreamData(data,INT_MAX));
+    assert(d.addStreamData(data+1,3) && !memcmp(data,d.m_buf,4));
+}
+"""
+with tempfile.TemporaryDirectory() as tmp:
+    binary = Path(tmp) / 'events'
+    subprocess.run(['c++','-std=c++17','-x','c++','-','-o',binary], input=test, text=True, check=True)
+    subprocess.run([binary], check=True, timeout=15)
+print('PPSSPP nested event ordering and demux bounds passed')
+
+# Exercise the diagnostic transport independently of Android log access.
+trace_test = r"""#include "Core/CartdeckSaveTrace.h"
+#include <cassert>
+int main(){
+ char path[]="/tmp/cd03XXXXXX";
+ int fd=mkstemp(path);
+ assert(fd>=0 && !ftruncate(fd,192));
+ setenv("CARTDECK_TRACE_V4",path,1);
+ CartdeckTraceStart();
+ assert(cartdeckTrace && cartdeckTrace[0]==4);
+ CartdeckSaveTrace(CdEvent::request,3);
+ CartdeckSaveTrace(CdEvent::write,1);
+ CartdeckSaveTrace(CdEvent::writeResult,0x80110305);
+ CartdeckSaveTrace(CdEvent::reply,0);
+ CartdeckSaveTrace(CdEvent::freeKiB,9999);
+ CartdeckSaveTrace(CdEvent::init,1);
+ CartdeckSaveTrace(CdEvent::usedKiB,123);
+ CartdeckSaveTrace(CdEvent::openWrite,0);
+ CartdeckSaveTrace(CdEvent::writeBytes,1024);
+ CartdeckSaveTrace(CdEvent::discError,0x80010002);
+ uint32_t b[48]={};
+ assert(pread(fd,b,192,0)==192);
+ assert(b[0]==4 && b[1]==1 && b[2]==3 && b[6]==0x80110305 && b[7]==1 && b[10]==9999);
+ assert(b[16]==1 && b[32]==1 && b[33]==0 && b[37]==1024 && b[41]==123 && b[45]==0x80010002);
+ CartdeckTraceEnd();
+ close(fd);unlink(path);
+}
+"""
+with tempfile.TemporaryDirectory() as tmp:
+    binary = Path(tmp) / 'trace'
+    subprocess.run(['c++','-std=c++17','-I',root,'-x','c++','-','-o',binary], input=trace_test, text=True, check=True)
+    subprocess.run([binary], check=True, timeout=15)
+print('PPSSPP v4 shared trace page passed')
+
+# Validate the real call sites, including the previously mislabelled capacity hook.
+stick = (root / 'Core/HW/MemoryStick.cpp').read_text()
+used, free = stick.split('u64 MemoryStick_FreeSpace(std::string gameID) {')
+assert 'CdEvent::usedKiB' in used and 'CdEvent::freeKiB' not in used
+assert free.index('std::min(simulatedFreeSpace, realFreeSpace)') < free.index('CdEvent::freeKiB') < free.index('return space;')
+utility = (root / 'Core/HLE/sceUtility.cpp').read_text()
+assert utility.index('CdEvent::init,') < utility.index('saveDialog->Init(paramAddr)') < utility.index('CdEvent::initResult, (u32)result')
+directory = (root / 'Core/FileSystems/DirectoryFileSystem.cpp').read_text()
+assert directory.index('hFile.Write(pointer,size)') < directory.index('CdEvent::writeBytes') < directory.index('CdEvent::shortWrite')
+host = (root / 'libretro/libretro.cpp').read_text()
+assert host.index('__CtrlUpdateButtons(map[i].sceCtrl, 0)') < host.index('CdEvent::confirm')
+print('Verified utility entry, direct writes, capacity and controller submission hook placement')
+assert directory.index('static bool CdSavedata') < directory.index('CdSavedata(dirname)')

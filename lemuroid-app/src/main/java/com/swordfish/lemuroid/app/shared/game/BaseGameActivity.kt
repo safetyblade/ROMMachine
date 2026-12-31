@@ -30,6 +30,7 @@ import com.swordfish.lemuroid.app.shared.coreoptions.CoreOption
 import com.swordfish.lemuroid.app.shared.coreoptions.LemuroidCoreOption
 import com.swordfish.lemuroid.app.shared.game.engine.EngineSelectionPreferences
 import com.swordfish.lemuroid.app.shared.game.viewmodel.GameViewModelSideEffects
+import com.swordfish.lemuroid.app.shared.input.AdaptiveControllers
 import com.swordfish.lemuroid.app.shared.input.ControllerHardwareProfile
 import com.swordfish.lemuroid.app.shared.input.InputDeviceManager
 import com.swordfish.lemuroid.app.shared.input.handle
@@ -493,6 +494,13 @@ abstract class BaseGameActivity : ImmersiveActivity() {
     private val loadingEscape = com.swordfish.lemuroid.app.shared.input.ControllerMenuEdge()
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (::baseGameScreenViewModel.isInitialized && !baseGameScreenViewModel.isPreparingLaunch() &&
+            !cartlinkMenuOpening && hasWindowFocus() &&
+            event.keyCode in KeyEvent.KEYCODE_DPAD_UP..KeyEvent.KEYCODE_DPAD_RIGHT &&
+            AdaptiveControllers.pad(event.deviceId)?.definition?.normalizePad == true
+        ) {
+            return baseGameScreenViewModel.sendKeyEvent(event.keyCode, event)
+        }
         if (ControllerHardwareProfile.isGamepadBack(event)) {
             // Keep the original Android source and device identity for port routing.
             return super.dispatchKeyEvent(

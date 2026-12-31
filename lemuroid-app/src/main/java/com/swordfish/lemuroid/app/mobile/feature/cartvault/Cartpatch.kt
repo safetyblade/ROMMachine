@@ -43,12 +43,19 @@ private val formats =
         "wsc",
         "gcm",
         "iso",
+        "cso",
+        PspDirectory.EXT,
     )
 
 internal fun systems(ext: String) =
     GameSystem.all().filter {
-        ext in formats && ext in it.supportedExtensions && NativeGameSystems.active(it.id.dbname) &&
-            (ext != "iso" || it.id.dbname in setOf("gc", "ps2", "psp", "psx", "scd"))
+        if (ext == PspDirectory.EXT) {
+            it.id.dbname == "psp" && NativeGameSystems.active("psp")
+        } else {
+            ext in formats && (ext != "cso" || it.id.dbname == "psp") &&
+                ext in it.supportedExtensions && NativeGameSystems.active(it.id.dbname) &&
+                (ext != "iso" || it.id.dbname in setOf("gc", "ps2", "psp", "psx", "scd"))
+        }
     }
 
 internal fun patchable(game: Game): Boolean {
@@ -159,6 +166,22 @@ internal class Editions(context: Context, val db: RetrogradeDatabase) {
                 check(dir.deleteRecursively())
                 continue
             }
+            if (dir.name.endsWith(".removing")) {
+                val key = dir.name.removeSuffix(".removing")
+                if (runCatching { UUID.fromString(key).toString() }.getOrNull() != key ||
+                    !File(dir, "psp-receipt").isFile
+                ) {
+                    continue
+                }
+                val prior = dao.selectByCartridgeId(key)
+                if (prior == null) {
+                    check(dir.deleteRecursively())
+                } else {
+                    val original = file(prior).parentFile!!
+                    check(!original.exists() && dir.renameTo(original))
+                }
+                continue
+            }
             val id = dir.name.removeSuffix(".old")
             if (runCatching { UUID.fromString(id).toString() }.getOrNull() != id) continue
             val row = dao.selectByCartridgeId(id)
@@ -174,6 +197,24 @@ internal class Editions(context: Context, val db: RetrogradeDatabase) {
         }
     }
 
+    suspend fun removePsp(game: Game) {
+        val dir = file(game).parentFile!!
+        check(game.systemId == "psp" && File(dir, "psp-receipt").isFile)
+        val pending = File(root, game.cartridgeId + ".removing")
+        check(!pending.exists() && dir.renameTo(pending))
+        try {
+            db.withTransaction {
+                check(dao.selectByCartridgeId(game.cartridgeId)?.fileUri == game.fileUri)
+                dao.delete(listOf(game))
+                check(dao.selectByCartridgeId(game.cartridgeId) == null)
+            }
+        } catch (e: Throwable) {
+            if (!dir.exists())pending.renameTo(dir)
+            throw e
+        }
+        check(pending.deleteRecursively()) { "Edition removed. Open CARTPATCH again to finish cleanup." }
+    }
+
     suspend fun publish(
         source: Uri,
         delta: Uri,
@@ -186,10 +227,11 @@ internal class Editions(context: Context, val db: RetrogradeDatabase) {
         report: (String) -> Unit,
         selected: PatchChoice,
         original: PatchBase,
+        psp: PspPlan? = null,
     ): Game {
         report("Checking cartridge settings")
         require(title.isNotBlank() && systems(ext).any { it.id.dbname == system }) { "Check the title and console." }
-        require(source != delta) { "Choose a separate patch file." }
+        require(source != delta || psp?.image != null) { "Choose a separate patch file." }
         if (base != null) {
             val current = dao.selectByCartridgeId(base.cartridgeId)
             check(current?.fileUri == source.toString() && current.systemId == system && patchable(current)) {
@@ -214,7 +256,11 @@ internal class Editions(context: Context, val db: RetrogradeDatabase) {
         }
         try {
             val (input, patch) = session.inputs(source, delta, original, selected)
-            check(work.usableSpace >= selected.needed(original)) { "Free more space before installing." }
+            val publishFree = work.usableSpace
+            var publishRequired = selected.needed(original) + (psp?.bytes ?: 0L)
+            check(
+                publishFree >= publishRequired,
+            ) { "Free more space before installing." }
 
             fun verify(
                 file: File,
@@ -229,25 +275,45 @@ internal class Editions(context: Context, val db: RetrogradeDatabase) {
                 val actual = file.inputStream().use { it.digestTo(null) { n -> tick(stage, n) } }
                 check(actual == hash) { missing }
             }
+            val resources = selected.format == "PSP"
+            require(psp == null || (system == "psp" && selected in psp.patches))
+            require(!resources || psp != null)
+            if (ext == PspDirectory.EXT || input.extension == PspDirectory.EXT) {
+                require(resources && ext == PspDirectory.EXT && input.extension == PspDirectory.EXT)
+            }
+            if (previous != null && (previous.fileName.endsWith(".pspdir") || ext == PspDirectory.EXT)) {
+                require(File(previous.fileName).extension == ext) {
+                    "Keep the same format for updates or create a separate cartridge."
+                }
+            }
+            if (previous != null && psp != null) {
+                require(
+                    psp.replaceApproved,
+                ) { "Review replacement of existing resources." }
+            }
+            if (resources) {
+                require(input.isFile && input.length() == original.size) { "Select the original again." }
+                requireNotNull(psp).validate(PspDisc.read(input))
+            }
             val ups = selected.format == "UPS"
             if (ups) {
                 check(input.length() == original.size && patch.length() == selected.bytes) {
                     "Staged UPS files changed. Select the original and patch again."
                 }
-            } else {
+            } else if (!resources) {
                 verify(input, original.name, original.size, original.sha256)
             }
-            checkRaw(input)
-            if (!ups) verify(patch, selected.label, selected.bytes, selected.hash)
+            if (!resources || ext != "cso") checkRaw(input)
+            if (!ups && !resources) verify(patch, selected.label, selected.bytes, selected.hash)
             val src = original.sha256
-            val diff = selected.hash
+            val diff = psp?.fingerprint(selected.hash) ?: selected.hash
             report("Matching ${selected.label} to ${original.name}")
             val problem = selected.mismatch(original)
             require(problem == null) { problem.orEmpty() }
             require(original.detected == null || original.detected == system) { "Select the detected console." }
             require((system == "gc") == (original.detected == "gc")) { "Check the GameCube disc header." }
             require(selected.remix == null || (ext == "z64" && system == "n64")) { "Select a USA Z64 game." }
-            check(work.usableSpace >= selected.target + 64 * MB) { "Insufficient output storage." }
+            check(resources || work.usableSpace >= selected.target + 64 * MB) { "Insufficient output storage." }
             report("Preparing managed cartridge · $title")
             val id = previous?.cartridgeId ?: editionId(system, src, diff)
             val name = "edition-$id.$ext"
@@ -264,6 +330,15 @@ internal class Editions(context: Context, val db: RetrogradeDatabase) {
                     lastIndexedAt = System.currentTimeMillis(),
                     cartridgeId = id,
                 )
+            psp?.inventory?.let {
+                require(previous != null && resources)
+                it.checkCurrent(live, src)
+            }
+            if (previous != null && File(live, "psp-receipt").exists()) {
+                require(psp != null) {
+                    "Select a complete PSP modification to update this edition."
+                }
+            }
             check(file(game).name == name && game.systemId == system) { "Choose the original console and file type" }
             check(dao.selectByCartridgeId(id)?.id == previous?.id) { "Edition already installed or changed" }
             check(
@@ -278,8 +353,23 @@ internal class Editions(context: Context, val db: RetrogradeDatabase) {
             val out = File(work, name)
             report("Applying ${selected.label}")
             val upsDigest =
-                if (ups) {
-                    UpsDecoder.decode(input, patch, out, 8L shl 30, src, diff, ::tick)
+                if (resources) {
+                    // The snapshot is app-owned and immutable. Never link the user's original.
+                    runCatching { android.system.Os.link(input.path, out.path) }
+                    if (!out.exists()) {
+                        publishRequired += original.size
+                        check(work.usableSpace >= original.size + (psp?.bytes ?: 0L) + 65 * MB) {
+                            "Free space for a separate copy of ${(original.size + MB - 1) / MB} MiB."
+                        }
+                        input.inputStream().use {
+                            require(
+                                it.digestTo(out) { n -> tick("Copying PSP game", n) } == src,
+                            )
+                        }
+                    }
+                    null
+                } else if (ups) {
+                    UpsDecoder.decode(input, patch, out, 8L shl 30, src, selected.hash, ::tick)
                 } else {
                     PatchDecoder().decode(input, patch, out) { offset ->
                         tick("Applying ${selected.label}", offset)
@@ -288,7 +378,7 @@ internal class Editions(context: Context, val db: RetrogradeDatabase) {
                     null
                 }
             report("Verifying output")
-            checkRaw(out)
+            if (!resources || ext != "cso") checkRaw(out)
             require(selected.format == "IPS" || out.length() == selected.target) { "Incomplete output image." }
             java.io.RandomAccessFile(out, "r").use { f ->
                 if (system == "gc") {
@@ -316,7 +406,26 @@ internal class Editions(context: Context, val db: RetrogradeDatabase) {
             }
             val digest =
                 upsDigest ?: out.inputStream().use { it.digestTo(null) { n -> tick("Verifying output", n) } }
-            require(digest != src) { "Patch made no changes" }
+            require(resources || digest != src) { "Patch made no changes" }
+            require(!resources || digest == src) { "PSP snapshot changed. Select the source again." }
+            if (psp != null) {
+                if (ext == PspDirectory.EXT) PspDirectory.verify(input, out, ::tick)
+                val actual = PspDisc.read(out)
+                if (previous != null) {
+                    val old = File(live, "psp-receipt")
+                    require(
+                        old.isFile && old.useLines {
+                            it.drop(1).firstOrNull()
+                        } == actual.id,
+                    ) { "Different PSP identity. Install a separate edition to protect existing progress." }
+                }
+                psp.deploy(work, actual, ::tick)
+                psp.writeVerification(work, actual, out, digest, publishFree, publishRequired)
+                if (psp.inventory != null && File(live, "psp-cheats-enabled").isFile) {
+                    check(File(work, "psp-cheats-enabled").createNewFile())
+                }
+                if (File(live, "psp-disabled").exists()) check(File(work, "psp-disabled").createNewFile())
+            }
             report("Writing cartridge receipt · $title")
             File(work, "receipt").writeText(listOf(system, src, diff, digest).joinToString("\n"))
             if (previous == null) File(work, "registering").writeText(id)

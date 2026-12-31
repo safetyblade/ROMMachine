@@ -27,6 +27,7 @@ import com.swordfish.lemuroid.app.shared.game.LibretroEngineReport
 import com.swordfish.lemuroid.app.shared.game.LibretroReportSession
 import com.swordfish.lemuroid.app.shared.game.MotionArcSettings
 import com.swordfish.lemuroid.app.shared.game.PS2LaunchJournal
+import com.swordfish.lemuroid.app.shared.game.PspSaveTrace
 import com.swordfish.lemuroid.app.shared.game.ShaderChooser
 import com.swordfish.lemuroid.app.shared.game.TrilogyShaders
 import com.swordfish.lemuroid.app.shared.game.engine.EngineSelectionPreferences
@@ -77,6 +78,7 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import timber.log.Timber
+import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.seconds
 
 private const val WII_POINTER_KEY = "dolphin_ir_mode"
@@ -108,6 +110,7 @@ class GameViewModelRetroGameView(
         data object Ready : GameState
     }
 
+    private var pspOptions = emptyList<CoreVariable>()
     private var launchedGame: Game? = null
     private var reportSession: LibretroReportSession? = null
 
@@ -169,14 +172,37 @@ class GameViewModelRetroGameView(
         if (change) portChanges++
     }
 
+    private var directionEvents = 0
+    private var directionNeutral = 0
+    private var lastDirection = "none"
+
+    internal fun recordDirection(
+        port: Int,
+        stick: Boolean,
+        x: Float,
+        y: Float,
+    ) {
+        directionEvents++
+        if (x == 0f && y == 0f) directionNeutral++
+        lastDirection = "P${port + 1} ${if (stick) "main-stick" else "dpad"}"
+    }
+
     private fun launchEvidence(): String {
         val view = retroGameView
         val glass = dualGlass.value
         val viewport = glass?.let { "${it.width.toInt()}x${it.height.toInt()} landscape=${it.landscape}" }
+        val opening =
+            view?.takeIf { it.width > 0 && it.height > 0 }?.let {
+                val r = it.viewport
+                val left = (r.left * it.width).roundToInt()
+                val top = (r.top * it.height).roundToInt()
+                "${(r.width() * it.width).roundToInt()}x${(r.height() * it.height).roundToInt()}@$left,$top"
+            }
         return "mode=$resumeRoute attachedMs=${attachedMs ?: "unknown"} coreFrameMs=${coreFrameMs ?: "unknown"} " +
             "view=${view?.width}x${view?.height} pads=$padCount portChanges=$portChanges " +
             "keySubmitMs=${firstKeyDispatchMs ?: "unknown"} layout=${bootLayout ?: "default"} " +
-            "viewport=${viewport ?: "unknown"}" + flycastMount?.let { " $it" }.orEmpty()
+            "viewport=${viewport ?: "unknown"} aperture_px=${opening ?: "unknown"}" +
+            flycastMount?.let { " $it" }.orEmpty()
     }
 
     @Volatile private var matchedCode: String? = null
@@ -257,7 +283,9 @@ class GameViewModelRetroGameView(
             .putString("$key.disc", patchIdentity.takeIf { matchedCode != null }).apply()
     }
 
-    private val observesPerformance = systemCoreConfig.coreID in setOf(CoreID.DOLPHIN_MODERN, CoreID.PLAY_MODERN)
+    private val observesPerformance =
+        systemCoreConfig.coreID in
+            setOf(CoreID.DOLPHIN_MODERN, CoreID.PLAY_MODERN, CoreID.PPSSPP_MODERN)
     private val perfProbe = com.swordfish.lemuroid.app.shared.game.GameplayPerformanceProbe()
 
     /** Snapshot only on menu invocation. Counters describe host delivery, not guest speed or display presentation. */
@@ -271,6 +299,14 @@ class GameViewModelRetroGameView(
                 if (systemCoreConfig.coreID == CoreID.DOLPHIN_MODERN) DolphinPresentation.hostReport() else null,
             patchEvidence = patchReport(),
             controllerEvidence = "$controllerDevices $controllerBindings",
+            directionEvidence =
+                if (directionEvents == 0 &&
+                    com.swordfish.lemuroid.app.shared.input.AdaptiveControllers.owner?.definition?.normalizePad != true
+                ) {
+                    null
+                } else {
+                    "submitted=$directionEvents neutral=$directionNeutral last=$lastDirection"
+                },
             reportedOptions = LibretroEngineReport.safeOptions(options.map { it.key to it.value }),
             coreVideoTiming =
                 if (timingCount > 1) {
@@ -433,11 +469,28 @@ class GameViewModelRetroGameView(
         cartlinkInput.button(port, mappedKey, action)
     }
 
+    private val mountedAxis = MountedAxis()
+
+    internal fun mountedMotion(point: androidx.compose.ui.geometry.Offset?) {
+        val motion = mountedAxis.touch(point)
+        submitMotion(GLRetroView.MOTION_SOURCE_ANALOG_LEFT, motion.x, motion.y, 0)
+    }
+
     fun forwardObservedMotion(
         source: Int,
         x: Float,
         y: Float,
         port: Int = 0,
+    ) {
+        if (port == 0 && source == GLRetroView.MOTION_SOURCE_ANALOG_LEFT && !mountedAxis.accept(x, y)) return
+        submitMotion(source, x, y, port)
+    }
+
+    private fun submitMotion(
+        source: Int,
+        x: Float,
+        y: Float,
+        port: Int,
     ) {
         retroGameView?.let { view ->
             view.sendMotionEvent(source, x, y, port)
@@ -686,11 +739,29 @@ class GameViewModelRetroGameView(
                             } else {
                                 emptyList()
                             }
+                        val texture =
+                            gameData.pspTextures?.let {
+                                CoreVariable("ppsspp_texture_replacement", if (it)"enabled" else "disabled")
+                            }
+                        pspOptions =
+                            listOfNotNull(
+                                texture,
+                                if (gameData.editionCheats) CoreVariable("ppsspp_cheats", "enabled") else null,
+                                systemCoreConfig.defaultSettings.firstOrNull {
+                                    it.key == "ppsspp_memstick_inserted" &&
+                                        systemCoreConfig.coreID == CoreID.PPSSPP_MODERN
+                                },
+                                systemCoreConfig.defaultSettings.firstOrNull {
+                                    it.key == "ppsspp_fast_memory" && it.value == "disabled" &&
+                                        systemCoreConfig.coreID == CoreID.PPSSPP_MODERN
+                                },
+                            )
                         val priorityKeys =
-                            (priorityOverrides + projectionOptions + shaderOptions).map { it.key }.toSet()
+                            (priorityOverrides + projectionOptions + shaderOptions + pspOptions)
+                                .map { it.key }.toSet()
                         val startupOverrides =
                             smartVisualStartup.filterNot { it.key in priorityKeys } +
-                                priorityOverrides + projectionOptions + shaderOptions
+                                priorityOverrides + projectionOptions + shaderOptions + pspOptions
                         val launchData =
                             if (startupOverrides.isEmpty() && !changedProjection) {
                                 gameData
@@ -745,6 +816,8 @@ class GameViewModelRetroGameView(
         }
 
         reportGraphics = null
+        directionEvents = 0
+        directionNeutral = 0
         reportCoreFrameObserved = false
         timingCount = 0
         timingFirst = 0L
@@ -763,9 +836,14 @@ class GameViewModelRetroGameView(
         val playSession = playJournal?.read()?.getProperty("session")
         val mod = currentState.gameData.game.takeIf(Riivolution::installed)
         val mediaRoute =
-            when (currentState.gameData.gameFiles) {
+            when (val gameFiles = currentState.gameData.gameFiles) {
                 is RomFiles.Standard -> {
-                    if (mod != null) "Riivolution v1 • isolated NAND • $resumeRoute" else "standard file path"
+                    when {
+                        mod != null -> "Riivolution v1 • isolated NAND • $resumeRoute"
+                        systemCoreConfig.coreID == CoreID.PPSSPP_MODERN && gameFiles.files.first().isDirectory ->
+                            "PSP extracted disc folder"
+                        else -> "standard file path"
+                    }
                 }
                 is RomFiles.Virtual -> "virtual file descriptors"
             }
@@ -774,6 +852,17 @@ class GameViewModelRetroGameView(
                 coreFilePath = currentState.gameData.coreLibrary,
                 sessionId = playSession ?: checkpointSession ?: java.util.UUID.randomUUID().toString(),
                 mediaRoute = mediaRoute,
+                pspEvidence = currentState.gameData.pspEvidence,
+                tracePage =
+                    if (systemCoreConfig.coreID == CoreID.PPSSPP_MODERN) {
+                        PspSaveTrace.start(appContext, currentState.gameData.savesDirectory)
+                    } else {
+                        null
+                    },
+                pspStickRoot =
+                    currentState.gameData.pspEvidence?.let {
+                        currentState.gameData.savesDirectory.absolutePath
+                    },
                 lowLatencyAudioRequested = currentState.retroViewData.preferLowLatencyAudio,
                 skipDuplicateFrames = systemCoreConfig.skipDuplicateFrames,
             )
@@ -1310,7 +1399,13 @@ class GameViewModelRetroGameView(
         val desired =
             options.filterNot { it.key in keys || it.key == pointerOverride?.key } +
                 overrides.filterNot { it.key == pointerOverride?.key } + listOfNotNull(pointerOverride)
-        val refresh = CoreOptionRefresh.recoveryRefresh(system.id, desired)
+        val refresh =
+            CoreOptionRefresh.recoveryRefresh(
+                system.id,
+                desired.filterNot {
+                    pspOptions.any { option -> option.key == it.key }
+                } + pspOptions,
+            )
         val live =
             if (systemCoreConfig.coreID == CoreID.DOLPHIN_MODERN) {
                 val projection =
@@ -1349,6 +1444,7 @@ class GameViewModelRetroGameView(
     }
 
     override fun onPause(owner: LifecycleOwner) {
+        if (mountedAxis.reset()) mountedMotion(null)
         isViewResumed = false
         cartlinkInput.configure(false)
         resetTiming = true

@@ -4,7 +4,6 @@ import android.os.SystemClock
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -278,7 +277,7 @@ private fun input(
     label: String,
     numeric: Boolean = false,
 ) {
-    OutlinedTextField(s[k], { v ->
+    CompanionField(s[k], { v ->
         if (!numeric || v.isEmpty() || v.matches(Regex("[0-9]{1,7}([.][0-9]{0,4})?"))) s[k] = v.take(300)
     }, label = { Text(label) }, singleLine = true)
 }

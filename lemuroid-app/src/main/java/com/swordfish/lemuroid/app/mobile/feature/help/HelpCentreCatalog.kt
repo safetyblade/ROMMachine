@@ -52,6 +52,30 @@ internal data class HelpArticle(
  * compatibility guarantees are included.
  */
 internal object HelpCentreCatalog {
+    val creatorExample =
+        """
+        {"schemaVersion":1,"type":"data","id":"pack-practice","name":"Practice","version":"1.0.0",
+        "games":["Example Game"],"license":"Original training notes","records":[
+        {"id":"first","category":"Training","title":"Opening","body":"Practise the first turn."}]}
+        """.trimIndent()
+
+    val panelExample =
+        """
+        {"schemaVersion":1,"type":"data","id":"pack-rounds","version":"1.0","name":"Rounds",
+        "license":"Original notes","games":["Example Game"],"instruments":["dice","stopwatch"],
+        "records":[{"id":"round","category":"Play","title":"Roll and time","body":"Roll once per turn.",
+        "interactive":{"kind":"panel","id":"turn","tools":[
+        {"type":"dice","id":"roll","label":"Roll","sides":6,"count":1,"modifier":0},
+        {"type":"stopwatch","id":"time","label":"Time"}]}}]}
+        """.trimIndent()
+
+    val creatorPrompt =
+        "Return only one UTF-8 JSON object following this example. Replace Example Game with [exact Shelf title]. " +
+            "Use only my notes [paste here] and my rights statement [insert]. Use unique lowercase record IDs, " +
+            "no extra keys, scripts or invented facts. Keep category/title/body within 32/80/400 characters. " +
+            "Keep stable IDs on updates. For a timed dice panel follow this second example instead. " +
+            creatorExample + " OR " + panelExample
+
     val commonSetupTaskIds: List<String> =
         listOf(
             "adding_cartridges",
@@ -155,8 +179,8 @@ internal object HelpCentreCatalog {
                             "The west button flips and the north button opens options. Shoulder buttons change " +
                             "sections. Select Place at end to move into an empty section.",
                         "Use Tools to add a section, sort or close gaps. Edit section changes the name, order " +
-                            "and presentation. Choose Section Appearance to style the tab or nameplate. " +
-                            "Choose artwork, a pattern, colour or icon. Keep local images available. Save to apply.",
+                            "and presentation. In Customisation Studio, choose Shelves and select a Shelf. " +
+                            "Choose artwork, a pattern, colour or icon. Keep local images available. Choose Apply.",
                         "Face or Spine displays the whole section that way. Mixed restores your individual choices. " +
                             "Flipping one cartridge returns the section to Mixed.",
                         "Undo reverses recent changes. Done returns to browsing. Organising leaves game files, " +
@@ -952,7 +976,7 @@ internal object HelpCentreCatalog {
                     listOf(
                         "Open Customisation Studio from Manage Shelf -> Customisation Studio or Settings -> " +
                             "Customisation.",
-                        "Quick offers 12 factory editions. Search the 49 Designer collections by name. " +
+                        "Quick offers 12 factory editions. Search Designer collections by name. " +
                             "In Creator, mix handheld, cartridge, Shelf and application presets with individual " +
                             "materials, patterns and engravings. Choose lighting separately to turn it on.",
                     ),
@@ -1099,6 +1123,60 @@ internal object HelpCentreCatalog {
             // ====================================================================
             // 7. CARTLINK (12 articles)
             // ====================================================================
+            HelpArticle(
+                id = "cartlink_creator",
+                category = HelpCategory.CARTLINK,
+                title = "Create a CARTLINK companion or write JSON",
+                summary = "Start with a template in Creator or copy a data pack below into a UTF-8 .json file.",
+                body =
+                    listOf(
+                        "Creator makes offline data packs. Combine guides, combos, checklists, progress cards, " +
+                            "calculators and instrument dashboards. Use a template for interactive fields and export " +
+                            "its JSON to see the tools and declarations. Web manifests use a separate importer. " +
+                            "Built-in companions are managed by CARTDECK.",
+                        "Use schemaVersion 1 and type data. Start the ID with pack- followed by 2–48 lowercase " +
+                            "letters, digits or hyphens, starting with a letter or digit. Keep the ID for updates. " +
+                            "Give a name (64 characters), version (32) and source or licence (160).",
+                        "List 1–100 exact game titles (100 characters each) in games. Use the title on your Shelf, " +
+                            "including the edition. After approval, open the installed companion and assign the " +
+                            "cartridge if unsure. The pack ID identifies the guide.",
+                        "Use 1–5,000 records within 2 MiB. Each needs a unique id (1–100 lowercase letters, digits " +
+                            "or hyphens), category (32), title (80) and body (400). Optional attributes hold up to " +
+                            "eight k/v pairs (36/96). Use plain text. Remove Markdown fences, comments and extra keys.",
+                        "Optional description (240), record gameId and editionId (100 each) are text. Use games for " +
+                            "title matching. Assign identical titles manually. Keep release " +
+                            "metadata from an SDK export intact or omit it for a new local pack.",
+                        "For a dashboard use interactive kind panel, a stable id and 1–8 tools. List exactly their " +
+                            "distinct types in instruments. Use id (1–64 lowercase letters, digits or hyphens) " +
+                            "and label (40). Optional scope cartridge, reset initial or confirm, collapsed boolean, " +
+                            "revision 1–9999, shortLabel (18), icon time/health/score/goal, group A/B/C, compact " +
+                            "read/actions and presentation micro/mini/expanded control display and state.",
+                        "Stopwatch, lap and notes need no settings. countdown uses presets in seconds. split, sector " +
+                            "and checklist use points. Counters and gauges use min, max, initial, step " +
+                            "and optional down, unit and target. score and turn take players. status uses turns and " +
+                            "targetName. dice uses count, sides and modifier. calculator uses operation and unit. " +
+                            "Use Creator to export a working template with valid values for each type.",
+                        "Save plain UTF-8 as a .json file. Offline data cannot run code, read ROMs or fetch content. " +
+                            "Approve only the instruments you expect. For updates retain pack, card and tool IDs, " +
+                            "change version and keep operating settings compatible to preserve progress.",
+                        "For counter, health, resource and score keep min below max within ±1,000,000. " +
+                            "Keep initial and target inside that range. step and down are 1–1,000,000. Use 1–6 " +
+                            "presets (1–86,400 seconds), 1–16 points (64 each), 2–4 players (24). For status " +
+                            "use 1–9,999 turns and a targetName up to 32 characters. For dice use 1–20 dice with " +
+                            "2–1,000 sides and modifier within ±10,000. Calculator operations are add, subtract, " +
+                            "multiply, divide or percent. A unit is up to 16 characters.",
+                        "Alternative interactive kinds use id and kind without tools. combo has steps (input and " +
+                            "optional note), checklist has entries (id and label), map has region and markers " +
+                            "(id, label, x and y from 0 to 1), progress has label, target and initial. calculator " +
+                            "takes operation, left and right labels, initialLeft and initialRight. comparison uses " +
+                            "values with label and value. Keep interactive data within 3,000 UTF-8 bytes.",
+                        "Preview each card, then validate. For your own file use CARTLINK → Import companion and " +
+                            "choose offline JSON. Check errors, duplicate IDs, title spelling and requested " +
+                            "instruments before approval. Review any AI output and keep the original before replacing.",
+                    ),
+                keywords = listOf("creator", "companion", "JSON", "AI prompt", "template", "validation"),
+                relatedIds = listOf("cartlink_manual_assignment", "cartlink_security"),
+            ),
             HelpArticle(
                 id = "cartlink_discovery",
                 category = HelpCategory.CARTLINK,

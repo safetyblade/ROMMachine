@@ -21,6 +21,7 @@ import android.view.View
 import android.widget.FrameLayout
 import android.widget.ImageView
 import com.swordfish.lemuroid.R
+import com.swordfish.lemuroid.app.shared.input.AdaptiveControllers
 
 /**
  * Plays the approved owner-supplied intro without drawing an opaque VideoView over its frames.
@@ -182,7 +183,7 @@ internal class CartdeckStartupPlayer(
         if (viewWidth <= 0f || viewHeight <= 0f || videoWidth <= 0 || videoHeight <= 0) return
         val videoAspect = videoWidth.toFloat() / videoHeight
         val viewAspect = viewWidth / viewHeight
-        val safe = framing.constrained()
+        val safe = if (AdaptiveControllers.clipped) CartdeckIntroFraming() else framing.constrained()
         val (x, y) = cartdeckIntroEndScale(videoAspect, viewAspect)
         val factor = if (safe.fit) safe.zoom else safe.zoom / minOf(x, y)
         texture.setTransform(

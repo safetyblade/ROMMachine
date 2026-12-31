@@ -31,7 +31,7 @@ internal class CollectionEffects(
     private val h = bounds.height
     private val u = bounds.minDimension
     private val particles =
-        List(if (mode in 6..14) (density * 36).toInt() else 0) { i ->
+        List(if (mode in 2..17) (density * 36).toInt() else 0) { i ->
             Offset(((i * 37 + 13) % 101) / 101f, ((i * 53 + 5) % 97) / 97f)
         }
     private val frame = Stroke((u * .048f).coerceAtLeast(1f))
@@ -111,9 +111,36 @@ internal class CollectionEffects(
             val flicker = .55f + .35f * sin(phase + i)
             val fall = ((p.y + t * (1 + i % 2)) % 1f) * h
             val x = w * (p.x + .032f * sin(phase + i) * depth)
-            val point = Offset(x, fall)
+            val point = Offset(x, if (vertical) h - fall else fall)
             val alpha = amount * flicker
             when (mode) {
+                15 ->
+                    if (i < 3) {
+                        val ring = (t + i / 3f) % 1f
+                        drawCircle(ink, u * (.08f + ring * .68f), center, amount * (1f - ring) * .44f, style = frame)
+                    }
+                16 -> {
+                    val d = i.toFloat() / particles.size
+                    val offset = .5f + .25f * depth * sin(phase + d * TAU)
+                    val a = if (vertical) Offset(offset * w, (1f - d) * h) else Offset(d * w, offset * h)
+                    val next = (i + 1f) / particles.size
+                    val bend = .5f + .25f * depth * sin(phase + next * TAU)
+                    val b = if (vertical) Offset(bend * w, (1f - next) * h) else Offset(next * w, bend * h)
+                    drawLine(ink, a, b, u * .072f, alpha = amount * .12f)
+                    drawLine(ink, a, b, u * .012f, alpha = amount * .46f)
+                    drawLine(Color.White, a, b, u * .003f, alpha = alpha * .7f)
+                }
+                17 -> {
+                    val spark = if (vertical) point else Offset(w * fall / h.coerceAtLeast(1f), p.y * h)
+                    val fade = sin(3.14159f * fall / h.coerceAtLeast(1f)).coerceAtLeast(0f)
+                    drawCircle(ink, r * 4f, spark, alpha * .22f * fade)
+                    drawCircle(ink, r * 1.45f, spark, alpha * .92f * fade)
+                    drawCircle(Color.White, r * .66f, spark, alpha * fade)
+                }
+                2 -> if (i < 3)drawCircle(ink, u * .35f, Offset(x, h * p.y), alpha * .12f)
+                3 -> drawCircle(ink, r, Offset(x, h * p.y), alpha)
+                4 -> if (i == 0)drawRect(ink, Offset(t * w, 0f), Size(w * .06f, h), alpha * .22f)
+                5 -> if (i == 0)drawRect(ink, Offset(0f, t * h), Size(w, 2f), alpha * .45f)
                 6 -> {
                     val light = Offset(x, h * (p.y + .04f * cos(phase + i)))
                     drawCircle(ink, r * 3, light, alpha * .22f)
@@ -245,6 +272,7 @@ internal fun DrawScope.illuminate(
         val tint =
             when (mode) {
                 7, 8 -> lerp(ink, Color(0xFFFFA4D8), wave)
+                5 -> lerp(ink, Color.White, wave * .55f)
                 else -> Color.White
             }
         val value =
@@ -275,19 +303,30 @@ internal fun DrawScope.railCadence(
         val time = pulse.time.longValue
         val zone = lighting.zone(CartdeckLighting.SHELF_RAIL, rowIndex)
         val level = zone.intensity * .004f * style.amount
-        val tint = zone.colour?.let { Color(it) } ?: accent
+        val tint = zone.colour?.let { Color(it) } ?: if (style.ascension)Color(0xFFFF932B) else accent
         val reaction = (1f - (time - pulse.reaction) / 800f).coerceIn(0f, 1f)
 
         fun phase(mode: Int) =
             style.cycle(
                 time,
                 when (mode) {
-                    3, 5, 6, 7 -> rowIndex * .15f
+                    3, 5, 6, 7 -> style.rowOffset(rowIndex)
                     4 -> (rowIndex % 2) * .5f
                     else -> 0f
                 },
             )
-        illuminate(style.rail, track, phase(style.rail), level, tint, reaction)
-        illuminate(lower, Rect(0f, 0f, size.width, track.height), phase(lower), level, tint, reaction)
+        if (style.direction == 3 && style.rail == 5) {
+            val amount = .5f - .5f * cos(TAU * phase(5))
+            drawRect(lerp(tint, Color.White, amount * .6f), track.topLeft, track.size, level * amount)
+        } else {
+            illuminate(style.rail, track, phase(style.rail), level, tint, reaction)
+        }
+        val second = Rect(0f, 0f, size.width, track.height)
+        if (style.direction == 3 && lower == 5) {
+            val glow = .5f - .5f * cos(TAU * (phase(5) - .055f))
+            drawRect(tint, second.topLeft, second.size, level * glow)
+        } else {
+            illuminate(lower, second, phase(lower), level, tint, reaction)
+        }
     }
 }

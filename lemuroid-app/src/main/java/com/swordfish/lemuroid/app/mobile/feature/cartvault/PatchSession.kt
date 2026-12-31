@@ -13,7 +13,8 @@ internal class PatchSession(
         context.contentResolver.openInputStream(it) ?: throw java.io.FileNotFoundException()
     },
 ) : AutoCloseable {
-    private val root = File(context.cacheDir, "cartpatch-inputs")
+    private val app = context
+    private val root = File(context.cacheDir.canonicalFile, "cartpatch-inputs")
     private var original: File? = null
     private var packageDir: File? = null
     private var source: Uri? = null
@@ -46,7 +47,8 @@ internal class PatchSession(
         tick: (Long) -> Unit,
     ): PatchBase {
         val dir = fresh()
-        val file = File(dir, "original")
+        val folder = name.endsWith(".pspdir")
+        val file = File(dir, if (folder)"original.pspdir" else "original")
         try {
             val result =
                 open(uri).use { input ->
@@ -55,12 +57,39 @@ internal class PatchSession(
                         tick(size)
                     }
                 }
-            validate(result)
+            val disc =
+                if (folder) {
+                    require(uri.scheme == "file")
+                    val marker = File(requireNotNull(uri.path)).canonicalFile
+                    val owner = marker.parentFile!!
+                    require(
+                        owner.parentFile == File(app.noBackupFilesDir.canonicalFile, "cartpatch") &&
+                            marker.name == "edition-${owner.name}.pspdir" && File(owner, "psp-receipt").isFile,
+                    )
+                    PspDirectory.verify(marker, file) { _, n -> tick(n) }
+                    PspDisc.read(file)
+                } else if (result.detected == null && File(name).extension.lowercase() in setOf("iso", "cso")) {
+                    runCatching { PspDisc.read(file) }.getOrNull()
+                } else {
+                    null
+                }
+            require(!name.endsWith(".cso", true) || disc != null) { "Choose a complete PSP CSO image." }
+            val identified =
+                if (disc != null) {
+                    result.copy(
+                        detected = "psp",
+                        discId = disc.id,
+                        revision = listOfNotNull(disc.id, disc.version).joinToString(" · "),
+                    )
+                } else {
+                    result
+                }
+            validate(identified)
             discard(original?.parentFile)
             original = file
-            reviewed = result
+            reviewed = identified
             source = uri
-            return result
+            return identified
         } finally {
             if (original != file) discard(dir)
         }
@@ -88,6 +117,121 @@ internal class PatchSession(
         } finally {
             if (packageDir != dir) discard(dir)
         }
+    }
+
+    var inspectionDetail = ""
+        private set
+
+    suspend fun stagePsp(
+        uri: Uri,
+        items: Sequence<Pair<String, Uri>>,
+        useCurrent: Boolean,
+        sizeHint: () -> Long? = { null },
+        folderChoice: (suspend () -> DiscMethod)? = null,
+        decide: suspend () -> DiscMethod = { error("Select how to prepare the PSP disc.") },
+        tick: (String, Long) -> Unit,
+    ): Pair<PspPlan, PatchBase> {
+        inspectionDetail = ""
+        val dir = fresh()
+        val contents = PspPackage(dir, tick)
+        try {
+            val plan =
+                try {
+                    for ((name, item) in items) {
+                        if (name.endsWith("/")) {
+                            contents.directory(name)
+                        } else {
+                            open(item).use { input ->
+                                contents.add(name, input, sizeHint()) {
+                                    app.contentResolver.query(item, arrayOf("_size"), null, null, null)?.use {
+                                        it.moveToFirst() && !it.isNull(0) && it.getLong(0) == 0L
+                                    } == true
+                                }
+                            }
+                        }
+                    }
+                    val current = if (useCurrent) original else null
+                    val choice =
+                        when {
+                            contents.needsChoice(current) -> decide()
+                            !useCurrent && contents.canLaunchDirectory() -> folderChoice?.invoke()
+                            else -> null
+                        }
+                    contents.finish(current, choice)
+                } catch (e: IllegalArgumentException) {
+                    if (e.message?.startsWith("Failed requirement") == false) throw e
+                    val frame = e.stackTrace.firstOrNull { it.fileName?.startsWith("Psp") == true }
+                    val code = frame?.let { "${it.fileName}-${it.lineNumber}" } ?: "folder"
+                    throw IllegalArgumentException(
+                        "Check the PSP folder and disc metadata or retry the original ZIP. ($code)",
+                        e,
+                    )
+                }
+            val base =
+                plan.image?.let { image ->
+                    image.file.inputStream().use {
+                            input ->
+                        PatchInputs.base(image.path, input) { tick("Reading PSP image", it) }
+                    }
+                        .copy(detected = "psp", discId = plan.disc.id, revision = plan.disc.version)
+                } ?: checkNotNull(reviewed)
+            require(
+                plan.image == null || plan.image.hash == base.sha256,
+            ) { "The prepared PSP image changed. Select it again." }
+            require(!base.name.endsWith(".cso", true) || plan.patches.isEmpty()) {
+                "Binary patches need an uncompressed ISO. CSO supports resources only."
+            }
+            val list =
+                plan.patches.ifEmpty {
+                    listOf(
+                        PatchChoice(
+                            null,
+                            "PSP modification",
+                            "PSP",
+                            plan.fingerprint("resources"),
+                            plan.bytes,
+                            0,
+                            base.size,
+                        ),
+                    )
+                }
+            if (plan.image != null) {
+                val holder = fresh()
+                val folder = plan.image.file.extension == PspDirectory.EXT
+                val image = File(holder, if (folder)"original.pspdir" else "original")
+                if (!plan.image.file.renameTo(image) ||
+                    (folder && !File(dir, "psp-content").renameTo(File(holder, "psp-content")))
+                ) {
+                    discard(holder)
+                    error("Cannot stage image")
+                }
+                discard(original?.parentFile)
+                original = image
+                reviewed = base
+                source = uri
+            }
+            discard(packageDir)
+            packageDir = dir
+            entries = list
+            modification = uri
+            return plan.copy(patches = list) to base
+        } catch (failure: Exception) {
+            inspectionDetail = contents.diagnostics()
+            throw failure
+        } finally {
+            if (packageDir != dir)discard(dir)
+        }
+    }
+
+    fun installedDlc(inventory: DlcInventory): PspPlan {
+        val disc = PspDisc.read(checkNotNull(original))
+        val base = checkNotNull(reviewed)
+        val plan = inventory.combine(PspPlan(disc, emptyList(), emptyList(), null, 0))
+        discard(packageDir)
+        packageDir = fresh()
+        modification = Uri.EMPTY
+        entries = listOf(PatchChoice(null, "Installed DLC", "PSP", plan.fingerprint("resources"), 0L, 0, base.size))
+        return plan.copy(patches = entries)
     }
 
     fun inputs(

@@ -32,6 +32,47 @@ def dyn_symbols(missing=None):
 
 
 class NativeGuardTests(unittest.TestCase):
+    def test_compressed_header_limits_before_allocation(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            path = root / "pcsx2/CDVD/CsoFileReader.cpp"
+            path.parent.mkdir(parents=True)
+            path.write_text("""m_frameSize = hdr.frame_size;
+const u32 frame = chunkID;
+if (!compressed)
+m_file_cache_size - frameRawPos, frameRawSize);
+return success ? m_frameSize : 0;
+success = (res > 0);""")
+            candidate.patch_compressed_media(root)
+            guard = path.read_text().split("m_frameSize = hdr.frame_size;")[0]
+            source = """
+#include <cassert>
+#include <cstdint>
+using u32 = uint32_t;
+using u64 = uint64_t;
+using s64 = int64_t;
+struct Header { u64 total_bytes; u32 frame_size,align; };
+struct Error { static void SetString(void*, const char*) {} };
+namespace FileSystem { s64 FSize64(s64 length){return length;} }
+bool check(Header hdr, s64 m_src, u32 m_dataoffset=0){
+    void* error=nullptr;
+""" + guard + """
+    return true;
+}
+int main(){
+    Header h{4097,2048,0};
+    assert(check(h,32) && !check(h,31) && !check(h,32,1) && !check(h,-1));
+    assert(!check({4096,2048,27},100));
+    assert(!check({4096,1u<<27,0},100));
+    assert(!check({UINT64_MAX,2048,0},INT64_MAX));
+    assert(!check({0,2048,0},100));
+}
+"""
+            binary = root / "header"
+            subprocess.run(["c++", "-std=c++17", "-x", "c++", "-", "-o", binary],
+                           input=source, text=True, check=True)
+            subprocess.run([binary], check=True)
+
 
     def test_foojay_dependency_failure_retries_pinned_command(self):
         failed = Mock()

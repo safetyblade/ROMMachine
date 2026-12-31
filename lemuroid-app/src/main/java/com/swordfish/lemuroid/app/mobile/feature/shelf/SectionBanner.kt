@@ -193,7 +193,7 @@ internal fun BannerOptions(
             }
         }
     if (banner?.enabled == true) SectionBanner(title, banner, tab = true, selected = true)
-    Text("Section Appearance", style = MaterialTheme.typography.titleMedium)
+    Text("Tab and nameplate", style = MaterialTheme.typography.titleMedium)
     Row(Modifier.horizontalScroll(rememberScrollState())) {
         TextButton(onClick = { change(ShelfBanner(icon = "", enabled = false)) }) { Text("Plain") }
         saved.forEachIndexed {
@@ -262,16 +262,12 @@ internal fun BannerOptions(
             }
         }
         Text("Icon")
-        Row(Modifier.horizontalScroll(rememberScrollState())) {
-            listOf("", "★", "◆", "♥", "♫", "⚡", "●").forEach { icon ->
-                FilterChip(banner.icon == icon, { change(banner.copy(icon = icon)) }, { Text(icon.ifEmpty { "None" }) })
-            }
+        WorkshopTabs(listOf("", "★", "◆", "♥", "♫", "⚡", "●"), banner.icon, { it.ifEmpty { "None" } }) {
+            change(banner.copy(icon = it))
         }
         Text("Accent")
-        Row(Modifier.horizontalScroll(rememberScrollState())) {
-            (listOf("Theme") + accents.keys).forEach { accent ->
-                FilterChip(banner.accent == accent, { change(banner.copy(accent = accent)) }, { Text(accent) })
-            }
+        WorkshopTabs(listOf("Theme") + accents.keys, banner.accent, { it }) {
+            change(banner.copy(accent = it))
         }
         TextButton(onClick = {
             change(banner.copy(compact = !banner.compact))
