@@ -50,6 +50,7 @@ internal fun CartdeckMaximisedFrame(
     surroundArt: String? = null,
     mountedPortrait: Boolean = false,
     combined: Boolean = false,
+    onMountedStick: ((Offset?) -> Unit)? = null,
     mountedShell: (@Composable (Rect?, Rect?) -> Unit)? = null,
 ) {
     val trim = if (showBorder || mountedShell != null) 6.dp else 0.dp
@@ -67,7 +68,6 @@ internal fun CartdeckMaximisedFrame(
     ) {
         val placement =
             if (mountedPortrait) {
-                if (mountedShell == null) ReportCartlinkFrame(video, emptyList())
                 Modifier.fillMaxSize().mountedAperture(presentationAspect, showBorder || mountedShell != null, combined)
             } else {
                 val density = LocalDensity.current
@@ -105,6 +105,14 @@ internal fun CartdeckMaximisedFrame(
                 )
             }
         }
+        val panel = root
+        val stick =
+            if (mountedPortrait && onMountedStick != null) {
+                mountedStickArea(panel, video, LocalDensity.current.density)
+            } else {
+                null
+            }
+        if (mountedPortrait) ReportCartlinkFrame(video, listOfNotNull(stick))
         mountedShell?.invoke(video, root)
         if (showBorder || mountedShell != null) SmartVisualSurround(surroundArt, video, root)
         Box(
@@ -123,6 +131,9 @@ internal fun CartdeckMaximisedFrame(
                 }
             },
         )
+        if (stick != null && panel != null && onMountedStick != null) {
+            MountedStick(stick, panel, tokens.accent, onMountedStick)
+        }
     }
 }
 

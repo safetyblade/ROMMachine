@@ -512,6 +512,13 @@ internal fun UniversalControls(
         }
         GameMenuLink("Physical controller · Map and test") { openPhysical = !openPhysical }
         if (openPhysical) physical()
+        if (game == null || com.swordfish.lemuroid.app.mobile.feature.game.supportsMountedStick(controller)) {
+            val state = if (global.mountedStick) "On" else "Off"
+            GameMenuLink("Touch stick with clip-on controller · $state") {
+                globalStore.save(globalStore.read().copy(mountedStick = !global.mountedStick))
+            }
+            Text("Adds a left stick below the game in portrait when space allows. Applies to all supported games.")
+        }
         if (advanced != null) {
             GameMenuLink("Advanced") { openAdvanced = !openAdvanced }
             if (openAdvanced) advanced()

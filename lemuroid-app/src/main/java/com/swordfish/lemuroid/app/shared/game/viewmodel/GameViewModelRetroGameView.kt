@@ -469,11 +469,28 @@ class GameViewModelRetroGameView(
         cartlinkInput.button(port, mappedKey, action)
     }
 
+    private val mountedAxis = MountedAxis()
+
+    internal fun mountedMotion(point: androidx.compose.ui.geometry.Offset?) {
+        val motion = mountedAxis.touch(point)
+        submitMotion(GLRetroView.MOTION_SOURCE_ANALOG_LEFT, motion.x, motion.y, 0)
+    }
+
     fun forwardObservedMotion(
         source: Int,
         x: Float,
         y: Float,
         port: Int = 0,
+    ) {
+        if (port == 0 && source == GLRetroView.MOTION_SOURCE_ANALOG_LEFT && !mountedAxis.accept(x, y)) return
+        submitMotion(source, x, y, port)
+    }
+
+    private fun submitMotion(
+        source: Int,
+        x: Float,
+        y: Float,
+        port: Int,
     ) {
         retroGameView?.let { view ->
             view.sendMotionEvent(source, x, y, port)
@@ -1427,6 +1444,7 @@ class GameViewModelRetroGameView(
     }
 
     override fun onPause(owner: LifecycleOwner) {
+        if (mountedAxis.reset()) mountedMotion(null)
         isViewResumed = false
         cartlinkInput.configure(false)
         resetTiming = true

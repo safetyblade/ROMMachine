@@ -884,10 +884,18 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
             val fittedControls =
                 motionFit?.bounds ?: combinedPlacement?.controls ?: pivotPlacement?.controls
                     ?: measuredWiiStandard?.controls
+            val stickArea =
+                if (mounted && AdaptiveControllers.clipped && pivotSettings.mountedStick &&
+                    !isLoading && isResumed.value && supportsMountedStick(currentControllerConfig?.touchControllerID)
+                ) {
+                    mountedStickArea(fullPos, viewPos, scale)
+                } else {
+                    null
+                }
             if (fullPos != null) {
                 val targets =
                     if (!touchControlsVisible) {
-                        emptyList()
+                        listOfNotNull(stickArea)
                     } else {
                         val fitted = fittedControls?.values.orEmpty() + gripPlacement?.targets?.values.orEmpty()
                         val rects =
@@ -1435,6 +1443,9 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
                     onKeys = viewModel::setStandardHoldKeys,
                     onToggle = viewModel::togglePivotArcHold,
                 )
+            }
+            if (stickArea != null && fullPos != null) {
+                MountedStick(stickArea, fullPos, shellTokens.accent, viewModel.retroGameView::mountedMotion)
             }
             GripArcAccessory(
                 placement = gripPlacement,
