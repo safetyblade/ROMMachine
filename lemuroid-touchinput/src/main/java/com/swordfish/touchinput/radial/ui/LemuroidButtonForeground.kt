@@ -99,7 +99,13 @@ fun LemuroidButtonForeground(
                 CartdeckButtonShape.PILL,
                 -> {
                     val widthRatio = if (shape == CartdeckButtonShape.SHOULDER) 0.95f else 0.90f
-                    val heightRatio = if (shape == CartdeckButtonShape.SHOULDER) 0.59f else 0.49f
+                    // Standalone utility legends need the clear interior of the existing cap.
+                    val heightRatio =
+                        when {
+                            largeCap -> 0.94f
+                            shape == CartdeckButtonShape.SHOULDER -> 0.59f
+                            else -> 0.49f
+                        }
                     val w = size.width * widthRatio
                     val h = size.height * heightRatio
                     val x = (size.width - w) / 2f
@@ -126,12 +132,14 @@ fun LemuroidButtonForeground(
                         cornerRadius = CornerRadius((h - 2f * inset) / 2f),
                         style = Stroke(width = 1.4.dp.toPx()),
                     )
-                    drawLine(
-                        color = ink.copy(alpha = if (active) 0.12f else 0.32f),
-                        start = Offset(x + w * 0.23f, topY + h * 0.31f),
-                        end = Offset(x + w * 0.77f, topY + h * 0.31f),
-                        strokeWidth = 1.7.dp.toPx(),
-                    )
+                    if (!largeCap) {
+                        drawLine(
+                            color = ink.copy(alpha = if (active) 0.12f else 0.32f),
+                            start = Offset(x + w * 0.23f, topY + h * 0.31f),
+                            end = Offset(x + w * 0.77f, topY + h * 0.31f),
+                            strokeWidth = 1.7.dp.toPx(),
+                        )
+                    }
                 }
             }
         }

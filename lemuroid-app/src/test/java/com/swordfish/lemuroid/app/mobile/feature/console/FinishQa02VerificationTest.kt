@@ -595,7 +595,7 @@ class FinishQa02VerificationTest {
 
         compose.onNodeWithText("PlayStation Vita").assertIsDisplayed()
         compose.onAllNodesWithText("Verified").onFirst().assertExists()
-        compose.onAllNodesWithText("Required").onFirst().assertExists()
+        compose.onAllNodesWithText("Setup required").onFirst().assertExists()
         saveScreenshot("vita-landscape-high-contrast-large-font")
     }
 

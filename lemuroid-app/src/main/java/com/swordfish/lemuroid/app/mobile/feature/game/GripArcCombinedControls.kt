@@ -15,6 +15,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.swordfish.touchinput.radial.LocalLemuroidPadTheme
@@ -172,8 +174,14 @@ internal fun PadKitScope.GripArcCombinedControls(
                         }
                     val shoulder = spec.kind == NativeControlKind.SHOULDER && !spec.roundButton
                     val utility = spec.kind == NativeControlKind.UTILITY
+                    val clearLegend = standalone && (utility || shoulder)
                     ControlButton(
-                        modifier = position,
+                        modifier =
+                            if (standalone && icon != null) {
+                                position.semantics { contentDescription = spec.label.ifBlank { key } }
+                            } else {
+                                position
+                            },
                         id = Id.Key(code),
                         background = {},
                         foreground = { pressed ->
@@ -183,7 +191,9 @@ internal fun PadKitScope.GripArcCombinedControls(
                                         pressed = pressed,
                                         label = spec.label.takeIf { icon == null },
                                         icon = icon,
-                                        largeCap = largeCap && spec.kind == NativeControlKind.FACE,
+                                        largeCap = clearLegend || (largeCap && spec.kind == NativeControlKind.FACE),
+                                        iconScale = if (clearLegend) 0.66f else 0.5f,
+                                        labelScale = if (clearLegend && spec.label.length <= 2) 0.8f else 1f,
                                         shape =
                                             when {
                                                 shoulder -> CartdeckButtonShape.SHOULDER

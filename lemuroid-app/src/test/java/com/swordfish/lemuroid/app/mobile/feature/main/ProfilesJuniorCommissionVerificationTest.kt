@@ -799,7 +799,10 @@ class ProfilesJuniorCommissionVerificationTest {
         compose.onNodeWithText("Continue to review").performScrollTo().performClick()
         captureScreen("d01-final-confirmation.png")
         compose.onNodeWithText("Complete review only").performScrollTo().performClick()
-        compose.onNodeWithText("Review outcome: NOT EXECUTED").assertIsDisplayed()
+        compose.onNodeWithText("Player and progress unchanged").assertIsDisplayed()
+        compose.onNodeWithText(
+            "No profile or data was removed. No removal operation was attempted.",
+        ).assertIsDisplayed()
         captureScreen("d01-removal-receipt.png")
         compose.onNodeWithText("Return to profiles").performScrollTo().performClick()
         assertEquals(initial, host.state)
