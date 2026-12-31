@@ -68,6 +68,16 @@ internal enum class DiscMethod(val label: String) {
     RESOURCES("Install Memory Stick resources"),
 }
 
+internal suspend fun choosePspLaunch(
+    previousFile: String?,
+    ask: suspend () -> DiscMethod,
+): DiscMethod = if (previousFile?.endsWith(".${PspDirectory.EXT}") == true) DiscMethod.DIRECTORY else ask()
+
+internal fun PspPlan.needsSeparateFolder(previousFile: String?) =
+    inspection.method == DiscMethod.DIRECTORY && previousFile != null && !previousFile.endsWith(".${PspDirectory.EXT}")
+
+internal fun PspPlan.separateTitle() = (disc.title?.takeIf { it.isNotBlank() } ?: "PSP").take(78) + " · New progress"
+
 internal data class PspInspection(
     val method: DiscMethod = DiscMethod.RESOURCES,
     val original: PspDisc? = null,
@@ -76,6 +86,7 @@ internal data class PspInspection(
     val empty: Int = 0,
     val skipped: Map<String, Int> = emptyMap(),
     val evidence: String = "existing",
+    val skippedBytes: Long = 0,
 )
 
 internal data class PspPlan(
@@ -260,7 +271,8 @@ internal data class PspPlan(
                 "publishRequired=$required publishAvailable=$free",
                 "replaced=${overlayCount - additions} added=$additions empty=${inspection.empty} retained=$retained",
                 "checked=$checked manifestFiles=${if (checked > 0) (checked + retained).toString() else "unknown"}",
-                "ignored=$ignored reasons=${inspection.skipped} excludedGroups=${excluded.size}",
+                "ignored=$ignored skippedBytes=${inspection.skippedBytes}",
+                "reasons=${inspection.skipped} excludedGroups=${excluded.size}",
                 if (output.extension == PspDirectory.EXT) {
                     "media=folder descriptorSha256=$digest"
                 } else {
@@ -358,9 +370,16 @@ internal class PspPackage(private val root: File, private val tick: (String, Lon
     private var inputBytes = 0L
     private var stagedBytes = 0L
 
-    private fun skip(reason: String) {
+    private var skippedBytes = 0L
+
+    private fun skip(
+        reason: String,
+        bytes: Long = 0,
+    ) {
+        skippedBytes += bytes
         ignored += 1
-        reasons[reason] = (reasons[reason] ?: 0) + 1
+        val bucket = if (reasons.size < 16 || reason in reasons) reason else "other"
+        reasons[bucket] = (reasons[bucket] ?: 0) + 1
     }
 
     private var count = 0
@@ -554,6 +573,20 @@ internal class PspPackage(private val root: File, private val tick: (String, Lon
     private val companionRoots = setOf("TEXTURES", "SAVEDATA", "CHEATS")
     private val pending = mutableListOf<Pair<PspPart, Int>>()
 
+    // Limit receipt cardinality and never copy user filenames or arbitrary suffixes into support reports.
+    private val reportedExtensions =
+        setOf(
+            "txt", "json", "xml", "bin", "ktx", "jpeg", "gif", "bmp", "tga", "psd", "dat", "db",
+            "tmp", "bak", "jpg", "png", "ini", "webp", "zip", "exe", "dll", "dds", "zst", "mp3", "wav",
+        )
+
+    private fun suffix(ext: String) =
+        when {
+            ext.isEmpty() -> "-noExtension"
+            ext in reportedExtensions -> "-$ext"
+            else -> "-other"
+        }
+
     private fun classify(
         part: PspPart,
         magic: Int,
@@ -610,7 +643,7 @@ internal class PspPackage(private val root: File, private val tick: (String, Lon
                             it == '\n' || !it.isISOControl() && it !in '\u202a'..'\u202e'
                         }.take(2048)
                 }
-                skip("readme")
+                skip("readme", part.bytes)
             }
             else -> {
                 if (index < 0 && ext !in excluded && nodes.none { it.startsWith(".") || it == "__MACOSX" } &&
@@ -626,15 +659,19 @@ internal class PspPackage(private val root: File, private val tick: (String, Lon
                             listOf("TEXTURES", "@disc") + nodes
                         else -> emptyList()
                     }
-                if (relative.isEmpty() || ext in excluded || magic in setOf(0x7f454c46, 0x00504250, 0x7e505350) ||
-                    (
-                        relative.firstOrNull() == "TEXTURES" &&
-                            ext !in setOf("png", "ktx2", "dds", "zim", "jpg", "webp", "basis", "ini")
-                    ) ||
-                    nodes.any { it == "__MACOSX" || it.startsWith(".") } || nodes.last().equals("readme.txt", true)
-                ) {
+                val reason =
+                    when {
+                        nodes.any { it == "__MACOSX" || it.startsWith(".") } -> "hidden"
+                        nodes.last().equals("readme.txt", true) -> "readme"
+                        ext in excluded -> "blockedType"
+                        magic in setOf(0x7f454c46, 0x00504250, 0x7e505350) -> "executable"
+                        relative.isEmpty() -> "unmapped"
+                        relative.first() == "TEXTURES" && ext !in images && ext != "ini" -> "texture"
+                        else -> null
+                    }
+                if (reason != null) {
                     check(file.delete())
-                    skip("unsupported")
+                    skip(reason + suffix(ext), part.bytes)
                     return
                 }
                 if (relative.first() == "TEXTURES" && ext == "ini") {
@@ -683,7 +720,7 @@ internal class PspPackage(private val root: File, private val tick: (String, Lon
             val parent = item.path.substringBeforeLast('/', "")
             val id = groups[parent]
             if (id == null) {
-                if (key("TEXTURES/@disc/" + item.path) !in parts)skip("unrecognised")
+                if (item.file.isFile && key("TEXTURES/@disc/" + item.path) !in parts)skip("unrecognised", item.bytes)
                 continue
             }
             val leaf = item.path.substringAfterLast('/')
@@ -769,7 +806,7 @@ internal class PspPackage(private val root: File, private val tick: (String, Lon
             if (relative.first().equals("Cheats", true) &&
                 (relative.size != 2 || !relative.last().endsWith(".ini", true))
             ) {
-                skip("unsupported")
+                skip("cheatLayout", part.bytes)
             } else {
                 classify(part, magic, relative)
             }
@@ -941,6 +978,7 @@ internal class PspPackage(private val root: File, private val tick: (String, Lon
                         extracted.count { it.bytes == 0L },
                         reasons.toMap(),
                         evidence,
+                        skippedBytes,
                     ),
                 includeSave = onlySave,
                 saveAliases = aliases,

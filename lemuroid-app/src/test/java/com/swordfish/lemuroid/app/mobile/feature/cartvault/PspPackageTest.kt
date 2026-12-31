@@ -809,6 +809,45 @@ class PspPackageTest {
         }
     }
 
+    @Test fun repairCanChooseFolderBeforeAssemblyWithoutReplacingIso() {
+        val previous = "edition-old.iso"
+        val method =
+            kotlinx.coroutines.runBlocking {
+                assertEquals(DiscMethod.ASSEMBLE, choosePspLaunch(previous) { DiscMethod.ASSEMBLE })
+                assertEquals(DiscMethod.DIRECTORY, choosePspLaunch("original.pspdir") { error("already a folder") })
+                choosePspLaunch(previous) { DiscMethod.DIRECTORY }
+            }
+        val pack = PspPackage(folder()) { _, _ -> }
+        pack.add("PSP_GAME/PARAM.SFO", sfo("DISC_ID" to "ULUS12345", "TITLE" to "New edition").inputStream())
+        pack.add("PSP_GAME/SYSDIR/EBOOT.BIN", "boot".byteInputStream())
+        pack.add("PSP_GAME/USRDIR/data.bin", "content".byteInputStream())
+        pack.add("UMD_DATA.BIN", "ULUS-12345".byteInputStream())
+        pack.add("TEXTURES/ULUS12345/kit.png", "texture".byteInputStream())
+        pack.add("TEXTURES/ULUS12345/private.bin", "data".byteInputStream())
+        pack.add("TEXTURES/ULUS12345/.hidden.png", "abc".byteInputStream())
+        pack.add("TEXTURES/ULUS12345/private.secret", "x".byteInputStream())
+        pack.add("private.ini", "x".byteInputStream())
+        assertTrue(pack.canLaunchDirectory())
+        val plan = pack.finish(null, method)
+        assertTrue(plan.needsSeparateFolder(previous))
+        assertTrue(!plan.needsSeparateFolder(null))
+        assertTrue(!plan.needsSeparateFolder("current.pspdir"))
+        assertEquals("New edition · New progress", plan.separateTitle())
+        assertEquals(4, plan.assembledCount)
+        assertEquals(4, plan.ignored)
+        assertEquals(9L, plan.inspection.skippedBytes)
+        assertEquals(4, plan.inspection.skipped.values.sum())
+        assertEquals(1, plan.inspection.skipped["texture-bin"])
+        val work = folder()
+        val marker = plan.image!!
+        plan.writeVerification(work, plan.disc, marker.file, marker.hash, 0, 0)
+        val report = File(work, "psp-install-v2").readText()
+        assertTrue(report.contains("media=folder"))
+        assertTrue(report.contains("ignored=4 skippedBytes=9"))
+        assertTrue(report.contains("texture-other=1"))
+        assertTrue(!report.contains("private") && !report.contains("secret"))
+    }
+
     @Test fun customDiscIdUsesReservedFieldAndPreservesSpacesForResources() {
         val id = "TEST 1234 V2"
         val raw = sfo("DISC_VERSION" to "    ", "DISC_ID" to id)

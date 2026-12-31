@@ -143,6 +143,7 @@ internal fun Cartpatch(
     var inspectionFailure by remember { mutableStateOf<String?>(null) }
     var status by remember { mutableStateOf("") }
     var job by remember { mutableStateOf<Job?>(null) }
+    var previous by remember { mutableStateOf<Game?>(null) }
     var discQuestion by remember { mutableStateOf<CompletableDeferred<DiscMethod>?>(null) }
     var completeFolder by remember { mutableStateOf(false) }
     discQuestion?.let { answer ->
@@ -151,7 +152,10 @@ internal fun Cartpatch(
             title = { Text("How should these disc files be used?") },
             text = {
                 Text(
-                    if (completeFolder) {
+                    if (completeFolder && previous != null) {
+                        "Launch as folder keeps this cartridge and its saves separate. " +
+                            "Choose included saves at Review. Build ISO keeps the repair workflow."
+                    } else if (completeFolder) {
                         "Use folder launch when the author recommends it. Games that read disc sectors may need an ISO."
                     } else {
                         "Keep base files for updates. Build separately only for a complete game."
@@ -179,7 +183,6 @@ internal fun Cartpatch(
     var system by remember { mutableStateOf("") }
     var name by remember { mutableStateOf("") }
     var base by remember { mutableStateOf<Game?>(null) }
-    var previous by remember { mutableStateOf<Game?>(null) }
     var result by remember { mutableStateOf<Game?>(null) }
     var remove by remember { mutableStateOf<Game?>(null) }
     val requested = patchBaseId
@@ -388,18 +391,16 @@ internal fun Cartpatch(
                     entries,
                     step == 2,
                     sizeHint = { declared },
-                    folderChoice =
-                        when {
-                            previous == null -> suspend { decideMethod(true) }
-                            previous?.fileName?.endsWith(".pspdir") == true -> suspend { DiscMethod.DIRECTORY }
-                            else -> null
-                        },
+                    folderChoice = { choosePspLaunch(previous?.fileName) { decideMethod(true) } },
                     decide = { decideMethod(false) },
                 ) { action, n ->
                     task.ensureActive()
                     val message = if (action == "Checking disc layout") action else "$action · ${n / MB} MiB"
                     if (status != message)status = message
                 }
+            // Change the target only after successful preparation. Cancellation must retain the repair target.
+            val separate = plan.needsSeparateFolder(previous?.fileName)
+            if (separate) previous = null
             psp = dlc?.combine(plan) ?: plan
             if (plan.image != null) {
                 source = primary
@@ -416,7 +417,12 @@ internal fun Cartpatch(
                 choose(choices.single())
                 if (choice?.format == "PSP") {
                     val title = plan.disc.title ?: base?.displayName() ?: "PSP"
-                    name = previous?.displayName() ?: title.take(78) + " · Modified"
+                    name =
+                        if (separate) {
+                            plan.separateTitle()
+                        } else {
+                            previous?.displayName() ?: title.take(78) + " · Modified"
+                        }
                 }
             }
         }
@@ -811,7 +817,7 @@ internal fun Cartpatch(
                                         Text("Already saved? Test the roster separately to keep progress.")
                                         TextButton(enabled = !busy, onClick = {
                                             previous = null
-                                            name = name.take(84) + " · New progress"
+                                            name = plan.separateTitle()
                                             psp = plan.copy(replaceApproved = false)
                                         }) { Text("Install as separate cartridge") }
                                     }

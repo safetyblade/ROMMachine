@@ -253,6 +253,10 @@ internal fun PspReview(
     TextButton(onClick = { details = !details }) { Text(if (details)"Hide details" else "Installation details") }
     if (details) {
         Text("Textures · DLC · Saves\n${plan.ignored} files ignored · ${plan.bytes} selected bytes")
+        if (plan.ignored > 0) {
+            Text("Skipped files · ${plan.inspection.skippedBytes} bytes")
+            plan.inspection.skipped.forEach { (reason, count) -> Text("$reason · $count") }
+        }
         plan.resources.take(
             8,
         ).forEach { Text(it.path + " · " + it.hash.take(12), style = MaterialTheme.typography.bodySmall) }
