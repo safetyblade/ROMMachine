@@ -656,8 +656,9 @@ internal fun Cartpatch(
                                                         status = "$phase · ${n / MB} MiB"
                                                     }
                                                 }
-                                                if (game.systemId == "psp")verifyPsp(file.parentFile!!)
-                                                status = "Verified · ${game.displayName()}"
+                                                val details =
+                                                    if (game.systemId == "psp") verifyPsp(file.parentFile!!) else ""
+                                                status = "Verified · ${game.displayName()}$details"
                                             }
                                         }) { Text("Verify installation") }
                                         TextButton(

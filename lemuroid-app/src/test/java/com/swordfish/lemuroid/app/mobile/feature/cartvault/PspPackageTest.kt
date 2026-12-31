@@ -809,6 +809,33 @@ class PspPackageTest {
         }
     }
 
+    @Test fun verifyInstalledTextureReferencesWithoutChangingThePack() {
+        val pack = PspPackage(folder()) { _, _ -> }
+        val prefix = "TEXTURES/ULUS12345/"
+        val index =
+            """
+            [options]
+            hash = quick
+            [hashes]
+            000000000000000000000001 = Cards/old.png
+            000000000000000000000001 = Cards/one.png
+            000000000000000000000002 = cards/two.PNG
+            000000000000000000000003 = Cards/missing.png
+            000000000000000000000004 =
+            """.trimIndent()
+        pack.add(prefix + "textures.ini", index.byteInputStream())
+        for (name in listOf("Cards/one.png", "Cards/two.png", "000000000000000000000005.png")) {
+            pack.add(prefix + name, "image".byteInputStream())
+        }
+        val plan = pack.finish(base())
+        val work = folder()
+        plan.deploy(work, plan.disc) { _, _ -> }
+        val result = kotlinx.coroutines.runBlocking { verifyPsp(work) }
+        assertTrue(result.contains("root · 1"))
+        assertTrue(result.contains("1 exact · 1 case differences · 1 missing"))
+        assertEquals(index, File(work, "psp-content/PSP/${prefix}textures.ini").readText())
+    }
+
     @Test fun repairCanChooseFolderBeforeAssemblyWithoutReplacingIso() {
         val previous = "edition-old.iso"
         val method =

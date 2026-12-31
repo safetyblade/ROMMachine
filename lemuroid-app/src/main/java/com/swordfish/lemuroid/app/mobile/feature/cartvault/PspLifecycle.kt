@@ -4,12 +4,17 @@ import kotlinx.coroutines.ensureActive
 import java.io.File
 import java.nio.file.Files
 
-internal suspend fun verifyPsp(dir: File) {
+internal suspend fun verifyPsp(dir: File): String {
     val receipt = File(dir, "psp-receipt")
-    if (!receipt.exists())return
+    if (!receipt.exists()) return ""
     val task = currentCoroutineContext()
+    val textures = mutableSetOf<String>()
+    var config: File? = null
     receipt.bufferedReader().use { input ->
-        check(input.readLine() == "PSP-1" && !input.readLine().isNullOrBlank() && input.readLine() != null)
+        check(input.readLine() == "PSP-1")
+        val id = input.readLine()
+        check(!id.isNullOrBlank() && input.readLine() != null)
+        val prefix = "TEXTURES/$id/"
         input.forEachLine { line ->
             task.ensureActive()
             val (hash, bytes, path) = line.split(" ", limit = 3)
@@ -18,8 +23,54 @@ internal suspend fun verifyPsp(dir: File) {
                 file.absoluteFile == file.canonicalFile && file.isFile && file.length() == bytes.toLong() &&
                     file.inputStream().use { it.digestTo(null) { task.ensureActive() } } == hash,
             ) { "PSP resources changed. Repair this edition." }
+            if (path.startsWith(prefix)) {
+                val name = path.removePrefix(prefix)
+                textures += name
+                if (name == "textures.ini") config = file
+            }
         }
     }
+    if (textures.isEmpty()) return ""
+    return textureSummary(textures, config)
+}
+
+// Compare only against verified receipt entries. Never open paths supplied by a texture mapping.
+private suspend fun textureSummary(
+    files: Set<String>,
+    config: File?,
+): String {
+    val rootName = Regex("(?i)[0-9a-f]{24}(_[0-9]{1,2})?[.](png|dds|ktx2|zim)")
+    val roots = files.count { rootName.matches(it) }
+    val summary = "\nHash-named textures at root · $roots"
+    if (config == null) {
+        val hint =
+            if (files.any { it.equals("textures.ini", true) }) "Check textures.ini case" else "No root textures.ini"
+        return "$summary\n$hint"
+    }
+    if (config.length() > 4 * MB) return "$summary\nTexture index too large to compare"
+    val task = currentCoroutineContext()
+    val key = Regex("(?i)[0-9a-f]{24}(_[0-9]{1,2})?")
+    val targets = mutableMapOf<String, String>()
+    var hashes = false
+    config.bufferedReader().useLines { lines ->
+        for (raw in lines) {
+            task.ensureActive()
+            val line = raw.trim().removePrefix("\uFEFF")
+            if (line.startsWith("[")) hashes = line.equals("[hashes]", true)
+            if (!hashes || '=' !in line) continue
+            val hash = line.substringBefore('=').trim()
+            if (!key.matches(hash)) continue
+            val path = line.substringAfter('=').trim().replace('\\', '/')
+            if (targets.size >= 50000 || path.length > 768) return "$summary\nTexture index too large to compare"
+            targets[hash.lowercase().removeSuffix("_0")] = path
+        }
+    }
+    val paths = targets.values.filter { it.isNotEmpty() }.toSet()
+    val folded = files.mapTo(mutableSetOf()) { it.lowercase() }
+    val exact = paths.count { it in files }
+    val casing = paths.count { it !in files && it.lowercase() in folded }
+    val missing = paths.size - exact - casing
+    return "$summary\nMain texture index · $exact exact · $casing case differences · $missing missing paths"
 }
 
 /** The recovery document is supplied by the user. Only exact, independently held images qualify. */
