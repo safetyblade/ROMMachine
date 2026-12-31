@@ -1093,7 +1093,9 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
 
             // The portrait glass can still have its previous bounds during a surface resize.
             val landscapeGlass =
-                if (mounted && isLandscape && !dual && fullPos != null && fullPos.width > fullPos.height) {
+                if (fullscreenWithGamepad && isLandscape && !dual &&
+                    fullPos != null && fullPos.width > fullPos.height
+                ) {
                     CartdeckViewportPolicy.normalizedAperture(
                         fullPos.width,
                         fullPos.height,
@@ -1142,7 +1144,7 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
                         guard,
                     )
                 val scaled =
-                    if (!mounted && portraitMode == CartdeckViewportPolicy.PortraitMode.STANDARD) {
+                    if (!fullscreenWithGamepad && portraitMode == CartdeckViewportPolicy.PortraitMode.STANDARD) {
                         CartdeckViewportPolicy.scaledAperture(
                             bounds,
                             display.effective.screenScale,
@@ -1152,7 +1154,7 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
                         bounds
                     }
                 val fitted =
-                    if (!mounted && display.effective.pixelPerfect == true) {
+                    if (!fullscreenWithGamepad && display.effective.pixelPerfect == true) {
                         CartdeckViewportPolicy.integerAperture(
                             viewModel.systemId,
                             fullPos.width,

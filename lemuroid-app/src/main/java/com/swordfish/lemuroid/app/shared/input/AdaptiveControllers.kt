@@ -189,6 +189,18 @@ private class AdaptiveWindow(private val activity: Activity) {
     private val input = AdaptiveInput(window.callback, activity as? AdaptiveGuest, decor)
     private val resized = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> measure() }
     private var originalBottom: Int? = null
+
+    // A layout callback runs after the children have been measured. Android can clear the
+    // padding change's layout request as it unwinds that same pass. Retry before presenting.
+    private val remeasure =
+        object : android.view.ViewTreeObserver.OnPreDrawListener {
+            override fun onPreDraw(): Boolean {
+                decor.viewTreeObserver.removeOnPreDrawListener(this)
+                content.requestLayout()
+                return false
+            }
+        }
+
     var originalOrientation = activity.requestedOrientation
     private var locked = false
 
@@ -214,19 +226,21 @@ private class AdaptiveWindow(private val activity: Activity) {
         content.getLocationOnScreen(bounds)
         val metrics = decor.resources.displayMetrics
         val edge =
-            if (!decor.isPortraitWindow() || pad == null) {
+            if (decor.width <= 0 || !decor.isPortraitWindow() || pad == null) {
                 content.height + bounds[1]
             } else {
                 if (activity is com.swordfish.lemuroid.app.mobile.feature.main.MainActivity) {
-                    with(metrics) { pad.menuHeight(widthPixels, heightPixels, ydpi, density) }
+                    pad.menuHeight(decor.width, decor.height, metrics.ydpi, metrics.density)
                 } else {
-                    pad.accessibleHeight(metrics)
+                    pad.accessibleHeight(decor.width, decor.height, metrics.ydpi, metrics.density)
                 }
             }
         val covered = (content.height + bounds[1] - edge).coerceIn(0, content.height)
         val inset = maxOf(covered, bottom)
         if (content.paddingBottom != inset) {
             content.setPadding(content.paddingLeft, content.paddingTop, content.paddingRight, inset)
+            decor.viewTreeObserver.removeOnPreDrawListener(remeasure)
+            decor.viewTreeObserver.addOnPreDrawListener(remeasure)
         }
     }
 
@@ -281,6 +295,7 @@ private class AdaptiveWindow(private val activity: Activity) {
 
     fun dispose() {
         recovery?.dismiss()
+        decor.viewTreeObserver.removeOnPreDrawListener(remeasure)
         release()
         if (window.callback === input) window.callback = input.original
         content.removeOnLayoutChangeListener(resized)

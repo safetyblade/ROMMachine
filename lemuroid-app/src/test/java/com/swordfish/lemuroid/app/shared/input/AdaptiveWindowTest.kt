@@ -55,6 +55,7 @@ class AdaptiveWindowTest {
                         View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY),
                     )
                     decor.layout(0, 0, width, height)
+                    decor.viewTreeObserver.dispatchOnPreDraw()
                 }
                 layout()
                 layout()
@@ -66,6 +67,7 @@ class AdaptiveWindowTest {
                 assertTrue(!AdaptiveControllers.clipped)
                 assertEquals(0, original.paddingBottom)
                 assertEquals(original.height, surface.height)
+                assertEquals(original.width, surface.width)
                 repeat(2) { layout() }
                 assertTrue(AdaptiveControllers.clipped)
                 assertTrue(surface.height in 500..578)
