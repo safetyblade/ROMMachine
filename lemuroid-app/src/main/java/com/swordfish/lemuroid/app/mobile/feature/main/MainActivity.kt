@@ -1584,6 +1584,8 @@ class MainActivity :
                                 }.getOrDefault(FileManagerEntry.HOME)
                             FileManagerDestination(
                                 entry = fileEntry,
+                                contentId = entry.savedStateHandle.get<String>("addonCartridge"),
+                                closeContent = { navController.popBackStack() },
                                 biosManager = biosManager,
                                 games = gemRoster,
                                 binding = cartridgeSaveBinding,
@@ -1738,6 +1740,24 @@ class MainActivity :
                                         },
                                     selectedGame = record, dismiss = close, group = group, navigate = navigate,
                                     onStorageManager = { openStorage(it) },
+                                    onGameContent = { game ->
+                                        when (game.systemId) {
+                                            "psp", "vita" -> {
+                                                patchBaseId.value = game.cartridgeId
+                                                cartvaultInitialPage.value =
+                                                    if (game.systemId == "psp") "editionContent" else "vita"
+                                                navController.navigateToRoute(MainRoute.CARTVAULT)
+                                            }
+                                            else -> {
+                                                val folder = FileManagerEntry.CARTRIDGE_FILES.name
+                                                navController.navigate("files/$folder")
+                                                navController.currentBackStackEntry?.savedStateHandle?.set(
+                                                    "addonCartridge",
+                                                    game.cartridgeId,
+                                                )
+                                            }
+                                        }
+                                    },
                                     sections = shelfState.layout?.sections.orEmpty(),
                                     onMove = { game, sectionId ->
                                         val key =

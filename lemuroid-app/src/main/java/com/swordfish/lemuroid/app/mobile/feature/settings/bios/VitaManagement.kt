@@ -132,15 +132,22 @@ internal fun VitaManagement(
     onOpenHelp: ((String) -> Unit)? = null,
     initialSection: ConsoleManagementSection = ConsoleManagementSection.OVERVIEW,
     previewState: VitaManagementPreviewState? = null,
+    initialDataTitle: String? = null,
     library: @Composable (Boolean) -> Unit = {},
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
     var section by rememberSaveable {
-        mutableStateOf(previewState?.initialSection ?: initialSection)
+        mutableStateOf(
+            if (initialDataTitle != null) {
+                ConsoleManagementSection.GAMES
+            } else {
+                previewState?.initialSection ?: initialSection
+            },
+        )
     }
-    var dataPage by rememberSaveable { mutableStateOf(false) }
+    var dataPage by rememberSaveable { mutableStateOf(initialDataTitle != null) }
     var activeTarget by rememberSaveable { mutableStateOf<VitaComponentTarget?>(null) }
     var lastAttemptedTarget by rememberSaveable { mutableStateOf<VitaComponentTarget?>(null) }
     var busy by rememberSaveable { mutableStateOf(previewState?.activeOperationName != null) }
@@ -654,7 +661,7 @@ internal fun VitaManagement(
                 if (nativeTitles != null) {
                     "Previous refresh failed · ${nativeTitles?.size} retained"
                 } else {
-                    "Refresh failed"
+                    "Previous refresh failed"
                 }
             VitaCatalogueStatus.SETUP_INCOMPLETE ->
                 if (nativeTitles != null) {
@@ -864,6 +871,7 @@ internal fun VitaManagement(
                 if (dataPage) {
                     VitaResourceBrowser(
                         nativeTitles.orEmpty(),
+                        initialDataTitle,
                         !busy && actionsEnabled,
                         authorise,
                         onRefresh = { startOperation(VitaComponentTarget.REFRESH_TITLES) },
@@ -1797,12 +1805,13 @@ private fun inspectVitaSelection(
 @Composable
 private fun VitaResourceBrowser(
     titles: List<VitaInstalledCatalogue.Title>,
+    initialDataTitle: String?,
     enabled: Boolean,
     authorise: suspend () -> Boolean,
     onRefresh: () -> Unit,
     onChanged: suspend () -> Unit,
 ) {
-    var chosen by rememberSaveable { mutableStateOf<String?>(null) }
+    var chosen by rememberSaveable { mutableStateOf(initialDataTitle) }
     var query by rememberSaveable { mutableStateOf("") }
     val current = titles.firstOrNull { it.id == chosen }
     if (current != null) {

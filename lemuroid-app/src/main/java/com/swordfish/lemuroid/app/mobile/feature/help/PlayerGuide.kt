@@ -122,6 +122,8 @@ internal val playerGuide =
             relatedIds = listOf("guide_7", "guide_5"),
             body =
                 listOf(
+                    "From a supported cartridge, open Full Setup → Cartridge management → " +
+                        "Manage extra content. Check the edition and title before installing.",
                     "1. Open Vault → PlayStation Vita and finish setup. If Choose folder is " +
                         "missing, check Complete Setup first.",
                     "2. For Choose folder, select the one folder directly containing one .vpk and" +

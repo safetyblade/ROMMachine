@@ -157,10 +157,12 @@ internal fun CartvaultScreen(
                 ) { page = archiveReturn }
                 return@Surface
             }
-            if (page == "patch") {
+            if (page == "patch" || page == "editionContent") {
                 Cartpatch(
                     games, titleDatabase, enabled, authoriseVita, onOpenGuest, onOpenCartridge, onOpenShelf,
-                    requestedGame, fromLibrary, {
+                    requestedGame.takeIf { page == "patch" },
+                    fromLibrary,
+                    requestedGame.takeIf { page == "editionContent" }, {
                         page = if (fromLibrary) "library" else "home"
                         fromLibrary = false
                         requestedGame = null
@@ -338,6 +340,10 @@ internal fun CartvaultScreen(
                             )
                         "vita" -> {
                             VitaManagement(
+                                initialDataTitle =
+                                    games.firstOrNull { it.cartridgeId == requestedGame }?.let {
+                                        VitaLaunchContract.titleId(it.systemId, it.fileUri)
+                                    },
                                 titleDatabase = titleDatabase,
                                 authorise = authoriseVita,
                                 onCatalogueChanged = onVitaCatalogueChanged,

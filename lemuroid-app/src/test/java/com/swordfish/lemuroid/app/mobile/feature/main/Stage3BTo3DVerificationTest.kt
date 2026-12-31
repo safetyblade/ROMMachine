@@ -836,6 +836,26 @@ class Stage3BTo3DVerificationTest {
     }
 
     @Test
+    fun extraContentKeepsCartridgeIdentity() {
+        val record = sampleGames().first().copy(systemId = "wiiu")
+        var routed = ""
+        compose.setContent {
+            CartridgeLibraryTheme {
+                androidx.compose.foundation.layout.Column {
+                    MainGameContextActions(
+                        record, "Cartridge management", {}, {}, emptyList(), { _, _ -> },
+                        false, {}, { _, _ -> }, {}, { _, _ -> }, {},
+                        onGameContent = { routed = it.cartridgeId },
+                    )
+                }
+            }
+        }
+        compose.onNodeWithText("Manage extra content").assertIsDisplayed().performClick()
+        assertTrue(routed == record.cartridgeId)
+        capture("ux02-extra-content")
+    }
+
+    @Test
     fun distinctRemovalActions() {
         val game = androidx.compose.runtime.mutableStateOf(sampleGames().first())
         var action = ""

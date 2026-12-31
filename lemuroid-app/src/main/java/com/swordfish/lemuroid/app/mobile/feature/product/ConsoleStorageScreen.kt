@@ -61,12 +61,21 @@ internal fun ConsoleStorageScreen(
     biosManager: BiosManager,
     games: List<Game>,
     initialDocument: ConsoleDocument? = null,
+    contentId: String? = null,
     onBack: () -> Unit,
     onSafeSave: () -> Unit,
 ) {
     val context = LocalContext.current
     if (!LegacySafeSaveAccess.permitted(context)) {
         Text("Console storage is locked for the current profile.")
+        return
+    }
+    val target = games.singleOrNull { it.cartridgeId == contentId }
+    if (contentId != null && target == null) {
+        Column {
+            Text("Cartridge unavailable. Check the library before adding content.")
+            TextButton(onClick = onBack) { Text("Back") }
+        }
         return
     }
     val scope = rememberCoroutineScope()
@@ -285,7 +294,8 @@ internal fun ConsoleStorageScreen(
     if (cemuChooser) {
         val compatible =
             games.filter {
-                it.systemId == "wiiu" && it.fileName.substringAfterLast('.').lowercase() in
+                (target == null || it.cartridgeId == contentId) && it.systemId == "wiiu" &&
+                    it.fileName.substringAfterLast('.').lowercase() in
                     (CemuAddonInstall.extractedBaseFormats + CemuBaseEvidence.formats)
             }
         AlertDialog(
@@ -441,6 +451,14 @@ internal fun ConsoleStorageScreen(
         item {
             TextButton(enabled = !busy, onClick = onBack) { Text("Back") }
             Text("Console storage · actual engine inventory")
+            if (target != null) {
+                Text("Extra content · " + target.displayName())
+                Text("Check the title and region. Shared console content may apply to other players.")
+                com.swordfish.lemuroid.app.mobile.feature.help.TopicHelp(
+                    "guide_6",
+                    "Check the package and required files",
+                )
+            }
             Text("Shared volumes are not isolated per player. Sizes are measured bytes, not assigned capacity.")
             message?.let { Text(it) }
             if (busy) Text("Storage operation in progress")
@@ -476,13 +494,19 @@ internal fun ConsoleStorageScreen(
                     }
                 }
             }
-            TextButton(enabled = !busy, onClick = { xeniaPicker.launch(arrayOf("*/*")) }) {
-                Text("Install Xbox 360 DLC / title update")
+            if (target == null || target.systemId == "xbox360") {
+                TextButton(enabled = !busy, onClick = { xeniaPicker.launch(arrayOf("*/*")) }) {
+                    Text("Install Xbox 360 DLC / title update")
+                }
             }
-            TextButton(enabled = !busy, onClick = { cemuChooser = true }) {
-                Text("Install extracted Wii U DLC / update")
+            if (target == null || target.systemId == "wiiu") {
+                TextButton(enabled = !busy, onClick = { cemuChooser = true }) {
+                    Text("Install extracted Wii U DLC / update")
+                }
             }
             for (format in NintendoInstallEvidence.Format.entries) {
+                val system = if (format == NintendoInstallEvidence.Format.CIA) "3ds" else "wii"
+                if (target != null && target.systemId != system) continue
                 TextButton(enabled = !busy, onClick = {
                     nintendoFormat = format
                     nintendoPicker.launch(arrayOf("*/*"))

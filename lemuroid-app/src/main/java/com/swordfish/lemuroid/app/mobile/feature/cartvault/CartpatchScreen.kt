@@ -131,6 +131,7 @@ internal fun Cartpatch(
     shelf: () -> Unit,
     patchBaseId: String?,
     fromLibrary: Boolean,
+    contentId: String?,
     home: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -603,8 +604,16 @@ internal fun Cartpatch(
                             )
                             Text("PSP editions also support textures, DLC, cheat settings and native saves.")
                             val installed = remember(games, done) { games.filter(editions::owns) }
+                            if (contentId != null && installed.none { it.cartridgeId == contentId }) {
+                                Text("This edition is unavailable. Check storage before managing DLC.")
+                            }
                             Text("Installed · ${installed.size}", style = type.titleMedium)
-                            installed.forEach { game ->
+                            installed.sortedByDescending { it.cartridgeId == contentId }.forEach { game ->
+                                if (game.cartridgeId == contentId) {
+                                    Text(
+                                        "Selected cartridge · Manage DLC or repair this edition",
+                                    )
+                                }
                                 Surface(shape = MaterialTheme.shapes.large, color = colors.surfaceVariant) {
                                     Column(Modifier.fillMaxWidth().padding(12.dp)) {
                                         Text(game.displayName(), style = type.titleMedium)

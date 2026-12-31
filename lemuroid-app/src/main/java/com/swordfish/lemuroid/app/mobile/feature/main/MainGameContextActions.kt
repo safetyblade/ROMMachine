@@ -49,6 +49,7 @@ fun MainGameContextActions(
     onDeleteGame: ((Game) -> Unit)? = null,
     onStorageManager: ((Game) -> Unit)? = null,
     onShelfFlip: ((Game) -> Unit)? = null,
+    onGameContent: ((Game) -> Unit)? = null,
 ) {
     var showCustomNameDialog by remember { mutableStateOf(false) }
     if (group == null) {
@@ -112,10 +113,21 @@ fun MainGameContextActions(
                     when (selectedGame.systemId) {
                         "psp" -> "guide_8"
                         "wii" -> "guide_10"
-                        "vita", "psvita", "wiiu", "xbox360", "3ds" -> "guide_6"
+                        "vita", "wiiu", "xbox360", "3ds" -> "guide_6"
                         else -> null
                     }
                 if (contentGuide != null) {
+                    val managedPsp = selectedGame.fileName.startsWith("edition-")
+                    if (onGameContent != null && (selectedGame.systemId != "psp" || managedPsp)) {
+                        ContextActionEntry(
+                            label = "Manage extra content",
+                            icon = R.drawable.cartdeck_action_folder,
+                            onClick = {
+                                dismiss()
+                                onGameContent(selectedGame)
+                            },
+                        )
+                    }
                     com.swordfish.lemuroid.app.mobile.feature.help.TopicHelp(
                         contentGuide,
                         "Game content help",

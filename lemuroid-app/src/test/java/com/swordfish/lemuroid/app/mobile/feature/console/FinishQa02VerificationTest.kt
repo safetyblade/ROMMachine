@@ -303,7 +303,7 @@ class FinishQa02VerificationTest {
         saveScreenshot("vita-install-progress")
 
         // Failed refresh retains existing titles and never reports 0 games
-        compose.onNodeWithText("Refresh failed").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Previous refresh failed").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Retained from last successful refresh (14:22): 2 installed game(s).", substring = true)
             .performScrollTo()
             .assertIsDisplayed()
