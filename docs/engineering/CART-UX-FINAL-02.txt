@@ -15,6 +15,8 @@ Preserve the existing product identity, functionality, performance and previousl
 
 This is an incremental product maturity commission, not a wholesale redesign.
 
+Owner scope correction (31 December 2026): PlayStation 3 (PS3) has been retired from development. Exclude PS3, ARMSX3 and RPCS3 Libretro from implementation, new UX flows, Help Centre instructions, runtime testing and release acceptance under this commission. Reconcile any remaining player-facing references with the current retired status: do not present PS3 as a supported or forthcoming console. Do not revive its engines or remove retained user data, historical evidence or existing safe recovery/access mechanisms. If retirement cleanup is needed beyond truthful player-facing copy or navigation, report it separately rather than changing native integration. All references to supported systems below mean currently active consoles only.
+
 ## 2. Establish the current baseline
 
 Before implementation:
@@ -407,7 +409,7 @@ Evidence: APK 94630326 (1.17.0), revision 067c332462075c9e1e404a25d34d009c0ae14f
 - product-screen-evidence-067c332462075c9e1e404a25d34d009c0ae14fee.zip (341 PNG entries)
 - ps3-integration-unit-ui-evidence.zip (362 PNG entries)
 - CARTDECK-94630326-review.zip (combined 703 PNG entries).
-The combined archive has 546 byte-unique PNG evidence items (including four named composite contact sheets, not standalone screens). The team individually reviewed the numbered images in labelled contact sheets, reverting to original PNGs for selected detail checks. The companion CART-UX-FINAL-02-visual-review.csv records one row per unique image, exact archive path, SHA-256, dimensions, duplicate occurrence count and review disposition. Disposition totals: 409 no-new-finding, 89 covered by existing commission, 29 additional observations (grouped into eight implementation requirements), 15 uncertain and 4 composite-evidence. Static "no-new-finding" is not a runtime or owner PASS. The original nineteen findings and all seven approved decisions remain controlling. Do not redo full discovery.
+The combined archive has 546 byte-unique PNG evidence items (including four named composite contact sheets, not standalone screens). The team individually reviewed the numbered images in labelled contact sheets, reverting to original PNGs for selected detail checks. The companion CART-UX-FINAL-02-visual-review.csv records one row per unique image, exact archive path, SHA-256, dimensions, duplicate occurrence count and review disposition. Disposition totals: 409 no-new-finding, 89 covered by existing commission, 29 additional observations (grouped into eight implementation requirements), 15 uncertain and 4 composite-evidence. Static "no-new-finding" is not a runtime or owner PASS. The original nineteen findings and all seven approved decisions remain controlling, subject to the owner retirement scope correction above. Historical PS3 observations remain in the evidence register for traceability, not implementation. Do not redo full discovery.
 
 ### Additional visual implementation requirements (within 02A/B/C)
 
@@ -424,9 +426,9 @@ V03 — Storage inventory visibility (02B/02C; IDs 109,110,113–114):
 - Use responsive wrapping or compact disclosure for filters rather than four full-width stacked pills using most of compact landscape. Preserve every filter, search, sort, selection, status and storage action.
 - Acceptance: first game and filter state are readily discoverable at portrait, short landscape, larger text and controller-only navigation; verify final focus and return.
 
-V04 — System readiness first (02A/02C; IDs 197–199,202–203,214; F11/F18/F19):
+V04 — System readiness first (02A/02C; IDs 202–203,214; F11/F18/F19):
 - Lead with the player's next useful setup/repair/play action; Vita shows Install Game dominant when firmware/fonts or storage lock still need attention. Prioritise Complete Setup or resolve storage lock when required, otherwise clearly explain why installation remains available. Preserve valid install paths, gating and accurate progress.
-- PS3: lead with console game readiness and the next player action; keep ARMSX3/RPCS3 Libretro distinctions, experimental status and verified setup details available, but avoid requiring a novice to interpret engine names or firmware files before knowing what to do. No change to engine integration or experimental gating.
+- PS3 evidence IDs 197–199 are historical only. Record them as out of scope due to owner retirement, not unresolved development or acceptance requirements. Do not extend PS3 setup, firmware, game management, experimental access or engine support.
 - Acceptance: incomplete setup, retained library errors, storage lock and active installation are unambiguous and separate; a ready-to-try console is not a compatibility guarantee.
 
 V05 — True full preview and reachability (02C; IDs 212–213; related F12/F15):
