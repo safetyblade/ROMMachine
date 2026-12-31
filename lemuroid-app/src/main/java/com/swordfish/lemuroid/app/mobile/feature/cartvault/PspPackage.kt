@@ -86,6 +86,8 @@ internal data class PspPlan(
     val ignored: Int,
     val inspection: PspInspection = PspInspection(),
     val includeSave: Boolean = false,
+    val saveAliases: Map<String, String> = emptyMap(),
+    val namesApproved: Boolean = false,
     val overlayCount: Int = 0,
     val assembledCount: Int = 0,
     val completeConfirmed: Boolean = false,
@@ -123,7 +125,13 @@ internal data class PspPlan(
 
     fun useBundledSaves(): PspPlan {
         require(inventory == null && availableSaves.isNotEmpty())
-        return copy(enabled = enabled + availableSaves, includeSave = true, copyGroup = "", replaceApproved = false)
+        return copy(
+            enabled = enabled + availableSaves,
+            includeSave = true,
+            copyGroup = "",
+            replaceApproved = false,
+            namesApproved = false,
+        )
     }
 
     fun toggle(group: String): PspPlan {
@@ -141,6 +149,7 @@ internal data class PspPlan(
             }
         return copy(
             enabled = next,
+            namesApproved = namesApproved && !save,
             replaceApproved = false,
             copyGroup = if (save) "" else copyGroup,
             includeSave =
@@ -151,8 +160,12 @@ internal data class PspPlan(
         )
     }
 
+    val selectedAliases get() = saveAliases.filterKeys { includeSave && it in enabled }
+    val namesReady get() = selectedAliases.isEmpty() || namesApproved
+
     val ready get() =
-        (assembledCount == 0 || completeConfirmed) &&
+        namesReady &&
+            (assembledCount == 0 || completeConfirmed) &&
             enabled.none { it in excluded } &&
             alternatives.none { set -> set.count { it in enabled } > 1 } &&
             (copyGroup.isEmpty() || copyGroup.startsWith(disc.id)) &&
@@ -176,6 +189,9 @@ internal data class PspPlan(
 
     fun validate(actual: PspDisc) {
         require(assembledCount == 0 || completeConfirmed) { "Confirm the complete disc or select the base ISO first." }
+        require(namesReady && (selectedAliases.isEmpty() || actual.id == disc.id && !standardId.matches(actual.id))) {
+            "Review custom save names for this modified game."
+        }
         val selected = resources
         require(alternatives.none { set -> set.count { it in enabled } > 1 }) { "Choose one DLC variant per slot." }
         require(
@@ -281,6 +297,12 @@ internal data class PspPlan(
             total += part.bytes
             receipt += "${part.hash} ${part.bytes} ${part.path}"
         }
+        val approvals =
+            inventory?.saveApprovals ?: selectedAliases.map { (group, declared) ->
+                val metadata = groups.getValue(group).single { it.path == "$group/PARAM.SFO" }
+                "${metadata.hash} ${group.substringAfter('/')} $declared"
+            }
+        if (approvals.isNotEmpty()) File(work, "psp-save-names").writeText(approvals.joinToString("\n"))
         val code = actual.id.takeIf { it.matches(Regex("[A-Z]{4}[0-9]{5}")) } ?: "custom"
         val version = actual.version?.takeIf { it.matches(Regex("[0-9.]{1,10}")) } ?: "unknown"
         val components = resources.filter { it.path.startsWith("GAME/") }
@@ -754,6 +776,31 @@ internal class PspPackage(private val root: File, private val tick: (String, Lon
         }
         pending.clear()
         bareSaves()
+        tick("Checking PSP saves", 0L)
+        val aliases = mutableMapOf<String, String>()
+        for ((group, files) in parts.values.filter { it.path.startsWith("SAVEDATA/") }.groupBy { it.group }) {
+            entryDetail = "saveFiles=${files.size}"
+            val id = group.substringAfter('/')
+            require(id.matches(Regex("[A-Za-z0-9][A-Za-z0-9_-]{0,63}")))
+            val sfo = files.singleOrNull { it.path == "$group/PARAM.SFO" }?.file
+            require(
+                sfo != null && sfo.length() in 20..1048576 && files.size in 2..4096 && files.sumOf {
+                    it.bytes
+                } <= 512 * MB,
+            ) { "Select the complete native save folder for $id." }
+            val fields = Ps3Metadata.fields(sfo.readBytes())
+            require(fields?.get("CATEGORY") == "MS") { "Unreadable PSP save metadata in $id." }
+            val declared = fields?.get("SAVEDATA_DIRECTORY").orEmpty()
+            require(declared.matches(Regex("[A-Za-z0-9][A-Za-z0-9_-]{0,63}"))) {
+                "Missing or unsafe save identifier in $id."
+            }
+            if (declared != id) {
+                require(!standardId.matches(id.take(9)) && !standardId.matches(declared.take(9))) {
+                    "Save folder $id disagrees with the PSP game ID in its metadata."
+                }
+                aliases[group] = declared
+            }
+        }
         val extracted = parts.values.filter { it.path.startsWith("DISC/") }
         tick("Checking PSP compatibility", stagedBytes)
         extracted.forEach {
@@ -838,6 +885,9 @@ internal class PspPackage(private val root: File, private val tick: (String, Lon
         }
         val source = requireNotNull(image?.file ?: base) { "Select the compatible PSP game first." }
         val disc = PspDisc.read(source)
+        require(aliases.isEmpty() || !standardId.matches(disc.id)) {
+            "Custom save names do not match this standard PSP game. Select the matching save package."
+        }
         val evidence =
             when {
                 method == DiscMethod.DIRECTORY -> "verified_folder"
@@ -893,6 +943,7 @@ internal class PspPackage(private val root: File, private val tick: (String, Lon
                         evidence,
                     ),
                 includeSave = onlySave,
+                saveAliases = aliases,
                 instructions = instructions.toMap(),
                 overlayCount = if (overlay) extracted.size else 0,
                 assembledCount = if (overlay)0 else extracted.size,
@@ -905,20 +956,6 @@ internal class PspPackage(private val root: File, private val tick: (String, Lon
                             it.path.substringAfterLast('.').lowercase() in (images + "ini")
                     },
                 ) { "No texture resources found in $group." }
-            }
-            if (group.startsWith("SAVEDATA/")) {
-                val id = group.substringAfter('/')
-                require(id.matches(Regex("[A-Za-z0-9][A-Za-z0-9_-]{0,63}")))
-                val sfo = files.singleOrNull { it.path == "$group/PARAM.SFO" }?.file
-                require(
-                    sfo != null && sfo.length() in 20..1048576 && files.size in 2..4096 && files.sumOf {
-                        it.bytes
-                    } <= 512 * MB,
-                ) { "Select the complete native save folder for $id." }
-                val fields = Ps3Metadata.fields(sfo.readBytes())
-                require(fields != null && fields["SAVEDATA_DIRECTORY"] == id && fields["CATEGORY"] == "MS") {
-                    "Invalid or mismatched native save $id"
-                }
             }
         }
         require(plan.parts.isNotEmpty() || patches.isNotEmpty() || image != null) {

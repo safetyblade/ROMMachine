@@ -719,6 +719,48 @@ class PspPackageTest {
         assertTrue(plan.availableSaves.isEmpty())
     }
 
+    @Test fun customSaveRequiresApprovalAndNeverOverwritesLiveProgress() {
+        val pack = PspPackage(folder()) { _, _ -> }
+        val path = "SAVEDATA/MOD_NEW0000"
+        val metadata = sfo("CATEGORY" to "MS", "SAVEDATA_DIRECTORY" to "MOD_OLD0000")
+        pack.add("$path/PARAM.SFO", metadata.inputStream())
+        pack.add("$path/SECURE.BIN", "roster".byteInputStream())
+        val pending = pack.finish(base("CUSTOM V2")).useBundledSaves()
+        assertEquals(mapOf(path to "MOD_OLD0000"), pending.selectedAliases)
+        assertTrue(!pending.ready)
+        assertThrows(IllegalArgumentException::class.java) { pending.validate(pending.disc) }
+        val plan = pending.copy(namesApproved = true)
+        assertTrue(plan.ready)
+        assertTrue(!plan.toggle(path).toggle(path).ready)
+        val work = folder()
+        plan.deploy(work, plan.disc) { _, _ -> }
+        val stick = folder()
+        File(stick, "initial-progress").createNewFile()
+        PspEdition.prepare(stick, folder(), work)
+        val dest = File(stick, "PSP/$path")
+        assertTrue(metadata.contentEquals(File(dest, "PARAM.SFO").readBytes()))
+        assertEquals("roster", File(dest, "SECURE.BIN").readText())
+        assertTrue(!File(stick, "PSP/SAVEDATA/MOD_OLD0000").exists())
+        val used = folder()
+        File(used, "PSP/$path").mkdirs()
+        val live = File(used, "PSP/$path/SECURE.BIN")
+        live.writeText("player")
+        PspEdition.prepare(used, folder(), work)
+        assertEquals("player", live.readText())
+        File(work, "psp-content/PSP/$path/PARAM.SFO").appendBytes(byteArrayOf(0))
+        assertThrows(IllegalArgumentException::class.java) { PspEdition.prepare(folder(), folder(), work) }
+    }
+
+    @Test fun customNamesCannotBypassRegionalOrPathChecks() {
+        for (other in listOf("ULES12345DATA", "../bad", "")) {
+            val pack = PspPackage(folder()) { _, _ -> }
+            val metadata = sfo("CATEGORY" to "MS", "SAVEDATA_DIRECTORY" to other)
+            pack.add("SAVEDATA/NEW/PARAM.SFO", metadata.inputStream())
+            pack.add("SAVEDATA/NEW/DATA.BIN", "data".byteInputStream())
+            assertThrows(IllegalArgumentException::class.java) { pack.finish(base("CUSTOM V2")) }
+        }
+    }
+
     @Test fun wrappedGameFolderSeparatesDiscAndAllSiblingResources() {
         val id = "TEST 1234 V2"
         val saves = listOf("TEST_26__V20000", "TEST26_SHW10000", "TEST26_SHW20000")

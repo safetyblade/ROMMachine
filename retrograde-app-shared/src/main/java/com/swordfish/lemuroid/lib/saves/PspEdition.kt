@@ -126,7 +126,15 @@ object PspEdition {
                 } else {
                     emptyList()
                 }
-            seedProgress(if (plan.isNotBlank())owner else content, root, names)
+            val approvals = File(installation, "psp-save-names")
+            val approved =
+                if (plan.isEmpty() && unused && approvals.isFile) {
+                    require(approvals.canonicalFile == approvals && approvals.length() <= 8L * 1024 * 1024)
+                    approvals.readLines().toSet()
+                } else {
+                    emptySet()
+                }
+            seedProgress(if (plan.isNotBlank())owner else content, root, names, approved)
             if (names.isNotEmpty() && unused) {
                 marker.writeText("verified")
             } else if (!marker.exists()) {
@@ -254,6 +262,7 @@ object PspEdition {
         source: File,
         stick: File,
         names: List<String>,
+        approved: Set<String> = emptySet(),
     ) {
         val live = PspSavedataAdapter.savedataRoot(stick)
         if (names.isEmpty() || (live.exists() && live.list()?.isEmpty() != true))return
@@ -268,8 +277,13 @@ object PspEdition {
                 group.totalBytes <= 512L * 1024 * 1024 && group.files.size <= 4096 && metadata.length() in 20..1048576,
             )
             val fields = com.swordfish.lemuroid.lib.storage.ps3.Ps3Metadata.fields(metadata.readBytes())
-            require(fields?.get("SAVEDATA_DIRECTORY") == name && fields["CATEGORY"] == "MS") {
-                "Incompatible native PSP save group."
+            require(fields?.get("CATEGORY") == "MS") { "Incompatible native PSP save group." }
+            val declared = requireNotNull(fields?.get("SAVEDATA_DIRECTORY"))
+            if (declared != name) {
+                // Only the reviewed, byte-identical SFO may use its distributed folder name.
+                require("${SafeSaveStore.sha256(metadata)} $name $declared" in approved) {
+                    "PSP save names changed. Review the supplied save folders again."
+                }
             }
             val dest = PspSavedataAdapter.destination(temp, name)
             if (dest.exists()) check(dest.deleteRecursively())

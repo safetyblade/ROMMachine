@@ -69,6 +69,7 @@ internal data class DlcInventory(
     val directory: File,
     val receipt: List<String>,
     val index: List<String>,
+    val saveApprovals: List<String> = emptyList(),
 ) {
     companion object {
         fun read(directory: File): DlcInventory {
@@ -77,7 +78,7 @@ internal data class DlcInventory(
                 require(file.canonicalFile == file && file.length() <= 64 * MB)
                 return if (file.exists()) file.readLines() else emptyList()
             }
-            return DlcInventory(directory, lines("psp-receipt"), lines("psp-components"))
+            return DlcInventory(directory, lines("psp-receipt"), lines("psp-components"), lines("psp-save-names"))
         }
     }
 

@@ -508,6 +508,7 @@ internal fun Cartpatch(
                     plan.ready
                 )
             ) &&
+                plan.namesReady &&
                 (previous == null || plan.replaceApproved) &&
                 (plan.copyGroup.isEmpty() || plan.copyGroup.matches(Regex("[A-Za-z0-9][A-Za-z0-9_-]{0,63}")))
         } ?: true
@@ -806,6 +807,14 @@ internal fun Cartpatch(
                                 psp?.let {
                                         plan ->
                                     PspReview(plan, previous != null, selected.format != "PSP", !busy) { psp = it }
+                                    if (previous != null && plan.includeSave && plan.assembledCount > 0) {
+                                        Text("Already saved? Test the roster separately to keep progress.")
+                                        TextButton(enabled = !busy, onClick = {
+                                            previous = null
+                                            name = name.take(84) + " · New progress"
+                                            psp = plan.copy(replaceApproved = false)
+                                        }) { Text("Install as separate cartridge") }
+                                    }
                                 }
                                 Text("${selected.format} · ${selected.entry ?: selected.label}")
                                 val ambiguous = original.detected == null && base == null && previous == null

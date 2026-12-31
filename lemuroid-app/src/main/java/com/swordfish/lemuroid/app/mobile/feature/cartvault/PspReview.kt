@@ -109,6 +109,18 @@ internal fun PspReview(
             }
         }
     }
+    if (plan.selectedAliases.isNotEmpty()) {
+        Text("Custom saves · folder and internal name differ")
+        for ((group, declared) in plan.selectedAliases) {
+            Text("${group.substringAfter('/')} · inside save: $declared")
+        }
+        Text("Keep the mod’s folder names and original files. Only the game can confirm it loads these saves.")
+        TextButton(enabled = enabled, onClick = {
+            onChange(plan.copy(namesApproved = !plan.namesApproved, replaceApproved = false))
+        }) {
+            Text(if (plan.namesApproved) "✓ Keep supplied folder names" else "Keep supplied folder names")
+        }
+    }
     if (plan.parts.any { it.path.startsWith("Cheats/") }) {
         Text("Cheats start off. Enable edition cheats in CARTPATCH after installation.")
     }
@@ -226,7 +238,7 @@ internal fun PspReview(
     if (!updating || plan.groups.keys.any { it.startsWith("SAVEDATA/") }) {
         Text("Starting progress", style = MaterialTheme.typography.titleMedium)
         TextButton(enabled = enabled, onClick = {
-            onChange(plan.copy(includeSave = false, copyGroup = ""))
+            onChange(plan.copy(includeSave = false, copyGroup = "", namesApproved = false, replaceApproved = false))
         }) { Text(if (!plan.includeSave && plan.copyGroup.isEmpty()) "✓ Fresh progress" else "Fresh progress") }
         if (plan.includeSave) Text("✓ Use selected save folders on an empty Memory Stick")
         if (!plan.includeSave && !updating) {
