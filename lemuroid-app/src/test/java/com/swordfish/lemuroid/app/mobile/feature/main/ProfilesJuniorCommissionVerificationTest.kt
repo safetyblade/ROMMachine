@@ -817,11 +817,15 @@ class ProfilesJuniorCommissionVerificationTest {
         compose.onNodeWithText("Cancel").performScrollTo().performClick()
         assertEquals(initial, host.state)
         compose.onNodeWithText("Review archive · Morgan").performScrollTo().performClick()
-        compose.onNodeWithText("Archive player").performScrollTo().performClick()
+        compose.onNodeWithText("Archive player").performScrollTo().assertIsDisplayed()
+        captureScreen("d01-final-confirmation.png")
+        compose.onNodeWithText("Archive player").performClick()
         compose.waitUntil(5000) { host.state.profiles.any { it.displayName == "Morgan" && it.archived } }
         assertEquals(before, fingerprints())
         captureScreen("ux04-archived.png")
-        compose.onNodeWithText("Restore player · Morgan", substring = true).performScrollTo().performClick()
+        compose.onNodeWithText("Restore player · Morgan", substring = true).performScrollTo().assertIsDisplayed()
+        captureScreen("d01-removal-receipt.png")
+        compose.onNodeWithText("Restore player · Morgan", substring = true).performClick()
         captureScreen("ux04-restore.png")
         compose.onNodeWithText("Restore player").performScrollTo().performClick()
         compose.waitUntil(5000) { host.state == initial }

@@ -171,9 +171,9 @@ fun JuniorPlayroomScreen(
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.SemiBold,
                                 color = goldAccent,
-                                maxLines = 1,
+                                maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                                modifier = Modifier.padding(end = 6.dp, top = 4.dp, bottom = 4.dp),
                             )
                         }
                     }

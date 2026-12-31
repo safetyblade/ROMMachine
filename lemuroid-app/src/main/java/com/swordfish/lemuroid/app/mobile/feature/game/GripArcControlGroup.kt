@@ -374,6 +374,7 @@ private fun GripArcShoulderButton(
         val lettering =
             when {
                 !manufactured -> 9f
+                label.contains("Triangle") && maxWidth < 48.dp -> 9f
                 label.length > 8 -> 10f
                 else -> (maxHeight.value * 0.25f).coerceIn(10f, 13f)
             }
