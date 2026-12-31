@@ -783,6 +783,20 @@ class ProfilesJuniorCommissionVerificationTest {
                 ProfileKind.STANDARD,
                 dataRefs = setOf("saves/morgan"),
             )
+        val fixture = java.io.File(context.cacheDir, UUID.randomUUID().toString())
+        val protectedFiles =
+            listOf("saves/morgan", "saves/owner", "backups/shared", "games/shared").map { path ->
+                fixture.resolve(path).apply {
+                    parentFile!!.mkdirs()
+                    writeText(UUID.randomUUID().toString())
+                }
+            }
+
+        fun fingerprints() =
+            protectedFiles.associateWith {
+                java.security.MessageDigest.getInstance("SHA-256").digest(it.readBytes()).toList()
+            }
+        val before = fingerprints()
         val initial = ProfileRegistryState(listOf(owner, player), owner.profileId)
         assertTrue(host.persist(initial))
         compose.setContent {
@@ -805,11 +819,13 @@ class ProfilesJuniorCommissionVerificationTest {
         compose.onNodeWithText("Review archive · Morgan").performScrollTo().performClick()
         compose.onNodeWithText("Archive player").performScrollTo().performClick()
         compose.waitUntil(5000) { host.state.profiles.any { it.displayName == "Morgan" && it.archived } }
+        assertEquals(before, fingerprints())
         captureScreen("ux04-archived.png")
         compose.onNodeWithText("Restore player · Morgan", substring = true).performScrollTo().performClick()
         captureScreen("ux04-restore.png")
         compose.onNodeWithText("Restore player").performScrollTo().performClick()
         compose.waitUntil(5000) { host.state == initial }
+        assertEquals(before, fingerprints())
         assertEquals(initial, host.state)
         assertEquals(initial, Wave3ProfileHost(context).state)
     }

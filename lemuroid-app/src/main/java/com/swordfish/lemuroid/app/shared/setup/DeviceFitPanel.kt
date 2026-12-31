@@ -30,6 +30,7 @@ import java.util.Date
  * engine chip records a manual choice, which always wins. Nothing is applied to
  * graphics or engine settings by this surface.
  */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun DeviceFitWelcomeContent(
     report: DeviceFitReport,
@@ -85,7 +86,10 @@ fun DeviceFitWelcomeContent(
             androidx.compose.material3.OutlinedTextField(query, {
                 query = it
             }, Modifier.fillMaxWidth(), label = { Text("Find a console") }, singleLine = true)
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            androidx.compose.foundation.layout.FlowRow(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
                 listOf("All", "Ready to try", "Setup required", "Demanding").forEach { key ->
                     FilterChip(filter == key, { filter = key }, { Text(key) })
                 }
