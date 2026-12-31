@@ -507,10 +507,19 @@ fun retiredShelfKey(cartridgeId: String): String = "retired:$cartridgeId"
 fun shelfGameKey(
     system: String,
     fileUri: String,
-): String =
-    MessageDigest.getInstance("SHA-256")
-        .digest((system + "\u0000" + fileUri).toByteArray(Charsets.UTF_8))
-        .joinToString("") { "%02x".format(it) }
+): String {
+    val digest =
+        MessageDigest.getInstance("SHA-256")
+            .digest((system + "\u0000" + fileUri).toByteArray(Charsets.UTF_8))
+    val hex = "0123456789abcdef"
+    return buildString(digest.size * 2) {
+        for (byte in digest) {
+            val value = byte.toInt() and 255
+            append(hex[value ushr 4])
+            append(hex[value and 15])
+        }
+    }
+}
 
 /** Explicit empty rows remain full rows at every screen width. */
 data class ShelfRow(

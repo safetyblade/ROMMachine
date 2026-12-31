@@ -18,6 +18,17 @@ import java.io.File
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28], application = Application::class)
 class ShelfLayoutTest {
+    @Test fun shelfKeysRemainByteCompatibleWithExistingLibraries() {
+        for (i in 0..127) {
+            val uri = "content://test/ゲーム/Disc $i"
+            val legacy =
+                java.security.MessageDigest.getInstance("SHA-256")
+                    .digest(("gba\u0000" + uri).toByteArray(Charsets.UTF_8))
+                    .joinToString("") { "%02x".format(it) }
+            assertEquals(legacy, shelfGameKey("gba", uri))
+        }
+    }
+
     @Test
     fun visibleCellLookupKeepsSectionOrderAndGaps() {
         val gap = ShelfCell("gap", emptyRow = true)

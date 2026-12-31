@@ -68,8 +68,15 @@ class ShelfViewModel(context: Context) : ViewModel() {
     }
 
     fun reconcile(games: List<Game>) {
-        identities = games.associate { shelfGameKey(it.systemId, it.fileUri) to it.displayName() }
-        systemsByGameKey = games.associate { shelfGameKey(it.systemId, it.fileUri) to it.systemId }
+        val titles = LinkedHashMap<String, String>(games.size)
+        val systems = LinkedHashMap<String, String>(games.size)
+        for (game in games) {
+            val key = shelfGameKey(game.systemId, game.fileUri)
+            titles[key] = game.displayName()
+            systems[key] = game.systemId
+        }
+        identities = titles
+        systemsByGameKey = systems
         edit(recordUndo = false) { layout ->
             if (refreshJournal.pending()) layout else layout.reconcile(identities)
         }

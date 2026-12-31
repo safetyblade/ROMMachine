@@ -28,9 +28,9 @@ internal object PadActions {
             TouchControllerID.WII_CLASSIC, TouchControllerID.WII_NUNCHUK,
             TouchControllerID.XBOX, TouchControllerID.XBOX360, TouchControllerID.N64,
             -> sticks
-            TouchControllerID.PSP, TouchControllerID.DREAMCAST,
-            TouchControllerID.NINTENDO_3DS,
-            -> left
+            TouchControllerID.NINTENDO_3DS -> sticks
+            TouchControllerID.DESMUME, TouchControllerID.MELONDS -> right
+            TouchControllerID.PSP, TouchControllerID.DREAMCAST -> left
             else -> emptyList()
         }
 

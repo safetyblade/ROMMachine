@@ -14,6 +14,26 @@ class VirtualPadTest {
 
     private fun frame() = pad.resolve(false) { stick[it] ?: it }
 
+    @Test fun dualScreenRightStickTargetsAreIndependentOfMovementAndRelease() {
+        for (id in listOf(TouchControllerID.DESMUME, TouchControllerID.MELONDS, TouchControllerID.NINTENDO_3DS)) {
+            assertTrue(PadActions.actions(id).containsAll(PadActions.right))
+            val bindings = PadActions.dpad.zip(PadActions.right).toMap()
+
+            fun sample() = pad.resolve(false) { bindings[it] ?: it }
+            val start = sample()
+            pad.key(22, true)
+            val held = sample()
+            pad.key(22, false)
+            val released = sample()
+            assertEquals(start, released)
+            assertTrue(held.buttons.isEmpty())
+            val changes = mutableListOf<Triple<Int, Float, Float>>()
+            held.motionChanges(start) { c, x, y -> changes.add(Triple(c, x, y)) }
+            released.motionChanges(held) { c, x, y -> changes.add(Triple(c, x, y)) }
+            assertEquals(listOf(Triple(2, 1f, 0f), Triple(2, 0f, 0f)), changes)
+        }
+    }
+
     @Test fun unrelatedTriggerEditPreservesDigitalConsoleStickMovement() {
         val bindings = mapOf(InputKey(104) to RetroKey(96))
         val up = PadActions.left.first()

@@ -264,12 +264,15 @@ internal fun PhysicalControllerMappingPanel(
                     ?.definition?.normalizePad == true
             val axes = selected.motionRanges.map { it.axis }.toSet()
             val sources = PadActions.sources(axes, normalized)
-            if (PadActions.left.first() in PadActions.actions(controller) && !capturing && draft != null) {
-                if (PadActions.left.first() !in sources && perCartridge) {
+            val actions = PadActions.actions(controller)
+            if (actions.isNotEmpty() && !capturing && draft != null) {
+                if (PadActions.left.first() in actions && PadActions.left.first() !in sources && perCartridge) {
                     Text("For games that need a stick, try analogue movement on this cartridge.")
                 }
-                GameMenuLink("Use D-pad as left stick") {
-                    onReset(bindings + PadActions.dpad.zip(PadActions.left))
+                if (PadActions.left.first() in actions) {
+                    GameMenuLink("Use D-pad as left stick") {
+                        onReset(bindings + PadActions.dpad.zip(PadActions.left))
+                    }
                 }
                 if (PadActions.right.first() in PadActions.actions(controller)) {
                     GameMenuLink("Use D-pad as right stick") {
@@ -611,7 +614,9 @@ internal fun PhysicalControllerMappingPanel(
                 x: Float,
                 y: Float,
             ) = "${(x * 100).toInt()}%, ${(y * 100).toInt()}%"
-            if (PadActions.actions(controller).isNotEmpty())Text("Left stick · " + coordinate(result.lx, result.ly))
+            if (PadActions.left.first() in PadActions.actions(controller)) {
+                Text("Left stick · " + coordinate(result.lx, result.ly))
+            }
             if (PadActions.right.first() in PadActions.actions(controller)) {
                 Text(
                     "Right stick · " + coordinate(result.rx, result.ry),
