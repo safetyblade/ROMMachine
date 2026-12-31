@@ -5,7 +5,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PlayerGuideTest {
-    @Test fun playerGuideNavigationAndRecovery()  {
+    @Test fun playerGuideNavigationAndRecovery() {
         val catalog = HelpCentreCatalog
         assertEquals(18, catalog.articles.count { it.id.startsWith("guide_") })
         for (i in 1..18) {

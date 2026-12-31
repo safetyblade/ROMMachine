@@ -96,7 +96,9 @@ internal fun PspReview(
             Text("Prepared game · ${(it.bytes + MB - 1) / MB} MiB")
         }
     }
-    if (plan.inventory == null && (plan.assembledCount > 0 || plan.availableSaves.isNotEmpty())) {
+    if (plan.inventory == null) {
+        Text("DLC adds game content. Textures change images. Check roster changes in the game.")
+        if (plan.availableSaves.isEmpty()) Text("No bundled save found.")
         val saves = plan.availableSaves
         val selected = if (plan.includeSave) saves.count { it in plan.enabled } else 0
         val counts = plan.resources.groupingBy { it.path.substringBefore('/') }.eachCount()

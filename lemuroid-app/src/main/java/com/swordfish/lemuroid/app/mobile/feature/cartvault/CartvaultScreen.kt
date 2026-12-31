@@ -378,7 +378,7 @@ internal fun CartvaultScreen(
                             VaultSection("Add games from a folder")
                             Text(
                                 "Scan the parent folder and its subfolders in place. " +
-"Keep the drive connected and disc tracks together.",
+                                    "Keep the drive connected and disc tracks together.",
                             )
                             OutlinedButton(
                                 onClick = onChooseSource,
@@ -390,7 +390,7 @@ internal fun CartvaultScreen(
                             VaultSection("Install games from an archive")
                             Text(
                                 "Choose a ZIP or 7z of playable games. " +
-"Review space for the managed copy before installing.",
+                                    "Review space for the managed copy before installing.",
                             )
                             OutlinedButton(
                                 onClick = {
@@ -403,7 +403,7 @@ internal fun CartvaultScreen(
                             SystemToolRow(
                                 "Add a complete modified game",
                                 "CARTPATCH → Create patched cartridge → Game. " +
-"Choose the PSP parent folder or complete package.",
+                                    "Choose the PSP parent folder or complete package.",
                             ) {
                                 fromLibrary = true
                                 page = "patch"
@@ -411,7 +411,7 @@ internal fun CartvaultScreen(
                             SystemToolRow(
                                 "Modify an existing game",
                                 "CARTPATCH → Create patched cartridge. " +
-"Choose the original first, then its patch or PSP replacements.",
+                                    "Choose the original first, then its patch or PSP replacements.",
                             ) {
                                 fromLibrary = true
                                 page = "patch"
@@ -428,7 +428,7 @@ internal fun CartvaultScreen(
                                 SystemToolRow(
                                     "Storage Browser",
                                     "Open Console storage for extracted Wii U add-ons " +
-"or Xbox 360 updates and DLC.",
+                                        "or Xbox 360 updates and DLC.",
                                     open,
                                 )
                             }

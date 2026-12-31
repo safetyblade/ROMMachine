@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -417,7 +419,9 @@ internal fun SafeSaveScreen(
                 textContentColor = palette.creamInk,
                 title = { Text("Confirm ${nativeTarget.label} import") },
                 text = {
-                    Column {
+                    Column(Modifier.verticalScroll(rememberScrollState())) {
+                        Text("Edition · ${nativeGame?.cartridgeId}")
+                        Text("Check the version and engine. Shared cards can affect other games.")
                         Text("Game: ${nativeGame?.title}")
                         Text(
                             "Console: " +
@@ -1162,7 +1166,17 @@ internal fun SafeSaveScreen(
                     val titles = preview.titles.take(3).joinToString()
                     val additional = (preview.titles.size - 3).coerceAtLeast(0)
                     val gamesSummary = if (additional > 0) "$titles and $additional more" else titles
-                    Column {
+                    Column(Modifier.verticalScroll(rememberScrollState())) {
+                        Text(
+                            "Check each edition. States may need the same engine version.",
+                        )
+                        for (group in groupsForRestore(manifest, preview.destinationId)) {
+                            val ids = preview.destinationId ?: group.linkedCartridgeIds.joinToString()
+                            Text("Edition · $ids · ${group.engineId} ${group.engineVersion}")
+                        }
+                        Text(
+                            "Launch Fresh when offered to avoid resuming an older snapshot.",
+                        )
                         Text("$groupCount save groups · $states states · $bytes bytes")
                         Text("Games: $gamesSummary")
                         Text("Player: $activeProfileLabel")

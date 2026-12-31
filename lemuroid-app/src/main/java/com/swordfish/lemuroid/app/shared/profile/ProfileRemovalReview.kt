@@ -44,8 +44,8 @@ internal fun ProfileRemovalReview(
         TextButton(onClick = { back() }) { Text("Back") }
         Text(
             when (page) {
-                0 -> "Remove player"
-                1 -> "Confirm profile removal"
+                0 -> "Review player removal"
+                1 -> "Check what would change"
                 else -> "Removal review complete"
             },
             style = MaterialTheme.typography.headlineSmall,
@@ -65,7 +65,8 @@ internal fun ProfileRemovalReview(
         }
         when (page) {
             0 -> {
-                Text("Profile removal is not progress deletion. No data will be changed by this review.")
+                Text("This review cannot remove a player or delete any data. Continue to see the proposal or cancel.")
+                Text("Data details · inventory has not been verified", style = MaterialTheme.typography.labelMedium)
                 ProfileDataReviewPanel(
                     listOf(
                         "Game saves and save states" to "Retained; inventory not verified",
@@ -74,7 +75,7 @@ internal fun ProfileRemovalReview(
                         "Personal preferences" to "Retained; inventory not verified",
                     ),
                 )
-                Text("Keep data for recovery — retention contract awaiting approval.")
+                Text("Retention rules are awaiting approval.", style = MaterialTheme.typography.bodySmall)
                 Text("SafeSave export and personal data deletion are not available through this review.")
                 Button(
                     enabled = !owner && !active,
@@ -91,7 +92,7 @@ internal fun ProfileRemovalReview(
                 ) { Text("Complete review only") }
             }
             else -> {
-                Text("Review outcome: NOT EXECUTED", color = MaterialTheme.colorScheme.error)
+                Text("Player and progress unchanged", style = MaterialTheme.typography.titleMedium)
                 Text("No profile or data was removed. No removal operation was attempted.")
                 Button(onClick = onExit, modifier = Modifier.fillMaxWidth()) { Text("Return to profiles") }
             }

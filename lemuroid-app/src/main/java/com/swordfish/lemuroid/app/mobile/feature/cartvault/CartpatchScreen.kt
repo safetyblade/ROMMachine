@@ -37,12 +37,15 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.swordfish.lemuroid.app.shared.game.GameProcessLock
+import com.swordfish.lemuroid.app.shared.profile.ProfileRuntimeResolver
 import com.swordfish.lemuroid.app.shared.support.SupportActivity
 import com.swordfish.lemuroid.app.shared.support.SupportReport
 import com.swordfish.lemuroid.lib.library.GameSystem
 import com.swordfish.lemuroid.lib.library.db.RetrogradeDatabase
 import com.swordfish.lemuroid.lib.library.db.entity.Game
 import com.swordfish.lemuroid.lib.library.metaSystemID
+import com.swordfish.lemuroid.lib.saves.PspEdition
+import com.swordfish.lemuroid.lib.saves.safesave.PspSavedataAdapter
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -560,6 +563,17 @@ internal fun Cartpatch(
                     verticalArrangement = Arrangement.spacedBy(if (compact) 5.dp else 10.dp),
                 ) {
                     if (!busy && status.isNotBlank()) Text(status, color = if (failed) colors.error else colors.primary)
+                    if (!busy && step in 1..3) {
+                        com.swordfish.lemuroid.app.mobile.feature.help.TopicHelp(
+                            when {
+                                failed -> "guide_17"
+                                step == 3 -> "guide_8"
+                                step == 2 -> "guide_9"
+                                else -> "guide_7"
+                            },
+                            "Installation and recovery help",
+                        )
+                    }
                     if (failed && !busy && status.isNotBlank()) {
                         inspectionFailure?.let { detail ->
                             TextButton(onClick = {
@@ -813,9 +827,12 @@ internal fun Cartpatch(
                                 )
                                 psp?.let {
                                         plan ->
+                                    if (plan.inventory == null) {
+                                        EditionDestination(previous, name)
+                                    }
                                     PspReview(plan, previous != null, selected.format != "PSP", !busy) { psp = it }
                                     if (previous != null && plan.includeSave && plan.assembledCount > 0) {
-                                        Text("Already saved? Test the roster separately to keep progress.")
+                                        Text("A separate edition keeps your current cartridge and progress.")
                                         TextButton(enabled = !busy, onClick = {
                                             previous = null
                                             name = plan.separateTitle()
@@ -857,7 +874,7 @@ internal fun Cartpatch(
                                 Text("Installation successful", style = type.headlineSmall)
                                 Original(done, console)
                                 Text(
-                                    "Ready on your Shelf. Plays without the original or patch.",
+                                    "Installed on Shelf. Open the game to check play and any roster changes.",
                                 )
                                 OutlinedButton(onClick = { view(done) }) { Text("View Cartridge") }
                                 OutlinedButton(onClick = shelf) { Text("Return to Shelf") }
@@ -1062,4 +1079,33 @@ internal fun androidx.compose.foundation.layout.RowScope.InstallProgress(
 ) {
     OutlinedButton(onClick = cancel, enabled = cancellable) { Text("Cancel") }
     Text(status, Modifier.weight(1f), maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+}
+
+@Composable
+private fun EditionDestination(
+    previous: Game?,
+    title: String,
+) {
+    val context = LocalContext.current
+    val identity = ProfileRuntimeResolver.activeIdentity(context)
+    Text("Player · ${identity.displayName}   Edition · $title")
+    val progress by androidx.compose.runtime.produceState("Checking progress…", previous, identity.profileId) {
+        value =
+            when {
+                identity !is ProfileRuntimeResolver.ActiveIdentity.LegacyOwner ->
+                    "Check player compatibility first. Progress is separate for each supported player."
+                previous == null -> "New cartridge. Included saves apply only on an empty Memory Stick."
+                else ->
+                    withContext(Dispatchers.IO) {
+                        runCatching {
+                            requireNotNull(PspEdition.installation(context, previous))
+                            val storage = requireNotNull(context.getExternalFilesDir(null))
+                            val owner = File(storage, "saves/engines/${PspSavedataAdapter.ENGINE_ID}")
+                            val root = PspEdition.stick(context, previous, owner)
+                            editionProgress(PspSavedataAdapter.savedataRoot(root), File(root, "initial-progress"))
+                        }.getOrDefault("Cannot verify existing progress. Check storage before continuing.")
+                    }
+            }
+    }
+    Text(progress)
 }

@@ -503,11 +503,12 @@ class SupportActivity : ComponentActivity() {
 
         val details = column.card()
         details.label("What went wrong?", 19, bold = true)
-        val applicationLabel = if (report["category"] == "Application problem") {
- "Application problem"
- } else {
- "General application problem"
- }
+        val applicationLabel =
+            if (report["category"] == "Application problem") {
+                "Application problem"
+            } else {
+                "General application problem"
+            }
         val categories =
             listOf(
                 "Crash or freeze" to R.drawable.ic_menu_restart,
