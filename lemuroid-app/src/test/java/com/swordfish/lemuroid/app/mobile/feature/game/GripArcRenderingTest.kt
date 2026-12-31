@@ -86,7 +86,9 @@ class GripArcRenderingTest {
         val root = Rect(0f, 0f, 390f, 510f)
         val area = checkNotNull(mountedStickArea(root, Rect(0f, 0f, 390f, 220f), 1f))
         compose.setContent {
-            if (visible) MountedStick(area, root, Color.Cyan) { events.add(it) }
+            Box(Modifier.requiredSize(390.dp, 510.dp)) {
+                if (visible) MountedStick(area, root, Color.Cyan) { events.add(it) }
+            }
         }
         val stick = compose.onNodeWithContentDescription("Left analogue stick")
         stick.assertIsDisplayed().performTouchInput {
