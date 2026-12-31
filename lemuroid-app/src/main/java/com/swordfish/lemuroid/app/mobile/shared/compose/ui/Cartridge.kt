@@ -488,7 +488,7 @@ internal fun resolveCartridgeVisualPalette(
 }
 
 @Composable
-private fun rememberCartridgePalette(
+internal fun rememberCartridgePalette(
     appearance: ShelfAppearance,
     edition: String,
 ): CartridgeVisualPalette {
@@ -1320,70 +1320,72 @@ private fun CartridgeFallbackApertureArt(
     palette: CartridgeVisualPalette,
     modifier: Modifier = Modifier,
 ) {
+    Canvas(modifier) { drawFallbackArtwork(palette) }
+}
+
+internal fun androidx.compose.ui.graphics.drawscope.DrawScope.drawFallbackArtwork(palette: CartridgeVisualPalette) {
     val accent = readableColor(palette.brandAccent, listOf(palette.apertureGlass), 3.0f)
     val ridgeBack = lerp(palette.apertureGlass, palette.shellFill, 0.24f)
     val ridgeFront = lerp(palette.apertureGlass, palette.shellFill, 0.42f)
-    Canvas(modifier) {
-        val w = size.width
-        val h = size.height
-        // Subtle atmospheric horizon lines
-        drawLine(
-            color = accent.copy(alpha = 0.28f),
-            start = Offset(w * 0.10f, h * 0.22f),
-            end = Offset(w * 0.40f, h * 0.22f),
-            strokeWidth = (w / 95f).coerceAtLeast(1f),
-            cap = StrokeCap.Round,
-        )
-        drawLine(
-            color = accent.copy(alpha = 0.18f),
-            start = Offset(w * 0.10f, h * 0.30f),
-            end = Offset(w * 0.30f, h * 0.30f),
-            strokeWidth = (w / 110f).coerceAtLeast(1f),
-            cap = StrokeCap.Round,
-        )
-        drawCircle(
-            color = accent.copy(alpha = if (palette.highContrast) 0.9f else 0.72f),
-            radius = w * 0.068f,
-            center = Offset(w * 0.78f, h * 0.26f),
-        )
-        val backPath =
-            Path().apply {
-                moveTo(0f, h)
-                lineTo(0f, h * 0.74f)
-                lineTo(w * 0.26f, h * 0.56f)
-                lineTo(w * 0.52f, h * 0.72f)
-                lineTo(w * 0.74f, h * 0.46f)
-                lineTo(w, h * 0.62f)
-                lineTo(w, h)
-                close()
-            }
-        drawPath(backPath, color = ridgeBack)
-        val frontPath =
-            Path().apply {
-                moveTo(0f, h)
-                lineTo(0f, h * 0.84f)
-                lineTo(w * 0.22f, h * 0.68f)
-                lineTo(w * 0.44f, h * 0.84f)
-                lineTo(w * 0.66f, h * 0.62f)
-                lineTo(w, h * 0.82f)
-                lineTo(w, h)
-                close()
-            }
-        drawPath(frontPath, color = ridgeFront)
-        val crestPath =
-            Path().apply {
-                moveTo(0f, h * 0.74f)
-                lineTo(w * 0.26f, h * 0.56f)
-                lineTo(w * 0.52f, h * 0.72f)
-                lineTo(w * 0.74f, h * 0.46f)
-                lineTo(w, h * 0.62f)
-            }
-        drawPath(
-            crestPath,
-            color = accent.copy(alpha = 0.78f),
-            style = Stroke(width = (w / 72f).coerceAtLeast(1.2f), join = StrokeJoin.Round, cap = StrokeCap.Round),
-        )
-    }
+    val w = size.width
+    val h = size.height
+    // Subtle atmospheric horizon lines
+    drawLine(
+        color = accent.copy(alpha = 0.28f),
+        start = Offset(w * 0.10f, h * 0.22f),
+        end = Offset(w * 0.40f, h * 0.22f),
+        strokeWidth = (w / 95f).coerceAtLeast(1f),
+        cap = StrokeCap.Round,
+    )
+    drawLine(
+        color = accent.copy(alpha = 0.18f),
+        start = Offset(w * 0.10f, h * 0.30f),
+        end = Offset(w * 0.30f, h * 0.30f),
+        strokeWidth = (w / 110f).coerceAtLeast(1f),
+        cap = StrokeCap.Round,
+    )
+    drawCircle(
+        color = accent.copy(alpha = if (palette.highContrast) 0.9f else 0.72f),
+        radius = w * 0.068f,
+        center = Offset(w * 0.78f, h * 0.26f),
+    )
+    val backPath =
+        Path().apply {
+            moveTo(0f, h)
+            lineTo(0f, h * 0.74f)
+            lineTo(w * 0.26f, h * 0.56f)
+            lineTo(w * 0.52f, h * 0.72f)
+            lineTo(w * 0.74f, h * 0.46f)
+            lineTo(w, h * 0.62f)
+            lineTo(w, h)
+            close()
+        }
+    drawPath(backPath, color = ridgeBack)
+    val frontPath =
+        Path().apply {
+            moveTo(0f, h)
+            lineTo(0f, h * 0.84f)
+            lineTo(w * 0.22f, h * 0.68f)
+            lineTo(w * 0.44f, h * 0.84f)
+            lineTo(w * 0.66f, h * 0.62f)
+            lineTo(w, h * 0.82f)
+            lineTo(w, h)
+            close()
+        }
+    drawPath(frontPath, color = ridgeFront)
+    val crestPath =
+        Path().apply {
+            moveTo(0f, h * 0.74f)
+            lineTo(w * 0.26f, h * 0.56f)
+            lineTo(w * 0.52f, h * 0.72f)
+            lineTo(w * 0.74f, h * 0.46f)
+            lineTo(w, h * 0.62f)
+        }
+    drawPath(
+        crestPath,
+        color = accent.copy(alpha = 0.78f),
+        style = Stroke(width = (w / 72f).coerceAtLeast(1.2f), join = StrokeJoin.Round, cap = StrokeCap.Round),
+    )
 }
 
 /** Original title-specific CARTDECK artwork: catalogue preview only, never an installed cover. */

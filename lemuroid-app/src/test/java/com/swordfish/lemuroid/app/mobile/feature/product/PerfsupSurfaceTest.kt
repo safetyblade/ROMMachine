@@ -95,6 +95,26 @@ class PerfsupSurfaceTest {
         ui.runOnIdle { assertTrue(opened) }
     }
 
+    @Test fun signatureUsesOnlyTheHeaderAndRetainsLegacyPlacement() {
+        val old = "CUSTOM|2.0|0.5|-1.0"
+        val placement = CoverPlacement.read(old)
+        assertEquals(old, placement.encode())
+        for (mode in CoverMode.entries) {
+            val treated = placement.copy(mode = mode, signature = true)
+            assertEquals(treated, CoverPlacement.read(treated.encode()))
+            assertEquals(placement.copy(mode = mode), treated.copy(signature = false))
+        }
+        val banner = com.swordfish.lemuroid.app.mobile.shared.compose.ui.SignatureBanner(ui.activity)
+        val image = Bitmap.createBitmap(2048, 1536, Bitmap.Config.ARGB_8888)
+        image.eraseColor(Color.RED)
+        repeat(2) { banner.draw(Canvas(image), 2048f, 1536f) }
+        assertEquals(0xFF07080C.toInt(), image.getPixel(12, 40))
+        assertEquals(0xFFFF4FA3.toInt(), image.getPixel(12, 98))
+        assertEquals(0xFF19F5DA.toInt(), image.getPixel(1900, 98))
+        assertEquals(Color.RED, image.getPixel(1024, 101))
+        image.recycle()
+    }
+
     @Test fun framingValidation() {
         val placement = CoverPlacement(CoverMode.CUSTOM, 2.3f, -1f, 0.5f)
         assertEquals(placement, CoverPlacement.read(placement.encode()))
@@ -202,16 +222,22 @@ class PerfsupSurfaceTest {
             capture("$mode-$layout")
         }
         ui.runOnIdle { page.value = "editor" }
+        ui.onNodeWithText("CARTDECK Signature").performScrollTo().performClick()
         ui.onNodeWithText("Custom Position").performScrollTo().performClick()
         ui.onNodeWithText("Save framing").performScrollTo().performClick()
         val store = ui.activity.getSharedPreferences("cartridge-cover-placement", 0)
         val key = games.first().cartridgeId
         ui.runOnIdle { assertEquals(CoverMode.CUSTOM, CoverPlacement.read(store.getString(key, null)).mode) }
+        ui.runOnIdle {
+            assertTrue(CoverPlacement.read(store.getString(key, null)).signature)
+            assertTrue(!CoverPlacement.read(store.getString(games[1].cartridgeId, null)).signature)
+        }
         capture("editor-$layout")
         ui.onNodeWithText("Reset framing").performScrollTo().performClick()
         ui.onNodeWithText("Save framing").performScrollTo().performClick()
         ui.runOnIdle {
             assertEquals(CoverMode.SMART, CoverPlacement.read(store.getString(key, null)).mode)
+            assertTrue(CoverPlacement.read(store.getString(key, null)).signature)
             page.value = "shelf"
         }
         val start = System.nanoTime()

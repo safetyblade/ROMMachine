@@ -51,6 +51,7 @@ import com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameMenuLink
 import com.swordfish.lemuroid.app.mobile.feature.gamemenu.UniversalControls
 import com.swordfish.lemuroid.app.mobile.feature.settings.ps3.Ps3Management
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.CartridgeFront
+import com.swordfish.lemuroid.app.mobile.shared.compose.ui.CoverPlacement
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.EngineFallbackControls
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.cartridgeSystemLabel
 import com.swordfish.lemuroid.app.shared.game.MotionArcCapabilityRegistry
@@ -116,6 +117,7 @@ internal fun CartridgeSetupSheet(
     onUseOnlineCover: (suspend (Game, Bitmap) -> Boolean)? = null,
 ) {
     var section by rememberSaveable(game.id) { mutableStateOf<String?>(null) }
+    var coverDraft by remember(game.cartridgeId) { mutableStateOf(CoverPlacement()) }
     var artworkOpen by rememberSaveable(game.id) { mutableStateOf(false) }
     val system = GameSystem.findById(game.systemId)
     var last by rememberSaveable(game.id) { mutableStateOf<String?>(null) }
@@ -397,7 +399,9 @@ internal fun CartridgeSetupSheet(
                                 "Controls" -> CartridgeControlChoices(game)
                                 "Manage Saves / PS3 users" -> Ps3Management()
                                 "Cartridge artwork" -> {
-                                    com.swordfish.lemuroid.app.mobile.shared.compose.ui.CoverEditor(game)
+                                    com.swordfish.lemuroid.app.mobile.shared.compose.ui.CoverEditor(
+                                        game,
+                                    ) { coverDraft = it }
                                     com.swordfish.lemuroid.app.mobile.feature.help.TopicHelp(
                                         "cover_artwork",
                                         "Artwork help",
@@ -481,6 +485,7 @@ internal fun CartridgeSetupSheet(
     }
     if (artworkOpen && onUseOnlineCover != null) {
         CoverArtworkPicker(
+            placement = coverDraft,
             game = game,
             onUse = onUseOnlineCover,
             onDismiss = { artworkOpen = false },

@@ -35,6 +35,7 @@ import kotlinx.coroutines.withContext
 @Composable
 internal fun CoverArtworkPicker(
     game: Game,
+    placement: com.swordfish.lemuroid.app.mobile.shared.compose.ui.CoverPlacement,
     onUse: suspend (Game, Bitmap) -> Boolean,
     onDismiss: () -> Unit,
     onLocal: () -> Unit,
@@ -118,11 +119,11 @@ internal fun CoverArtworkPicker(
                     TextButton(enabled = !busy, onClick = onLocal) { Text("Upload / replace image") }
                 } else {
                     selected?.let { candidate ->
-                        Image(
-                            candidate.second.asImageBitmap(),
-                            contentDescription = candidate.first.title,
-                            modifier = Modifier.fillMaxWidth().height(210.dp),
-                            contentScale = ContentScale.Fit,
+                        com.swordfish.lemuroid.app.mobile.shared.compose.ui.ArtworkCandidate(
+                            candidate.second,
+                            placement,
+                            game.systemId,
+                            candidate.first.title,
                         )
                         Text(candidate.first.title + " · Wikipedia")
                         TextButton(onClick = {
