@@ -1,0 +1,328 @@
+# CARTDECK — PERFSUP-FINAL-01
+
+**Repository:** safetyblade/ROMMachine
+
+**Product Owner:** Jonathan Prestwich  
+**Engineering Lead:** Elliot Shaw  
+**Architecture:** Daniel Mercer  
+**QA:** Marcus Reid  
+**Programme Director:** Cassia Rowan  
+**Implementation:** Codex  
+**Reasoning:** Medium
+
+## 1. Objective
+
+Complete the outstanding CARTDECK performance, compatibility, emulator maturity and technical reliability work through one consolidated engineering commission.
+
+The objective is a faster, more reliable, interconnected console experience, without introducing unnecessary technical complexity into the product.
+
+Do not commence another general product development programme.
+
+## 2. Baseline reconciliation
+
+Before making changes:
+
+- Retrieve current master, active branches, open PRs, issue #329 and the latest signed APK.
+- Reconcile the latest owner acceptance results against the current source.
+- Account for all unpublished corrective changes, including PR #506 and subsequent owner-directed work.
+- Review the implemented PERFSUP, MATURITY and graphics packages.
+- Establish the exact installed engine versions, source revisions and binary provenance where available.
+
+Previously verified master `66ede07d` is a reference point, not an instruction to revert newer work.
+
+Classify every proposed change as already implemented, outstanding, superseded, awaiting physical verification, or blocked.
+
+Do not repeat completed implementations.
+
+## 3. Protected state
+
+Preserve all accepted functionality, including:
+
+- Existing games, saves, savestates, profiles and cartridge identities.
+- SafeSave, VMU recovery and storage management.
+- CARTPATCH, Riivolution and accepted installation workflows.
+- Existing emulator routes and working graphics settings.
+- SmartVisual and accepted display geometry.
+- Customisation Studio, Designer collections, shelf appearance and My CARTY.
+- Controller mappings, physical setup profiles and player assignments.
+- CARTLINK and all companion integrations.
+- Existing Android package identity and upgrade compatibility.
+- JUNIOR restrictions and profile isolation.
+
+Do not replace working engines without specific evidence and owner approval.
+
+PS3 development remains suspended unless separately authorised. Windows development is outside this commission.
+
+Coordinate with existing PSP modification and Pocket Taco corrective work. Do not duplicate or overwrite those changes.
+
+## 4. Workstream A — mGBA core maturity
+
+Reference: PERFSUP-GBA-01.
+
+Assess mGBA 0.11.0 against the actual Android GBA binary.
+
+Primary sources:
+
+- https://mgba.io/2026/12/23/mgba-0.11.0/
+- https://raw.githubusercontent.com/mgba-emu/mgba/master/CHANGES
+
+Implement a reproducible, reversible core upgrade where compatible.
+
+Include applicable improvements to:
+
+- CPU execution, DMA and graphics accuracy.
+- Game compatibility and cartridge mapper support.
+- Save and savestate reliability.
+- Rewind behaviour and rumble.
+- Supported cheats and sensors.
+- ROM identification and game overrides.
+- Applicable colour correction and shader improvements.
+
+Retain Gambatte for GB/GBC unless an independently justified alternative is authorised.
+
+Do not duplicate CARTDECK hashing, controller or save management through unnecessary upstream frontend integrations.
+
+Verify MPL 2.0 source availability, attribution and dependency licensing.
+
+## 5. Workstream B — GBA local link cable multiplayer
+
+Reference: PERFSUP-GBA-02.
+
+Assess the rewritten mGBA lockstep driver and suitability for CARTDECK's Libretro architecture.
+
+The ordinary upstream core is not a complete multi-instance multiplayer implementation.
+
+Assess and implement the compatible local route where technically established:
+
+- Two linked instances as the initial capability.
+- Expansion to four players where sustainable.
+- Separate controller ownership.
+- Same-cartridge and per-player cartridge selection.
+- Independent player saves and profile isolation.
+- Authentic single-pak guest loading where supported.
+- Phone and TV screen composition.
+- Focused audio or controlled audio mixing.
+- Coordinated pause, resume, restart and shutdown.
+
+Preserve ordinary single-player GBA behaviour.
+
+Do not advertise online netplay, Wireless Adapter support or rewritten GB linking.
+
+Where multi-instance implementation requires substantial architectural replacement, return a bounded engineering proposal rather than destabilising the existing core.
+
+## 6. Workstream C — Emulator regression automation
+
+Reference: PERFSUP-GBA-04.
+
+Assess and integrate the upstream headless testing and memory diagnostics into the development and Support Intake workflow.
+
+Establish repeatable tests covering:
+
+- Core boot and execution.
+- Save and state roundtrips.
+- Timing and graphics regression fixtures.
+- Link synchronization.
+- Unexpected shutdown and lifecycle recovery.
+- Memory access diagnostics for reproducible failures.
+
+Use lawful homebrew and generated test fixtures.
+
+Include the actual Android Gambatte route in relevant regression coverage.
+
+Headless success must not be represented as physical Android gameplay acceptance.
+
+Keep instrumentation out of normal gameplay where it creates measurable overhead.
+
+## 7. Workstream D — Controlled scripting capabilities
+
+Reference: PERFSUP-GBA-03.
+
+Assess upstream Lua Canvas, Image, Painter, input, storage and debugger interfaces.
+
+Determine which capabilities are genuinely available through the Android emulator integration.
+
+Prioritise internal, trusted uses such as:
+
+- Diagnostic overlays.
+- Game-specific information panels.
+- Controlled contextual observation.
+
+Assess resource limits, memory access boundaries and script persistence.
+
+Do not expose unrestricted scripts, filesystem access, network access or arbitrary memory writes.
+
+Do not redesign, replace or alter working CARTLINK functionality.
+
+Implement only bounded, demonstrably safe internal improvements. Otherwise retain a documented recommendation.
+
+## 8. Workstream E — Second-screen and input completion
+
+References: PERFSUP-INPUT-01 and PERFSUP-VITA-01.
+
+Reconcile existing implementation before adding missing functionality.
+
+Complete outstanding applicable capabilities across DS, 3DS, Vita and Wii U:
+
+- Controller-only touch translation.
+- Front and rear Vita touch surfaces.
+- Cursor and zone-based input.
+- Tap, hold and swipe thresholds.
+- Gesture timing.
+- Dual-screen and GamePad interaction.
+- Per-game touch profiles where justified.
+- Real and virtual tilt.
+- Lid-close simulation where supported.
+
+Reference Vita3K's standard-gamepad touch work and test Tearaway.
+
+Continue issue #365 for genuine 3DS motion delivery and virtual tilt.
+
+Preserve accepted DS landscape behaviour, Wii U TV/GamePad/Both layouts and existing controller profiles.
+
+Do not introduce separate, inconsistent control systems for every emulator.
+
+## 9. Workstream F — Graphics and ARM performance references
+
+References: PERFSUP-OPT-01, OPT-02 and OPT-03.
+
+Assess outstanding:
+
+- ARM Android underclocking techniques.
+- 1080p television output and presentation.
+- Cross-engine widescreen patch coverage.
+- Title-specific projection and patch activation.
+- Sandcastle applicability.
+
+Treat ARMSX3 as a technical reference only while PS3 development remains suspended.
+
+Retain implemented ARMSX2 improvements rather than repeating them.
+
+For widescreen patches, distinguish:
+
+- Aspect ratio.
+- Internal rendering resolution.
+- Display aperture.
+- Geometry modification.
+- Actual in-game field of view.
+
+Use verified title and revision identifiers for patches.
+
+Preserve accepted Pokémon XD aspect and resolution behaviour.
+
+Verify unsupported or previously undocumented upstream references, including Flycast ARM stability work and Dolphin dual-core improvements. Do not implement speculative changes.
+
+No new emulator platform expansion is authorised.
+
+## 10. Workstream G — Outstanding performance defects
+
+Investigate and correct demonstrable remaining defects:
+
+### GameCube and Wii
+- Metroid Prime Trilogy slowdown and audio discontinuity.
+- Dolphin shutdown reliability, including applicability of the upstream SDL sensor initialization fix, PR #15133.
+- Riivolution Channel and settings recovery, issue #493.
+
+### PlayStation 2
+- Sonic Unleashed fractional-resolution placement.
+- Outstanding reproducible engine-specific compatibility and loading failures.
+- Effective disc acceleration and accurate timing, issue #473.
+
+### PlayStation Vita
+- Street Fighter X Tekken initial rendering and missing guest menu elements.
+- Remaining reproducible native presentation and startup failures.
+
+### Xbox 360
+- Reconcile previously reported title-specific slowdowns, progression failures and exits against the current build.
+- Correct only reproducible defects within the authorised scope.
+- Preserve deferred cases and existing owner-accepted launch and save behaviour.
+
+For every defect, establish the actual loaded engine, title revision, effective settings, failure stage and available diagnostic evidence.
+
+Do not reopen an accepted issue merely because a historical ticket remains open.
+
+## 11. Workstream H — Whole-product optimisation
+
+Profile remaining performance opportunities across:
+
+- Cold startup and first usable Shelf.
+- Large-library scrolling.
+- Thumbnail decoding and caching.
+- Repeated storage and library refresh operations.
+- Memory pressure and unnecessary allocations.
+- Background work and redundant scheduling.
+- Emulator launch latency.
+- Audio timing and frame pacing.
+- Sustainable CPU/GPU load and thermal behaviour.
+
+Reuse existing instrumentation and scheduling improvements.
+
+Correct measured bottlenecks without reducing functionality, rendering quality or product consistency.
+
+Keep technical diagnostics in Advanced and Support Intake. Ordinary users should continue to experience CARTDECK as a console.
+
+## 12. Explicit exclusions
+
+The following corrections have already been integrated and must not be rebuilt wholesale:
+
+- Hollycast VMU transfers and SafeSave integration.
+- PCSX2 MotoGP 3 IPU correction.
+- Flycast VBlank and double-speed correction.
+- PPSSPP texture queue and Vulkan stability corrections.
+- Existing ARMSX2 3.0.4 integration and subsequent verified backports.
+- Accepted Wii U audio, display and controller corrections.
+- Existing storage recovery, controller architecture and graphics improvements.
+
+Retest these only where affected by a new implementation or a current reproducible regression.
+
+## 13. Engineering and QA requirements
+
+For every change:
+
+- Establish baseline measurements before optimisation.
+- Use matched title, device, settings and gameplay conditions.
+- Distinguish guest execution speed from displayed frame rate.
+- Record frame-time percentiles, audio underruns, memory and thermal evidence where available.
+- Preserve native timing, correctness and save integrity.
+- Verify portrait, landscape, touch, controller and television output where applicable.
+- Validate pause, resume, restart, shutdown and save reopening.
+- Test upgrade over the existing installed APK.
+- Maintain reproducible source and binary provenance.
+- Record unsupported measurements honestly.
+
+Consolidate related corrections into one candidate rather than repeated unnecessary full builds.
+
+Retain existing verification and quality requirements.
+
+Escalate to High reasoning only with Jonathan's approval after identifying a confirmed native integration failure, synchronization problem, persistent save-integrity defect or complex measured bottleneck.
+
+## 14. Deliverables
+
+Return:
+
+1. Complete outstanding-work reconciliation register.
+2. Implementation summary by workstream.
+3. List of previously implemented work retained without duplication.
+4. Upstream source and licensing register.
+5. Before-and-after performance evidence.
+6. Automated regression results.
+7. Remaining physical acceptance checklist.
+8. Named exceptions and deferred investigations.
+9. One consolidated upgrade APK where implementation and existing checks permit.
+
+Clearly distinguish implemented, built, source-tested, device-tested and owner-accepted work.
+
+Prepare the consolidated candidate for Jonathan's review.
+
+Do not merge, publish or close unaccepted work automatically.
+
+## 15. Acceptance
+
+The commission succeeds when all outstanding performance references have been assessed, applicable improvements have been integrated, unresolved defects are accurately recorded, and existing accepted functionality remains intact.
+
+No speculative performance claims.
+
+No duplicate implementation.
+
+No unnecessary changes to working product functionality.
+
+Jonathan retains final acceptance authority.
