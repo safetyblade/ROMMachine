@@ -1,0 +1,400 @@
+# CART-UX-FINAL-02 — Unified Console Experience
+
+**Reasoning:** Medium
+**Repository:** safetyblade/ROMMachine
+**Product owner:** Jonathan Prestwich
+**Programme lead:** Cassia Rowan
+
+## 1. Authority and objective
+
+Jonathan has approved all seven recommendations arising from CART-UX-FINAL-01.
+
+Implement the approved improvements so that CARTDECK feels like one interconnected gaming console rather than a collection of emulator interfaces and technical utilities.
+
+Preserve the existing product identity, functionality, performance and previously accepted behaviour.
+
+This is an incremental product maturity commission, not a wholesale redesign.
+
+## 2. Establish the current baseline
+
+Before implementation:
+
+- Review the latest repository head, active integration branch, open PRs and accepted APK.
+- Read the CART-UX-FINAL-01 assessment and proposed Player Guide.
+- Recover the existing screen inventory, findings register, visual evidence and automated verification results.
+- Reconcile the findings against subsequent changes.
+- Exclude improvements already implemented and verified.
+- Coordinate with active performance, compatibility and technical recovery commissions.
+- Avoid competing modifications to the same components.
+
+The original UX assessment reviewed revision 067c33246, PR #506 and APK 94630326. Do not assume these remain the latest baseline.
+
+## 3. CART-UX-FINAL-02A — Simplify the player experience
+
+### A1. Unified game installation
+
+Make Game Library the natural starting point for adding games to CARTDECK.
+
+Provide task-based choices for:
+
+- Add games from a folder.
+- Install games from an archive.
+- Add a complete modified game.
+- Modify an existing game.
+- Add extra game content.
+
+Route each choice to the existing appropriate installation workflow.
+
+Preserve specialised installers, format detection, permissions, validation, storage ownership and console-specific requirements.
+
+Clearly distinguish scanning an existing library from installing a managed copy.
+
+Explain what files or folders the player needs before opening the file picker.
+
+Do not create another installation engine or unnecessary navigation destination.
+
+### A2. First-play experience
+
+Review onboarding and setup around the player's goal of playing their first game.
+
+- Prioritise the next useful action.
+- Separate estimated hardware suitability from actual system readiness.
+- Explain missing prerequisites in ordinary language.
+- Preserve existing setup options and the ability to skip where currently supported.
+- Connect onboarding naturally to Game Library and Shelf.
+
+### A3. Product language
+
+Audit and improve user-facing terminology throughout the affected workflows.
+
+Establish consistent distinctions between:
+
+- Setup required.
+- Installed.
+- Ready to try.
+- Played successfully.
+- Needs attention.
+
+Only present statuses supported by available evidence.
+
+Use simple language for normal operations, while retaining technical information in Advanced settings, diagnostics and support reports.
+
+Preserve necessary warnings and genuine system-specific limitations.
+
+### A4. Expanded Help Centre
+
+Expand the existing searchable offline Help Centre using the proposed 18-question Player Guide.
+
+Do not create a separate help system or external service.
+
+Organise content around player tasks:
+
+- Getting started.
+- Adding games.
+- Mods and additional content.
+- Playing and controllers.
+- Saves and backups.
+- Storage management.
+- Personalising CARTDECK.
+- Troubleshooting.
+
+Use short answers followed by precise, expandable instructions.
+
+Include search synonyms such as folder, roster, wrestlers, mod, add-on, missing progress and expired permission.
+
+Provide contextual help from relevant installation, gameplay, storage and recovery screens.
+
+Preserve the player's unfinished task when returning from Help Centre.
+
+### A5. Mandatory installation guidance
+
+Provide accurate instructions using current interface labels and visual folder-structure examples.
+
+Cover, wherever supported:
+
+- Ordinary game files and recursive library folders.
+- ZIP and 7z packages.
+- Complete PSP modified game folders.
+- Partial PSP replacement packages.
+- PSP bundled saves, DLC, cheats and textures.
+- Vita installation and additional game data.
+- Extracted Wii U games and add-ons.
+- Xbox 360 multi-file packages.
+- Multi-file disc games.
+- Wii Riivolution modifications.
+- Supported patch formats.
+
+Explicitly explain parent-folder selection, required sibling files, extraction requirements and the difference between installation and scanning.
+
+For complete PSP folders, show PSP_GAME and UMD_DATA.BIN alongside any supplied SAVEDATA, TEXTURES and other supported resources.
+
+Do not imply that selecting PSP_GAME alone includes sibling resources.
+
+Verify all instructions against the current application. Do not advertise unsupported installation methods.
+
+Move source references and engineering appendices out of ordinary player-facing guidance.
+
+## 4. CART-UX-FINAL-02B — Safe installation, saves and recovery
+
+### B1. Modified game installation
+
+Improve the distinction between complete games, partial modifications, replacement files and additional content.
+
+Present the intended installation method and required inputs before processing.
+
+Preserve existing working PSP, Wii, Vita and other modification workflows.
+
+Avoid unnecessary repeated multi-gigabyte inspection or processing.
+
+Maintain existing edition identities and support for repair, update and independent installations.
+
+### B2. Bundled progress and roster content
+
+Clearly identify included saves independently from textures, DLC, cheats and game files.
+
+Explain:
+
+- Whether bundled saves are available.
+- Whether the destination already contains progress.
+- Whether supplied saves can be installed safely.
+- Why a separate cartridge may be appropriate.
+- Which player and edition will receive the content.
+
+Never overwrite existing progress silently.
+
+Preserve existing save paths, identities, compatibility checks and consent requirements.
+
+Installation verification alone must not be described as successful activation of an in-game roster.
+
+### B3. Installation outcomes
+
+Establish a consistent operation presentation containing:
+
+- Current action and stage.
+- Meaningful progress.
+- Relevant file counts and storage requirements.
+- Protected content.
+- Clear completion or failure result.
+- Appropriate next action.
+
+Distinguish installation success from runtime compatibility and in-game content verification.
+
+Retained previous errors must not appear to be failures of a current successful operation.
+
+Preserve detailed installation receipts and diagnostics.
+
+### B4. SafeSave and resume protection
+
+Clearly identify the affected player, game, edition, engine and replacement scope before sensitive operations.
+
+Where applicable, explain that shared memory cards may contain other games' progress.
+
+Preserve backups, rollback, consent and existing compatibility restrictions.
+
+Keep Launch Fresh or equivalent recovery actions available when a previous resume snapshot could obscure newly imported progress.
+
+Do not imply save portability between incompatible engines or versions.
+
+### B5. Recovery and storage
+
+Standardise understandable recovery actions for:
+
+- Expired storage permissions.
+- Missing source files.
+- Insufficient space.
+- Invalid or incomplete packages.
+- Interrupted installations.
+- Existing edition conflicts.
+- Failed engine launch.
+- Missing or incompatible additional game data.
+
+Distinguish cache cleanup, hiding cartridges, removing library entries, deleting files and offloading managed games.
+
+Preserve all previously accepted storage and offload/reinstallation behaviour.
+
+Protect backups and user data across all players.
+
+## 5. CART-UX-FINAL-02C — Interconnected console and consistency
+
+### C1. Cartridge-centred navigation
+
+Make the cartridge the natural entry point to relevant game-specific features.
+
+Where supported, provide contextual access to existing:
+
+- Play and resume.
+- Game setup.
+- Save management.
+- Additional game content.
+- Customisation.
+- Game Intelligence and GEM.
+- Storage management.
+- Help and recovery.
+
+Do not duplicate underlying functionality.
+
+Do not overload Cartridge Management by displaying every possible action simultaneously.
+
+Retain the selected cartridge, edition, player and relevant context when moving between features.
+
+CARTLINK must remain unchanged.
+
+### C2. Navigation consistency
+
+Improve consistency across:
+
+- Back and cancellation behaviour.
+- Returning to originating screens.
+- Retaining selections and filters.
+- Switching between related features.
+- Restoring controller focus.
+- Preserving pending installation or customisation context.
+
+Keep the existing main navigation structure unless a local improvement is explicitly justified by the approved findings.
+
+Preserve JUNIOR restrictions, profile isolation and manager authorisation.
+
+### C3. Visual consistency
+
+Establish consistent presentation patterns for:
+
+- Screen headings.
+- Primary and secondary actions.
+- Selection and controller focus.
+- Confirmation and cancellation.
+- Operation progress.
+- Success, warning and failure.
+- Empty and unavailable states.
+- Spacing and readable text.
+
+Address verified local clipping, wrapping and reachability issues.
+
+Pay particular attention to Vault tiles, compact portrait, compact landscape, physical controller mapping and the final occupied Shelf position.
+
+Preserve existing cartridge artwork, material rendering, lighting, independent Shelf designs, themes, My CARTY, SmartVisual and SafeSave presentation.
+
+Do not impose a generic visual design or redesign accepted screens unnecessarily.
+
+### C4. Controllers and accessibility
+
+Assess affected workflows using touch and controller-only navigation.
+
+Validate:
+
+- Focus visibility and restoration.
+- Directional navigation.
+- Confirm and cancel.
+- Controller capture and mapping.
+- Unplugging or reconnecting a controller.
+- Compact layouts and clip-on controllers.
+- Larger text settings.
+- Accessible labels and state descriptions.
+- Theme readability.
+
+Preserve all working controller mappings and accepted gameplay viewport behaviour.
+
+Distinguish confirmed defects from unverified hardware or accessibility scenarios.
+
+### C5. Cross-emulator consistency
+
+Where practical, use common player-facing workflows across all supported systems.
+
+Preserve genuine differences in firmware, BIOS, input, storage, save handling, game installation and runtime capability.
+
+Do not alter native emulator engines, performance tuning or compatibility settings solely to achieve visual consistency.
+
+Coordinate genuine technical defects with the responsible performance or technical recovery commission.
+
+## 6. CART-UX-FINAL-03 — Consolidated verification
+
+Complete targeted verification across all nineteen original review findings.
+
+Account for:
+
+- Seven P1 findings.
+- Ten P2 findings.
+- Two P3 findings.
+
+Identify each as resolved, previously resolved, partially resolved, outstanding, or intentionally deferred with evidence.
+
+Reuse existing review artifacts. Do not repeat the entire discovery exercise.
+
+Exercise representative end-to-end player journeys:
+
+1. Cold setup, ordinary folder import and first successful play.
+2. Archive installation and Shelf discovery.
+3. Complete versus partial PSP modification.
+4. PSP bundled saves with both empty and occupied progress locations.
+5. Roster verification, in-game saving and reopening.
+6. Additional game content installation with valid and invalid title matches.
+7. SafeSave import or restore with existing resume data.
+8. Interrupted installation and safe recovery.
+9. Storage cleanup, offload and reinstallation.
+10. Cartridge-specific feature navigation and return.
+11. Touch and controller-only navigation.
+12. JUNIOR restrictions and manager recovery.
+13. Contextual Help Centre access and return to the pending task.
+14. Customisation and theme preservation.
+
+Use synthetic fixtures or authorised test data where necessary.
+
+Verify previous save hashes and unrelated player data in applicable destructive-operation tests.
+
+Record outstanding physical-device, TV, accessibility, live account and commercial-game verification separately. Do not report them as passed without evidence.
+
+## 7. Mandatory preservation requirements
+
+Preserve everything previously accepted, including:
+
+- Existing cartridges, identifiers and user data.
+- Saves, save states, profiles and backups.
+- Native emulator performance and compatibility.
+- Current installation and modification methods.
+- Storage cleanup and offload/reinstallation.
+- Controller functionality.
+- Shelf arrangement and customisation.
+- My CARTY and SmartVisual.
+- GEM data and discovery functionality.
+- JUNIOR restrictions.
+- CARTLINK functionality and compatibility.
+
+CARTLINK is explicitly excluded from modification.
+
+Do not introduce new paid services, recurring infrastructure costs or unnecessary dependencies.
+
+## 8. Execution and quality requirements
+
+Use Medium reasoning.
+
+Deliver 02A, 02B and 02C as coherent, independently reviewable stages of the same commission.
+
+Follow current repository AGENTS.md requirements, formatting, regression testing, prospective merge-tree verification and APK validation.
+
+Keep implementation coordinated with active technical work.
+
+Run targeted local tests first and consolidate broader regression and CI runs to avoid unnecessary usage.
+
+Do not incur paid GitHub Actions usage or change billing settings. If verification cannot be completed within available authorised resources, retain the tested candidate and report the blocker.
+
+Escalate confirmed native runtime, save-integrity or significant integration failures separately where High reasoning is justified.
+
+Do not bypass existing checks or weaken regression tests.
+
+## 9. Required handback
+
+Return:
+
+- Implementation summary by stage.
+- Traceability against all nineteen original findings.
+- Updated screen and player journey register.
+- Before-and-after visual evidence for affected screens.
+- Updated Help Centre content and folder installation guidance.
+- Test results and regression evidence.
+- Exact source revision and APK provenance.
+- Remaining technical and physical-device verification gaps.
+- Prioritised owner acceptance test list.
+- Updated product experience scorecard using the original assessment criteria.
+
+The original 67/100 score is a subjective comparison baseline, not a release threshold.
+
+Jonathan retains authority over product acceptance, unresolved decisions and release.
