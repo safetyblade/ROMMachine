@@ -1,0 +1,321 @@
+CART-UX-FINAL-01 — Whole Product Experience and Consistency Review
+
+Repository: safetyblade/ROMMachine
+Reasoning level: Medium
+Programme lead: Cassia Rowan
+Classification: Comprehensive product review, research and recommendations.
+
+1. MISSION
+
+Conduct a fresh, independent review of the entire CARTDECK application from the perspective of a consumer discovering the product for the first time.
+
+CARTDECK must feel like a single, interconnected gaming console that enables players to enjoy, organise, customise and extend their gaming experience across multiple systems.
+
+It must not feel like an emulator frontend, programming environment, technical utility or collection of unrelated features.
+
+Assess the product as it actually exists in the current repository, not as described in previous commissions or roadmaps.
+
+2. ASSEMBLE THE REVIEW TEAM
+
+Apply the following specialist perspectives:
+- Cassia Rowan — Programme coordination and product readiness.
+- Helena Ward — Product identity and consumer experience.
+- Maeve Keene — Interaction design, navigation and accessibility.
+- Sienna Vale — Visual design and presentation.
+- Daniel Mercer — Information architecture and feature integration.
+- Elliot Shaw — Emulator abstraction and technical simplicity.
+- Marcus Reid — Verification, functional consistency and regression protection.
+
+Consolidate their findings into one coherent review rather than seven disconnected reports.
+
+3. UX-01 — COMPLETE SCREEN INVENTORY AND REVIEW
+
+Identify every screen and user-facing interface in the repository.
+
+Include:
+- Main screens and navigation destinations.
+- Nested settings and configuration screens.
+- First-launch and onboarding experiences.
+- Dialogs, overlays, drawers and bottom sheets.
+- Context menus and selection screens.
+- Empty, loading, successful and failed states.
+- Permission and recovery workflows.
+- Gameplay overlays and controls.
+- Portrait and landscape layouts.
+- Touchscreen and physical controller navigation.
+- Console-specific interfaces and conditional screens.
+- Free and premium distinctions, wherever currently implemented.
+
+Produce a verified screen register containing:
+- Screen name and route.
+- Source implementation.
+- Entry and exit points.
+- Intended purpose.
+- Related features.
+- Visual and interaction consistency.
+- Identified problems.
+- Proposed improvements.
+- Verification status.
+
+No screen is to be silently excluded.
+
+Distinguish screens reviewed through actual rendering or interaction from screens assessed through source inspection alone.
+
+4. UX-02 — INTERCONNECTED CONSOLE EXPERIENCE
+
+Review how every major feature connects with the rest of CARTDECK, including where implemented:
+- Game library and shelves.
+- Cartridge Management.
+- CARTVAULT.
+- CARTPATCH.
+- CARTLINK.
+- SafeSave and save management.
+- Gameplay and emulator integration.
+- SmartVisual.
+- Customisation Studio.
+- My CARTY.
+- Profiles.
+- JUNIOR.
+- GEM Discovery and Activity.
+- Controller configuration.
+- Storage management.
+- Game importing and installation.
+- Support, FAQ and recovery.
+
+Identify where players must unnecessarily return to the main menu, repeat information, navigate through multiple screens or understand internal system boundaries.
+
+Assess complete player journeys, not merely individual features.
+
+Include journeys such as:
+1. Install CARTDECK and play a first game.
+2. Import a collection and organise it.
+3. Install a modified game.
+4. Resume a previously played game.
+5. Change a game-specific setting.
+6. Connect and configure a controller.
+7. Personalise the console.
+8. Manage storage without losing game progress.
+9. Recover from an unsuccessful installation.
+10. Access related features from a game or cartridge.
+
+Recommend connections between features where they genuinely improve usability. Do not introduce unnecessary links or duplicate functionality.
+
+5. UX-03 — VISUAL AND INTERACTION CONSISTENCY
+
+Assess all interfaces against a common CARTDECK design language.
+
+Review:
+- Typography and heading hierarchy.
+- Colour, contrast and backgrounds.
+- Buttons, cards, icons and selection controls.
+- Spacing and alignment.
+- Screen density and readability.
+- Navigation and back behaviour.
+- Confirmation and cancellation behaviour.
+- Progress and loading indicators.
+- Success, warning and error presentation.
+- Animations and transitions.
+- Controller focus indicators.
+- Screen utilisation in portrait and landscape.
+- Customisation and theme compatibility.
+
+Identify inconsistent components and unnecessary variation.
+
+Recommend shared components and interaction patterns where beneficial, without flattening CARTDECK's personality or removing meaningful console-specific presentation.
+
+6. UX-04 — PRODUCT LANGUAGE AND TECHNICAL SIMPLICITY
+
+Audit every user-facing label, instruction, notification and error message.
+
+Identify terminology that exposes unnecessary implementation details, including emulator internals, filesystem structures, configuration identifiers, raw technical statuses and unexplained abbreviations.
+
+Apply progressive disclosure:
+- The default experience should be understandable by an ordinary player.
+- Advanced functionality should remain accessible when required.
+- Technical diagnostics should remain available to support and experienced users.
+- Necessary warnings and limitations must remain accurate.
+
+Do not remove functionality merely because it is technically complex. Make the functionality easier to understand and operate.
+
+Review whether each screen clearly communicates:
+- What the player can do.
+- What happens next.
+- Whether an action has succeeded.
+- How to recover when it fails.
+
+7. UX-05 — CROSS-EMULATOR CONSISTENCY
+
+Assess all currently supported gaming systems and emulator integrations.
+
+Identify which experiences can be standardised across CARTDECK and which legitimately require system-specific behaviour.
+
+Review:
+- Launching games.
+- Installing and importing games.
+- Saving and resuming.
+- Controller behaviour.
+- Display configuration.
+- Per-game settings.
+- Additional game data and dependencies.
+- Modified games.
+- Installation and compatibility failures.
+
+CARTDECK should manage technical differences wherever practical.
+
+Do not imply unsupported functionality is available.
+
+Do not introduce emulator-specific changes or regressions merely to achieve superficial visual consistency.
+
+8. UX-06 — FAQ AND PLAYER GUIDANCE
+
+Audit the current FAQ, help content, onboarding guidance and contextual assistance.
+
+Develop a substantially expanded but simpler FAQ organised around what players want to achieve rather than technical system terminology.
+
+Include:
+- Getting started.
+- Adding games.
+- Installing games from files.
+- Installing games from folders.
+- Installing compressed game packages.
+- Installing games requiring additional data.
+- Installing and managing supported modified games.
+- Organising games and shelves.
+- Playing and configuring games.
+- Using physical controllers.
+- Saving, transferring and restoring progress.
+- Managing multiple devices where supported.
+- Freeing storage.
+- Customising CARTDECK.
+- Troubleshooting.
+- Contacting support.
+
+Installing from folders — mandatory detailed review
+
+Establish the exact current behaviour from the repository, including:
+- Where the player starts.
+- Which import option they select.
+- Which folder they select.
+- Whether the parent folder or game folder is required.
+- How nested folders are handled.
+- Which folder structures and gaming systems are supported.
+- Whether extraction is required first.
+- How additional data and modified games are detected.
+- How installation progress and successful completion are displayed.
+- What the player should do if a game is not detected.
+
+Provide precise, numbered instructions using the actual current interface labels.
+
+Include separate instructions where installation genuinely differs by gaming system or package type.
+
+Pay particular attention to PSP modified game folders and other multi-file installations.
+
+Never fabricate a supported installation method. Where a limitation exists, document it and propose the necessary product improvement separately.
+
+FAQ design principles:
+- Use natural questions players would actually ask.
+- Provide the shortest complete answer first.
+- Use numbered steps for procedural instructions.
+- Include examples where they eliminate confusion.
+- Avoid expecting players to understand emulator internals.
+- Add contextual links from relevant screens.
+- Prevent duplication between FAQ sections.
+- Keep instructions consistent with the live implementation.
+
+Assess whether the FAQ should become a searchable, integrated player help centre within CARTDECK.
+
+9. UX-07 — FINAL PRODUCT READINESS ASSESSMENT
+
+Produce a prioritised register of findings:
+- P0 — Prevents normal use or successful recovery.
+- P1 — Materially damages the consumer experience.
+- P2 — Noticeable inconsistency or unnecessary complexity.
+- P3 — Optional polish and refinement.
+
+For each finding, include:
+- Affected screen or player journey.
+- Evidence from the repository or rendered application.
+- Player impact.
+- Recommended solution.
+- Dependencies.
+- Regression risk.
+- Estimated implementation complexity.
+
+Identify improvements that can be consolidated into coherent implementation packages.
+
+Distinguish release-critical changes from improvements that can be introduced later.
+
+10. MANDATORY PRESERVATION REQUIREMENTS
+
+Preserve everything previously accepted and functioning, including:
+- Existing games, saves and user data.
+- Installation and offload/reinstallation behaviour.
+- Existing identifiers and storage compatibility.
+- CARTLINK functionality and compatibility.
+- Emulator performance and compatibility.
+- Existing controller functionality.
+- Customisation and theme functionality.
+- Previously approved product behaviour.
+
+CARTLINK is not authorised for modification.
+
+Do not redesign the entire application merely for visual novelty.
+
+Do not introduce new paid services, dependencies, subscriptions or recurring infrastructure costs.
+
+11. REQUIRED DELIVERABLES
+
+Return:
+1. Executive product assessment.
+2. Complete verified screen inventory.
+3. Navigation and feature relationship map.
+4. End-to-end player journey assessments.
+5. Visual consistency assessment.
+6. Product language and technical complexity assessment.
+7. Cross-emulator consistency assessment.
+8. Proposed expanded FAQ with verified instructions.
+9. Prioritised findings register.
+10. Consolidated implementation roadmap.
+11. Decisions requiring Jonathan's approval.
+12. Final product experience scorecard.
+
+Include visual evidence wherever available.
+
+Record the reviewed repository commit and explicitly identify any screens or behaviours that could not be verified.
+
+12. ACCEPTANCE CRITERIA
+
+The review is complete when:
+- Every identified user-facing screen and state has been accounted for.
+- Major player journeys have been assessed end to end.
+- Disconnected features and unnecessary technical exposure have been identified.
+- Visual, navigation and language inconsistencies have been documented.
+- FAQ instructions have been validated against actual implementation.
+- Recommendations protect previously accepted functionality.
+- Findings are traceable to evidence.
+- Remaining uncertainty is clearly recorded.
+- The proposed implementation roadmap is ready for owner review.
+
+13. EXECUTION BOUNDARIES AND ESCALATION
+
+This commission authorises review, application inspection, non-destructive testing and preparation of recommendations.
+
+No production changes, feature removals, repository merges or behavioural modifications are authorised.
+
+Escalate confirmed technical failures requiring deeper investigation separately. Recommend High reasoning only where justified.
+
+Do not allow incomplete verification to be represented as a successful review.
+
+Jonathan retains final authority over priorities, product direction and implementation approval.
+
+PROPOSED PRODUCT SCORECARD (not release gates)
+Interconnected console experience: 20%
+Ease of use: 20%
+Visual consistency: 15%
+Navigation and discoverability: 15%
+Technical simplicity: 10%
+Cross-emulator consistency: 10%
+Player guidance and recovery: 10%
+
+HANDOVER
+Return the full report and evidence for Cassia and the specialist team to independently analyse before Jonathan makes final decisions. No automatic implementation or release gates.
