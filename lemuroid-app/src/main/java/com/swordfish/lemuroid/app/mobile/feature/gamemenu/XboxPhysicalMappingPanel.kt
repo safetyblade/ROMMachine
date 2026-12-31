@@ -71,9 +71,10 @@ internal fun XboxPhysicalMappingPanel(
             )
             GameMenuLink("Cancel button capture", onClick = onCancelCapture)
         }
+        Text("Physical input → Xbox action")
         XboxButtonBindingStore.editableKeys.forEach { target ->
             GameMenuLink(
-                "Xbox ${name(target)} ← ${mappings[target] ?: name(target)}",
+                "${mappings[target] ?: name(target)} → Xbox ${name(target)}",
                 enabled = controllerName != null,
             ) { if (controllerName != null) onStartCapture(target) }
         }

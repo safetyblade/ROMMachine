@@ -74,7 +74,15 @@ class DisplaySettingsScreenTest {
         }
         compose.onNodeWithText("Saved visual style: CRT").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Use Global Default").performScrollTo().performClick()
+        compose.onNodeWithText("Cancel").performClick()
+        assertEquals(ImageQuality.CRT, store.read(game.cartridgeId).own.imageQuality)
+        assertEquals(DisplaySettingsStore.Border.OFF, store.read(game.cartridgeId).effective.border(true))
+        store.set("another", "landscapeBorder", "OFF")
+        compose.onNodeWithText("Use Global Default").performScrollTo().performClick()
+        compose.onNodeWithText("Reset display and graphics").performClick()
         compose.waitUntil(5000) { store.read(game.cartridgeId).own.landscapeBorder == null }
+        assertEquals(null, store.read(game.cartridgeId).own.imageQuality)
+        assertEquals(DisplaySettingsStore.Border.OFF, store.read("another").effective.border(true))
         compose.runOnIdle { nativeRoute.value = true }
         compose.onNodeWithText("Image Quality is controlled by this game's native renderer.").assertExists()
         compose.onNodeWithText("Enhanced").assertDoesNotExist()

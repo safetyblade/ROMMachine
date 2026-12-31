@@ -85,6 +85,7 @@ fun DisplaySettingsScreen(
     val snapshot = rememberDisplaySettings(cartridge)
     val scope = rememberCoroutineScope()
     var message by remember { mutableStateOf<String?>(null) }
+    var confirmDefaults by remember(cartridge) { mutableStateOf(false) }
     var helpOpen by remember { mutableStateOf(false) }
     var section by androidx.compose.runtime.saveable.rememberSaveable(initialSection) {
         mutableStateOf(initialSection ?: "Display")
@@ -1130,16 +1131,33 @@ fun DisplaySettingsScreen(
                     "Reset all display and graphics overrides for this game.",
                     style = MaterialTheme.typography.bodySmall,
                 )
-                GameMenuLink("Use Global Default", enabled = editable) {
-                    scope.launch {
-                        message =
-                            withContext(Dispatchers.IO) {
-                                runCatching { store.useGlobal(cartridge) }.fold(
-                                    { "Using global defaults." },
-                                    { "Existing preferences were retained." },
-                                )
-                            }
-                    }
+                GameMenuLink("Use Global Default", enabled = editable) { confirmDefaults = true }
+                if (confirmDefaults) {
+                    AlertDialog(
+                        onDismissRequest = { confirmDefaults = false },
+                        title = { Text("Reset this cartridge’s display and graphics?") },
+                        text = {
+                            Text(
+                                "Remove all display and graphics overrides for " + game?.displayName().orEmpty() +
+                                    ", including appearance. Other cartridges and global settings stay unchanged.",
+                            )
+                        },
+                        dismissButton = { TextButton(onClick = { confirmDefaults = false }) { Text("Cancel") } },
+                        confirmButton = {
+                            TextButton(onClick = {
+                                confirmDefaults = false
+                                scope.launch {
+                                    message =
+                                        withContext(Dispatchers.IO) {
+                                            runCatching { store.useGlobal(cartridge) }.fold(
+                                                { "Using global defaults." },
+                                                { "Existing preferences were retained." },
+                                            )
+                                        }
+                                }
+                            }) { Text("Reset display and graphics") }
+                        },
+                    )
                 }
             }
 

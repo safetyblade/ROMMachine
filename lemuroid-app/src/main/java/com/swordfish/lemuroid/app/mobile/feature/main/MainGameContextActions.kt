@@ -106,6 +106,22 @@ fun MainGameContextActions(
                 }
             }
             "Cartridge management" -> {
+                Text(selectedGame.title, style = androidx.compose.material3.MaterialTheme.typography.titleMedium)
+                com.swordfish.lemuroid.app.mobile.feature.help.TopicHelp("guide_14", "Save and restore help")
+                val contentGuide =
+                    when (selectedGame.systemId) {
+                        "psp" -> "guide_8"
+                        "wii" -> "guide_10"
+                        "vita", "psvita", "wiiu", "xbox360", "3ds" -> "guide_6"
+                        else -> null
+                    }
+                if (contentGuide != null) {
+                    com.swordfish.lemuroid.app.mobile.feature.help.TopicHelp(
+                        contentGuide,
+                        "Game content help",
+                    )
+                }
+
                 onStorageManager?.let { open ->
                     ContextActionEntry(label = "Storage Manager", icon = R.drawable.cartdeck_action_folder, onClick = {
                         dismiss()

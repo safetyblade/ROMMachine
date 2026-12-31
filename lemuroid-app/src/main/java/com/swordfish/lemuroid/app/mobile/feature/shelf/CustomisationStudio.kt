@@ -1472,6 +1472,7 @@ internal fun CustomisationStudioScreen(
                                 onMode = { previewMode = it },
                                 landscape = fullPreviewLandscape,
                                 onSelectLandscape = { fullPreviewLandscape = it },
+                                availableHeight = this@BoxWithConstraints.maxHeight,
                             )
 
                         StudioDestination.MY_DESIGNS ->
@@ -3154,6 +3155,7 @@ private fun StudioCreatorWorkshopContent(
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun StudioFullPreviewContent(
+    availableHeight: androidx.compose.ui.unit.Dp,
     draft: ShelfAppearance,
     mode: StudioPreviewMode,
     onMode: (StudioPreviewMode) -> Unit,
@@ -3189,7 +3191,8 @@ private fun StudioFullPreviewContent(
         }
         val previewHeight =
             when (mode) {
-                StudioPreviewMode.HANDHELD -> if (landscape) 216.dp else 360.dp
+                StudioPreviewMode.HANDHELD ->
+                    minOf(if (landscape) 216.dp else 360.dp, (availableHeight - 142.dp).coerceAtLeast(120.dp))
                 StudioPreviewMode.SHELF -> if (landscape) 220.dp else 284.dp
                 StudioPreviewMode.APPLICATION -> if (landscape) 210.dp else 280.dp
             }
@@ -3210,7 +3213,9 @@ private fun StudioFullPreviewContent(
                         )
                     }
                 }
+                Text("Scroll to see the full chassis. Return to editor keeps your draft.")
                 StudioProductionHandheldPreview(draft, selection, landscape, previewHeight)
+                TextButton(onClick = { onMode(StudioPreviewMode.SHELF) }) { Text("Compare on Shelf") }
             }
             StudioPreviewMode.APPLICATION ->
                 CartdeckApplicationUiPreview(draft, height = previewHeight, landscape = landscape)

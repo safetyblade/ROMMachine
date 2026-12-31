@@ -491,6 +491,17 @@ class Stage3BTo3DVerificationTest {
                 }
             }
             capture("cartvault-tablet")
+            compose.onNodeWithText("Game Library").performClick()
+            capture("ux02-library-start")
+            compose.onNodeWithText("Choose library folder").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText("Install from archive").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText("Add a complete modified game").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText("Modify an existing game").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText("Add extra game content").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText("Refresh library").performScrollTo().assertIsDisplayed()
+            capture("ux02-library-end")
+            compose.onNodeWithText("‹ Back to CARTVAULT").performScrollTo().performClick()
+
             compose.onNodeWithText("CARTPATCH").performClick()
             compose.onNodeWithText("Create patched cartridge").assertExists()
             capture("cartvault-patch")
@@ -914,6 +925,12 @@ class Stage3BTo3DVerificationTest {
             compose.onNodeWithText("Installed library ·", substring = true).performScrollTo().performClick()
             compose.onNodeWithText("Ape Escape").performScrollTo()
             capture("storage-library-$layout")
+            compose.onNodeWithText("Filters and sort", substring = true).performScrollTo().performClick()
+
+            compose.onNodeWithText("Hide filters", substring = true).performScrollTo().assertIsDisplayed()
+            capture("ux02-filters-$layout")
+            compose.onNodeWithText("Hide filters", substring = true).performClick()
+            compose.onNodeWithText("Ape Escape").performScrollTo().assertIsDisplayed()
             compose.onNodeWithText("Ape Escape").performClick()
             compose.onNodeWithText("Files").performScrollTo()
             capture("storage-detail-$layout")

@@ -130,12 +130,14 @@ internal fun Cartpatch(
     view: (Game) -> Unit,
     shelf: () -> Unit,
     patchBaseId: String?,
+    fromLibrary: Boolean,
     home: () -> Unit,
 ) {
     val context = LocalContext.current
+    val backLabel = if (fromLibrary) "‹ Back to Game Library" else "‹ Back to CARTVAULT"
     if (database == null) {
         Column(Modifier.padding(16.dp)) {
-            TextButton(onClick = home) { Text("‹ Back to CARTVAULT") }
+            TextButton(onClick = home) { Text(backLabel) }
             Text("Open CARTPATCH after the library refresh finishes.")
         }
         return
@@ -530,7 +532,7 @@ internal fun Cartpatch(
             Modifier.fillMaxSize().padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 6.dp),
         ) {
-            InstallHeader("CARTPATCH", listOf("Game", "Patch", "Review"), step, "‹ Back to CARTVAULT", home, busy)
+            InstallHeader("CARTPATCH", listOf("Game", "Patch", "Review"), step, backLabel, home, busy)
             Row(Modifier.weight(1f).verticalScroll(scroll), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 val summary: @Composable () -> Unit = {
                     Surface(shape = MaterialTheme.shapes.large, color = colors.primaryContainer) {

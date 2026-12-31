@@ -4,13 +4,10 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -163,7 +160,7 @@ internal fun CartvaultScreen(
             if (page == "patch") {
                 Cartpatch(
                     games, titleDatabase, enabled, authoriseVita, onOpenGuest, onOpenCartridge, onOpenShelf,
-                    requestedGame, {
+                    requestedGame, fromLibrary, {
                         page = if (fromLibrary) "library" else "home"
                         fromLibrary = false
                         requestedGame = null
@@ -490,10 +487,16 @@ private fun VaultDestinationRow(
     second: VaultDestination?,
     onOpen: (String) -> Unit,
 ) {
-    Row(Modifier.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        VaultDestinationTile(first, Modifier.weight(1f).fillMaxHeight(), onOpen)
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    if (density.fontScale > 1.25f) {
+        VaultDestinationTile(first, Modifier.fillMaxWidth(), onOpen)
+        if (second != null) VaultDestinationTile(second, Modifier.fillMaxWidth(), onOpen)
+        return
+    }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        VaultDestinationTile(first, Modifier.weight(1f), onOpen)
         if (second != null) {
-            VaultDestinationTile(second, Modifier.weight(1f).fillMaxHeight(), onOpen)
+            VaultDestinationTile(second, Modifier.weight(1f), onOpen)
         } else {
             Spacer(Modifier.weight(1f))
         }

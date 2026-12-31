@@ -446,7 +446,7 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback, AdaptiveGue
                                         androidx.compose.material3.Text(
                                             "Return to Shelf. Check folder access and keep the XEX with its " +
                                                 "files or the package beside its .data folder. " +
-"Check available space before retrying.",
+                                                "Check available space before retrying.",
                                         )
                                         com.swordfish.lemuroid.app.mobile.feature.help.TopicHelp(
                                             "guide_6",

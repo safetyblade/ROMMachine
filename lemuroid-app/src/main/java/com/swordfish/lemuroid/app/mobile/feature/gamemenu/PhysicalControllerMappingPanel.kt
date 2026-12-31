@@ -421,13 +421,14 @@ internal fun PhysicalControllerMappingPanel(
                     sourceToEdit = source
                 }
             }
-            Text("Choose an action to capture its input")
+            Text("Numbered buttons use the names reported by Android. Press one in Test buttons to identify it.")
+            Text("Capture a physical input → Console action", style = MaterialTheme.typography.titleMedium)
         }
         if (showMappings) {
             mappingKeys.forEach { original ->
                 val source = bindings.entries.firstOrNull { it.value == original.keyCode }?.key
                 GameMenuLink(
-                    "${targetName(original.keyCode)} ← ${source?.let(::physicalName) ?: "Unassigned"}" +
+                    "Map · ${source?.let(::physicalName) ?: "Unassigned"} → ${targetName(original.keyCode)}" +
                         if (source in held) " ● pressed" else "",
                     enabled = !capturing && draft?.conflict == null,
                 ) {

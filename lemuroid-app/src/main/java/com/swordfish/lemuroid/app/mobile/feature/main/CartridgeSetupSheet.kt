@@ -176,13 +176,13 @@ internal fun CartridgeSetupSheet(
                     SetupEntry(
                         "Cartridge management",
                         "Management",
-                        "Files, storage and CARTVAULT",
+                        "Saves, extra content, files and storage",
                         R.drawable.cartdeck_action_folder,
                         "Cartridge",
                     ),
                 )
             }
-            if (system.id == SystemID.PLAYSTATION_3) {
+            if (system.id == SystemID.PLAYSTATION_3 && com.swordfish.lemuroid.lib.library.NativeGameSystems.ps3Active) {
                 add(
                     SetupEntry(
                         "Manage Saves / PS3 users",
@@ -386,6 +386,16 @@ internal fun CartridgeSetupSheet(
                                 style = MaterialTheme.typography.titleLarge,
                             )
                             management?.invoke(page, ::navigate)
+                            if (management != null && page == "Advanced / Troubleshooting") {
+                                com.swordfish.lemuroid.app.mobile.feature.help.TopicHelp(
+                                    "guide_12",
+                                    "Resume and settings help",
+                                )
+                                com.swordfish.lemuroid.app.mobile.feature.help.TopicHelp(
+                                    "guide_17",
+                                    "Missing games or access",
+                                )
+                            }
                             when (page) {
                                 "Emulator" -> {
                                     emulator()
