@@ -78,6 +78,23 @@ class CustomisationStudioVerificationTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 
     @Test
+    @Config(qualifiers = "w400dp-h700dp-port-mdpi")
+    fun clipPanelHasAnIndependentEditorAndSavesOnlyTheGrip() {
+        val start = ShelfAppearance(reducedMotion = true)
+        var saved: ShelfAppearance? = null
+        compose.setContent {
+            CustomisationStudioScreen(appearance = start, onDismiss = {}, onSave = { saved = it })
+        }
+        compose.onNodeWithText("Clip-on controller designs").performScrollTo().performClick()
+        compose.onNodeWithText("Dynamic").performScrollTo().performClick()
+        compose.onNodeWithText("Circuit motion is paused for accessibility.").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Apply draft").performClick()
+        compose.runOnIdle {
+            assertEquals(start.copy(clipPanel = ClipPanel(ClipPanelMode.DYNAMIC)), saved)
+        }
+    }
+
+    @Test
     fun studioHomeAndQuickThunderPreserveYellowHardwareWithDarkAppUi() {
         val thunder = CartdeckCuratedDesigns.apply(ShelfAppearance(), CartdeckCuratedDesigns.THUNDER_ID)
         val context = compose.activity

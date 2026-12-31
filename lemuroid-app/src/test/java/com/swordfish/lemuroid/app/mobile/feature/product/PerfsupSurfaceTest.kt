@@ -109,9 +109,12 @@ class PerfsupSurfaceTest {
         image.eraseColor(Color.RED)
         repeat(2) { banner.draw(Canvas(image), 2048f, 1536f) }
         assertEquals(0xFF07080C.toInt(), image.getPixel(12, 40))
-        assertEquals(0xFFFF4FA3.toInt(), image.getPixel(12, 98))
-        assertEquals(0xFF19F5DA.toInt(), image.getPixel(1900, 98))
-        assertEquals(Color.RED, image.getPixel(1024, 101))
+        for (y in listOf(8, 102)) {
+            for (x in 760..1290) assertEquals(0xFF07080C.toInt(), image.getPixel(x, y))
+        }
+        assertEquals(0xFFFF4FA3.toInt(), image.getPixel(12, 113))
+        assertEquals(0xFF19F5DA.toInt(), image.getPixel(1900, 113))
+        assertEquals(Color.RED, image.getPixel(1024, 116))
         image.recycle()
     }
 
