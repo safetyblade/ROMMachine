@@ -294,6 +294,13 @@ internal fun CartIdentityJourney(
                                 enabled = !busy,
                                 singleLine = true,
                                 isError = name.isNotBlank() && !valid,
+                                supportingText = {
+                                    if (name.isNotBlank() && !valid) {
+                                        Text(
+                                            "That name is taken. Choose another.",
+                                        )
+                                    }
+                                },
                                 modifier = Modifier.fillMaxWidth(),
                             )
                             Text(

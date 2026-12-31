@@ -382,9 +382,13 @@ class ProfilesJuniorCommissionVerificationTest {
         captureScreen("d01-junior-identity-entry.png")
         val original = profileHost.activeProfile
         compose.onNodeWithText("Dino CARTY").performClick()
-        compose.onNodeWithText("Ask to save").assertIsDisplayed().performClick()
-        compose.onNodeWithText("Ask a grown-up to try again.").assertExists()
-        assertEquals(original, profileHost.activeProfile)
+        compose.onNodeWithText("Save CARTY").assertIsDisplayed().performClick()
+        compose.waitUntil(5000) { profileHost.activeProfile?.identityRecipe != original?.identityRecipe }
+        assertEquals(
+            original,
+            profileHost.activeProfile?.copy(identityRecipe = requireNotNull(original).identityRecipe),
+        )
+        assertEquals(profileHost.activeProfile, Wave3ProfileHost(compose.activity.applicationContext).activeProfile)
         compose.onNodeWithText("Back to Playroom").assertIsDisplayed().performClick()
         assertEquals(ProfileKind.JUNIOR, profileHost.activeProfile?.kind)
 
@@ -793,18 +797,19 @@ class ProfilesJuniorCommissionVerificationTest {
         }
         compose.onNodeWithText("Manage player identities").performScrollTo()
         captureScreen("d01-manage-profiles.png")
-        assertTrue(compose.onAllNodesWithText("Review removal · Owner").fetchSemanticsNodes().isEmpty())
-        compose.onNodeWithText("Review removal · Morgan").performScrollTo().performClick()
+        assertTrue(compose.onAllNodesWithText("Review archive · Owner").fetchSemanticsNodes().isEmpty())
+        compose.onNodeWithText("Review archive · Morgan").performScrollTo().performClick()
         captureScreen("d01-removal-review.png")
-        compose.onNodeWithText("Continue to review").performScrollTo().performClick()
-        captureScreen("d01-final-confirmation.png")
-        compose.onNodeWithText("Complete review only").performScrollTo().performClick()
-        compose.onNodeWithText("Player and progress unchanged").assertIsDisplayed()
-        compose.onNodeWithText(
-            "No profile or data was removed. No removal operation was attempted.",
-        ).assertIsDisplayed()
-        captureScreen("d01-removal-receipt.png")
-        compose.onNodeWithText("Return to profiles").performScrollTo().performClick()
+        compose.onNodeWithText("Cancel").performScrollTo().performClick()
+        assertEquals(initial, host.state)
+        compose.onNodeWithText("Review archive · Morgan").performScrollTo().performClick()
+        compose.onNodeWithText("Archive player").performScrollTo().performClick()
+        compose.waitUntil(5000) { host.state.profiles.any { it.displayName == "Morgan" && it.archived } }
+        captureScreen("ux04-archived.png")
+        compose.onNodeWithText("Restore player · Morgan", substring = true).performScrollTo().performClick()
+        captureScreen("ux04-restore.png")
+        compose.onNodeWithText("Restore player").performScrollTo().performClick()
+        compose.waitUntil(5000) { host.state == initial }
         assertEquals(initial, host.state)
         assertEquals(initial, Wave3ProfileHost(context).state)
     }

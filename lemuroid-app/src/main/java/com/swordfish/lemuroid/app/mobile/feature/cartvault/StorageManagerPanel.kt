@@ -41,7 +41,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
 import com.swordfish.lemuroid.app.shared.cartvault.ByteFormat
 import com.swordfish.lemuroid.app.shared.filemanager.StorageManagementSnapshot
 import com.swordfish.lemuroid.app.shared.game.GameProcessLock
@@ -931,7 +930,11 @@ internal fun StorageGameCard(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             if (selected != null) Checkbox(checked = selected, onCheckedChange = select)
-            game.displayCoverUrl()?.let { AsyncImage(it, null, Modifier.size(48.dp)) }
+            com.swordfish.lemuroid.app.mobile.shared.compose.ui.CartridgeFront(
+                game,
+                Modifier.size(62.dp, 76.dp),
+                showWordmark = false,
+            )
             Column(Modifier.weight(1f)) {
                 Text(game.displayName(), style = MaterialTheme.typography.titleMedium)
                 val status =

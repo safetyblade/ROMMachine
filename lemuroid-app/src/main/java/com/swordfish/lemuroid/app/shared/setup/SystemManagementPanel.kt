@@ -103,8 +103,7 @@ fun SystemManagementPanel(
                         assessment.fitFor(id)?.let { fit ->
                             DeviceFitScoring.console(assessment, fit, System.currentTimeMillis())?.let { score ->
                                 Text(
-                                    "DeckFit ${score.value}/100 · " +
-                                        if (score.reference != null) "Reference estimate" else "Provisional estimate",
+                                    DeviceFitScoring.suitability(fit.systemId, score),
                                     style = MaterialTheme.typography.bodySmall,
                                 )
                             }

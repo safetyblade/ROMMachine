@@ -86,6 +86,8 @@ class CustomisationStudioVerificationTest {
             CustomisationStudioScreen(appearance = start, onDismiss = {}, onSave = { saved = it })
         }
         compose.onNodeWithText("Clip-on controller designs").performScrollTo().performClick()
+        compose.onNodeWithText("Starfield").performScrollTo().performClick()
+        compose.onNodeWithText("Selected · Starfield", substring = true).performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Dynamic").performScrollTo().performClick()
         compose.onNodeWithText("Circuit motion is paused for accessibility.").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Apply draft").performClick()

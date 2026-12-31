@@ -2084,6 +2084,7 @@ private fun ClipPanelEditor(
         com.swordfish.lemuroid.app.mobile.shared.compose.ui.rememberGameplayAppearance(
             draft,
         )
+    Text("Selected · ${panel.mode.title} · Apply draft to keep this design")
     ClipPanelPreview(resolvedPanel)
     if (panel.mode == ClipPanelMode.DYNAMIC) {
         Text(

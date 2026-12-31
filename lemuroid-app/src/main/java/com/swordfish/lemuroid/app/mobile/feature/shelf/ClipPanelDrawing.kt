@@ -21,7 +21,7 @@ internal fun clipPhase(millis: Long): Float = (millis % 2400L) / 2400f
 @Composable
 internal fun ClipPanelPreview(look: ResolvedCartdeckAppearance) {
     val animate =
-        look.source.clipPanel.mode == ClipPanelMode.DYNAMIC &&
+        look.source.clipPanel.mode.animated &&
             !look.source.reducedMotion && !look.source.highContrast
     val phase =
         produceState(0.5f, animate) {
@@ -46,6 +46,10 @@ internal fun DrawScope.drawClipPanel(
         ClipPanelMode.BLACK -> drawRect(Color.Black)
         ClipPanelMode.SOLID -> drawRect(Color(panel.colour.toInt()).copy(alpha = 1f))
         ClipPanelMode.DYNAMIC -> drawCircuitBoard(tokens.accent, phase)
+        ClipPanelMode.PULSE, ClipPanelMode.ORBIT, ClipPanelMode.METER, ClipPanelMode.MATRIX,
+        ClipPanelMode.WAVES, ClipPanelMode.RADAR, ClipPanelMode.GRID, ClipPanelMode.SPARK,
+        ->
+            drawPanelPattern(panel.mode, tokens.accent, phase)
         ClipPanelMode.NATIVE -> {
             val edge = 8.dp.toPx()
             if (size.minDimension <= edge * 4) return
@@ -135,4 +139,71 @@ private fun DrawScope.drawCircuitBoard(
         style = Stroke(unit * 0.52f),
     )
     drawLine(light, center, center + Offset(2 * unit, 0f), unit * 0.52f)
+}
+
+private fun DrawScope.drawPanelPattern(
+    mode: ClipPanelMode,
+    accent: Color,
+    phase: Float,
+) {
+    val w = size.width
+    val h = size.height
+    val u = size.minDimension / 100f
+    if (u <= 0f) return
+    val ink = lerp(accent, Color.White, 0.32f)
+    val trace = ink.copy(alpha = 0.42f)
+    drawRect(lerp(Color.Black, accent, 0.09f))
+    val tau = (2 * Math.PI).toFloat()
+
+    fun point(
+        r: Float,
+        t: Float,
+    ) = center + Offset(kotlin.math.cos(t * tau) * r, kotlin.math.sin(t * tau) * r)
+    when (mode) {
+        ClipPanelMode.PULSE -> for (i in 1..7) {
+            val y = h * i / 8
+            drawLine(trace, Offset(0f, y), Offset(w, y), u * 0.5f)
+            drawCircle(ink, 1.6f * u, Offset(w * ((phase + i * 0.27f) % 1f), y))
+        }
+        ClipPanelMode.ORBIT -> for (i in 1..4) {
+            drawCircle(trace, i * 10f * u, center, style = Stroke(u))
+            drawCircle(ink, u * 2, point(i * 10f * u, phase * i + i * 0.23f))
+        }
+        ClipPanelMode.METER -> for (i in 0..15) {
+            val x = (i + 0.5f) * w / 16
+            val top = h * (0.45f + 0.31f * kotlin.math.sin(tau * (phase + i * 0.12f)))
+            drawLine(if (i % 4 == 0) ink else accent, Offset(x, top), Offset(x, h * 0.9f), w / 24)
+        }
+        ClipPanelMode.MATRIX -> for (i in 1..13)for (j in 1..7) {
+            val active = (i + j + (phase * 7).toInt()) % 7 == 0
+            drawCircle(if (active) ink else trace, if (active) u * 2 else u, Offset(w * i / 14, h * j / 8))
+        }
+        ClipPanelMode.WAVES -> for (i in 0..2) {
+            var previous = Offset.Zero
+            for (j in 0..48) {
+                val x = j / 48f
+                val next = Offset(x * w, h * (0.5f + 0.24f * kotlin.math.sin(tau * (x * 2 + phase + i * 0.08f))))
+                if (j > 0) drawLine(if (i == 0) ink else trace, previous, next, u)
+                previous = next
+            }
+        }
+        ClipPanelMode.RADAR -> {
+            for (i in 1..4)drawCircle(trace, u * 10 * i, center, style = Stroke(u * 0.5f))
+            drawLine(ink, center, point(40 * u, phase), u)
+            for (i in 1..7)drawCircle(accent, 1.2f * u, point(5 * u * i, i * 0.38f))
+        }
+        ClipPanelMode.GRID -> {
+            for (i in -6..6)drawLine(trace, Offset(w / 2, h * 0.24f), Offset(w * (0.5f + i / 6f), h), u)
+            for (i in 0..7) {
+                val f = (i + phase) / 8
+                val y = h * (0.24f + 0.76f * f * f)
+                drawLine(accent, Offset(0f, y), Offset(w, y), u * 0.6f)
+            }
+        }
+        ClipPanelMode.SPARK -> for (i in 1..48) {
+            val r = (i * 0.37f + phase) % 1f
+            drawLine(ink, point(r * r * w * 0.74f, i * 0.618f), point(r * r * w * 0.79f, i * 0.618f), u * (r + 0.3f))
+        }
+        else -> Unit
+    }
 }

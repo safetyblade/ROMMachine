@@ -118,7 +118,7 @@ class FinishQa02VerificationTest {
         assertTrue(compose.onAllNodesWithText("Experimental").fetchSemanticsNodes().isEmpty())
         compose.onAllNodesWithText("Setup incomplete").onFirst().assertIsDisplayed()
         assertTrue(compose.onAllNodesWithText("off by default", substring = true).fetchSemanticsNodes().isEmpty())
-        for (label in listOf("Install Game", "Installed Games", "Firmware and Dependencies", "Storage Management")) {
+        for (label in listOf("Complete Setup", "Installed Games", "Firmware and Dependencies", "Storage Management")) {
             compose.onNodeWithText(label).assertExists()
         }
         saveScreenshot("vita-overview-portrait")

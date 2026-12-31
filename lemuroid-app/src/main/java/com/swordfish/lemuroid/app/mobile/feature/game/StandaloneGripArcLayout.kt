@@ -440,9 +440,9 @@ internal object StandaloneGripArcLayout {
                 "Start" to Seat(648, 348),
             )
     private val pspProgramPortrait =
-        mapOf(1 to Seat(180, 60), 2 to Seat(79, 318), 3 to Seat(253, 297), 4 to Seat(151, 302))
+        mapOf(1 to Seat(54, 307), 2 to Seat(128, 307), 3 to Seat(232, 307), 4 to Seat(306, 307))
     private val pspProgramLandscape =
-        mapOf(1 to Seat(121, 43), 2 to Seat(44, 300), 3 to Seat(648, 289), 4 to Seat(114, 300))
+        mapOf(1 to Seat(44, 296), 2 to Seat(114, 296), 3 to Seat(610, 296), 4 to Seat(680, 296))
 
     private val playStationPortrait =
         mapOf(

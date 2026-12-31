@@ -266,19 +266,16 @@ private fun HelpCentreBrowser(
                     }
                 }
                 HorizontalDivider()
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
+                Column(Modifier.fillMaxWidth()) {
                     OutlinedButton(
                         onClick = { onSelectCategory(HelpCategory.TROUBLESHOOTING_SUPPORT) },
-                        modifier = Modifier.weight(1f).heightIn(min = 44.dp),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
                     ) {
                         Text("Troubleshooting")
                     }
                     Button(
                         onClick = onOpenSupport,
-                        modifier = Modifier.weight(1f).heightIn(min = 44.dp),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
                     ) {
                         Text("Report a Problem")
                     }

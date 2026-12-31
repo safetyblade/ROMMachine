@@ -76,7 +76,42 @@ fun DeviceFitWelcomeContent(
                     )
                 }
             }
-            val ranked = report.systems.sortedByDescending { DeviceFitScoring.console(report, it, now)?.value ?: -1 }
+            Text(
+                "Each console has a different target. Meeting it scores 100 and does not predict frame rate.",
+                style = MaterialTheme.typography.bodySmall,
+            )
+            var query by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
+            var filter by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("All") }
+            androidx.compose.material3.OutlinedTextField(query, {
+                query = it
+            }, Modifier.fillMaxWidth(), label = { Text("Find a console") }, singleLine = true)
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf("All", "Ready to try", "Setup required", "Demanding").forEach { key ->
+                    FilterChip(filter == key, { filter = key }, { Text(key) })
+                }
+            }
+            val ranked =
+                report.systems.filter { fit ->
+                    val alias =
+                        when (fit.systemId) {
+                            "psp" -> "PlayStation Portable"
+                            "psx" -> "PS1 PlayStation"
+                            "gc" -> "GameCube NGC"
+                            "md" -> "Genesis Mega Drive"
+                            "xbox360" -> "Xbox 360 X360"
+                            else -> ""
+                        }
+                    val matches = "${names[fit.systemId]} ${fit.systemId} $alias".contains(query.trim(), true)
+                    val readiness = DeviceFit.readiness(report, fit, now)
+                    fit.systemId in names && matches &&
+                        when (filter) {
+                            "Ready to try" -> DeviceFit.readiness(report, fit, now) == DeviceFit.Readiness.READY
+                            "Setup required" -> readiness == DeviceFit.Readiness.SETUP_REQUIRED
+                            "Demanding" -> DeviceFit.estimate(report, fit, now) == DeviceFit.Estimate.DEMANDING
+                            else -> true
+                        }
+                }.sortedByDescending { DeviceFitScoring.console(report, it, now)?.value ?: -1 }
+            if (ranked.isEmpty()) Text("No matches. Clear the search or choose All.")
             val visible = if (showAllSystems) ranked else ranked.take(4)
             visible.forEach { fit ->
                 val score = DeviceFitScoring.console(report, fit, now)
@@ -85,7 +120,7 @@ fun DeviceFitWelcomeContent(
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text(names[fit.systemId] ?: fit.systemId, modifier = Modifier.weight(1f))
-                        Text(score?.let { "Estimate ${it.value}/100" } ?: "—")
+
                         TextButton(onClick = { expanded = !expanded }) {
                             Text(if (expanded) "Less" else "Details")
                         }
@@ -94,6 +129,14 @@ fun DeviceFitWelcomeContent(
                         readinessLabel(DeviceFit.readiness(report, fit, now)),
                         style = MaterialTheme.typography.bodySmall,
                     )
+                    Text(DeviceFitScoring.suitability(fit.systemId, score), style = MaterialTheme.typography.bodySmall)
+                    if (fit.systemId == "xbox360") {
+                        Text(
+                            "Xbox 360 compatibility varies by game and engine. A launch does not verify smooth play.",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                    if (expanded && score != null) Text("Target coverage · ${score.value}/100")
                     if (evidence != null && evidence.localSessions > 0) {
                         Text(
                             if (evidence.currentBuildSessions > 0) {

@@ -865,6 +865,8 @@ internal fun ProfileManagerDestination(
     var managedIdentityId by remember(activeProfile?.profileId) { mutableStateOf<String?>(null) }
     var removalReviewId by remember(activeProfile?.profileId) { mutableStateOf<String?>(null) }
     val managedIdentity = managedIdentityId?.let(currentState::profile)?.takeUnless { it.archived }
+    var archiveError by remember(removalReviewId) { mutableStateOf<String?>(null) }
+    val protectedOwner = com.swordfish.lemuroid.lib.library.db.entity.PlayerProfile.LEGACY_OWNER_ID
     val reviewProfile = removalReviewId?.let(currentState::profile)
     val mayEditIdentity =
         when {
@@ -943,7 +945,54 @@ internal fun ProfileManagerDestination(
                 ProfileRemovalReview(
                     profile = reviewProfile,
                     active = reviewProfile.profileId == currentState.activeProfileId,
-                    onExit = { removalReviewId = null },
+                    onExit = { if (!busy) removalReviewId = null },
+                    busy = busy,
+                    error = archiveError,
+                    onConfirm = {
+                        if (!busy && latestManagerVerified && reviewProfile.profileId != protectedOwner) {
+                            busy = true
+                            scope.launch {
+                                try {
+                                    val idle =
+                                        switchFence.whileIdle {
+                                            withContext(Dispatchers.IO) { profileHost.reload() }
+                                            if (profileHost.state != currentState ||
+                                                !latestManagerVerified || inJuniorSession
+                                            ) {
+                                                archiveError = "Player or permissions changed. Review again."
+                                            } else {
+                                                val authority =
+                                                    ProfileLifecycleManager(
+                                                        Wave3JuniorPolicyConfig,
+                                                    ) { latestManagerVerified }
+                                                val result =
+                                                    if (reviewProfile.archived) {
+                                                        authority.unarchive(
+                                                            currentState,
+                                                            reviewProfile.profileId,
+                                                        )
+                                                    } else {
+                                                        authority.archive(currentState, reviewProfile.profileId)
+                                                    }
+                                                when (result) {
+                                                    is ProfileOperation.Refused -> archiveError = result.reason
+                                                    is ProfileOperation.Applied ->
+                                                        if (profileHost.persistAsync(result.state)) {
+                                                            removalReviewId = null
+                                                            stateRevision++
+                                                        } else {
+                                                            archiveError = "Could not save this change. Check storage."
+                                                        }
+                                                }
+                                            }
+                                        }
+                                    if (!idle) archiveError = "Close gameplay and try again."
+                                } finally {
+                                    busy = false
+                                }
+                            }
+                        }
+                    },
                 )
                 return@Surface
             }
@@ -1831,7 +1880,17 @@ internal fun ProfileManagerDestination(
                                         "Identity for ${profile.displayName}",
                                         Modifier.size(72.dp),
                                     )
-                                    Text(profile.displayName)
+                                    Text(
+                                        profile.displayName +
+                                            if (currentState.profiles.count {
+                                                    it.displayName.equals(profile.displayName, true)
+                                                } > 1
+                                            ) {
+                                                " · ${profile.profileId.takeLast(6)}"
+                                            } else {
+                                                ""
+                                            },
+                                    )
                                     ProfileRoleMarker(profile.kind, profile.profileId == ownerId)
                                     if (profile.profileId == ownerId) {
                                         Text("Protected Owner · cannot be removed")
@@ -1850,13 +1909,22 @@ internal fun ProfileManagerDestination(
                                         TextButton(
                                             enabled = !busy,
                                             onClick = { removalReviewId = profile.profileId },
-                                        ) { Text("Review removal · ${profile.displayName}") }
+                                        ) { Text("Review archive · ${profile.displayName}") }
                                     }
                                 }
                             }
                         }
                     }
-                    // Existing archive controls remain separate from removal review.
+                    if (mayAddIdentity) {
+                        currentState.profiles.filter {
+                            it.archived && it.profileId != protectedOwner
+                        }.forEach {
+                                profile ->
+                            TextButton(enabled = !busy, onClick = { removalReviewId = profile.profileId }) {
+                                Text("Restore player · ${profile.displayName} · ${profile.profileId.takeLast(6)}")
+                            }
+                        }
+                    }
                     if (managerVerified && currentState.profiles.isNotEmpty() && !inJuniorSession) {
                         TextButton(onClick = { showAdvancedAdmin = !showAdvancedAdmin }) {
                             Text(
@@ -1876,8 +1944,8 @@ internal fun ProfileManagerDestination(
                                 },
                                 onSwitchProfile = { profileId -> applySwitch(profileId) },
                                 onRenameProfile = { profileId, newName -> apply { core.rename(profileId, newName) } },
-                                onArchiveProfile = { profileId -> apply { core.archive(profileId) } },
-                                onUnarchiveProfile = { profileId -> apply { core.unarchive(profileId) } },
+                                onArchiveProfile = { profileId -> removalReviewId = profileId },
+                                onUnarchiveProfile = { profileId -> removalReviewId = profileId },
                                 onSetJunior = { profileId, junior ->
                                     if (junior) apply { core.setJunior(profileId, true) } else clearJunior(profileId)
                                 },
@@ -1906,7 +1974,6 @@ internal fun JuniorPlayroomDestination(
     onOpenManagerSettings: () -> Unit,
     authNotice: String? = null,
     modifier: Modifier = Modifier,
-    approvePreset: suspend () -> Boolean = { false },
 ) {
     val context = LocalContext.current
     val activeProfile = profileHost.activeProfile
@@ -2031,10 +2098,10 @@ internal fun JuniorPlayroomDestination(
                                                     choice = preset
                                                     feedback = ""
                                                 }
-                                            }, Modifier.width(116.dp))
+                                            }, Modifier.width(140.dp))
                                         }
                                     }
-                                    Text("Swipe to choose a CARTY. A grown-up can help you save it.")
+                                    Text("Swipe to choose your CARTY, then save.")
                                     if (feedback.isNotBlank()) Text(feedback)
                                 }
                             }
@@ -2045,33 +2112,30 @@ internal fun JuniorPlayroomDestination(
                                         saving = true
                                         scope.launch {
                                             try {
-                                                val verified = approvePreset()
-                                                val lifecycle = ProfileLifecycleManager(policy) { verified }
+                                                val lifecycle = ProfileLifecycleManager(policy) { false }
                                                 val fence =
                                                     com.swordfish.lemuroid.app.shared.profile.ProfileSessionAdapters
                                                         .idleFence(context)
                                                 var saved = false
-                                                if (verified) {
-                                                    fence.whileIdle {
-                                                        withContext(Dispatchers.IO) { profileHost.reload() }
-                                                        val result =
-                                                            lifecycle.setJuniorPreset(
-                                                                profileHost.state,
-                                                                child,
-                                                                selected,
-                                                            )
-                                                        if (result is ProfileOperation.Applied) {
-                                                            saved = profileHost.persistAsync(result.state)
-                                                        }
+                                                fence.whileIdle {
+                                                    withContext(Dispatchers.IO) { profileHost.reload() }
+                                                    val result =
+                                                        lifecycle.chooseOwnCarty(
+                                                            profileHost.state,
+                                                            child,
+                                                            selected,
+                                                        )
+                                                    if (result is ProfileOperation.Applied) {
+                                                        saved = profileHost.persistAsync(result.state)
                                                     }
                                                 }
-                                                feedback = if (saved) "CARTY saved!" else "Ask a grown-up to try again."
+                                                feedback = if (saved) "CARTY saved!" else "Close the game and retry."
                                             } finally {
                                                 saving = false
                                             }
                                         }
                                     },
-                                ) { Text("Ask to save") }
+                                ) { Text("Save CARTY") }
                             }
                         }
                     }

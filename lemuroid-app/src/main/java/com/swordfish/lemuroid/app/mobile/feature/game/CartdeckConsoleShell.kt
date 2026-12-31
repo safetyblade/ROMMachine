@@ -624,7 +624,7 @@ internal fun GripFinish(
     val panel = resolved.source.clipPanel
     if (panel.mode == ClipPanelMode.NATIVE && !nativeShell) return
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    val animate = panel.mode == ClipPanelMode.DYNAMIC && !resolved.source.reducedMotion && !resolved.source.highContrast
+    val animate = panel.mode.animated && !resolved.source.reducedMotion && !resolved.source.highContrast
     val content = LocalView.current.rootView.findViewById<android.view.View>(android.R.id.content) ?: return
     val density = LocalDensity.current
     DisposableEffect(content, density, resolved, lifecycle) {

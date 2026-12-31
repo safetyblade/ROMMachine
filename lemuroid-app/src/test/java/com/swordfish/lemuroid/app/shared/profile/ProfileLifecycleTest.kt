@@ -36,6 +36,10 @@ class ProfileLifecycleTest {
         val child = requireNotNull(state.active())
         val preset = JuniorCartPreset.ROCKET
         assertTrue(manager.setJuniorPreset(state, child, preset) is ProfileOperation.Refused)
+        val cosmetic = applied(manager.chooseOwnCarty(state, child, preset))
+        assertEquals(state.profiles.first(), cosmetic.profiles.first())
+        assertEquals(child.copy(identityRecipe = CartProfileIdentity(preset.identity).encode()), cosmetic.active())
+        assertTrue(manager.chooseOwnCarty(twoProfiles(), child, preset) is ProfileOperation.Refused)
         managerAuthed = true
         val next = applied(manager.setJuniorPreset(state, child, preset))
         assertEquals(child.copy(identityRecipe = CartProfileIdentity(preset.identity).encode()), next.active())

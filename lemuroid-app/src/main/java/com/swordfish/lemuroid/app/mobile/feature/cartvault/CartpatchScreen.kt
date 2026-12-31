@@ -4,7 +4,6 @@ import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -33,9 +32,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
 import com.swordfish.lemuroid.app.shared.game.GameProcessLock
 import com.swordfish.lemuroid.app.shared.profile.ProfileRuntimeResolver
 import com.swordfish.lemuroid.app.shared.support.SupportActivity
@@ -43,7 +40,6 @@ import com.swordfish.lemuroid.app.shared.support.SupportReport
 import com.swordfish.lemuroid.lib.library.GameSystem
 import com.swordfish.lemuroid.lib.library.db.RetrogradeDatabase
 import com.swordfish.lemuroid.lib.library.db.entity.Game
-import com.swordfish.lemuroid.lib.library.metaSystemID
 import com.swordfish.lemuroid.lib.saves.PspEdition
 import com.swordfish.lemuroid.lib.saves.safesave.PspSavedataAdapter
 import kotlinx.coroutines.CompletableDeferred
@@ -65,17 +61,23 @@ private fun Original(
     system: GameSystem?,
     info: PatchBase? = null,
 ) {
-    val cover = game?.displayCoverUrl()
     Row(
         Modifier.fillMaxWidth().padding(10.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val icon = system?.let { painterResource(it.metaSystemID().imageResId) }
-        if (cover != null) {
-            AsyncImage(cover, null, Modifier.size(56.dp), placeholder = icon, error = icon)
-        } else if (icon != null) {
-            Image(icon, null, Modifier.size(52.dp))
+        if (game != null) {
+            com.swordfish.lemuroid.app.mobile.shared.compose.ui.CartridgeFront(
+                game,
+                Modifier.size(72.dp, 88.dp),
+                showWordmark = false,
+            )
+        } else if (system != null) {
+            com.swordfish.lemuroid.app.mobile.shared.compose.ui.CatalogueCartridgeFront(
+                File(info?.name.orEmpty()).nameWithoutExtension,
+                system.id.dbname,
+                Modifier.size(72.dp, 88.dp),
+            )
         }
         Column {
             Text(
@@ -616,7 +618,7 @@ internal fun Cartpatch(
                                 }
                                 Surface(shape = MaterialTheme.shapes.large, color = colors.surfaceVariant) {
                                     Column(Modifier.fillMaxWidth().padding(12.dp)) {
-                                        Text(game.displayName(), style = type.titleMedium)
+                                        Original(game, GameSystem.findById(game.systemId))
                                         if (game.systemId == "psp") {
                                             TextButton(enabled = !busy, onClick = {
                                                 start(game)
@@ -828,6 +830,15 @@ internal fun Cartpatch(
                                     },
                                     style = type.titleLarge,
                                 )
+                                if (previous != null || base != null) {
+                                    Original(previous ?: base, console, original)
+                                } else {
+                                    com.swordfish.lemuroid.app.mobile.shared.compose.ui.CatalogueCartridgeFront(
+                                        name,
+                                        system,
+                                        Modifier.size(92.dp, 112.dp),
+                                    )
+                                }
                                 OutlinedTextField(
                                     name,
                                     { name = it.take(100) },

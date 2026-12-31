@@ -144,7 +144,11 @@ class DeviceFitTest {
         assertNull(DeviceFitScoring.overall(flagship.copy(vulkanVersion = 0))?.reference)
         val fit = DeviceFit.assessSystem("wiiu", listOf(engine("cemu")), flagship)
         val report = DeviceFitReport(flagship, listOf(fit), observedAtMillis = 1000L)
-        assertEquals(100, DeviceFitScoring.console(report, fit, 1000L)?.value)
+        val strong = DeviceFitScoring.console(report, fit, 1000L)
+        assertEquals(100, strong?.value)
+        assertEquals("Demanding · check individual games", DeviceFitScoring.suitability("xbox360", strong))
+        assertEquals("Meets reference target", DeviceFitScoring.suitability("gb", strong))
+        assertEquals("Insufficient evidence", DeviceFitScoring.suitability("gb", null))
         val smaller = report.copy(snapshot = budget)
         assertEquals(21, DeviceFitScoring.console(smaller, fit, 1000L)?.value)
     }

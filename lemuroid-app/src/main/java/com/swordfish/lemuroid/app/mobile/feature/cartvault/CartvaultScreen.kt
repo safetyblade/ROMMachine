@@ -4,10 +4,13 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -378,76 +381,59 @@ internal fun CartvaultScreen(
                                 "guide_2",
                                 "Which files do I need?",
                             )
-                            VaultSection("Add games from a folder")
-                            Text(
-                                "Scan the parent folder and its subfolders in place. " +
-                                    "Keep the drive connected and disc tracks together.",
-                            )
-                            OutlinedButton(
-                                onClick = onChooseSource,
-                                enabled = enabled,
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Text("Choose library folder")
-                            }
-                            VaultSection("Install games from an archive")
-                            Text(
-                                "Choose a ZIP or 7z of playable games. " +
-                                    "Review space for the managed copy before installing.",
-                            )
-                            OutlinedButton(
-                                onClick = {
+                            VaultSection("Add games")
+                            VaultDestinationRow(
+                                VaultDestination(
+                                    "Choose library folder",
+                                    "Scan this folder and subfolders in place. Keep disc tracks together.",
+                                    R.drawable.cartdeck_brand_shelf,
+                                    "folder",
+                                    available = enabled,
+                                ),
+                                VaultDestination(
+                                    "Install from archive",
+                                    "Review space and copy games from a ZIP or 7z.",
+                                    R.drawable.cartdeck_action_folder,
+                                    "archive",
+                                    available = enabled && titleDatabase != null,
+                                ),
+                            ) { route ->
+                                if (route == "folder") {
+                                    onChooseSource()
+                                } else {
                                     archiveReturn = "library"
                                     page = "archive"
-                                },
-                                enabled = enabled && titleDatabase != null,
-                                modifier = Modifier.fillMaxWidth(),
-                            ) { Text("Install from archive") }
-                            SystemToolRow(
-                                "Add a complete modified game",
-                                "CARTPATCH → Create patched cartridge → Game. " +
-                                    "Choose the PSP parent folder or complete package.",
+                                }
+                            }
+                            VaultSection("Modified games")
+                            VaultDestinationRow(
+                                VaultDestination(
+                                    "CARTPATCH",
+                                    "Add a complete modified game or patch an original.",
+                                    R.drawable.cartdeck_action_edit,
+                                    "patch",
+                                ),
+                                VaultDestination(
+                                    "Wii — Riivolution",
+                                    "Import a mod ZIP for an original disc.",
+                                    R.drawable.cartdeck_brand_cartvault,
+                                    "rii",
+                                ),
                             ) {
                                 fromLibrary = true
-                                page = "patch"
+                                page = it
                             }
-                            SystemToolRow(
-                                "Modify an existing game",
-                                "CARTPATCH → Create patched cartridge. " +
-                                    "Choose the original first, then its patch or PSP replacements.",
-                            ) {
-                                fromLibrary = true
-                                page = "patch"
-                            }
-                            SystemToolRow(
-                                "Wii — Riivolution",
-                                "Keep the original disc available and import a Riivolution ZIP.",
-                            ) {
-                                fromLibrary = true
-                                page = "rii"
-                            }
-                            VaultSection("Add extra game content")
+                            VaultSection("Additional content")
                             onOpenStorageBrowser?.let { open ->
-                                SystemToolRow(
-                                    "Storage Browser",
-                                    "Open Console storage for extracted Wii U add-ons " +
-                                        "or Xbox 360 updates and DLC.",
-                                    open,
-                                )
+                                SystemToolRow("Storage Browser", "Wii U, Xbox 360, Wii and 3DS", open)
                             }
                             if (NativeGameSystems.active(VitaLaunchContract.SYSTEM_ID)) {
-                                SystemToolRow(
-                                    "PlayStation Vita",
-                                    "Choose an installed game for additional data, or set up a new port.",
-                                ) {
+                                SystemToolRow("PlayStation Vita", "Ports and additional game data") {
                                     fromLibrary = true
                                     page = "vita"
                                 }
                             }
-                            SystemToolRow(
-                                "PSP content",
-                                "Select the modified edition in CARTPATCH to manage DLC or repair resources.",
-                            ) {
+                            SystemToolRow("PSP content", "DLC and resources for installed editions") {
                                 fromLibrary = true
                                 page = "patch"
                             }
@@ -485,6 +471,7 @@ internal data class VaultDestination(
     val page: String,
     val badge: String? = null,
     val badgeTone: StatusTone = StatusTone.NEUTRAL,
+    val available: Boolean = true,
 )
 
 @Composable
@@ -494,15 +481,15 @@ private fun VaultDestinationRow(
     onOpen: (String) -> Unit,
 ) {
     val density = androidx.compose.ui.platform.LocalDensity.current
-    if (density.fontScale > 1.25f) {
+    if (density.fontScale > 1.25f || androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 350) {
         VaultDestinationTile(first, Modifier.fillMaxWidth(), onOpen)
         if (second != null) VaultDestinationTile(second, Modifier.fillMaxWidth(), onOpen)
         return
     }
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        VaultDestinationTile(first, Modifier.weight(1f), onOpen)
+    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        VaultDestinationTile(first, Modifier.weight(1f).fillMaxHeight(), onOpen)
         if (second != null) {
-            VaultDestinationTile(second, Modifier.weight(1f), onOpen)
+            VaultDestinationTile(second, Modifier.weight(1f).fillMaxHeight(), onOpen)
         } else {
             Spacer(Modifier.weight(1f))
         }
@@ -518,6 +505,7 @@ internal fun VaultDestinationTile(
     Surface(
         modifier = modifier.heightIn(min = 104.dp),
         onClick = { onOpen(destination.page) },
+        enabled = destination.available,
         shape = RoundedCornerShape(14.dp),
         color = MaterialTheme.colorScheme.surfaceVariant,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),

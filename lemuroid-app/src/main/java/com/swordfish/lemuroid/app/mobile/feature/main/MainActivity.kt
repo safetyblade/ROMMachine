@@ -1602,7 +1602,6 @@ class MainActivity :
                             managerVerified = false,
                             onPlay = { game -> launchIfPermitted(game, false) },
                             onOpenManagerSettings = requestAuthenticatedJuniorExit,
-                            approvePreset = { parentCredentialVerifier.verify() },
                             authNotice = juniorSessionGate.lastAuthFailureMessage,
                             modifier = Modifier.padding(padding),
                         )

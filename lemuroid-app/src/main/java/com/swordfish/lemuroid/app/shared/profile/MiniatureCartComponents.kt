@@ -277,6 +277,7 @@ internal fun QuickPickPresetCard(
             Text(
                 preset.title,
                 style = MaterialTheme.typography.titleSmall,
+                minLines = 2,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )

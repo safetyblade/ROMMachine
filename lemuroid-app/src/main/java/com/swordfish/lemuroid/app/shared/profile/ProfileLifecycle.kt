@@ -106,6 +106,26 @@ class ProfileLifecycleManager(
         )
     }
 
+    /** Cosmetic self-service has no profile ID or arbitrary recipe input. */
+    internal fun chooseOwnCarty(
+        state: ProfileRegistryState,
+        expected: ManagedProfile,
+        preset: JuniorCartPreset,
+    ): ProfileOperation {
+        if (expected.kind != ProfileKind.JUNIOR || expected.archived || state.active() != expected) {
+            return refused(state, "Return to your Playroom and try again.")
+        }
+        val recipe = CartProfileIdentity(preset.identity).encode()
+        return ProfileOperation.Applied(
+            state.copy(
+                profiles =
+                    state.profiles.map {
+                        if (it == expected) it.copy(identityRecipe = recipe) else it
+                    },
+            ),
+        )
+    }
+
     /** A one-use parent check approves only the selected preset for the current child. */
     internal fun setJuniorPreset(
         state: ProfileRegistryState,
@@ -117,10 +137,7 @@ class ProfileLifecycleManager(
         ) {
             return refused(state, "Ask a grown-up to approve this CARTY.")
         }
-        val recipe = CartProfileIdentity(preset.identity).encode()
-        return ProfileOperation.Applied(
-            state.copy(profiles = state.profiles.map { if (it == expected) it.copy(identityRecipe = recipe) else it }),
-        )
+        return chooseOwnCarty(state, expected, preset)
     }
 
     /** Identity-only updates never alter profile ID, permissions or data references. */

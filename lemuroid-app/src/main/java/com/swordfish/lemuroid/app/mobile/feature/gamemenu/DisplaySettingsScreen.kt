@@ -3,9 +3,11 @@ package com.swordfish.lemuroid.app.mobile.feature.gamemenu
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -856,23 +858,44 @@ fun DisplaySettingsScreen(
                     system == null ||
                         CartdeckViewportPolicy.portraitMode(system) == CartdeckViewportPolicy.PortraitMode.STANDARD
                 )
-        for ((percent, label) in listOf(100 to "Fit screen", 90 to "Compact", 75 to "Small")) {
-            val active = (snapshot.effective.screenScale ?: 100) == percent
-            GameMenuLink(
-                "$label · $percent%" + if (active) " · selected" else "",
-                enabled = editable && scaleAvailable,
-            ) {
-                save("screenScale", percent.toString())
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            for ((percent, label) in listOf(100 to "Fit screen", 90 to "Compact", 75 to "Small")) {
+                val active = (snapshot.effective.screenScale ?: 100) == percent
+                DisplaySample(
+                    "$label · $percent%",
+                    active,
+                    editable && scaleAvailable,
+                    Modifier.weight(1f),
+                    percent = percent,
+                    alignment = snapshot.effective.alignment,
+                ) {
+                    save("screenScale", percent.toString())
+                }
             }
         }
         if (!scaleAvailable) Text("Screen size is managed by this renderer or dual-screen layout.")
         if (libretro && scaleAvailable) {
             Text("Screen position", style = MaterialTheme.typography.titleMedium)
-            for ((position, label) in listOf("top" to "Top", "center" to "Centre", "bottom" to "Bottom")) {
-                val active = (snapshot.effective.alignment ?: "center") == position
-                GameMenuLink(label + if (active) " · selected" else "", enabled = editable) {
-                    save("alignment", position)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                for ((position, label) in listOf("top" to "Top", "center" to "Centre", "bottom" to "Bottom")) {
+                    val active = (snapshot.effective.alignment ?: "center") == position
+                    DisplaySample(
+                        label,
+                        active,
+                        editable,
+                        Modifier.weight(1f),
+                        percent = snapshot.effective.screenScale ?: 100,
+                        alignment = position,
+                    ) {
+                        save("alignment", position)
+                    }
                 }
+            }
+            if ((snapshot.effective.screenScale ?: 100) == 100) {
+                Text(
+                    "Position changes are visible at Compact or Small.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
             }
         }
         Text("Aspect ratio and layout", style = MaterialTheme.typography.titleMedium)
@@ -913,6 +936,12 @@ fun DisplaySettingsScreen(
                             snapshot.effective.engineOptions["$namespace:${option.key}"]
                                 ?: gcDefault(option.key)
                                 ?: selectedConfig?.defaultSettings?.firstOrNull { it.key == option.key }?.value
+                        val activeIndex = option.values.indexOf(current)
+                        if (activeIndex >= 0) {
+                            DisplayOrientationGuide(
+                                option.labels.getOrNull(activeIndex) ?: option.values[activeIndex],
+                            )
+                        }
                         for ((index, value) in option.values.withIndex()) {
                             val label = option.labels.getOrElse(index) { value }
                             GameMenuLink(
@@ -958,7 +987,7 @@ fun DisplaySettingsScreen(
         Text("Hardware uses the console border. Minimal and Off leave more room for gameplay.")
         for ((landscape, field) in listOf(true to "landscapeBorder", false to "portraitBorder")) {
             Text(
-                if (landscape) "Landscape border · Hardware View" else "Portrait border",
+                if (landscape) "Landscape border" else "Portrait border",
                 style = MaterialTheme.typography.titleMedium,
             )
             val options =
@@ -967,23 +996,40 @@ fun DisplaySettingsScreen(
                     DisplaySettingsStore.Border.MINIMAL,
                     DisplaySettingsStore.Border.OFF,
                 )
-            for (border in options) {
-                val touch =
-                    !context.packageManager.hasSystemFeature(
-                        android.content.pm.PackageManager.FEATURE_LEANBACK,
-                    )
-                val selected = snapshot.effective.touchBorder(landscape, touch) == border
-                val label =
-                    when (border) {
-                        DisplaySettingsStore.Border.STANDARD -> "Hardware"
-                        DisplaySettingsStore.Border.MINIMAL -> "Minimal"
-                        DisplaySettingsStore.Border.OFF -> "Off"
+            val own = if (landscape) snapshot.own.landscapeBorder else snapshot.own.portraitBorder
+            Text(
+                if (game == null) {
+                    "Global default"
+                } else if (own == null) {
+                    "Inherited from global"
+                } else {
+                    "This cartridge"
+                },
+                style = MaterialTheme.typography.labelSmall,
+            )
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                for (border in options) {
+                    val touch =
+                        !context.packageManager.hasSystemFeature(
+                            android.content.pm.PackageManager.FEATURE_LEANBACK,
+                        )
+                    val selected = snapshot.effective.touchBorder(landscape, touch) == border
+                    val label =
+                        when (border) {
+                            DisplaySettingsStore.Border.STANDARD -> "Hardware"
+                            DisplaySettingsStore.Border.MINIMAL -> "Minimal"
+                            DisplaySettingsStore.Border.OFF -> "Off"
+                        }
+                    DisplaySample(
+                        label,
+                        selected,
+                        editable,
+                        Modifier.weight(1f),
+                        landscape = landscape,
+                        border = border,
+                    ) {
+                        save(field, border.name)
                     }
-                GameMenuLink(
-                    label + (if (selected) " · selected" else ""),
-                    enabled = editable,
-                ) {
-                    save(field, border.name)
                 }
             }
             if ((if (landscape) snapshot.own.landscapeBorder else snapshot.own.portraitBorder) != null) {
@@ -1275,6 +1321,7 @@ private fun DualScreenSettings(
                 } else {
                     DualScreen.selection(settings, system, namespace, option.key)
                 }
+            DisplayOrientationGuide(selected)
             if (selected == "Follow Controls") Text("Following Controls orientation")
             for (choice in choices) {
                 GameMenuLink(
@@ -1300,4 +1347,118 @@ private fun DualScreenSettings(
     Text(
         "Auto uses stacked screens in portrait. In landscape, touch controls must fit beside both screens.",
     )
+}
+
+/** Render the real surround over a shared 4:3 sample, independent of gameplay configuration. */
+@Composable
+private fun DisplaySample(
+    label: String,
+    active: Boolean,
+    enabled: Boolean,
+    modifier: Modifier,
+    percent: Int = 100,
+    alignment: String? = null,
+    landscape: Boolean = true,
+    border: DisplaySettingsStore.Border = DisplaySettingsStore.Border.OFF,
+    onPick: () -> Unit,
+) {
+    val look = com.swordfish.lemuroid.app.mobile.shared.compose.ui.rememberGameplayAppearance()
+    val w = if (landscape)740 else 393
+    val h = if (landscape)360 else 852
+    val bounds =
+        if (landscape) {
+            CartdeckViewportPolicy.NormalizedRect(
+                0.2f,
+                0.038f,
+                0.8f,
+                0.963f,
+            )
+        } else {
+            CartdeckViewportPolicy.NormalizedRect(0.05f, 0.1f, 0.95f, 0.411f)
+        }
+    val fit = CartdeckViewportPolicy.scaledAperture(bounds, percent, alignment)
+    val rect = androidx.compose.ui.geometry.Rect(fit.left * w, fit.top * h, fit.right * w, fit.bottom * h)
+    val accent = MaterialTheme.colorScheme.primary
+    Card(
+        onClick = onPick,
+        enabled = enabled,
+        modifier =
+            modifier.semantics {
+                selected = active
+            },
+        border = if (active) androidx.compose.foundation.BorderStroke(2.dp, accent) else null,
+    ) {
+        androidx.compose.ui.layout.Layout(
+            modifier =
+                Modifier.fillMaxWidth().height(
+                    if (landscape)64.dp else 102.dp,
+                ),
+            content = {
+                androidx.compose.runtime.CompositionLocalProvider(
+                    androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(1f),
+                ) {
+                    Box(Modifier.size(w.dp, h.dp).background(Color.Black)) {
+                        Canvas(Modifier.size(w.dp, h.dp)) {
+                            drawRect(accent, rect.topLeft, rect.size)
+                            drawCircle(Color.White, rect.height * 0.18f, rect.center)
+                        }
+                        if (border != DisplaySettingsStore.Border.OFF) {
+                            com.swordfish.lemuroid.app.mobile.feature.game.CartdeckConsoleShell(
+                                look.tokens,
+                                rect,
+                                androidx.compose.ui.geometry.Rect(0f, 0f, w.toFloat(), h.toFloat()),
+                                landscape,
+                                minimal = border == DisplaySettingsStore.Border.MINIMAL,
+                            )
+                        }
+                    }
+                }
+            },
+        ) { children, c ->
+            val preview = children.single().measure(androidx.compose.ui.unit.Constraints.fixed(w, h))
+            val factor = minOf(c.maxWidth.toFloat() / w, c.maxHeight.toFloat() / h)
+            layout(c.maxWidth, c.maxHeight) {
+                preview.placeWithLayer(
+                    ((c.maxWidth - w * factor) / 2).toInt(),
+                    ((c.maxHeight - h * factor) / 2).toInt(),
+                ) {
+                    transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0f)
+                    scaleX = factor
+                    scaleY = factor
+                }
+            }
+        }
+        Text(
+            label + if (active)" · selected" else "",
+            Modifier.padding(6.dp),
+            style = MaterialTheme.typography.labelMedium,
+        )
+    }
+}
+
+@Composable
+internal fun DisplayOrientationGuide(choice: String) {
+    val colour = MaterialTheme.colorScheme.primary
+    val ratio =
+        when {
+            choice.contains("16:9") -> 16f / 9f
+            choice.contains("4:3") -> 4f / 3f
+            choice.contains("portrait", true) -> 0.55f
+            choice.contains("landscape", true) -> 1.85f
+            choice == "Side-by-side" || choice == "Stacked" -> 4f / 3f
+            else -> return
+        }
+    Canvas(Modifier.fillMaxWidth().height(64.dp)) {
+        val vertical = choice == "Stacked"
+        val horizontal = choice == "Side-by-side"
+        val rows = if (vertical)2 else 1
+        val columns = if (horizontal)2 else 1
+        val h = minOf(size.height / rows, size.width / columns / ratio) * 0.9f
+        val w = h * ratio
+        repeat(rows * columns) { i ->
+            val x = if (horizontal) (i - 0.5f) * (w + 4.dp.toPx()) else 0f
+            val y = if (vertical) (i - 0.5f) * (h + 2.dp.toPx()) else 0f
+            drawRect(colour, center + Offset(x - w / 2, y - h / 2), Size(w, h))
+        }
+    }
 }

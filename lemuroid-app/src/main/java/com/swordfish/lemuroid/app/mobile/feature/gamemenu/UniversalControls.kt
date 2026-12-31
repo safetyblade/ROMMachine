@@ -161,8 +161,9 @@ internal fun UniversalControls(
     val selected = profile?.mode ?: defaultMode
     val inheritsLayout = game != null && !store.hasSelection(game)
     var previewLandscape by remember { mutableStateOf(false) }
-    var openPhysical by remember { mutableStateOf(false) }
-    var openAdvanced by remember { mutableStateOf(false) }
+    var task by androidx.compose.runtime.saveable.rememberSaveable(
+        game?.cartridgeId,
+    ) { mutableStateOf("Touch controls") }
     var openPressure by remember { mutableStateOf(false) }
     var openProgrammer by remember { mutableStateOf(false) }
     var examplesOpen by remember { mutableStateOf(false) }
@@ -185,8 +186,76 @@ internal fun UniversalControls(
                 option.key == "dolphin_ir_mode" && option.values.any { it.key == "0" }
             } == true
     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        val scopeLabel =
+            if (game == null) {
+                "Global default"
+            } else if (inheritsLayout && !motionActive) {
+                "Inherited layout"
+            } else {
+                "This cartridge"
+            }
+        val layoutLabel =
+            when {
+                motionActive -> "MotionARC"
+                selected.hasPivot -> "PivotARC"
+                selected.hasGrip -> "GripARC"
+                else -> "Standard"
+            }
+        val pad = com.swordfish.lemuroid.app.shared.input.AdaptiveControllers.owner?.device?.name
+        Text("${game?.title ?: "Default controls"} · $layoutLabel", style = MaterialTheme.typography.titleMedium)
+        Text(
+            "$scopeLabel · ${stringResource(
+                GameSystem.findById(system.dbname).titleResId,
+            )} · ${pad ?: "Touch available"}",
+            style = MaterialTheme.typography.bodySmall,
+        )
+        GameMenuLink("Physical controller · Map and test") { task = "Physical" }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            listOfNotNull("Touch controls", "Clip-on", advanced?.let { "Advanced" }).forEach { name ->
+                FilterChip(task == name, {
+                    task = name
+                }, { Text(name) }, modifier = Modifier.weight(if (name == "Touch controls") 1.4f else 1f))
+            }
+        }
+        if (task == "Physical") {
+            physical()
+            return@Column
+        }
+        if (task == "Advanced" && advanced != null) {
+            advanced()
+            return@Column
+        }
+        if (task == "Clip-on") {
+            Text("Clip-on controller", style = MaterialTheme.typography.titleMedium)
+            val mounted = com.swordfish.lemuroid.app.shared.input.AdaptiveControllers.owner
+            val connected = mounted?.device?.id?.let { android.view.InputDevice.getDevice(it) }
+            if (connected != null) {
+                PhysicalProfilePanel(
+                    connected,
+                    remember(context) {
+                        com.swordfish.lemuroid.app.shared.input.ControllerProfileStore(context)
+                    },
+                )
+            } else {
+                Text("Connect your controller to adjust fit in Physical setup.")
+            }
+            Text("Choose the panel in Customisation Studio → Clip-on controller designs.")
+            if (game == null || com.swordfish.lemuroid.app.mobile.feature.game.supportsMountedStick(controller)) {
+                val state = if (global.mountedStick) "On" else "Off"
+                GameMenuLink("Touch stick with clip-on controller · $state") {
+                    globalStore.save(globalStore.read().copy(mountedStick = !global.mountedStick))
+                }
+                Text("Adds a left stick below the game in portrait when space allows. Applies to all supported games.")
+            } else {
+                Text("A touch stick is unavailable for this controller.")
+            }
+            return@Column
+        }
         if (game == null) {
-            Text("Default controls", style = MaterialTheme.typography.titleMedium)
+            Text(
+                "Preview only · changes set the default for supported consoles",
+                style = MaterialTheme.typography.titleMedium,
+            )
             GameMenuLink("Preview system · ${stringResource(GameSystem.findById(system.dbname).titleResId)}") {
                 examplesOpen = !examplesOpen
             }
@@ -290,6 +359,11 @@ internal fun UniversalControls(
                     PivotArcLayoutProfile.activeFor(system) != null
             )
         Text("Controller type", style = MaterialTheme.typography.titleMedium)
+        if (controller == TouchControllerID.PSP) {
+            Text(
+                "GripARC adds four programmable keys for holds, turbo and combinations.",
+            )
+        }
         for (pair in ArcControlMode.selectable.chunked(2)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 for (mode in pair) {
@@ -332,6 +406,7 @@ internal fun UniversalControls(
                         },
                     )
                 }
+                if (pair.size == 1) Box(Modifier.weight(1f))
             }
         }
         if (game != null && system == SystemID.WII && controller != TouchControllerID.WII_CLASSIC &&
@@ -378,7 +453,9 @@ internal fun UniversalControls(
                         Text("Aiming sensitivity · ${motion.sensitivity}%")
                         val speeds = listOf(25 to "Precision", 45 to "Balanced", 70 to "Fast", 100 to "Maximum")
                         for ((speed, label) in speeds) {
-                            GameMenuLink("$label · $speed%" + if (motion.sensitivity == speed) " · Selected" else "") {
+                            GameMenuLink(
+                                "$label · $speed%" + if (motion.sensitivity == speed) " · Selected" else "",
+                            ) {
                                 val next = motion.copy(sensitivity = speed)
                                 if (motionStore.save(game.cartridgeId, next)) {
                                     motion = next
@@ -458,6 +535,7 @@ internal fun UniversalControls(
                 orientationOpen = !orientationOpen
             }
             if (orientationOpen) {
+                DisplayOrientationGuide((choice ?: global.orientation).name)
                 for (orientation in ControlsOrientation.entries) {
                     val active = (choice ?: global.orientation) == orientation
                     GameMenuLink(
@@ -509,19 +587,6 @@ internal fun UniversalControls(
         if (game != null && pressureHost != null) {
             GameMenuLink("Pressure & Triggers") { openPressure = !openPressure }
             if (openPressure) TriggerPressurePanel(game.cartridgeId, pressureHost)
-        }
-        GameMenuLink("Physical controller · Map and test") { openPhysical = !openPhysical }
-        if (openPhysical) physical()
-        if (game == null || com.swordfish.lemuroid.app.mobile.feature.game.supportsMountedStick(controller)) {
-            val state = if (global.mountedStick) "On" else "Off"
-            GameMenuLink("Touch stick with clip-on controller · $state") {
-                globalStore.save(globalStore.read().copy(mountedStick = !global.mountedStick))
-            }
-            Text("Adds a left stick below the game in portrait when space allows. Applies to all supported games.")
-        }
-        if (advanced != null) {
-            GameMenuLink("Advanced") { openAdvanced = !openAdvanced }
-            if (openAdvanced) advanced()
         }
     }
 }

@@ -68,6 +68,17 @@ enum class ClipPanelMode(val title: String) {
     BLACK("Plain black"),
     SOLID("Solid colour"),
     DYNAMIC("Dynamic"),
+    PULSE("Pulse rails"),
+    ORBIT("Orbit"),
+    METER("Level meter"),
+    MATRIX("Dot matrix"),
+    WAVES("Waveform"),
+    RADAR("Radar"),
+    GRID("Neon grid"),
+    SPARK("Starfield"),
+    ;
+
+    val animated: Boolean get() = this != NATIVE && this != BLACK && this != SOLID
 }
 
 data class ClipPanel(val mode: ClipPanelMode = ClipPanelMode.NATIVE, val colour: Long = 0xFF184A56L)

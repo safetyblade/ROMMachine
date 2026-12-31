@@ -495,9 +495,13 @@ class Stage3BTo3DVerificationTest {
             capture("ux02-library-start")
             compose.onNodeWithText("Choose library folder").performScrollTo().assertIsDisplayed()
             compose.onNodeWithText("Install from archive").performScrollTo().assertIsDisplayed()
-            compose.onNodeWithText("Add a complete modified game").performScrollTo().assertIsDisplayed()
-            compose.onNodeWithText("Modify an existing game").performScrollTo().assertIsDisplayed()
-            compose.onNodeWithText("Add extra game content").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText("Modified games").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText("CARTPATCH").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText(
+                "Add a complete modified game or patch an original.",
+            ).performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText("Additional content").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText("PSP content").performScrollTo().assertIsDisplayed()
             compose.onNodeWithText("Refresh library").performScrollTo().assertIsDisplayed()
             capture("ux02-library-end")
             compose.onNodeWithText("‹ Back to CARTVAULT").performScrollTo().performClick()

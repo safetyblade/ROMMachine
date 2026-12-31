@@ -73,6 +73,20 @@ internal object DeviceFitScoring {
         return referenceScore(report.snapshot, target) ?: resourceScore(report.snapshot, legacy)
     }
 
+    /** The score saturates at the target. It cannot measure game speed or compatibility. */
+    fun suitability(
+        system: String,
+        score: Score?,
+    ): String =
+        when {
+            score == null -> "Insufficient evidence"
+            score.value == 0 -> "Not recommended"
+            score.reference == null -> "CPU cores and memory only · GPU unverified"
+            score.value < 100 -> "Below reference target"
+            system in setOf("xbox360", "wiiu", "switch") -> "Demanding · check individual games"
+            else -> "Meets reference target"
+        }
+
     private fun referenceScore(
         snapshot: DeviceCapabilitySnapshot,
         target: Target,

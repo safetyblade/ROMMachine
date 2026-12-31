@@ -723,7 +723,7 @@ internal fun VitaManagement(
         }
         if (!setupReady && unavailable == null) {
             Text(
-                "Complete Setup to verify firmware and fonts. Install Game opens Setup first.",
+                "Verify firmware and fonts before installing games.",
             )
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -733,12 +733,12 @@ internal fun VitaManagement(
                 if (setupReady) startOperation(VitaComponentTarget.INSTALL_GAME)
             }) {
                 if (setupReady) {
-                    Text("Install Game or Port")
-                } else {
                     Column {
-                        Text("Complete Setup")
-                        Text("Install Game", style = MaterialTheme.typography.labelSmall)
+                        Text("Install Game or Port")
+                        Text("Choose file", style = MaterialTheme.typography.labelSmall)
                     }
+                } else {
+                    Text("Complete Setup")
                 }
             }
             if (setupReady) {
@@ -1717,14 +1717,20 @@ internal fun SetupStepCard(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurface,
             )
-            if (!footnote.isNullOrBlank()) {
-                Text(
-                    text = footnote,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
             actions?.invoke()
+            if (!footnote.isNullOrBlank()) {
+                var expanded by remember(stepNumber, footnote) { mutableStateOf(false) }
+                TextButton(
+                    onClick = { expanded = !expanded },
+                ) { Text(if (expanded) "Hide details" else "Step $stepNumber details") }
+                if (expanded) {
+                    Text(
+                        text = footnote,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
         }
     }
 }
