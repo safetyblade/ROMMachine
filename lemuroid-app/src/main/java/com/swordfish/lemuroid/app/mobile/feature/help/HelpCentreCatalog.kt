@@ -78,6 +78,8 @@ internal object HelpCentreCatalog {
 
     val commonSetupTaskIds: List<String> =
         listOf(
+            "guide_2",
+            "guide_8",
             "adding_cartridges",
             "vita_setup",
             "ps3_setup",
@@ -86,7 +88,7 @@ internal object HelpCentreCatalog {
             "safesave_backups",
         )
 
-    val articles: List<HelpArticle> =
+    private val referenceArticles: List<HelpArticle> =
         listOf(
             // ====================================================================
             // 1. Getting started & Shelf (9 articles)
@@ -2083,6 +2085,8 @@ internal object HelpCentreCatalog {
                 actions = listOf(HelpActionTarget.OPEN_SUPPORT),
             ),
         )
+
+    val articles = playerGuide + referenceArticles
 
     private val byId: Map<String, HelpArticle> = articles.associateBy { it.id }
 

@@ -42,7 +42,7 @@ fun DeviceFitWelcomeContent(
     var showAllSystems by remember { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("What your device can play", style = MaterialTheme.typography.titleLarge)
-        Text("Hardware capability and setup readiness are assessed separately. Actual results vary by game.")
+        Text("Scores estimate hardware only. Check each console’s setup in Vault → Consoles before playing.")
         if (!fresh) {
             Text("Checking your device, or assessment unavailable. You can still customise or skip.")
         } else {
@@ -85,7 +85,7 @@ fun DeviceFitWelcomeContent(
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text(names[fit.systemId] ?: fit.systemId, modifier = Modifier.weight(1f))
-                        Text(score?.let { "${it.value}/100" } ?: "—")
+                        Text(score?.let { "Estimate ${it.value}/100" } ?: "—")
                         TextButton(onClick = { expanded = !expanded }) {
                             Text(if (expanded) "Less" else "Details")
                         }

@@ -194,31 +194,34 @@ class SupportActivity : ComponentActivity() {
 
     private data class HelpFaqItem(
         val category: String,
+        val keywords: List<String>,
         val question: String,
         val answer: String,
     )
 
     private fun helpFaqItems(): List<HelpFaqItem> =
-        com.swordfish.lemuroid.app.mobile.feature.help.HelpCentreCatalog.articles.map { article ->
-            val categoryLabel =
-                if (article.category == com.swordfish.lemuroid.app.mobile.feature.help.HelpCategory.SAFESAVE) {
-                    "Saves & SafeSave"
-                } else {
-                    article.category.title
-                }
-            HelpFaqItem(
-                category = categoryLabel,
-                question = article.title,
-                answer =
-                    buildString {
-                        append(article.summary)
-                        article.body.forEach { paragraph ->
-                            append("\n\n")
-                            append(paragraph)
-                        }
-                    },
-            )
-        }
+        com.swordfish.lemuroid.app.mobile.feature.help.HelpCentreCatalog.articles
+            .mapNotNull { com.swordfish.lemuroid.app.mobile.feature.help.productArticle(it.id) }.map { article ->
+                val categoryLabel =
+                    if (article.category == com.swordfish.lemuroid.app.mobile.feature.help.HelpCategory.SAFESAVE) {
+                        "Saves & SafeSave"
+                    } else {
+                        article.category.title
+                    }
+                HelpFaqItem(
+                    category = categoryLabel,
+                    keywords = article.keywords,
+                    question = article.title,
+                    answer =
+                        buildString {
+                            append(article.summary)
+                            article.body.forEach { paragraph ->
+                                append("\n\n")
+                                append(paragraph)
+                            }
+                        },
+                )
+            }
 
     private fun showHome() {
         currentReport = null
@@ -289,6 +292,7 @@ class SupportActivity : ComponentActivity() {
                     (activeCategory == "All" || item.category == activeCategory) &&
                         (
                             q.isEmpty() ||
+                                item.keywords.any { it.contains(q, ignoreCase = true) } ||
                                 item.question.lowercase(Locale.ROOT).contains(q) ||
                                 item.answer.lowercase(Locale.ROOT).contains(q) ||
                                 item.category.lowercase(Locale.ROOT).contains(q)
@@ -499,6 +503,11 @@ class SupportActivity : ComponentActivity() {
 
         val details = column.card()
         details.label("What went wrong?", 19, bold = true)
+        val applicationLabel = if (report["category"] == "Application problem") {
+ "Application problem"
+ } else {
+ "General application problem"
+ }
         val categories =
             listOf(
                 "Crash or freeze" to R.drawable.ic_menu_restart,
@@ -510,7 +519,7 @@ class SupportActivity : ComponentActivity() {
                 "Save or loading" to R.drawable.ic_menu_save,
                 "Library or shelf" to R.drawable.ic_menu_load,
                 "CARTLINK" to R.drawable.cartdeck_brand_cartlink,
-                "General application problem" to R.drawable.ic_menu,
+                applicationLabel to R.drawable.ic_menu,
                 "Other" to R.drawable.ic_menu,
             )
         val options =

@@ -90,17 +90,25 @@ internal fun CartvaultScreen(
     restartModified: ((Game) -> Unit)? = null,
 ) {
     var page by rememberSaveable { mutableStateOf(initialPage) }
+    var fromLibrary by rememberSaveable { mutableStateOf(false) }
     var archiveReturn by rememberSaveable { mutableStateOf("home") }
     var requestedGame by rememberSaveable { mutableStateOf(patchBaseId) }
     LaunchedEffect(initialPage) {
         if (initialPage != "home") {
+            fromLibrary = false
             page = initialPage
             requestedGame = patchBaseId
             onInitialPageConsumed?.invoke()
         }
     }
     BackHandler(enabled = page != "home") {
-        page = if (page == "archive") archiveReturn else "home"
+        page =
+            when {
+                page == "archive" -> archiveReturn
+                fromLibrary -> "library"
+                else -> "home"
+            }
+        fromLibrary = false
         requestedGame = null
     }
 
@@ -156,7 +164,8 @@ internal fun CartvaultScreen(
                 Cartpatch(
                     games, titleDatabase, enabled, authoriseVita, onOpenGuest, onOpenCartridge, onOpenShelf,
                     requestedGame, {
-                        page = "home"
+                        page = if (fromLibrary) "library" else "home"
+                        fromLibrary = false
                         requestedGame = null
                     },
                 )
@@ -286,10 +295,13 @@ internal fun CartvaultScreen(
                     }
                 } else {
                     TextButton(
-                        onClick = { page = "home" },
-                        modifier = Modifier.heightIn(min = 44.dp),
+                        onClick = {
+                            page = if (fromLibrary) "library" else "home"
+                            fromLibrary = false
+                        },
+                        modifier = Modifier.heightIn(min = 48.dp),
                     ) {
-                        Text("‹ Back to CARTVAULT")
+                        Text(if (fromLibrary) "‹ Back to Game Library" else "‹ Back to CARTVAULT")
                     }
                     when (page) {
                         "consoles" -> {
@@ -358,30 +370,91 @@ internal fun CartvaultScreen(
                                 )
                             }
                         "library", "sources" -> {
-                            com.swordfish.lemuroid.app.mobile.feature.help.TopicHelp("archive_help", "Archive help")
                             Text("Game Library", style = MaterialTheme.typography.titleLarge)
-                            androidx.compose.material3.Button(onClick = {
-                                archiveReturn = "library"
-                                page = "archive"
-                            }, enabled = enabled && titleDatabase != null, modifier = Modifier.fillMaxWidth()) {
-                                Text(
-                                    "Install from archive",
-                                )
-                            }
-                            if (titleDatabase != null) OwnershipReview(titleDatabase, enabled, authoriseVita)
-                            if (titleDatabase != null) RemovedGames(titleDatabase, enabled, authoriseVita)
+                            com.swordfish.lemuroid.app.mobile.feature.help.TopicHelp(
+                                "guide_2",
+                                "Which files do I need?",
+                            )
+                            VaultSection("Add games from a folder")
                             Text(
-                                "Choose your local ROM directory or refresh Shelf without altering manual sections.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                "Scan the parent folder and its subfolders in place. " +
+"Keep the drive connected and disc tracks together.",
                             )
                             OutlinedButton(
                                 onClick = onChooseSource,
                                 enabled = enabled,
-                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                                modifier = Modifier.fillMaxWidth(),
                             ) {
                                 Text("Choose library folder")
                             }
+                            VaultSection("Install games from an archive")
+                            Text(
+                                "Choose a ZIP or 7z of playable games. " +
+"Review space for the managed copy before installing.",
+                            )
+                            OutlinedButton(
+                                onClick = {
+                                    archiveReturn = "library"
+                                    page = "archive"
+                                },
+                                enabled = enabled && titleDatabase != null,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) { Text("Install from archive") }
+                            SystemToolRow(
+                                "Add a complete modified game",
+                                "CARTPATCH → Create patched cartridge → Game. " +
+"Choose the PSP parent folder or complete package.",
+                            ) {
+                                fromLibrary = true
+                                page = "patch"
+                            }
+                            SystemToolRow(
+                                "Modify an existing game",
+                                "CARTPATCH → Create patched cartridge. " +
+"Choose the original first, then its patch or PSP replacements.",
+                            ) {
+                                fromLibrary = true
+                                page = "patch"
+                            }
+                            SystemToolRow(
+                                "Wii — Riivolution",
+                                "Keep the original disc available and import a Riivolution ZIP.",
+                            ) {
+                                fromLibrary = true
+                                page = "rii"
+                            }
+                            VaultSection("Add extra game content")
+                            onOpenStorageBrowser?.let { open ->
+                                SystemToolRow(
+                                    "Storage Browser",
+                                    "Open Console storage for extracted Wii U add-ons " +
+"or Xbox 360 updates and DLC.",
+                                    open,
+                                )
+                            }
+                            if (NativeGameSystems.active(VitaLaunchContract.SYSTEM_ID)) {
+                                SystemToolRow(
+                                    "PlayStation Vita",
+                                    "Choose an installed game for additional data, or set up a new port.",
+                                ) {
+                                    fromLibrary = true
+                                    page = "vita"
+                                }
+                            }
+                            SystemToolRow(
+                                "PSP content",
+                                "Select the modified edition in CARTPATCH to manage DLC or repair resources.",
+                            ) {
+                                fromLibrary = true
+                                page = "patch"
+                            }
+                            com.swordfish.lemuroid.app.mobile.feature.help.TopicHelp(
+                                "guide_6",
+                                "Game data and folder examples",
+                            )
+                            VaultSection("Existing library")
+                            if (titleDatabase != null) OwnershipReview(titleDatabase, enabled, authoriseVita)
+                            if (titleDatabase != null) RemovedGames(titleDatabase, enabled, authoriseVita)
                             OutlinedButton(
                                 onClick = onRefreshSources,
                                 enabled = enabled,

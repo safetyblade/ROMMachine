@@ -54,17 +54,17 @@ internal enum class ConsoleReadinessState(
     val tone: StatusTone,
 ) {
     NOT_CHECKED("Not checked", StatusTone.NEUTRAL),
-    REQUIRED("Required", StatusTone.WARNING),
+    REQUIRED("Setup required", StatusTone.WARNING),
     SELECTED("Selected", StatusTone.INFO),
     VALIDATING("Validating", StatusTone.INFO),
     INSTALLING("Installing", StatusTone.INFO),
     INSTALLED("Installed", StatusTone.INFO),
     VERIFICATION_REQUIRED("Not verified", StatusTone.WARNING),
     VERIFIED("Verified", StatusTone.POSITIVE),
-    READY_TO_ATTEMPT_GAMEPLAY("Ready to play", StatusTone.POSITIVE),
-    GAMEPLAY_OBSERVED("Played", StatusTone.POSITIVE),
+    READY_TO_ATTEMPT_GAMEPLAY("Ready to try", StatusTone.POSITIVE),
+    GAMEPLAY_OBSERVED("Gameplay observed", StatusTone.POSITIVE),
     UNAVAILABLE("Unavailable", StatusTone.ERROR),
-    FAILED("Failed", StatusTone.ERROR),
+    FAILED("Needs attention", StatusTone.ERROR),
     CANCELLED("Cancelled", StatusTone.NEUTRAL),
 }
 

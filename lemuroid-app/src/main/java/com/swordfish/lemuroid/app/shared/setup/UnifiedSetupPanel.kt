@@ -72,6 +72,7 @@ fun UnifiedSetupPanel(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     if (welcome || guided) {
+                        Text("After setup, open Vault → Game Library to add games. Play from Shelf.")
                         welcomeContent()
                     } else {
                         Text(

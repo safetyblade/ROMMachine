@@ -70,7 +70,7 @@ internal enum class VitaCatalogueStatus(
     CHECKING("Checking installed games", StatusTone.INFO),
     EMPTY("No installed games found", StatusTone.NEUTRAL),
     POPULATED("Installed games found", StatusTone.POSITIVE),
-    REFRESH_FAILED("Refresh failed", StatusTone.ERROR),
+    REFRESH_FAILED("Previous refresh failed", StatusTone.ERROR),
     ENGINE_UNAVAILABLE("Engine unavailable", StatusTone.ERROR),
     SETUP_INCOMPLETE("Setup incomplete", StatusTone.WARNING),
 }
@@ -652,7 +652,7 @@ internal fun VitaManagement(
             VitaCatalogueStatus.CHECKING -> "Checking installed games…"
             VitaCatalogueStatus.REFRESH_FAILED ->
                 if (nativeTitles != null) {
-                    "Refresh failed · ${nativeTitles?.size} retained"
+                    "Previous refresh failed · ${nativeTitles?.size} retained"
                 } else {
                     "Refresh failed"
                 }
@@ -678,12 +678,19 @@ internal fun VitaManagement(
             false,
         ).count { it }
 
+    val lastLock = lastOutcome?.stage == "STORAGE_LOCK" && lastOutcome?.succeeded == false && !busy
     val headerPills =
         listOf(
             StatusPill("Supported console", StatusTone.POSITIVE),
             StatusPill(
-                if (setupReady) "Ready" else installedCountLabel,
-                if (setupReady) StatusTone.POSITIVE else StatusTone.WARNING,
+                if (lastLock) {
+                    "Needs attention"
+                } else if (setupReady) {
+                    "Ready to try"
+                } else {
+                    "Setup incomplete"
+                },
+                if (setupReady && !lastLock) StatusTone.POSITIVE else StatusTone.WARNING,
             ),
         )
 
@@ -703,12 +710,30 @@ internal fun VitaManagement(
             onOpenHelp = onOpenHelp?.let { open -> { open("vita_setup") } },
         )
 
+        if (lastLock) {
+            Text("The last operation could not access storage. Close running Vita games before trying again.")
+            com.swordfish.lemuroid.app.mobile.feature.help.TopicHelp("vita_storage_lock", "Resolve storage lock")
+        }
+        if (!setupReady && unavailable == null) {
+            Text(
+                "Complete Setup to verify firmware and fonts. Install Game opens Setup first.",
+            )
+        }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(enabled = !busy && actionsEnabled, onClick = {
                 dataPage = false
                 section = if (setupReady) ConsoleManagementSection.GAMES else ConsoleManagementSection.SETUP
                 if (setupReady) startOperation(VitaComponentTarget.INSTALL_GAME)
-            }) { Text(if (setupReady) "Install Game or Port" else "Install Game") }
+            }) {
+                if (setupReady) {
+                    Text("Install Game or Port")
+                } else {
+                    Column {
+                        Text("Complete Setup")
+                        Text("Install Game", style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+            }
             if (setupReady) {
                 TextButton(enabled = !busy && actionsEnabled, onClick = {
                     dataPage = false
