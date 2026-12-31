@@ -37,7 +37,7 @@ import kotlinx.coroutines.withContext
 
 private const val PROMPT =
     "Create unbranded 4:3 landscape cartridge artwork at 2048 × 1536 pixels for [title]. " +
-        "Show [subject] in [setting] with [style and colours]. Keep the top 7% clear of faces and titles. " +
+        "Show [subject] in [setting] with [style and colours]. Keep the top 8% clear of faces and titles. " +
         "Use a strong silhouette and readable contrast at thumbnail size. " +
         "Use [short title] in large clear lettering or omit text. No console banner, frame, watermark or platform logo."
 
@@ -98,7 +98,7 @@ internal fun ArtworkTools(
             Text("Title and subject", style = MaterialTheme.typography.labelMedium)
         }
         Text(
-            "Keep the top 7% clear for the banner. Use a short, high-contrast title and a subject " +
+            "Keep the top 8% clear for the banner. Use a short, high-contrast title and a subject " +
                 "you can recognise at thumbnail size.",
         )
         Text("Generate unbranded artwork and let CARTDECK add Signature once. Edit from the original image.")

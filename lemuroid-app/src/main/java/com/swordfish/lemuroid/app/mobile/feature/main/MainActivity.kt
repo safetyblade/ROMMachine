@@ -441,6 +441,16 @@ class MainActivity :
                 ?.let { MainRoute.findByRoute(it) }
                 ?: MainRoute.HOME
 
+        if (currentRoute != MainRoute.CARTLINK &&
+            com.swordfish.lemuroid.app.shared.input.AdaptiveControllers.clipped
+        ) {
+            val panelLook =
+                com.swordfish.lemuroid.app.mobile.shared.compose.ui.rememberGameplayAppearance(
+                    shelfAppearance,
+                )
+            com.swordfish.lemuroid.app.mobile.feature.game.GripFinish(panelLook, nativeShell = false)
+        }
+
         com.swordfish.lemuroid.app.mobile.feature.shelf.LivingCollection(
             currentRoute != MainRoute.CARTLINK && !shelfAppearance.highContrast && !shelfAppearance.reducedMotion,
             currentRoute to shelfAppearance,

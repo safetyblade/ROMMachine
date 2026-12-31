@@ -44,6 +44,7 @@ import com.swordfish.lemuroid.app.mobile.feature.shelf.CartdeckLighting
 import com.swordfish.lemuroid.app.mobile.feature.shelf.CartdeckPersonalDecal
 import com.swordfish.lemuroid.app.mobile.feature.shelf.CartdeckSurfaceDesign
 import com.swordfish.lemuroid.app.mobile.feature.shelf.ClipPanelMode
+import com.swordfish.lemuroid.app.mobile.feature.shelf.clipPhase
 import com.swordfish.lemuroid.app.mobile.feature.shelf.colorContrast
 import com.swordfish.lemuroid.app.mobile.feature.shelf.drawCartdeckLighting
 import com.swordfish.lemuroid.app.mobile.feature.shelf.drawCartdeckMaterialFinish
@@ -650,7 +651,7 @@ internal fun GripFinish(
                             androidx.compose.ui.graphics.Canvas(canvas),
                             androidx.compose.ui.geometry.Size(w.toFloat(), h.toFloat()),
                         ) {
-                            val phase = if (animate) (android.os.SystemClock.uptimeMillis() % 4000L) / 4000f else 0.5f
+                            val phase = if (animate) clipPhase(android.os.SystemClock.uptimeMillis()) else 0.5f
                             drawClipPanel(resolved, phase)
                         }
                     } finally {
@@ -670,7 +671,7 @@ internal fun GripFinish(
                 override fun run() {
                     if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
                         decoration.invalidateSelf()
-                        content.postDelayed(this, 100L)
+                        content.postDelayed(this, 50L)
                     }
                 }
             }

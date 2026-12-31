@@ -48,7 +48,7 @@ internal class SignatureBanner(context: Context) {
         width: Float,
         height: Float,
     ) {
-        val h = height * 0.065f
+        val h = height * 0.075f
         val line = max(1f, height * 0.003f)
         paint.color = tokens.getValue("glass").toInt()
         canvas.drawRect(0f, 0f, width, h, paint)
@@ -61,9 +61,10 @@ internal class SignatureBanner(context: Context) {
         val saved = canvas.save()
         canvas.translate(width / 2, (h - line) / 2)
         canvas.scale(scale, scale)
-        mark.setBounds(-199, -44, -109, 46)
+        // Centre the visible paths, accounting for the different insets in the two vectors.
+        mark.setBounds(-199, -42, -109, 48)
         mark.draw(canvas)
-        wordmark.setBounds(-108, -19, 188, 29)
+        wordmark.setBounds(-108, -23, 188, 25)
         wordmark.draw(canvas)
         canvas.restoreToCount(saved)
     }

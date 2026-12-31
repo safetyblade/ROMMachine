@@ -109,6 +109,7 @@ enum class CreatorDomain(val title: String) {
     TYPE("Typography"),
     MOTION("Motion & Effects"),
     MATERIALS("Materials"),
+    CLIP("Clip-on controller"),
 }
 
 enum class StudioPreviewMode(val title: String) {
@@ -1207,8 +1208,9 @@ internal fun CustomisationStudioScreen(
                         else -> 1
                     }
 
+                val clipEditor = destination == StudioDestination.CREATOR && creatorDomain == CreatorDomain.CLIP
                 val fixedPreview =
-                    !twoPane && destination == StudioDestination.CREATOR && maxHeight >= 650.dp &&
+                    !twoPane && !clipEditor && destination == StudioDestination.CREATOR && maxHeight >= 650.dp &&
                         androidx.compose.ui.platform.LocalDensity.current.fontScale <= 1.35f
                 val workspaceContent: @Composable () -> Unit = {
                     when (destination) {
@@ -1233,6 +1235,7 @@ internal fun CustomisationStudioScreen(
                                 onFullPreview = {
                                     visit(StudioDestination.FULL_PREVIEW)
                                 },
+                                onClip = { openCategory(CreatorDomain.CLIP) },
                                 onOpen = {
                                     if (it == StudioDestination.CREATOR) previewMode = creatorDomain.preview()
                                     visit(it)
@@ -1311,6 +1314,11 @@ internal fun CustomisationStudioScreen(
                                 baseRoles = baseRoles,
                                 overrides = overrides,
                                 domain = creatorDomain,
+                                globalScope = targets.isEmpty(),
+                                onClipPanel = {
+                                    clipPanel = it
+                                    statusMessage = null
+                                },
                                 showInlinePreview = !twoPane && !fixedPreview,
                                 previewMode = previewMode,
                                 onPreviewMode = { previewMode = it },
@@ -1425,10 +1433,6 @@ internal fun CustomisationStudioScreen(
                                 onType = {
                                     lettering = it
                                     modified = true
-                                    statusMessage = null
-                                },
-                                onClipPanel = {
-                                    clipPanel = it
                                     statusMessage = null
                                 },
                                 onUpdateLighting = { updated ->
@@ -1783,7 +1787,7 @@ internal fun CustomisationStudioScreen(
                                 }
                             }
 
-                            if (twoPane && destination != StudioDestination.FULL_PREVIEW &&
+                            if (twoPane && !clipEditor && destination != StudioDestination.FULL_PREVIEW &&
                                 destination != StudioDestination.MY_CARTY &&
                                 destination != StudioDestination.PLAYER_BANNERS
                             ) {
@@ -2068,6 +2072,58 @@ internal fun CustomisationStudioScreen(
 }
 
 @Composable
+private fun ClipPanelEditor(
+    draft: ShelfAppearance,
+    onClipPanel: (ClipPanel) -> Unit,
+) {
+    Text("Clip-on controller designs", style = MaterialTheme.typography.titleMedium)
+    Text("Only the area behind a connected portrait grip changes. The rest of your handheld stays the same.")
+    val panel = draft.clipPanel
+    val resolvedPanel =
+        com.swordfish.lemuroid.app.mobile.shared.compose.ui.rememberGameplayAppearance(
+            draft,
+        )
+    ClipPanelPreview(resolvedPanel)
+    if (panel.mode == ClipPanelMode.DYNAMIC) {
+        Text(
+            if (draft.reducedMotion || draft.highContrast) {
+                "Circuit motion is paused for accessibility."
+            } else {
+                "Circuit · Pulses follow the traces under the grip."
+            },
+        )
+    }
+    WorkshopGrid(ClipPanelMode.entries) { mode, modifier ->
+        FilterChip(
+            selected = panel.mode == mode,
+            onClick = { onClipPanel(panel.copy(mode = mode)) },
+            label = { Text(mode.title) },
+            modifier = modifier,
+        )
+    }
+    if (panel.mode == ClipPanelMode.SOLID) {
+        var picking by remember { mutableStateOf(false) }
+        TextButton(onClick = { picking = true }) { Text("Choose solid colour") }
+        if (picking) {
+            StudioColourPickerDialog(
+                role = "clip-on colour",
+                current = Color(panel.colour.toInt()),
+                defaults =
+                    listOf(
+                        StudioNamedColour("Chassis", resolvedPanel.tokens.chassis),
+                        StudioNamedColour("Accent", resolvedPanel.tokens.accent),
+                    ),
+                onChoose = {
+                    onClipPanel(panel.copy(colour = studioLongColour(it)))
+                    picking = false
+                },
+                onDismiss = { picking = false },
+            )
+        }
+    }
+}
+
+@Composable
 private fun StudioHomeContent(
     playerName: String,
     playerKind: ProfileKind,
@@ -2080,6 +2136,7 @@ private fun StudioHomeContent(
     previewMode: StudioPreviewMode,
     onPreviewMode: (StudioPreviewMode) -> Unit,
     onFullPreview: () -> Unit,
+    onClip: () -> Unit,
     onOpen: (StudioDestination) -> Unit,
     onSwitchPlayer: (() -> Unit)?,
 ) {
@@ -2104,6 +2161,9 @@ private fun StudioHomeContent(
         )
     }
     Text("Your workshop", style = MaterialTheme.typography.titleMedium)
+    OutlinedButton(onClick = onClip, modifier = Modifier.fillMaxWidth()) {
+        Text("Clip-on controller designs")
+    }
     val cards =
         listOf(
             Triple(StudioDestination.QUICK, "Quick", "12 factory colour editions"),
@@ -2650,6 +2710,8 @@ private fun StudioCreatorWorkshopContent(
     baseRoles: Map<String, Color>,
     overrides: Map<String, Long>,
     domain: CreatorDomain,
+    globalScope: Boolean,
+    onClipPanel: (ClipPanel) -> Unit,
     showInlinePreview: Boolean,
     previewMode: StudioPreviewMode,
     onPreviewMode: (StudioPreviewMode) -> Unit,
@@ -2667,7 +2729,6 @@ private fun StudioCreatorWorkshopContent(
     onSelectPattern: (String) -> Unit,
     onSelectStamp: (String) -> Unit,
     onType: (WorkshopType) -> Unit,
-    onClipPanel: (ClipPanel) -> Unit,
     onUpdateLighting: (CartdeckLighting) -> Unit,
     onPickLightingColour: () -> Unit,
     canImportDecal: Boolean,
@@ -2675,6 +2736,14 @@ private fun StudioCreatorWorkshopContent(
     onUpdateDecal: (CartdeckPersonalDecal?) -> Unit,
     onSaveAsNew: () -> Unit,
 ) {
+    if (domain == CreatorDomain.CLIP) {
+        if (globalScope) {
+            ClipPanelEditor(draft, onClipPanel)
+        } else {
+            Text("Select Global above to edit the clip-on controller for this player.")
+        }
+        return
+    }
     if (showInlinePreview) {
         CoordinatedLivePreview(
             appearance = draft,
@@ -2767,44 +2836,6 @@ private fun StudioCreatorWorkshopContent(
                 }
             }
             if (domain == CreatorDomain.HARDWARE) {
-                Text("Clip-on controller", style = MaterialTheme.typography.titleSmall)
-                Text("Choose the finish under the controller in portrait.", style = MaterialTheme.typography.bodySmall)
-                val panel = draft.clipPanel
-                val resolvedPanel =
-                    com.swordfish.lemuroid.app.mobile.shared.compose.ui.rememberGameplayAppearance(
-                        draft,
-                    )
-                androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(88.dp)) {
-                    drawClipPanel(resolvedPanel, 0.5f)
-                }
-                WorkshopGrid(ClipPanelMode.entries) { mode, modifier ->
-                    FilterChip(
-                        selected = panel.mode == mode,
-                        onClick = { onClipPanel(panel.copy(mode = mode)) },
-                        label = { Text(mode.title) },
-                        modifier = modifier,
-                    )
-                }
-                if (panel.mode == ClipPanelMode.SOLID) {
-                    var picking by remember { mutableStateOf(false) }
-                    TextButton(onClick = { picking = true }) { Text("Choose solid colour") }
-                    if (picking) {
-                        StudioColourPickerDialog(
-                            role = "clip-on colour",
-                            current = Color(panel.colour.toInt()),
-                            defaults =
-                                listOf(
-                                    StudioNamedColour("Chassis", resolvedPanel.tokens.chassis),
-                                    StudioNamedColour("Accent", resolvedPanel.tokens.accent),
-                                ),
-                            onChoose = {
-                                onClipPanel(panel.copy(colour = studioLongColour(it)))
-                                picking = false
-                            },
-                            onDismiss = { picking = false },
-                        )
-                    }
-                }
                 Text("Material finish", style = MaterialTheme.typography.titleSmall)
                 val finishPage =
                     cataloguePage(
@@ -2918,7 +2949,7 @@ private fun StudioCreatorWorkshopContent(
             }
         }
 
-        CreatorDomain.MOTION -> Unit
+        CreatorDomain.MOTION, CreatorDomain.CLIP -> Unit
         CreatorDomain.MATERIALS -> {
             Text("Surface finish")
             val finishes =
@@ -3723,6 +3754,7 @@ private val editorCategories =
         CreatorDomain.DECORATION to "Backgrounds", CreatorDomain.MATERIALS to "Materials",
         CreatorDomain.LIGHTING to "Lighting", CreatorDomain.MOTION to "Motion & Effects",
         CreatorDomain.TYPE to "Typography", CreatorDomain.HARDWARE to "Handheld style",
+        CreatorDomain.CLIP to "Clip-on controller",
         CreatorDomain.INTERFACE to "App style",
     )
 
