@@ -398,3 +398,59 @@ Return:
 The original 67/100 score is a subjective comparison baseline, not a release threshold.
 
 Jonathan retains authority over product acceptance, unresolved decisions and release.
+
+## 10. Final visual evidence reconciliation — 31 December 2026
+
+This is an additional implementation acceptance schedule for the seven approved workstreams, not a new programme or a redesign. It supersedes no protection or previously accepted behaviour above. Reconcile each item with the current head, fix only still-applicable defects and preserve all existing routing, identity, permissions, data and controller bindings.
+
+Evidence: APK 94630326 (1.17.0), revision 067c332462075c9e1e404a25d34d009c0ae14fee, PR #506. Three owner-supplied Drive archives were downloaded and checksum-verified:
+- product-screen-evidence-067c332462075c9e1e404a25d34d009c0ae14fee.zip (341 PNG entries)
+- ps3-integration-unit-ui-evidence.zip (362 PNG entries)
+- CARTDECK-94630326-review.zip (combined 703 PNG entries).
+The combined archive has 546 byte-unique PNG evidence items (including four named composite contact sheets, not standalone screens). The team individually reviewed the numbered images in labelled contact sheets, reverting to original PNGs for selected detail checks. The companion CART-UX-FINAL-02-visual-review.csv records one row per unique image, exact archive path, SHA-256, dimensions, duplicate occurrence count and review disposition. Disposition totals: 409 no-new-finding, 89 covered by existing commission, 29 additional observations (grouped into eight implementation requirements), 15 uncertain and 4 composite-evidence. Static "no-new-finding" is not a runtime or owner PASS. The original nineteen findings and all seven approved decisions remain controlling. Do not redo full discovery.
+
+### Additional visual implementation requirements (within 02A/B/C)
+
+V01 — Guided profile and JUNIOR experience (02A/02C; IDs 26,31,40; F14/F15):
+- Group the profile name, identity, instructions and actions coherently; avoid needless blank space and five equally prominent actions.
+- Make the current task's primary action distinct from optional appearance refinement and Back. Preserve authorisations, profile isolation, selections and drafts.
+- Verify last selectable item/keyboard focus clears any sticky footer in profile/CARTY lists (IDs 27–30,38,44). Do not redesign accepted avatars or identity choices.
+
+V02 — Plain-language player protection (02B; ID47):
+- Lead with the precise, truthful effect of player removal/review, whether deletion has or has not occurred, and a clear next action. Put the technical retention contract/inventory verification in secondary detail. Do not change deletion, consent, retention or manager gates.
+- Acceptance: cross-profile saves and unrelated inventory remain protected; pending/denied/review-only outcomes cannot be mistaken for deletion.
+
+V03 — Storage inventory visibility (02B/02C; IDs 109,110,113–114):
+- Use responsive wrapping or compact disclosure for filters rather than four full-width stacked pills using most of compact landscape. Preserve every filter, search, sort, selection, status and storage action.
+- Acceptance: first game and filter state are readily discoverable at portrait, short landscape, larger text and controller-only navigation; verify final focus and return.
+
+V04 — System readiness first (02A/02C; IDs 197–199,202–203,214; F11/F18/F19):
+- Lead with the player's next useful setup/repair/play action; Vita shows Install Game dominant when firmware/fonts or storage lock still need attention. Prioritise Complete Setup or resolve storage lock when required, otherwise clearly explain why installation remains available. Preserve valid install paths, gating and accurate progress.
+- PS3: lead with console game readiness and the next player action; keep ARMSX3/RPCS3 Libretro distinctions, experimental status and verified setup details available, but avoid requiring a novice to interpret engine names or firmware files before knowing what to do. No change to engine integration or experimental gating.
+- Acceptance: incomplete setup, retained library errors, storage lock and active installation are unambiguous and separate; a ready-to-try console is not a compatibility guarantee.
+
+V05 — True full preview and reachability (02C; IDs 212–213; related F12/F15):
+- Full Preview initially hides the lower handheld under a sticky footer in landscape and large-text portrait. Verify scrolling/focus on the current build first; fit the whole preview where practical or make its complete chassis plainly reachable without obstruction. Preserve theme fidelity, editor draft, cancellation, artwork and controller geometry. Verify other sticky footers only where evidence supports the issue.
+
+V06 — Settings reset scope (02C; IDs 254–255; F08):
+- Appearance and Display both describe a reset of all display and graphics overrides; "Use Global Default" can be read as only the visible setting or section. Make the real affected scope explicit before action; require clear confirmation if broad/destructive; do not silently reset unrelated domains or change intended existing inheritance.
+- Acceptance: verify per-game versus global scope, unrelated games and preservation of unrelated overrides.
+
+V07 — Support and recovery clarity (02A/02B; IDs 215,262; F06/F10/F16):
+- Resolve duplicate "Application problem" and "General application problem" player choices: consolidate if equivalent or clearly distinguish if different; retain diagnostic IDs, routing, privacy and report review.
+- Failed Xbox 360 launch: provide contextual troubleshooting or a safe supported recovery action where one exists, otherwise explain what to do and preserve copy/report/return. Apply shared pattern to other supported engines without inventing retry/repair capability.
+
+V08 — Controller comprehension and legibility (02C; IDs 267–268,276–277,313,316,337,345,348–349,371,374,391; F09/F12):
+- Distinguish physical input from game action using human-readable labels when known and a consistent direction/heading; keep raw IDs available as needed and never remap or drop bindings merely to simplify labels.
+- Check actual utility, shoulder, menu/start/select and console-specific control labels against small decorative pill/glyph backgrounds at native 393x852 and short landscape (including 740x360 where applicable), enlarged text, controller focus and touch target accuracy. If reproduced, resolve label contrast/size, semantic descriptions, and reachability locally; no blanket controller geometry, art or gameplay viewport redesign.
+- Unverified candidate V-CTRL-01: PC Engine six-labelled PivotArc left previews (435,507) show only I/II even at original resolution. Reconcile selection/fixture and actual six-button mode with supported mapping before calling this a defect. Verify only, route confirmed functional mapping issue to the responsible input commission; do not add buttons speculatively.
+- Test standard vs touch-IR Wii modes (456–461,529–534) with the actual intended IR interaction; missing separate IR button on touch-IR preview is not itself a failure. Preserve intentional left/right, automatic/manual, standard and system-specific control variations.
+
+### Additional evidence and acceptance requirements (02/03)
+
+- Supplement the original nineteen-finding matrix with V01–V08, their supporting image IDs, current-head status, implementation/verification evidence and outstanding limitations. Each item is resolved, already resolved, partial, outstanding, or deferred with evidence; avoid unnecessary work on already accepted functionality.
+- Retain the individual visual register as the baseline. Preserve screens marked no-new-finding unless required to implement a verified shared issue. Review affected neighbouring routes for regressions, not a repeated 546-image discovery exercise.
+- Confirm uncertain fixture-only observations against real production activity before editing (IDs 54,115,193,220,241,435,507 302–303,307–308,362–363,365–366 and any other uncertain rows). Blank gameplay fixture area, static viewport cropping and composite contact sheets do not prove runtime failure; explicitly separate visual observation from interactive/device proof. CARTLINK remains frozen, including uncertain ID193.
+- Record matched before/after screenshot paths and exact candidate revision for each material visual change. For scroll/focus issues capture the first and last reachable items or an equivalent evidence sequence. Confirm real Android/device controller, clip clearance, TV, game launch, save integrity and large-text verification separately where unavailable.
+- Keep all Help Centre and folder-install guidance in A4/A5, verified against implementation labels and supported methods. User-facing descriptions should explain prerequisites, parent folder, required siblings, safe recovery, and what a successful install does and does not prove.
+- Recommended reasoning remains Medium. Escalate only confirmed native/runtime, save-integrity or substantial integration failure requiring High, separately. No additional spending or unrelated work. Jonathan retains acceptance and release authority.
