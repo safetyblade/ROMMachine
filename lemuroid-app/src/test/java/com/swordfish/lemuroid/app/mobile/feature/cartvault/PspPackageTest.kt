@@ -709,6 +709,64 @@ class PspPackageTest {
         assertThrows(IllegalArgumentException::class.java) { pack.directory("other/PSP_GAME/") }
     }
 
+    @Test fun nestedDlcNamesStayInsideGameWhenThereIsNoMatchingDiscRoot() {
+        val pack = PspPackage(folder()) { _, _ -> }
+        pack.add("PSP/GAME/ULUS12345/TEXTURES/art.png", byteArrayOf(1).inputStream())
+        pack.add("PSP/GAME/ULUS12345/SAVEDATA/item.bin", byteArrayOf(2).inputStream())
+        val plan = pack.finish(base())
+        assertEquals(setOf("GAME/ULUS12345"), plan.groups.keys)
+        assertEquals(2, plan.resources.size)
+        assertTrue(plan.availableSaves.isEmpty())
+    }
+
+    @Test fun wrappedGameFolderSeparatesDiscAndAllSiblingResources() {
+        val id = "TEST 1234 V2"
+        val saves = listOf("TEST_26__V20000", "TEST26_SHW10000", "TEST26_SHW20000")
+        val cfg = "_S $id\n_C0 Example\n_L 0x00000000 0x00000000"
+        val entries =
+            linkedMapOf(
+                "Cheats/$id.ini" to cfg.toByteArray(),
+                "TEXTURES/$id/kit.png" to byteArrayOf(1),
+            )
+        for (name in saves) {
+            val dir = "SAVEDATA/$name"
+            entries["$dir/PARAM.SFO"] = sfo("CATEGORY" to "MS", "SAVEDATA_DIRECTORY" to name)
+            entries["$dir/ICON0.PNG"] = byteArrayOf(1)
+            entries["$dir/SECURE.BIN"] = name.toByteArray()
+        }
+        entries["PSP_GAME/PARAM.SFO"] = sfo("DISC_ID" to id)
+        entries["PSP_GAME/SYSDIR/EBOOT.BIN"] = byteArrayOf(1)
+        entries["PSP_GAME/USRDIR/data.bin"] = byteArrayOf(1)
+        entries["UMD_DATA.BIN"] = "ULUS-12345".toByteArray()
+        for (root in listOf("", "GAME/My game/", "Outer/GAME/My game/")) {
+            val pack = PspPackage(folder()) { _, _ -> }
+            if (root.startsWith("Outer")) {
+                pack.add(
+                    "mod.zip",
+                    archive {
+                        for ((path, bytes) in entries) item(root + path, bytes)
+                    }.inputStream(),
+                )
+            } else {
+                for ((path, bytes) in entries) pack.add(root + path, bytes.inputStream())
+            }
+            val fresh = pack.finish(null, DiscMethod.DIRECTORY).copy(completeConfirmed = true)
+            assertEquals(3, fresh.availableSaves.size)
+            assertEquals(2, fresh.resources.size)
+            val single = fresh.toggle("SAVEDATA/${saves.first()}")
+            assertEquals(5, single.resources.size)
+            assertEquals(2, single.toggle("SAVEDATA/${saves.first()}").resources.size)
+            val plan = fresh.useBundledSaves()
+            assertEquals(11, plan.resources.size)
+            val work = folder()
+            plan.deploy(work, plan.disc) { _, _ -> }
+            val stick = folder()
+            assertTrue(PspEdition.prepare(stick, folder(), work))
+            assertEquals(cfg, File(stick, "PSP/Cheats/$id.ini").readText())
+            for (name in saves) assertEquals(name, File(stick, "PSP/SAVEDATA/$name/SECURE.BIN").readText())
+        }
+    }
+
     @Test fun customDiscIdUsesReservedFieldAndPreservesSpacesForResources() {
         val id = "TEST 1234 V2"
         val raw = sfo("DISC_VERSION" to "    ", "DISC_ID" to id)

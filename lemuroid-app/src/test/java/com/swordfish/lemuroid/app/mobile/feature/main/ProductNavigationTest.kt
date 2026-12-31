@@ -30,6 +30,16 @@ class ProductNavigationTest {
 
     private lateinit var controller: NavHostController
 
+    @Test fun mountedTopDockDoesNotReserveSystemNavigationBelowShelf() {
+        val bars = androidx.compose.foundation.layout.WindowInsets(8, 32, 6, 118)
+        val density = androidx.compose.ui.unit.Density(2.5f)
+        val mounted = productInsets(bars, true)
+        assertEquals(0, mounted.getBottom(density))
+        assertEquals(32, mounted.getTop(density))
+        assertEquals(8, mounted.getLeft(density, androidx.compose.ui.unit.LayoutDirection.Ltr))
+        assertEquals(118, productInsets(bars, false).getBottom(density))
+    }
+
     @Test fun mountedSearchUsesLocalKeysAndCommitsOnlyOnDone() {
         var query = ""
         compose.setContent {

@@ -124,7 +124,7 @@ internal fun PhysicalControllerMappingPanel(
             }.orEmpty()
         }
     val targets = inventory?.controls?.flatMap { listOfNotNull(it.keyCode, it.pressCode) }?.toMutableSet()
-    if (inventory?.controls?.any { it.kind == NativeControlKind.DPAD } == true) {
+    if (controller == TouchControllerID.PSP || inventory?.controls?.any { it.kind == NativeControlKind.DPAD } == true) {
         targets?.addAll(
             listOf(
                 KeyEvent.KEYCODE_DPAD_UP,
@@ -275,6 +275,9 @@ internal fun PhysicalControllerMappingPanel(
                     GameMenuLink("Use D-pad as right stick") {
                         onReset(bindings + PadActions.dpad.zip(PadActions.right))
                     }
+                }
+                if (controller == TouchControllerID.PSP && PadActions.dpad.any { bindings[it] in PadActions.left }) {
+                    Text("To keep D-pad actions, use Map a button and assign L2 or R2 to a direction.")
                 }
                 GameMenuLink("Restore D-pad directions") {
                     onReset(bindings + PadActions.dpad.associateWith { it })

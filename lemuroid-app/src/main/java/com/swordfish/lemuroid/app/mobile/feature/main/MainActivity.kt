@@ -14,7 +14,10 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.verticalScroll
@@ -888,11 +891,14 @@ class MainActivity :
             }
             Scaffold(
                 contentWindowInsets =
-                    if (compactProductHeight()) {
-                        androidx.compose.foundation.layout.WindowInsets.safeDrawing
-                    } else {
-                        androidx.compose.material3.ScaffoldDefaults.contentWindowInsets
-                    },
+                    productInsets(
+                        if (compactProductHeight()) {
+                            WindowInsets.safeDrawing
+                        } else {
+                            androidx.compose.material3.ScaffoldDefaults.contentWindowInsets
+                        },
+                        dockAboveContent,
+                    ),
                 modifier =
                     if (coverGameId.value != null) {
                         Modifier.clearAndSetSemantics {}.onPreviewKeyEvent { true }
@@ -2071,3 +2077,9 @@ class MainActivity :
         }
     }
 }
+
+// AdaptiveWindow already ends the mounted app above the physical grip and system navigation.
+internal fun productInsets(
+    insets: WindowInsets,
+    mounted: Boolean,
+): WindowInsets = if (mounted) insets.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top) else insets

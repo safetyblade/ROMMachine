@@ -79,6 +79,44 @@ class VirtualPadTest {
         assertEquals(.23f, pad.resolve(true) { it }.ly, 0f)
     }
 
+    @Test fun physicalTriggersDrivePspDpadAlongsideRemappedStick() {
+        val axes = setOf(MotionEvent.AXIS_LTRIGGER, MotionEvent.AXIS_RTRIGGER)
+        assertTrue(PadActions.sources(axes, true).containsAll(listOf(104, 105)))
+        for (trigger in listOf(104, 105)) {
+            assertTrue(ControllerHardwareProfile.bindable(trigger))
+            for (direction in PadActions.dpad) {
+                assertTrue(PadActions.supports(TouchControllerID.PSP, direction, false))
+                val bindings =
+                    (stick + (trigger to direction))
+                        .mapKeys { InputKey(it.key) }.mapValues { RetroKey(it.value) }
+                assertTrue(PadActions.mapped(bindings))
+
+                fun sample() = pad.resolve(false) { PadActions.guestTarget(it, bindings, false) ?: it }
+                pad.key(19, true)
+                pad.key(21, true)
+                val start = sample()
+                pad.key(trigger, true)
+                val pressed = sample()
+                assertEquals(setOf(direction), pressed.buttons)
+                assertEquals(-.7071f, pressed.lx, .0001f)
+                assertEquals(pressed.lx, pressed.ly, 0f)
+                val axis = if (trigger == 104) MotionEvent.AXIS_LTRIGGER else MotionEvent.AXIS_RTRIGGER
+                pad.motion { if (it == axis) .9f else 0f }
+                pad.key(trigger, false)
+                assertEquals(pressed, sample())
+                pad.motion { 0f }
+                val released = sample()
+                assertEquals(start, released)
+                val events = mutableListOf<Triple<Int, Float, Float>>()
+                pressed.motionChanges(start) { c, x, y -> events.add(Triple(c, x, y)) }
+                released.motionChanges(pressed) { c, x, y -> events.add(Triple(c, x, y)) }
+                assertEquals(2, events.size)
+                assertEquals(0, events.first().first)
+                assertEquals(Triple(0, 0f, 0f), events.last())
+            }
+        }
+    }
+
     @Test fun nativeStickAndButtonToPressure() {
         pad.key(19, true)
         pad.key(96, true)

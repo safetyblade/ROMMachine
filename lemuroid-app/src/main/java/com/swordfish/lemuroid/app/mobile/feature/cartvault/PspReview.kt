@@ -96,6 +96,19 @@ internal fun PspReview(
             Text("Prepared game · ${(it.bytes + MB - 1) / MB} MiB")
         }
     }
+    if (plan.inventory == null && (plan.assembledCount > 0 || plan.availableSaves.isNotEmpty())) {
+        val saves = plan.availableSaves
+        val selected = if (plan.includeSave) saves.count { it in plan.enabled } else 0
+        val counts = plan.resources.groupingBy { it.path.substringBefore('/') }.eachCount()
+        val textures = counts["TEXTURES"] ?: 0
+        Text("Save folders $selected/${saves.size} · Textures $textures · Cheats ${counts["Cheats"] ?: 0}")
+        if (saves.isNotEmpty() && selected < saves.size) {
+            if (selected == 0) Text("Bundled saves are off. Some mods need them for the full roster.")
+            TextButton(enabled = enabled, onClick = { onChange(plan.useBundledSaves()) }) {
+                Text(if (saves.size == 1) "Use included save" else "Use all ${saves.size} included saves")
+            }
+        }
+    }
     if (plan.parts.any { it.path.startsWith("Cheats/") }) {
         Text("Cheats start off. Enable edition cheats in CARTPATCH after installation.")
     }
@@ -129,13 +142,15 @@ internal fun PspReview(
             Text("Shares a path or content slot with ${conflicts.joinToString()}. Selecting this replaces that choice.")
             Text("To keep both, create separate cartridges from your base game.")
         }
-        val picked = group in plan.enabled
+        val picked = group in plan.enabled && (plan.includeSave || !group.startsWith("SAVEDATA/"))
         val allowed = group !in plan.excluded || binary
         TextButton(enabled = enabled && allowed, onClick = {
             onChange(
                 if (binary && group in plan.excluded) {
                     plan.copy(
                         enabled = if (picked)plan.enabled - group else plan.enabled + group,
+                        includeSave = plan.includeSave || group.startsWith("SAVEDATA/"),
+                        copyGroup = if (group.startsWith("SAVEDATA/")) "" else plan.copyGroup,
                         replaceApproved = false,
                     )
                 } else {
@@ -213,14 +228,7 @@ internal fun PspReview(
         TextButton(enabled = enabled, onClick = {
             onChange(plan.copy(includeSave = false, copyGroup = ""))
         }) { Text(if (!plan.includeSave && plan.copyGroup.isEmpty()) "✓ Fresh progress" else "Fresh progress") }
-        if (plan.enabled.any {
-                it.startsWith("SAVEDATA/")
-            }
-        ) {
-            TextButton(enabled = enabled, onClick = {
-                onChange(plan.copy(includeSave = true, copyGroup = ""))
-            }) { Text(if (plan.includeSave)"✓ Included save" else "Use included save") }
-        }
+        if (plan.includeSave) Text("✓ Use selected save folders on an empty Memory Stick")
         if (!plan.includeSave && !updating) {
             OutlinedTextField(plan.copyGroup, {
                 onChange(plan.copy(copyGroup = it.take(64)))

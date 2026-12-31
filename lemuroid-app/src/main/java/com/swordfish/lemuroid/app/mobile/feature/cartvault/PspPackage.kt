@@ -119,11 +119,21 @@ internal data class PspPlan(
 
     val removed get() = groups.keys.filter { it.startsWith("Installed · ") && it !in enabled }
 
+    val availableSaves get() = groups.keys.filter { it.startsWith("SAVEDATA/") && it !in excluded }
+
+    fun useBundledSaves(): PspPlan {
+        require(inventory == null && availableSaves.isNotEmpty())
+        return copy(enabled = enabled + availableSaves, includeSave = true, copyGroup = "", replaceApproved = false)
+    }
+
     fun toggle(group: String): PspPlan {
         require(group in groups && group !in excluded)
         require(inventory == null || groups.getValue(group).first().path.startsWith("GAME/"))
+        val save = group.startsWith("SAVEDATA/")
         val next =
-            if (group in enabled) {
+            if (save && !includeSave) {
+                enabled.filterNot { it.startsWith("SAVEDATA/") }.toSet() + group
+            } else if (group in enabled) {
                 enabled - group
             } else {
                 val collisions = alternatives.filter { group in it }.flatten().toSet()
@@ -132,8 +142,9 @@ internal data class PspPlan(
         return copy(
             enabled = next,
             replaceApproved = false,
+            copyGroup = if (save) "" else copyGroup,
             includeSave =
-                includeSave &&
+                (save || includeSave) &&
                     next.any {
                         it.startsWith("SAVEDATA/")
                     },
@@ -239,6 +250,7 @@ internal data class PspPlan(
                 } else {
                     "imageBytes=${output.length()} sha256=$digest"
                 },
+                "found=${parts.groupingBy { it.path.substringBefore('/') }.eachCount()} includeSave=$includeSave",
                 "resources=$groups bytes=$bytes",
             ).joinToString("\n"),
         )
@@ -292,6 +304,7 @@ internal data class PspPlan(
             val mode =
                 when {
                     overlayCount > 0 -> "overlay"
+                    inspection.method == DiscMethod.DIRECTORY -> "folder"
                     assembledCount > 0 -> "assembled"
                     patches.any { it.format != "PSP" } -> "binary"
                     image != null -> "image"
@@ -437,7 +450,6 @@ internal class PspPackage(private val root: File, private val tick: (String, Lon
         }
         if (depth == 0) inputBytes += file.length()
         val part = PspPart(name, file, hash, file.length())
-        val ext = nodes.last().substringAfterLast('.', "").lowercase()
         val magic = if (part.bytes < 4) 0 else RandomAccessFile(file, "r").use { it.readInt() }
         if (discPath != null || magic !in setOf(0x504b0304, 0x377abcaf)) stagedBytes += file.length()
         val index = nodes.indexOfFirst { it.uppercase() in setOf("TEXTURES", "GAME", "SAVEDATA") }
@@ -503,6 +515,34 @@ internal class PspPackage(private val root: File, private val tick: (String, Lon
                 }
                 check(packed.delete())
             }
+            else -> {
+                // A document provider can prefix the selected disc folder with GAME/<name>.
+                // Wait for PSP_GAME to establish the exact wrapper, regardless of traversal order.
+                if (index >= 0 && nodes[index].equals("GAME", true) &&
+                    nodes.drop(index + 1).any { it.uppercase() in companionRoots }
+                ) {
+                    pending += part to magic
+                } else {
+                    classify(part, magic, nodes)
+                }
+            }
+        }
+    }
+
+    private val companionRoots = setOf("TEXTURES", "SAVEDATA", "CHEATS")
+    private val pending = mutableListOf<Pair<PspPart, Int>>()
+
+    private fun classify(
+        part: PspPart,
+        magic: Int,
+        nodes: List<String>,
+    ) {
+        val name = part.path
+        val file = part.file
+        val hash = part.hash
+        val ext = nodes.last().substringAfterLast('.', "").lowercase()
+        val index = nodes.indexOfFirst { it.uppercase() in setOf("TEXTURES", "GAME", "SAVEDATA") }
+        when {
             index < 0 && magic in PatchInputs.signatures -> {
                 require(patches.size < 64)
                 patches += PatchInputs.inspect(file, nodes.last(), name, hash, 0L)
@@ -696,6 +736,23 @@ internal class PspPackage(private val root: File, private val tick: (String, Lon
         base: File?,
         choice: DiscMethod? = null,
     ): PspPlan {
+        pending.forEachIndexed { index, (part, magic) ->
+            if (index % 256 == 0) tick("Checking PSP components", stagedBytes)
+            val nodes = path(part.path)
+            val start =
+                nodes.indices.firstOrNull {
+                    nodes[it].uppercase() in companionRoots && key(nodes.take(it).joinToString("/")) == wrapper
+                } ?: 0
+            val relative = nodes.drop(start)
+            if (relative.first().equals("Cheats", true) &&
+                (relative.size != 2 || !relative.last().endsWith(".ini", true))
+            ) {
+                skip("unsupported")
+            } else {
+                classify(part, magic, relative)
+            }
+        }
+        pending.clear()
         bareSaves()
         val extracted = parts.values.filter { it.path.startsWith("DISC/") }
         tick("Checking PSP compatibility", stagedBytes)
