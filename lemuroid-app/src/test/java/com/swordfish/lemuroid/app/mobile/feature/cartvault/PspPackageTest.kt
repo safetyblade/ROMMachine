@@ -768,7 +768,7 @@ class PspPackageTest {
         val entries =
             linkedMapOf(
                 "Cheats/$id.ini" to cfg.toByteArray(),
-                "TEXTURES/$id/kit.png" to byteArrayOf(1),
+                "TEXTURES/$id/Art/.0/kit.png" to byteArrayOf(1),
             )
         for (name in saves) {
             val dir = "SAVEDATA/$name"
@@ -805,6 +805,7 @@ class PspPackageTest {
             val stick = folder()
             assertTrue(PspEdition.prepare(stick, folder(), work))
             assertEquals(cfg, File(stick, "PSP/Cheats/$id.ini").readText())
+            assertTrue(File(stick, "PSP/TEXTURES/$id/Art/.0/kit.png").isFile)
             for (name in saves) assertEquals(name, File(stick, "PSP/SAVEDATA/$name/SECURE.BIN").readText())
         }
     }
@@ -822,8 +823,12 @@ class PspPackageTest {
             000000000000000000000002 = cards/two.PNG
             000000000000000000000003 = Cards/missing.png
             000000000000000000000004 =
+            000000000000000000000006 = Cards/.assets/one.png
             """.trimIndent()
         pack.add(prefix + "textures.ini", index.byteInputStream())
+        pack.add(prefix + "Cards/.assets/one.png", "pixel".byteInputStream())
+        pack.add(prefix + "Cards/.assets/.private.png", "hidden".byteInputStream())
+        pack.add(prefix + "Cards/.assets/trick.png", byteArrayOf(0x7f, 69, 76, 70).inputStream())
         for (name in listOf("Cards/one.png", "Cards/two.png", "000000000000000000000005.png")) {
             pack.add(prefix + name, "image".byteInputStream())
         }
@@ -832,7 +837,10 @@ class PspPackageTest {
         plan.deploy(work, plan.disc) { _, _ -> }
         val result = kotlinx.coroutines.runBlocking { verifyPsp(work) }
         assertTrue(result.contains("root · 1"))
-        assertTrue(result.contains("1 exact · 1 case differences · 1 missing"))
+        assertTrue(result.contains("2 exact · 1 case differences · 1 missing"))
+        assertEquals(2, plan.ignored)
+        val nested = File(work, "psp-content/PSP/${prefix}Cards/.assets")
+        assertEquals(listOf("one.png"), nested.list()!!.toList())
         assertEquals(index, File(work, "psp-content/PSP/${prefix}textures.ini").readText())
     }
 

@@ -659,9 +659,15 @@ internal class PspPackage(private val root: File, private val tick: (String, Lon
                             listOf("TEXTURES", "@disc") + nodes
                         else -> emptyList()
                     }
+                // A texture index may reference images under dot-prefixed asset directories.
+                // Keep hidden leaves and wrappers out. path() already rejects traversal components.
+                val nestedTexture =
+                    index >= 0 && relative.firstOrNull() == "TEXTURES" &&
+                        ext in images && nodes.size > index + 3 && nodes.take(index + 2).none { it.startsWith(".") }
                 val reason =
                     when {
-                        nodes.any { it == "__MACOSX" || it.startsWith(".") } -> "hidden"
+                        "__MACOSX" in nodes || nodes.last().startsWith(".") -> "hidden"
+                        !nestedTexture && nodes.any { it.startsWith(".") } -> "hidden"
                         nodes.last().equals("readme.txt", true) -> "readme"
                         ext in excluded -> "blockedType"
                         magic in setOf(0x7f454c46, 0x00504250, 0x7e505350) -> "executable"
