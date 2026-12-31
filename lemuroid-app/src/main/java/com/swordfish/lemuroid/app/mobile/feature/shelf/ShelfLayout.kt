@@ -68,6 +68,14 @@ enum class ClipPanelMode(val title: String) {
     BLACK("Plain black"),
     SOLID("Solid colour"),
     DYNAMIC("Dynamic"),
+    SIGNATURE("Signature"),
+    CARBON("Carbon fibre"),
+    SYNTHWAVE("Synthwave"),
+    PIXEL_MOSAIC("Pixel mosaic"),
+    TOPOGRAPHIC("Topographic"),
+    HEX_MESH("Hex mesh"),
+    STARFIELD("Starfield"),
+    RACE_STRIPE("Race stripe"),
 }
 
 data class ClipPanel(val mode: ClipPanelMode = ClipPanelMode.NATIVE, val colour: Long = 0xFF184A56L)
