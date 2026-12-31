@@ -63,6 +63,15 @@ data class NamedAppearance(
     val sectionStyle: ShelfBanner? = null,
 )
 
+enum class ClipPanelMode(val title: String) {
+    NATIVE("Native"),
+    BLACK("Plain black"),
+    SOLID("Solid colour"),
+    DYNAMIC("Dynamic"),
+}
+
+data class ClipPanel(val mode: ClipPanelMode = ClipPanelMode.NATIVE, val colour: Long = 0xFF184A56L)
+
 /**
  * V1 edition/custom fields remain the applied palette and continue to be
  * readable from existing shelf-layout-v1.json installs. The optional V2
@@ -87,6 +96,7 @@ data class ShelfAppearance(
     val cartridgeStyle: String? = null,
     val bannerId: String = "signature",
     val sectionLooks: Map<String, ShelfAppearance> = emptyMap(),
+    val clipPanel: ClipPanel = ClipPanel(),
 ) {
     fun choosePreset(id: String): ShelfAppearance {
         if (id in listOf("original", "pink", "green")) {

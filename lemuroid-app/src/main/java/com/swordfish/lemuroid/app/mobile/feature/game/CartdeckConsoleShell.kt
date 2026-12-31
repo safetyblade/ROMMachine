@@ -36,17 +36,21 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.swordfish.lemuroid.R
 import com.swordfish.lemuroid.app.mobile.feature.shelf.CartdeckDecalLayer
 import com.swordfish.lemuroid.app.mobile.feature.shelf.CartdeckLighting
 import com.swordfish.lemuroid.app.mobile.feature.shelf.CartdeckPersonalDecal
 import com.swordfish.lemuroid.app.mobile.feature.shelf.CartdeckSurfaceDesign
+import com.swordfish.lemuroid.app.mobile.feature.shelf.ClipPanelMode
 import com.swordfish.lemuroid.app.mobile.feature.shelf.colorContrast
 import com.swordfish.lemuroid.app.mobile.feature.shelf.drawCartdeckLighting
 import com.swordfish.lemuroid.app.mobile.feature.shelf.drawCartdeckMaterialFinish
 import com.swordfish.lemuroid.app.mobile.feature.shelf.drawCartdeckSurfaceDesign
+import com.swordfish.lemuroid.app.mobile.feature.shelf.drawClipPanel
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.CartdeckEditionTokens
-import com.swordfish.lemuroid.app.shared.input.AdaptiveControllers
+import com.swordfish.lemuroid.app.mobile.shared.compose.ui.ResolvedCartdeckAppearance
 
 /**
  * The only image aperture is measured from the existing LibretroDroid renderer.
@@ -69,11 +73,7 @@ internal fun CartdeckConsoleShell(
     minimal: Boolean = false,
     mountedPivotDeck: Boolean = false,
     finishId: String = CartdeckSurfaceDesign.FINISH_NONE,
-    preview: Boolean = false,
 ) {
-    if (!preview && AdaptiveControllers.clipped && !isLandscape && !minimal) {
-        GripFinish(tokens, patternId, finishId, highContrast)
-    }
     val hole = CartdeckHardwareGeometry.inRoot(videoBounds, rootBounds)
     val controls = controlBounds.mapNotNull { CartdeckHardwareGeometry.inRoot(it, rootBounds) }
 
@@ -616,15 +616,17 @@ internal fun exteriorTrim(
 
 // Draw only into the excluded part of the window. No extra game surface or input target.
 @Composable
-private fun GripFinish(
-    tokens: CartdeckEditionTokens,
-    pattern: String,
-    finish: String,
-    contrast: Boolean,
+internal fun GripFinish(
+    resolved: ResolvedCartdeckAppearance,
+    nativeShell: Boolean,
 ) {
+    val panel = resolved.source.clipPanel
+    if (panel.mode == ClipPanelMode.NATIVE && !nativeShell) return
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val animate = panel.mode == ClipPanelMode.DYNAMIC && !resolved.source.reducedMotion && !resolved.source.highContrast
     val content = LocalView.current.rootView.findViewById<android.view.View>(android.R.id.content) ?: return
     val density = LocalDensity.current
-    DisposableEffect(content, density, tokens, pattern, finish, contrast) {
+    DisposableEffect(content, density, resolved, lifecycle) {
         val scope = CanvasDrawScope()
         val decoration =
             object : android.graphics.drawable.Drawable() {
@@ -647,20 +649,9 @@ private fun GripFinish(
                             androidx.compose.ui.unit.LayoutDirection.Ltr,
                             androidx.compose.ui.graphics.Canvas(canvas),
                             androidx.compose.ui.geometry.Size(w.toFloat(), h.toFloat()),
-                        ) face@{
-                            val edge = 8.dp.toPx()
-                            if (size.minDimension <= edge * 4)return@face
-                            val panel = Rect(edge, 0f, size.width - edge, size.height - edge)
-                            drawRect(tokens.chassis, panel.topLeft, panel.size)
-                            if (!contrast) {
-                                drawCartdeckSurfaceDesign(
-                                    patternId = pattern, stampId = CartdeckSurfaceDesign.STAMP_NONE, frame = panel,
-                                    exclusions = emptyList(),
-                                    lineColour = tokens.accent, stampColour = tokens.onChassis,
-                                    cellSize = maxOf(23.dp.toPx(), size.width / 14f), clearance = 7.dp.toPx(),
-                                    patternTint = tokens.details["patternInk"], finishId = finish,
-                                )
-                            }
+                        ) {
+                            val phase = if (animate) (android.os.SystemClock.uptimeMillis() % 4000L) / 4000f else 0.5f
+                            drawClipPanel(resolved, phase)
                         }
                     } finally {
                         canvas.restoreToCount(saved)
@@ -669,15 +660,34 @@ private fun GripFinish(
             }
 
         fun resize() {
-            decoration.setBounds(0, 0, content.width, content.height)
+            decoration.setBounds(0, content.height - content.paddingBottom, content.width, content.height)
             decoration.invalidateSelf()
         }
         val listener = android.view.View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> resize() }
         content.addOnLayoutChangeListener(listener)
+        val pulse =
+            object : Runnable {
+                override fun run() {
+                    if (lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                        decoration.invalidateSelf()
+                        content.postDelayed(this, 100L)
+                    }
+                }
+            }
+        val observer =
+            androidx.lifecycle.LifecycleEventObserver { _, event ->
+                if (event == Lifecycle.Event.ON_RESUME) content.post(pulse)
+                if (event == Lifecycle.Event.ON_PAUSE) content.removeCallbacks(pulse)
+            }
+        if (animate) lifecycle.addObserver(observer)
         content.overlay.add(decoration)
         resize()
         onDispose {
             content.removeOnLayoutChangeListener(listener)
+            if (animate) {
+                lifecycle.removeObserver(observer)
+                content.removeCallbacks(pulse)
+            }
             content.overlay.remove(decoration)
         }
     }

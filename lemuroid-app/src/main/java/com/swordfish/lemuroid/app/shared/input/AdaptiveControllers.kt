@@ -36,8 +36,7 @@ internal object AdaptiveControllers : Application.ActivityLifecycleCallbacks {
 
     fun updateDisplay(activity: Activity) {
         if (activity !== foreground) return
-        val metrics = activity.resources.displayMetrics
-        val upright = metrics.widthPixels < metrics.heightPixels
+        val upright = activity.window.decorView.isPortraitWindow()
         if (portrait == upright) return
         windows[activity]?.cancelTouch()
         portrait = upright
@@ -215,7 +214,7 @@ private class AdaptiveWindow(private val activity: Activity) {
         content.getLocationOnScreen(bounds)
         val metrics = decor.resources.displayMetrics
         val edge =
-            if (metrics.widthPixels >= metrics.heightPixels || pad == null) {
+            if (!decor.isPortraitWindow() || pad == null) {
                 content.height + bounds[1]
             } else {
                 if (activity is com.swordfish.lemuroid.app.mobile.feature.main.MainActivity) {
@@ -287,4 +286,11 @@ private class AdaptiveWindow(private val activity: Activity) {
         content.removeOnLayoutChangeListener(resized)
         decor.removeOnLayoutChangeListener(resized)
     }
+}
+
+// Resource metrics can still describe the previous rotation. Never measure the padded game child here.
+private fun android.view.View.isPortraitWindow(): Boolean {
+    if (width > 0 && height > 0) return width < height
+    val metrics = resources.displayMetrics
+    return metrics.widthPixels < metrics.heightPixels
 }

@@ -729,6 +729,7 @@ internal fun CustomisationStudioScreen(
     // Draft appearance state (strictly local until Apply).
     var edition by remember { mutableStateOf(appearance.edition) }
     var highContrast by remember { mutableStateOf(appearance.highContrast) }
+    var clipPanel by remember { mutableStateOf(appearance.clipPanel) }
     var reducedMotion by remember { mutableStateOf(appearance.reducedMotion) }
     val overrides = remember { mutableStateMapOf<String, Long>().apply { putAll(appearance.custom) } }
     val named = remember { mutableStateListOf<NamedAppearance>().apply { addAll(appearance.profiles) } }
@@ -818,6 +819,7 @@ internal fun CustomisationStudioScreen(
             sectionLooks = appliedBaseline.sectionLooks,
             highContrast = highContrast,
             reducedMotion = reducedMotion,
+            clipPanel = clipPanel,
             profiles = named.toList(),
             activeProfileId = if (modified) null else selectedProfileId,
             curatedDesignId = if (modified) null else selectedDesignId,
@@ -858,6 +860,7 @@ internal fun CustomisationStudioScreen(
         edition = look.edition
         highContrast = look.highContrast
         reducedMotion = look.reducedMotion
+        clipPanel = look.clipPanel
         overrides.clear()
         overrides.putAll(look.custom)
         named.clear()
@@ -1422,6 +1425,10 @@ internal fun CustomisationStudioScreen(
                                 onType = {
                                     lettering = it
                                     modified = true
+                                    statusMessage = null
+                                },
+                                onClipPanel = {
+                                    clipPanel = it
                                     statusMessage = null
                                 },
                                 onUpdateLighting = { updated ->
@@ -2660,6 +2667,7 @@ private fun StudioCreatorWorkshopContent(
     onSelectPattern: (String) -> Unit,
     onSelectStamp: (String) -> Unit,
     onType: (WorkshopType) -> Unit,
+    onClipPanel: (ClipPanel) -> Unit,
     onUpdateLighting: (CartdeckLighting) -> Unit,
     onPickLightingColour: () -> Unit,
     canImportDecal: Boolean,
@@ -2759,6 +2767,44 @@ private fun StudioCreatorWorkshopContent(
                 }
             }
             if (domain == CreatorDomain.HARDWARE) {
+                Text("Clip-on controller", style = MaterialTheme.typography.titleSmall)
+                Text("Choose the finish under the controller in portrait.", style = MaterialTheme.typography.bodySmall)
+                val panel = draft.clipPanel
+                val resolvedPanel =
+                    com.swordfish.lemuroid.app.mobile.shared.compose.ui.rememberGameplayAppearance(
+                        draft,
+                    )
+                androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(88.dp)) {
+                    drawClipPanel(resolvedPanel, 0.5f)
+                }
+                WorkshopGrid(ClipPanelMode.entries) { mode, modifier ->
+                    FilterChip(
+                        selected = panel.mode == mode,
+                        onClick = { onClipPanel(panel.copy(mode = mode)) },
+                        label = { Text(mode.title) },
+                        modifier = modifier,
+                    )
+                }
+                if (panel.mode == ClipPanelMode.SOLID) {
+                    var picking by remember { mutableStateOf(false) }
+                    TextButton(onClick = { picking = true }) { Text("Choose solid colour") }
+                    if (picking) {
+                        StudioColourPickerDialog(
+                            role = "clip-on colour",
+                            current = Color(panel.colour.toInt()),
+                            defaults =
+                                listOf(
+                                    StudioNamedColour("Chassis", resolvedPanel.tokens.chassis),
+                                    StudioNamedColour("Accent", resolvedPanel.tokens.accent),
+                                ),
+                            onChoose = {
+                                onClipPanel(panel.copy(colour = studioLongColour(it)))
+                                picking = false
+                            },
+                            onDismiss = { picking = false },
+                        )
+                    }
+                }
                 Text("Material finish", style = MaterialTheme.typography.titleSmall)
                 val finishPage =
                     cataloguePage(

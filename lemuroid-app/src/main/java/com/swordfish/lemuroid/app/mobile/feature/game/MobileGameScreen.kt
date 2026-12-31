@@ -945,6 +945,7 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
                 LaunchedEffect(glass) { viewModel.retroGameView.dualGlass.value = glass }
             }
             val contouredPivot = pivotPlacement != null && jointPlacement == null && viewModel.systemId != SystemID.GBA
+            if (AdaptiveControllers.clipped) GripFinish(resolved, showBorder && hardwareBorder)
             if (showBorder && (AdaptiveControllers.clipped || !(hardwareBorder && fullscreenWithGamepad))) {
                 CartdeckConsoleShell(
                     tokens = shellTokens,
@@ -1090,7 +1091,22 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
                 }
             }
 
+            // The portrait glass can still have its previous bounds during a surface resize.
+            val landscapeGlass =
+                if (mounted && isLandscape && !dual && fullPos != null && fullPos.width > fullPos.height) {
+                    CartdeckViewportPolicy.normalizedAperture(
+                        fullPos.width,
+                        fullPos.height,
+                        insetSafe.getLeft(currentDensity, layoutDirection).toFloat(),
+                        insetSafe.getTop(currentDensity).toFloat(),
+                        fullPos.width - insetSafe.getRight(currentDensity, layoutDirection),
+                        fullPos.height - insetSafe.getBottom(currentDensity),
+                    )
+                } else {
+                    null
+                }
             LaunchedEffect(
+                landscapeGlass,
                 fullPos,
                 viewPos,
                 portraitMode,
@@ -1116,7 +1132,7 @@ fun MobileGameScreen(viewModel: BaseGameScreenViewModel) {
                         0f
                     }
                 val bounds =
-                    CartdeckViewportPolicy.normalizedAperture(
+                    landscapeGlass ?: CartdeckViewportPolicy.normalizedAperture(
                         fullPos.width,
                         fullPos.height,
                         viewPos.left - fullPos.left,

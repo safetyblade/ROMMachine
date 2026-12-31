@@ -18,6 +18,15 @@ import java.io.File
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28], application = Application::class)
 class ShelfLayoutTest {
+    @Test fun clipPanelSurvivesReloadAndUnknownModesUseNative() {
+        for (mode in ClipPanelMode.entries) {
+            val panel = ClipPanel(mode, 0xFFFE3901L)
+            val json = encode(ShelfLayout(appearance = ShelfAppearance(clipPanel = panel)))
+            assertEquals(panel, decode(json).appearance.forHandheld().clipPanel)
+            assertEquals(ClipPanelMode.NATIVE, decode(json.replace(mode.name, "UNKNOWN")).appearance.clipPanel.mode)
+        }
+    }
+
     @Test fun shelfKeysRemainByteCompatibleWithExistingLibraries() {
         for (i in 0..127) {
             val uri = "content://test/ゲーム/Disc $i"

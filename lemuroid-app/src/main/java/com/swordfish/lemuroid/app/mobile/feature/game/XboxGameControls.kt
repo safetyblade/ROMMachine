@@ -143,6 +143,7 @@ internal fun XboxGameControls(
         val border = display.effective.touchBorder(landscape, !physicalControllerConnected && !isTv)
         if (AdaptiveControllers.maximised || landscape && (physicalControllerConnected || isTv)) {
             val shell = AdaptiveControllers.clipped && border == DisplaySettingsStore.Border.STANDARD
+            if (AdaptiveControllers.clipped) GripFinish(resolved, shell)
             if (!AdaptiveControllers.clipped) ReportCartlinkFrame(null, emptyList())
             val rearSpace = if (pivotSystem == SystemID.PLAYSTATION_VITA) 56.dp else 0.dp
             Box(Modifier.fillMaxSize().padding(bottom = rearSpace)) {

@@ -46,17 +46,28 @@ class AdaptiveWindowTest {
                 val surface = View(activity)
                 activity.setContentView(surface)
 
-                fun layout() {
+                fun layout(
+                    width: Int = 400,
+                    height: Int = 900,
+                ) {
                     decor.measure(
-                        View.MeasureSpec.makeMeasureSpec(400, View.MeasureSpec.EXACTLY),
-                        View.MeasureSpec.makeMeasureSpec(900, View.MeasureSpec.EXACTLY),
+                        View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                        View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY),
                     )
-                    decor.layout(0, 0, 400, 900)
+                    decor.layout(0, 0, width, height)
                 }
                 layout()
                 layout()
                 assertTrue(AdaptiveControllers.clipped)
                 assertEquals(initialOrientation, activity.requestedOrientation)
+                assertTrue(surface.height in 500..578)
+                // Keep resource metrics in portrait while the actual window rotates.
+                repeat(2) { layout(900, 400) }
+                assertTrue(!AdaptiveControllers.clipped)
+                assertEquals(0, original.paddingBottom)
+                assertEquals(original.height, surface.height)
+                repeat(2) { layout() }
+                assertTrue(AdaptiveControllers.clipped)
                 assertTrue(surface.height in 500..578)
                 val window = activity.window.callback
 
