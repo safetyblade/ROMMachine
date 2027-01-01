@@ -144,8 +144,33 @@ class DeviceFitTest {
         assertNull(DeviceFitScoring.overall(flagship.copy(vulkanVersion = 0))?.reference)
         val fit = DeviceFit.assessSystem("wiiu", listOf(engine("cemu")), flagship)
         val report = DeviceFitReport(flagship, listOf(fit), observedAtMillis = 1000L)
-        assertEquals(100, DeviceFitScoring.console(report, fit, 1000L)?.value)
+        val strong = DeviceFitScoring.console(report, fit, 1000L)
+        assertEquals(100, strong?.value)
+        assertEquals(false, DeviceFitScoring.challenging(strong))
+        assertEquals(false, DeviceFitScoring.challenging(null))
+        assertEquals("Unknown", DeviceFitScoring.label(null))
+        assertEquals(
+            "4.00×",
+            DeviceFitScoring.label(DeviceFitScoring.console(report, fit.copy(systemId = "gb"), 1000L)),
+        )
+        assertEquals(
+            "2.00×",
+            DeviceFitScoring.label(DeviceFitScoring.console(report, fit.copy(systemId = "psx"), 1000L)),
+        )
+        for (system in listOf("3ds", "dreamcast", "gc", "n64", "xbox360")) {
+            val console = DeviceFitScoring.console(report, fit.copy(systemId = system), 1000L)
+            assertEquals(100, console?.value)
+            assertEquals(if (system == "xbox360") "1.00×" else "1.33×", DeviceFitScoring.label(console))
+            assertEquals(false, DeviceFitScoring.challenging(console))
+        }
+        assertEquals(
+            "Meets reference target · check individual games",
+            DeviceFitScoring.suitability("xbox360", strong),
+        )
+        assertEquals("Meets reference target", DeviceFitScoring.suitability("gb", strong))
+        assertEquals("Insufficient evidence", DeviceFitScoring.suitability("gb", null))
         val smaller = report.copy(snapshot = budget)
+        assertEquals(true, DeviceFitScoring.challenging(DeviceFitScoring.console(smaller, fit, 1000L)))
         assertEquals(21, DeviceFitScoring.console(smaller, fit, 1000L)?.value)
     }
 

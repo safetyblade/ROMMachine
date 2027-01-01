@@ -68,9 +68,24 @@ enum class ClipPanelMode(val title: String) {
     BLACK("Plain black"),
     SOLID("Solid colour"),
     DYNAMIC("Dynamic"),
+    PULSE("Pulse rails"),
+    ORBIT("Orbit"),
+    METER("Level meter"),
+    MATRIX("Dot matrix"),
+    WAVES("Waveform"),
+    RADAR("Radar"),
+    GRID("Neon grid"),
+    SPARK("Starfield"),
+    ;
+
+    val animated: Boolean get() = this != NATIVE && this != BLACK && this != SOLID
 }
 
-data class ClipPanel(val mode: ClipPanelMode = ClipPanelMode.NATIVE, val colour: Long = 0xFF184A56L)
+data class ClipPanel(
+    val mode: ClipPanelMode = ClipPanelMode.NATIVE,
+    val colour: Long = 0xFF184A56L,
+    val colours: Map<String, Long> = emptyMap(),
+)
 
 /**
  * V1 edition/custom fields remain the applied palette and continue to be
@@ -248,10 +263,15 @@ data class ShelfLayout(
             appearance.activeProfileId == null ||
                 appearance.profiles.any { it.id == appearance.activeProfileId },
         )
-        val cells = sections.flatMap { it.cells }
-        require(cells.map { it.id }.distinct().size == cells.size)
-        require(cells.mapNotNull { it.gameKey }.distinct().size == cells.count { it.gameKey != null })
-        require(cells.none { it.emptyRow && it.gameKey != null })
+        val capacity = sections.sumOf { it.cells.size } * 4 / 3 + 1
+        val cellIds = HashSet<String>(capacity)
+        val gameKeys = HashSet<String>(capacity)
+        for (section in sections) {
+            for (cell in section.cells) {
+                require(cellIds.add(cell.id))
+                cell.gameKey?.let { require(!cell.emptyRow && gameKeys.add(it)) }
+            }
+        }
         return this
     }
 
@@ -265,10 +285,18 @@ data class ShelfLayout(
         removeMissing: Boolean = false,
         retainedUnavailableKeys: Set<String> = emptySet(),
     ): ShelfLayout {
-        val existing = sections.flatMap { it.cells }.mapNotNull { it.gameKey }.toSet()
-        val usedCellIds = sections.flatMap { it.cells }.map { it.id }.toMutableSet()
+        val capacity = sections.sumOf { it.cells.size } * 4 / 3 + 1
+        val existing = HashSet<String>(capacity)
+        for (section in sections) section.cells.mapNotNullTo(existing) { it.gameKey }
+        // Most refreshes add nothing. Only build the collision index on the first addition.
+        val usedCellIds by lazy(LazyThreadSafetyMode.NONE) {
+            val ids = HashSet<String>(capacity)
+            for (section in sections) section.cells.mapTo(ids) { it.id }
+            ids
+        }
         val additions =
-            games.filterKeys { it !in existing }.map { (key, title) ->
+            games.mapNotNull { (key, title) ->
+                if (key in existing) return@mapNotNull null
                 // A retired slot keeps its original cell ID. When another ROM
                 // uses the old URI, allocate a different ID for the new cell.
                 val base = "game:$key"
@@ -283,17 +311,16 @@ data class ShelfLayout(
         return copy(
             sections =
                 sections.map { section ->
-                    section.copy(
-                        cells =
-                            section.cells
-                                .filter { cell ->
-                                    !removeMissing || cell.gameKey == null ||
-                                        cell.gameKey in games || cell.gameKey in retainedUnavailableKeys
-                                }
-                                .map { cell ->
-                                    cell.copy(titleHint = games[cell.gameKey] ?: cell.titleHint)
-                                } + if (section.id == UNSORTED) additions else emptyList(),
-                    )
+                    val extra = if (section.id == UNSORTED) additions else emptyList()
+                    val cells = ArrayList<ShelfCell>(section.cells.size + extra.size)
+                    for (cell in section.cells) {
+                        val key = cell.gameKey
+                        if (removeMissing && key != null && key !in games && key !in retainedUnavailableKeys) continue
+                        val title = games[key] ?: cell.titleHint
+                        cells.add(if (title == cell.titleHint) cell else cell.copy(titleHint = title))
+                    }
+                    cells.addAll(extra)
+                    section.copy(cells = cells)
                 },
         ).validate()
     }

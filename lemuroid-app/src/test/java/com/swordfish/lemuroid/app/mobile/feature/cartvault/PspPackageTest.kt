@@ -1,6 +1,7 @@
 package com.swordfish.lemuroid.app.mobile.feature.cartvault
 
 import com.swordfish.lemuroid.lib.saves.PspEdition
+import com.swordfish.lemuroid.lib.saves.PspTexturePacks
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -794,6 +795,7 @@ class PspPackageTest {
             }
             val fresh = pack.finish(null, DiscMethod.DIRECTORY).copy(completeConfirmed = true)
             assertEquals(3, fresh.availableSaves.size)
+            assertEquals(11, fresh.newCartridge().resources.size)
             assertEquals(2, fresh.resources.size)
             val single = fresh.toggle("SAVEDATA/${saves.first()}")
             assertEquals(5, single.resources.size)
@@ -934,5 +936,84 @@ class PspPackageTest {
         PspEdition.prepare(one, two, dir)
         assertEquals("player edit", first.readText())
         assertThrows(IllegalArgumentException::class.java) { pack.add("ULES12345.ini", data.byteInputStream()) }
+    }
+
+    @Test fun newRosterSelectionAndSameSlotVariants() {
+        val slot = "ULUS12345ROSTER"
+
+        fun pack(vararg variants: String): PspPlan {
+            val pkg = PspPackage(folder()) { _, _ -> }
+            for (v in variants) {
+                pkg.add(
+                    "$v/SAVEDATA/$slot/PARAM.SFO",
+                    sfo("CATEGORY" to "MS", "SAVEDATA_DIRECTORY" to slot).inputStream(),
+                )
+                pkg.add("$v/SAVEDATA/$slot/DATA.BIN", v.byteInputStream())
+            }
+            pkg.add("TEXTURES/ULUS12345/kit.png", "texture".byteInputStream())
+            return pkg.finish(base()).newCartridge()
+        }
+        val one = pack("Roster")
+        assertTrue(one.includeSave && one.ready)
+        assertEquals(1, one.copy(includeSave = false).resources.size)
+        val several = pack("A", "B")
+        assertTrue(several.needsSaveChoice && !several.ready)
+        assertTrue(several.copy(includeSave = false).ready)
+        val chosen = several.toggle(several.availableSaves.first()).toggle(several.availableSaves.last())
+        assertTrue(chosen.ready)
+        val target = folder()
+        chosen.deploy(target, chosen.disc) { _, _ -> }
+        assertEquals("B", File(target, "psp-content/PSP/SAVEDATA/$slot/DATA.BIN").readText())
+    }
+
+    @Test fun hashedTeamOverlayProjectsOnlyAfterConfirmationAndRestores() {
+        val disc = "ULUS12345"
+        val leaf = "0123456789abcdef00000000.png"
+        val pkg = PspPackage(folder()) { _, _ -> }
+        pkg.add("TEXTURES/$disc/$leaf", "base".byteInputStream())
+        pkg.add("TEXTURES/$disc/untouched.png", "keep".byteInputStream())
+        val plan = pkg.finish(base())
+        val dir = folder()
+        plan.deploy(dir, plan.disc) { _, _ -> }
+        val stick = folder()
+        val owner = folder()
+        val live = File(stick, "PSP/SAVEDATA/franchise/progress")
+        live.parentFile!!.mkdirs()
+        live.writeText("season")
+        val view = File(stick, "PSP/TEXTURES/$disc/$leaf")
+        val original = File(dir, "psp-content/PSP/TEXTURES/$disc/$leaf")
+        val packs = PspTexturePacks(stick, dir)
+        val importer = PspPackage(folder()) { _, _ -> }
+        importer.textureImport(disc)
+        val png = byteArrayOf(-119, 80, 78, 71)
+        importer.add(
+            "Alternates.zip",
+            archive {
+                item("2026/Team A/$leaf", png + 1)
+                item("2026/Team B/$leaf", png + 2)
+            }.inputStream(),
+        )
+        val teams = importer.textureGroups().map { (name, files) -> packs.install(name, files) }
+        assertEquals(2, teams.size)
+        for ((n, id) in teams.withIndex()) {
+            val warning = checkNotNull(packs.setEnabled(id, true))
+            assertEquals(1, warning.count)
+            assertTrue(!packs.list().single { it.id==id }.active)
+            packs.setEnabled(id, true, warning.token)
+            PspEdition.prepare(stick, owner, dir)
+            assertEquals(n + 1, view.readBytes().last().toInt())
+            assertEquals("base", original.readText())
+            assertEquals("keep", File(view.parentFile, "untouched.png").readText())
+        }
+        val other = folder()
+        PspEdition.prepare(other, owner, dir)
+        assertEquals("base", File(other, "PSP/TEXTURES/$disc/$leaf").readText())
+        packs.remove(teams.last())
+        PspEdition.prepare(stick, owner, dir)
+        assertEquals(1, view.readBytes().last().toInt())
+        packs.setEnabled(teams.first(), false)
+        PspEdition.prepare(stick, owner, dir)
+        assertEquals("base", view.readText())
+        assertEquals("season", live.readText())
     }
 }

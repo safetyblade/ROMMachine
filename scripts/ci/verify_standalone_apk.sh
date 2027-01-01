@@ -45,8 +45,19 @@ with zipfile.ZipFile(apk) as bundle:
     print(f"UNCOMPRESSED_APK_CONTENT_BYTES: {sum(item.file_size for item in bundle.infolist())}")
 limit = int(os.environ.get("CARTDECK_APK_MAX_MIB", "100"))
 assert 1 <= limit <= 512, "Invalid engineering APK size limit"
-if limit > 256:
-    # A larger bound is valid only for a genuine two-engine PS3 APK, not arbitrary bloat.
+if os.environ.get("CARTDECK_COMPLETE_ARM64_VITA") == "1":
+    # Complete ARM64 delivery only. The connected native and Vita host gates also run before publication.
+    assert limit == 288, "Unexpected connected Vita APK budget"
+    expected = Path("work/connected/vita/jniLibs/arm64-v8a/libVita3K.so")
+    with zipfile.ZipFile(apk) as bundle:
+        names = bundle.namelist()
+        assert not any(token in name.lower() for name in names for token in
+                       ("armsx3", "rpcs3", "cartdeck_ps3", "cartdeckps3", "/ps3/")), "Retired PS3 payload"
+        assert {n.split("/")[1] for n in names if n.startswith("lib/") and n.endswith(".so")} == {"arm64-v8a"}
+        assert expected.stat().st_size > 0 and bundle.read("lib/arm64-v8a/libVita3K.so") == expected.read_bytes(), \
+            "Vita component differs from verified build"
+elif limit > 256:
+    # Preserve the separate legacy verification policy for other callers.
     import subprocess
     subprocess.run([sys.executable, "scripts/ps3/verify_apk.py", sys.argv[1]], check=True)
 assert Path(sys.argv[1]).stat().st_size < limit * 1024 * 1024, f"APK exceeds {limit} MiB"

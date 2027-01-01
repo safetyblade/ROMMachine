@@ -70,7 +70,7 @@ internal enum class VitaCatalogueStatus(
     CHECKING("Checking installed games", StatusTone.INFO),
     EMPTY("No installed games found", StatusTone.NEUTRAL),
     POPULATED("Installed games found", StatusTone.POSITIVE),
-    REFRESH_FAILED("Refresh failed", StatusTone.ERROR),
+    REFRESH_FAILED("Previous refresh failed", StatusTone.ERROR),
     ENGINE_UNAVAILABLE("Engine unavailable", StatusTone.ERROR),
     SETUP_INCOMPLETE("Setup incomplete", StatusTone.WARNING),
 }
@@ -132,15 +132,22 @@ internal fun VitaManagement(
     onOpenHelp: ((String) -> Unit)? = null,
     initialSection: ConsoleManagementSection = ConsoleManagementSection.OVERVIEW,
     previewState: VitaManagementPreviewState? = null,
+    initialDataTitle: String? = null,
     library: @Composable (Boolean) -> Unit = {},
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
     var section by rememberSaveable {
-        mutableStateOf(previewState?.initialSection ?: initialSection)
+        mutableStateOf(
+            if (initialDataTitle != null) {
+                ConsoleManagementSection.GAMES
+            } else {
+                previewState?.initialSection ?: initialSection
+            },
+        )
     }
-    var dataPage by rememberSaveable { mutableStateOf(false) }
+    var dataPage by rememberSaveable { mutableStateOf(initialDataTitle != null) }
     var activeTarget by rememberSaveable { mutableStateOf<VitaComponentTarget?>(null) }
     var lastAttemptedTarget by rememberSaveable { mutableStateOf<VitaComponentTarget?>(null) }
     var busy by rememberSaveable { mutableStateOf(previewState?.activeOperationName != null) }
@@ -652,9 +659,9 @@ internal fun VitaManagement(
             VitaCatalogueStatus.CHECKING -> "Checking installed games…"
             VitaCatalogueStatus.REFRESH_FAILED ->
                 if (nativeTitles != null) {
-                    "Refresh failed · ${nativeTitles?.size} retained"
+                    "Previous refresh failed · ${nativeTitles?.size} retained"
                 } else {
-                    "Refresh failed"
+                    "Previous refresh failed"
                 }
             VitaCatalogueStatus.SETUP_INCOMPLETE ->
                 if (nativeTitles != null) {
@@ -678,12 +685,19 @@ internal fun VitaManagement(
             false,
         ).count { it }
 
+    val lastLock = lastOutcome?.stage == "STORAGE_LOCK" && lastOutcome?.succeeded == false && !busy
     val headerPills =
         listOf(
             StatusPill("Supported console", StatusTone.POSITIVE),
             StatusPill(
-                if (setupReady) "Ready" else installedCountLabel,
-                if (setupReady) StatusTone.POSITIVE else StatusTone.WARNING,
+                if (lastLock || unavailable != null) {
+                    "Needs attention"
+                } else if (setupReady) {
+                    "Ready to try"
+                } else {
+                    "Setup incomplete"
+                },
+                if (setupReady && !lastLock && unavailable == null) StatusTone.POSITIVE else StatusTone.WARNING,
             ),
         )
 
@@ -703,12 +717,30 @@ internal fun VitaManagement(
             onOpenHelp = onOpenHelp?.let { open -> { open("vita_setup") } },
         )
 
+        if (lastLock) {
+            Text("The last operation could not access storage. Close running Vita games before trying again.")
+            com.swordfish.lemuroid.app.mobile.feature.help.TopicHelp("vita_storage_lock", "Resolve storage lock")
+        }
+        if (!setupReady && unavailable == null) {
+            Text(
+                "Verify firmware and fonts before installing games.",
+            )
+        }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(enabled = !busy && actionsEnabled, onClick = {
                 dataPage = false
                 section = if (setupReady) ConsoleManagementSection.GAMES else ConsoleManagementSection.SETUP
                 if (setupReady) startOperation(VitaComponentTarget.INSTALL_GAME)
-            }) { Text(if (setupReady) "Install Game or Port" else "Install Game") }
+            }) {
+                if (setupReady) {
+                    Column {
+                        Text("Install Game or Port")
+                        Text("Choose file", style = MaterialTheme.typography.labelSmall)
+                    }
+                } else {
+                    Text("Complete Setup")
+                }
+            }
             if (setupReady) {
                 TextButton(enabled = !busy && actionsEnabled, onClick = {
                     dataPage = false
@@ -717,6 +749,10 @@ internal fun VitaManagement(
                 }) { Text("Choose folder") }
             }
         }
+        var showTools by rememberSaveable { mutableStateOf(false) }
+        TextButton(onClick = {
+            showTools = !showTools
+        }) { Text(if (showTools) "Hide console tools" else "Setup, storage and overview") }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf(
                 ConsoleManagementSection.GAMES to "Installed Games",
@@ -725,6 +761,7 @@ internal fun VitaManagement(
                 ConsoleManagementSection.SETUP to "Firmware and Dependencies",
                 ConsoleManagementSection.OVERVIEW to "Overview",
             ).forEachIndexed { index, (destination, label) ->
+                if (index >= 2 && !showTools) return@forEachIndexed
                 val data = index == 1
                 androidx.compose.material3.FilterChip(
                     selected = section == destination && dataPage == data,
@@ -751,6 +788,13 @@ internal fun VitaManagement(
         }
 
         lastOutcome?.let { outcome ->
+            var details by remember(outcome) { mutableStateOf(false) }
+            if (outcome.succeeded) {
+                TextButton(onClick = { details = !details }) {
+                    Text("${outcome.operationName} · Complete · " + if (details) "Hide receipt" else "View receipt")
+                }
+                if (!details) return@let
+            }
             ConsoleOperationResultCard(
                 outcome = outcome,
                 onRetry =
@@ -839,6 +883,7 @@ internal fun VitaManagement(
                 if (dataPage) {
                     VitaResourceBrowser(
                         nativeTitles.orEmpty(),
+                        initialDataTitle,
                         !busy && actionsEnabled,
                         authorise,
                         onRefresh = { startOperation(VitaComponentTarget.REFRESH_TITLES) },
@@ -1684,14 +1729,20 @@ internal fun SetupStepCard(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurface,
             )
-            if (!footnote.isNullOrBlank()) {
-                Text(
-                    text = footnote,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
             actions?.invoke()
+            if (!footnote.isNullOrBlank()) {
+                var expanded by remember(stepNumber, footnote) { mutableStateOf(false) }
+                TextButton(
+                    onClick = { expanded = !expanded },
+                ) { Text(if (expanded) "Hide details" else "Step $stepNumber details") }
+                if (expanded) {
+                    Text(
+                        text = footnote,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
         }
     }
 }
@@ -1772,12 +1823,13 @@ private fun inspectVitaSelection(
 @Composable
 private fun VitaResourceBrowser(
     titles: List<VitaInstalledCatalogue.Title>,
+    initialDataTitle: String?,
     enabled: Boolean,
     authorise: suspend () -> Boolean,
     onRefresh: () -> Unit,
     onChanged: suspend () -> Unit,
 ) {
-    var chosen by rememberSaveable { mutableStateOf<String?>(null) }
+    var chosen by rememberSaveable { mutableStateOf(initialDataTitle) }
     var query by rememberSaveable { mutableStateOf("") }
     val current = titles.firstOrNull { it.id == chosen }
     if (current != null) {

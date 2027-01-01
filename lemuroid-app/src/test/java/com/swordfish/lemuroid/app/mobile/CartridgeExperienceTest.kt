@@ -266,6 +266,21 @@ class CartridgeExperienceTest {
         assertEquals(second, selected)
     }
 
+    @Test
+    @Config(qualifiers = "w740dp-h360dp-land")
+    fun lastShelfGameCanReceiveFocusAndOpen() {
+        val games = (1..24).map { cartridge(it, "Slot $it", "gb") }
+        var opened: Game? = null
+        home(HomeViewModel.UIState(indexInProgress = false, discoveryGames = games), onSelect = { opened = it })
+        val label = "Slot 24, GB, spine facing"
+        compose.onNodeWithTag("cartdeck_shelf_vertical_list").performScrollToNode(hasContentDescription(label))
+        val last = compose.onNodeWithContentDescription(label)
+        last.performSemanticsAction(SemanticsActions.RequestFocus)
+        compose.waitForIdle()
+        last.assertIsDisplayed().performClick()
+        assertEquals(games.last(), opened)
+    }
+
     @Test fun longTitleRemainsAvailableToAccessibility() {
         val title = "An exceptionally long original cartridge title with a complete accessible name"
         val long = cartridge(3, title, "gbc")

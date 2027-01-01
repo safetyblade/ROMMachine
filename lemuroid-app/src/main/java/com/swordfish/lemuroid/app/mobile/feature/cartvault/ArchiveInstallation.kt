@@ -189,6 +189,7 @@ internal fun ArchiveInstallation(
                                 style = MaterialTheme.typography.labelLarge,
                             )
                             if (document.isBlank()) {
+                                com.swordfish.lemuroid.app.mobile.feature.help.TopicHelp("guide_5", "Archive help")
                                 Text("Choose your archive", style = MaterialTheme.typography.titleLarge)
                                 Text("Choose a ZIP or 7z. Keep each disc with its tracks.")
                                 Text(
@@ -202,6 +203,12 @@ internal fun ArchiveInstallation(
                         }
                     }
                 }
+                if (failed && !busy) {
+                    com.swordfish.lemuroid.app.mobile.feature.help.TopicHelp(
+                        "guide_17",
+                        "Check access, files and space",
+                    )
+                }
                 if (!busy && status.isNotBlank()) {
                     Text(
                         status,
@@ -213,6 +220,7 @@ internal fun ArchiveInstallation(
             if (installed.isNotEmpty()) {
                 item {
                     Text("Installation successful", style = MaterialTheme.typography.headlineSmall)
+                    Text("Installed. Open each game to check compatibility.")
                     OutlinedButton(onClick = shelf) { Text("Show on Shelf") }
                 }
                 items(installed) { game ->

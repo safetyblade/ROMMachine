@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.lifecycleScope
 import com.swordfish.lemuroid.app.mobile.feature.settings.layout.PivotArcSettingsScreen
@@ -95,6 +96,13 @@ open class ControllerSettingsActivity : ComponentActivity(), ControllerCaptureWi
                 return@setContent
             }
             GameMenuTheme {
+                val light = androidx.compose.material3.MaterialTheme.colorScheme.background.luminance() > 0.5f
+                androidx.compose.runtime.SideEffect {
+                    androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).apply {
+                        isAppearanceLightStatusBars = light
+                        isAppearanceLightNavigationBars = light
+                    }
+                }
                 GameMenuPanel(
                     title = game?.displayName() ?: console?.let { getString(it.titleResId) } ?: "CARTDECK",
                     console = "Controller configuration",

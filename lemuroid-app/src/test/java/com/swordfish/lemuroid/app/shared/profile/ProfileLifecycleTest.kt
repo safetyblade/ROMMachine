@@ -19,6 +19,63 @@ class ProfileLifecycleTest {
             is ProfileOperation.Refused -> error("expected Applied, refused: ${op.reason}")
         }
 
+    @Test
+    fun deleteOnlyReviewedIdentityAndRefuseStaleWrites() {
+        val owner =
+            ManagedProfile(
+                com.swordfish.lemuroid.lib.library.db.entity.PlayerProfile.LEGACY_OWNER_ID,
+                "Owner",
+                ProfileKind.MANAGER,
+            )
+        val other = ManagedProfile(java.util.UUID.randomUUID().toString(), "Other", ProfileKind.STANDARD)
+        val file = java.io.File.createTempFile("registry", ".txt")
+        val store = ProfileRegistryStore(file)
+        for (role in listOf(ProfileKind.STANDARD, ProfileKind.JUNIOR)) for (archived in listOf(false, true)) {
+            val player =
+                ManagedProfile(java.util.UUID.randomUUID().toString(), "Taylor", role, archived, setOf("legacy/shared"))
+            val state = ProfileRegistryState(listOf(owner, other, player), owner.profileId)
+            managerAuthed = false
+            assertTrue(manager.deleteIdentity(state, player) is ProfileOperation.Refused)
+            managerAuthed = true
+            assertTrue(
+                manager.deleteIdentity(
+                    state.copy(activeProfileId = player.profileId),
+                    player,
+                ) is ProfileOperation.Refused,
+            )
+            assertTrue(
+                manager.deleteIdentity(
+                    state.copy(activeProfileId = other.profileId),
+                    owner,
+                ) is ProfileOperation.Refused,
+            )
+            assertTrue(manager.deleteIdentity(state, player.copy(displayName = "Stale")) is ProfileOperation.Refused)
+            val legacy = player.copy(profileId = "legacy")
+            assertTrue(
+                manager.deleteIdentity(
+                    state.copy(profiles = listOf(owner, legacy)),
+                    legacy,
+                ) is ProfileOperation.Refused,
+            )
+            val sole = player.copy(kind = ProfileKind.MANAGER, archived = false)
+            assertTrue(
+                manager.deleteIdentity(
+                    ProfileRegistryState(listOf(sole, other), other.profileId),
+                    sole,
+                ) is ProfileOperation.Refused,
+            )
+            val next = applied(manager.deleteIdentity(state, player))
+            assertEquals(listOf(owner, other), next.profiles)
+            store.write(state)
+            assertTrue(store.replaceReviewed(state, next))
+            assertEquals(next, store.read())
+            assertTrue(!store.replaceReviewed(state, next))
+            file.writeText("invalid")
+            assertTrue(!store.replaceReviewed(state, next))
+            assertEquals(state, store.read())
+        }
+    }
+
     private fun twoProfiles(): ProfileRegistryState {
         val first =
             applied(
@@ -36,6 +93,10 @@ class ProfileLifecycleTest {
         val child = requireNotNull(state.active())
         val preset = JuniorCartPreset.ROCKET
         assertTrue(manager.setJuniorPreset(state, child, preset) is ProfileOperation.Refused)
+        val cosmetic = applied(manager.chooseOwnCarty(state, child, preset))
+        assertEquals(state.profiles.first(), cosmetic.profiles.first())
+        assertEquals(child.copy(identityRecipe = CartProfileIdentity(preset.identity).encode()), cosmetic.active())
+        assertTrue(manager.chooseOwnCarty(twoProfiles(), child, preset) is ProfileOperation.Refused)
         managerAuthed = true
         val next = applied(manager.setJuniorPreset(state, child, preset))
         assertEquals(child.copy(identityRecipe = CartProfileIdentity(preset.identity).encode()), next.active())

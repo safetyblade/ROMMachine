@@ -510,6 +510,20 @@ fun ShelfBoard(
                     }
                 }
             val headerOffset = if (header == null) 0 else 1
+// LazyColumn can consider a row visible beneath the floating Shelf actions.
+            LaunchedEffect(focused, bottomContentPadding, viewport) {
+                val key = focused ?: return@LaunchedEffect
+                if (bottomContentPadding <= 16.dp || dragging != null) return@LaunchedEffect
+                withFrameNanos {}
+                val info = scroll.layoutInfo
+                val row =
+                    info.visibleItemsInfo.firstOrNull { visible ->
+                        items.getOrNull(visible.index - headerOffset)?.row?.cells?.any { it.id == key } == true
+                    } ?: return@LaunchedEffect
+                val usableEnd = info.viewportEndOffset - info.afterContentPadding
+                val overlap = row.offset + row.size - usableEnd
+                if (overlap > 0) scroll.scrollBy(minOf(overlap, row.offset.coerceAtLeast(0)).toFloat())
+            }
             LaunchedEffect(session.restore, layout, session.held, page?.id) {
                 if (!arrange) return@LaunchedEffect
                 val restore = session.restore

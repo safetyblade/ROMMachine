@@ -5,6 +5,8 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.Modifier
@@ -19,15 +21,24 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.dp
 import androidx.room.Room
 import com.swordfish.lemuroid.app.mobile.feature.filemanager.FileManagerDestination
+import com.swordfish.lemuroid.app.mobile.feature.gamemenu.CheatPanel
 import com.swordfish.lemuroid.app.mobile.feature.product.SafeSaveRecordedLibrary
+import com.swordfish.lemuroid.app.mobile.feature.shelf.ClipPanel
+import com.swordfish.lemuroid.app.mobile.feature.shelf.ClipPanelMode
 import com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfLayout
+import com.swordfish.lemuroid.app.mobile.feature.shelf.drawClipPanel
 import com.swordfish.lemuroid.app.mobile.feature.shelf.persistPlayerShelf
 import com.swordfish.lemuroid.app.mobile.feature.shelf.resolvePlayerShelf
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.CartridgeLibraryTheme
+import com.swordfish.lemuroid.app.mobile.shared.compose.ui.rememberGameplayAppearance
 import com.swordfish.lemuroid.app.shared.filemanager.FileManagerEntry
 import com.swordfish.lemuroid.app.shared.game.GameplayPerformanceProbe
+import com.swordfish.lemuroid.app.shared.game.cheats.CheatEntry
+import com.swordfish.lemuroid.app.shared.game.cheats.CheatSelection
+import com.swordfish.lemuroid.app.shared.game.cheats.CheatSession
 import com.swordfish.lemuroid.app.shared.profile.JuniorAllowlistStore
 import com.swordfish.lemuroid.app.shared.profile.JuniorPlayroomScreen
 import com.swordfish.lemuroid.app.shared.profile.JuniorPlayroomScreenModel
@@ -68,6 +79,91 @@ import java.io.File
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class Stage3BTo3DVerificationTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+
+    @Test
+    @Config(qualifiers = "w393dp-h852dp-port")
+    fun cheatPickerDraft() {
+        val selection = CheatSelection(compose.activity.cacheDir, "fixture", "original", "ULUS12345")
+        val rows = listOf("Fixture A", "Fixture B").map { CheatEntry(it, false, emptyList(), emptyList()) }
+        val session = CheatSession("original", "fixture", selection, rows, false, false)
+        compose.setContent {
+            CartridgeLibraryTheme {
+                androidx.compose.material3.Surface(Modifier.fillMaxSize()) {
+                    CheatPanel(session) {}
+                }
+            }
+        }
+        compose.waitUntil(5000) { compose.onAllNodesWithText("Fixture A").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Fixture A").performClick()
+        compose.onNodeWithText("Unsaved changes").assertIsDisplayed()
+        capture("ux04m-cheats")
+        compose.onNodeWithText("Disable all").performClick()
+        compose.onNodeWithText("All off in draft.").assertExists()
+    }
+
+    @Test
+    @Config(qualifiers = "w393dp-h852dp-port")
+    fun clippedCartridgeActions() {
+        val mounted = androidx.compose.runtime.mutableStateOf(false)
+        compose.setContent {
+            CartridgeLibraryTheme {
+                androidx.compose.foundation.layout.Box(Modifier.fillMaxSize(1f)) {
+                    androidx.compose.foundation.layout.Box(Modifier.height(384.dp)) {
+                        CartridgeDetail(
+                            sampleGames().first(),
+                            {},
+                            {},
+                            { _, _ -> },
+                            {},
+                            mounted = mounted.value,
+                            onOpenIntelligence = {},
+                        )
+                    }
+                }
+            }
+        }
+        capture("ux04k-regular")
+        compose.runOnIdle { mounted.value = true }
+        compose.onNodeWithText("Full Setup").assertIsDisplayed()
+        compose.onNodeWithText("Game Intelligence").assertIsDisplayed()
+        capture("ux04k-mounted")
+    }
+
+    @Test
+    @Config(qualifiers = "w393dp-h852dp-port")
+    fun compareClipColoursAndPhases() {
+        val mode = androidx.compose.runtime.mutableStateOf(ClipPanelMode.PULSE)
+        compose.setContent {
+            CartridgeLibraryTheme {
+                val key = mode.value.name
+                val colours =
+                    mapOf(
+                        "$key.Primary" to 0xFF38BFFFL,
+                        "$key.Highlight" to 0xFFFFB455L,
+                        "$key.Background" to 0xFF111533L,
+                    )
+                androidx.compose.foundation.layout.Column {
+                    for (custom in listOf(false, true)) {
+                        val panel = ClipPanel(mode.value, colours = if (custom) colours else emptyMap())
+                        val look =
+                            rememberGameplayAppearance(
+                                com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfAppearance(clipPanel = panel),
+                            )
+                        for (phase in listOf(0.12f, 0.62f)) {
+                            androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(198.dp)) {
+                                drawClipPanel(look, phase)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        for (variant in ClipPanelMode.entries.filter { it.animated }) {
+            compose.runOnIdle { mode.value = variant }
+            compose.waitForIdle()
+            capture("ux04j-compare-${variant.name}")
+        }
+    }
 
     private fun sampleGames(): List<Game> =
         listOf(
@@ -284,16 +380,16 @@ class Stage3BTo3DVerificationTest {
         val profileHost = Wave3ProfileHost(context)
         val created =
             ProfileLifecycleManager(Wave3JuniorPolicyConfig) { true }.create(
-                profileHost.state,
+                profileHost.ensureManagerBaseline(profileHost.state),
                 ManagedProfile(
                     profileId = "junior-alex",
                     displayName = "Alex",
                     kind = ProfileKind.JUNIOR,
                 ),
             )
-        profileHost.persist(
-            (created as com.swordfish.lemuroid.app.shared.profile.ProfileOperation.Applied).state,
-        )
+        val first = (created as com.swordfish.lemuroid.app.shared.profile.ProfileOperation.Applied).state
+        val second = ManagedProfile("junior-lee", "Lee", ProfileKind.JUNIOR)
+        profileHost.persist(first.copy(profiles = first.profiles + second))
         val expectedSurface =
             com.swordfish.lemuroid.app.mobile.feature.shelf.shelfMaterials(
                 com.swordfish.lemuroid.app.mobile.feature.shelf.CartdeckCuratedDesigns.defaultAppearance(),
@@ -311,8 +407,20 @@ class Stage3BTo3DVerificationTest {
             }
         }
         compose.waitForIdle()
-        compose.onNodeWithText("Junior Playroom allowlist", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Junior Playroom allowlist", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Edit profile · Alex").performScrollTo().performClick()
+        compose.onNodeWithText("Junior Playroom allowlist", substring = true).performScrollTo().assertIsDisplayed()
         capture("stage3b-profile-manager", expectedSurface)
+        compose.onNodeWithText("Approve visible", substring = true).performScrollTo().performClick()
+        compose.waitUntil(5000) {
+            compose.onAllNodesWithText("Clear all").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithText("Back to players").performScrollTo().performClick()
+        compose.onNodeWithText("Edit profile · Lee").performScrollTo().performClick()
+        compose.onNodeWithText("Junior Playroom allowlist · Lee").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("0 of ", substring = true).assertExists()
+        compose.onNodeWithText("Clear all").assertDoesNotExist()
+        capture("ux04k-second-child")
     }
 
     @Test
@@ -491,6 +599,21 @@ class Stage3BTo3DVerificationTest {
                 }
             }
             capture("cartvault-tablet")
+            compose.onNodeWithText("Game Library").performClick()
+            capture("ux02-library-start")
+            compose.onNodeWithText("Choose library folder").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText("Install from archive").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText("Modified games").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText("CARTPATCH").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText(
+                "Add a complete modified game or patch an original.",
+            ).performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText("Additional content").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText("PSP content").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText("Refresh library").performScrollTo().assertIsDisplayed()
+            capture("ux02-library-end")
+            compose.onNodeWithText("‹ Back to CARTVAULT").performScrollTo().performClick()
+
             compose.onNodeWithText("CARTPATCH").performClick()
             compose.onNodeWithText("Create patched cartridge").assertExists()
             capture("cartvault-patch")
@@ -825,6 +948,26 @@ class Stage3BTo3DVerificationTest {
     }
 
     @Test
+    fun extraContentKeepsCartridgeIdentity() {
+        val record = sampleGames().first().copy(systemId = "wiiu")
+        var routed = ""
+        compose.setContent {
+            CartridgeLibraryTheme {
+                androidx.compose.foundation.layout.Column {
+                    MainGameContextActions(
+                        record, "Cartridge management", {}, {}, emptyList(), { _, _ -> },
+                        false, {}, { _, _ -> }, {}, { _, _ -> }, {},
+                        onGameContent = { routed = it.cartridgeId },
+                    )
+                }
+            }
+        }
+        compose.onNodeWithText("Manage extra content").assertIsDisplayed().performClick()
+        assertTrue(routed == record.cartridgeId)
+        capture("ux02-extra-content")
+    }
+
+    @Test
     fun distinctRemovalActions() {
         val game = androidx.compose.runtime.mutableStateOf(sampleGames().first())
         var action = ""
@@ -914,6 +1057,12 @@ class Stage3BTo3DVerificationTest {
             compose.onNodeWithText("Installed library ·", substring = true).performScrollTo().performClick()
             compose.onNodeWithText("Ape Escape").performScrollTo()
             capture("storage-library-$layout")
+            compose.onNodeWithText("Filters and sort", substring = true).performScrollTo().performClick()
+
+            compose.onNodeWithText("Hide filters", substring = true).performScrollTo().assertIsDisplayed()
+            capture("ux02-filters-$layout")
+            compose.onNodeWithText("Hide filters", substring = true).performClick()
+            compose.onNodeWithText("Ape Escape").performScrollTo().assertIsDisplayed()
             compose.onNodeWithText("Ape Escape").performClick()
             compose.onNodeWithText("Files").performScrollTo()
             capture("storage-detail-$layout")

@@ -644,6 +644,11 @@ internal fun GemLibraryScreen(
                                 )
                                 val libraryStatus = if (installed.isEmpty()) "No linked cartridge" else "Installed"
                                 Text(libraryStatus)
+                                if (installed.isNotEmpty()) {
+                                    Text(
+                                        "Linked to your library. Check game setup before playing.",
+                                    )
+                                }
                                 if (installed.isEmpty()) {
                                     val candidates = games.count { it.systemId == inspected.systemId }
                                     if (candidates > 0) {

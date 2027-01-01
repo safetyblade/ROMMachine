@@ -194,31 +194,34 @@ class SupportActivity : ComponentActivity() {
 
     private data class HelpFaqItem(
         val category: String,
+        val keywords: List<String>,
         val question: String,
         val answer: String,
     )
 
     private fun helpFaqItems(): List<HelpFaqItem> =
-        com.swordfish.lemuroid.app.mobile.feature.help.HelpCentreCatalog.articles.map { article ->
-            val categoryLabel =
-                if (article.category == com.swordfish.lemuroid.app.mobile.feature.help.HelpCategory.SAFESAVE) {
-                    "Saves & SafeSave"
-                } else {
-                    article.category.title
-                }
-            HelpFaqItem(
-                category = categoryLabel,
-                question = article.title,
-                answer =
-                    buildString {
-                        append(article.summary)
-                        article.body.forEach { paragraph ->
-                            append("\n\n")
-                            append(paragraph)
-                        }
-                    },
-            )
-        }
+        com.swordfish.lemuroid.app.mobile.feature.help.HelpCentreCatalog.articles
+            .mapNotNull { com.swordfish.lemuroid.app.mobile.feature.help.productArticle(it.id) }.map { article ->
+                val categoryLabel =
+                    if (article.category == com.swordfish.lemuroid.app.mobile.feature.help.HelpCategory.SAFESAVE) {
+                        "Saves & SafeSave"
+                    } else {
+                        article.category.title
+                    }
+                HelpFaqItem(
+                    category = categoryLabel,
+                    keywords = article.keywords,
+                    question = article.title,
+                    answer =
+                        buildString {
+                            append(article.summary)
+                            article.body.forEach { paragraph ->
+                                append("\n\n")
+                                append(paragraph)
+                            }
+                        },
+                )
+            }
 
     private fun showHome() {
         currentReport = null
@@ -289,6 +292,7 @@ class SupportActivity : ComponentActivity() {
                     (activeCategory == "All" || item.category == activeCategory) &&
                         (
                             q.isEmpty() ||
+                                item.keywords.any { it.contains(q, ignoreCase = true) } ||
                                 item.question.lowercase(Locale.ROOT).contains(q) ||
                                 item.answer.lowercase(Locale.ROOT).contains(q) ||
                                 item.category.lowercase(Locale.ROOT).contains(q)
@@ -435,12 +439,6 @@ class SupportActivity : ComponentActivity() {
             bold = true,
         )
         if (isSession) {
-            quick.label("Requested engine: ${report.diagnosticValue("requestedEngine")}")
-            quick.label("Observed engine: $actual")
-            quick.label("Engine version: $version")
-            quick.label("Last verified stage: $stage")
-            quick.label("Save status: ${report.diagnosticValue("saveWrite")}")
-            quick.label("Unknown or missing evidence is retained as such.", color = palette.muted)
             var expanded = false
             val details =
                 LinearLayout(this).apply {
@@ -454,6 +452,12 @@ class SupportActivity : ComponentActivity() {
                     details.visibility = if (expanded) android.view.View.VISIBLE else android.view.View.GONE
                     toggle.text = if (expanded) "Hide diagnostic evidence" else "Show diagnostic evidence"
                 }
+            details.label("Requested engine: ${report.diagnosticValue("requestedEngine")}")
+            details.label("Observed engine: $actual")
+            details.label("Engine version: $version")
+            details.label("Last verified stage: $stage")
+            details.label("Save status: ${report.diagnosticValue("saveWrite")}")
+            details.label("Unknown or missing evidence is retained as such.", color = palette.muted)
             SupportDiagnosticReview.rows(report).forEach { (label, value) ->
                 details.label("$label: $value").setTextIsSelectable(true)
             }
@@ -499,6 +503,12 @@ class SupportActivity : ComponentActivity() {
 
         val details = column.card()
         details.label("What went wrong?", 19, bold = true)
+        val applicationLabel =
+            if (report["category"] == "Application problem") {
+                "Application problem"
+            } else {
+                "General application problem"
+            }
         val categories =
             listOf(
                 "Crash or freeze" to R.drawable.ic_menu_restart,
@@ -510,7 +520,7 @@ class SupportActivity : ComponentActivity() {
                 "Save or loading" to R.drawable.ic_menu_save,
                 "Library or shelf" to R.drawable.ic_menu_load,
                 "CARTLINK" to R.drawable.cartdeck_brand_cartlink,
-                "General application problem" to R.drawable.ic_menu,
+                applicationLabel to R.drawable.ic_menu,
                 "Other" to R.drawable.ic_menu,
             )
         val options =
@@ -693,8 +703,51 @@ class SupportActivity : ComponentActivity() {
         navigateBack = if (saved) ({ showHistory() }) else ({ showReport(report) })
         column.action("Back", onClick = navigateBack)
         cartridge(column, report)
-        evidenceSummary(column, report)
+        column.card().apply {
+            label(report["category"], 18, palette.accent, bold = true)
+            label(report["deviceModel"] + " · Android " + report["androidVersion"])
+            report["description"].takeUnless { it == SupportReport.NOT_CAPTURED || it.isBlank() }?.let {
+                label(
+                    it.take(240),
+                )
+            }
+            label(
+                if (report.screenshotDigest == null) {
+                    "Issue and diagnostic report · No screenshot"
+                } else {
+                    "Issue and diagnostic report · Screenshot attached"
+                },
+            )
+        }
         val draft = report.id !in activeSubmissions && submissions.load(report.id).state == SupportSubmissionState.DRAFT
+        if (SupportTicketTransport.enabled) {
+            val stored = submissions.load(report.id)
+            val submission =
+                if (report.id in activeSubmissions && stored.state != SupportSubmissionState.SUBMITTED) {
+                    stored.copy(state = SupportSubmissionState.SUBMITTING)
+                } else {
+                    stored
+                }
+            column.card().apply {
+                label("Submission", 18, palette.accent, bold = true)
+                label("Status: ${submission.state.label}")
+                if (submission.state == SupportSubmissionState.SUBMITTED && submission.reference != null) {
+                    label("Support reference ${submission.reference}", color = palette.accent)
+                }
+                submission.lastError
+                    ?.takeIf { submission.state == SupportSubmissionState.SUBMISSION_FAILED }
+                    ?.let { label(it, color = palette.muted) }
+            }
+            when (submission.state) {
+                SupportSubmissionState.SUBMITTING ->
+                    column.action("Submitting…") {}.apply { isEnabled = false }
+                SupportSubmissionState.SUBMITTED -> Unit
+                SupportSubmissionState.PENDING_SUBMISSION, SupportSubmissionState.SUBMISSION_FAILED ->
+                    column.action("Retry submission", primary = true) { confirmSubmit(report) }
+                else -> column.action("Submit support ticket", primary = true) { confirmSubmit(report) }
+            }
+        }
+        if (!saved && draft) column.action("Edit report") { showReport(report) }
         if (report.screenshotDigest == null) {
             if (draft) {
                 column.action("Attach a screenshot") {
@@ -723,33 +776,7 @@ class SupportActivity : ComponentActivity() {
                 store.save(report)
             }
         }
-        if (SupportTicketTransport.enabled) {
-            val stored = submissions.load(report.id)
-            val submission =
-                if (report.id in activeSubmissions && stored.state != SupportSubmissionState.SUBMITTED) {
-                    stored.copy(state = SupportSubmissionState.SUBMITTING)
-                } else {
-                    stored
-                }
-            column.card().apply {
-                label("Submission", 18, palette.accent, bold = true)
-                label("Status: ${submission.state.label}")
-                if (submission.state == SupportSubmissionState.SUBMITTED && submission.reference != null) {
-                    label("Support reference ${submission.reference}", color = palette.accent)
-                }
-                submission.lastError
-                    ?.takeIf { submission.state == SupportSubmissionState.SUBMISSION_FAILED }
-                    ?.let { label(it, color = palette.muted) }
-            }
-            when (submission.state) {
-                SupportSubmissionState.SUBMITTING ->
-                    column.action("Submitting…") {}.apply { isEnabled = false }
-                SupportSubmissionState.SUBMITTED -> Unit
-                SupportSubmissionState.PENDING_SUBMISSION, SupportSubmissionState.SUBMISSION_FAILED ->
-                    column.action("Retry submission", primary = true) { confirmSubmit(report) }
-                else -> column.action("Submit support ticket", primary = true) { confirmSubmit(report) }
-            }
-        }
+        evidenceSummary(column, report)
         if (report.id !in activeSubmissions) {
             column.action("Delete local report") {
                 AlertDialog

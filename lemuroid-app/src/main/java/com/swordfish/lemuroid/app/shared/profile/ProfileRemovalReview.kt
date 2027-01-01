@@ -15,38 +15,44 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 
-/** This review has no mutation callback. Removal and export require a separate approved contract. */
+/** The host only commits an authenticated registry change. No player files are deleted. */
 @Composable
 internal fun ProfileRemovalReview(
     profile: ManagedProfile,
     active: Boolean,
     onExit: () -> Unit,
+    busy: Boolean,
+    error: String?,
+    onConfirm: (deleteIdentity: Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var page by remember(profile.profileId) { mutableIntStateOf(0) }
     val owner = profile.profileId == com.swordfish.lemuroid.lib.library.db.entity.PlayerProfile.LEGACY_OWNER_ID
-
-    fun back() {
-        if (page == 0) onExit() else page--
+    var deleting by androidx.compose.runtime.remember(profile) { androidx.compose.runtime.mutableStateOf(false) }
+    var details by androidx.compose.runtime.remember(profile) { androidx.compose.runtime.mutableStateOf(false) }
+    val eligible =
+        !owner && !active && runCatching {
+            java.util.UUID.fromString(profile.profileId).toString()
+        }.getOrNull() == profile.profileId
+    BackHandler {
+        if (!busy) {
+            if (deleting) deleting = false else onExit()
+        }
     }
-
-    BackHandler { back() }
     Column(
         modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        TextButton(onClick = { back() }) { Text("Back") }
         Text(
-            when (page) {
-                0 -> "Remove player"
-                1 -> "Confirm profile removal"
-                else -> "Removal review complete"
+            if (deleting) {
+                "Delete player identity?"
+            } else if (profile.archived) {
+                "Restore player?"
+            } else {
+                "Archive player?"
             },
             style = MaterialTheme.typography.headlineSmall,
         )
@@ -63,39 +69,64 @@ internal fun ProfileRemovalReview(
                 color = MaterialTheme.colorScheme.error,
             )
         }
-        when (page) {
-            0 -> {
-                Text("Profile removal is not progress deletion. No data will be changed by this review.")
-                ProfileDataReviewPanel(
-                    listOf(
-                        "Game saves and save states" to "Retained; inventory not verified",
-                        "Backups" to "Retained; inventory not verified",
-                        "Activity and achievements" to "Retained; inventory not verified",
-                        "Personal preferences" to "Retained; inventory not verified",
+        TextButton(onClick = { details = !details }) { Text(if (details) "Hide details" else "Details") }
+        if (details) Text("Player ID · ${profile.profileId} · ${profile.dataRefs.size} data references")
+        if (deleting && eligible) {
+            Text(
+                "Permanently remove ${profile.displayName} from this device’s player list, " +
+                    "including their CARTY and registry references. Restore player will no longer work.",
+            )
+            Text(
+                "Saves, approvals, settings, history, backups and games remain on disk. " +
+                    "A new player with this name cannot access the old progress. " +
+                    "Archive instead to keep a way back.",
+            )
+            error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            Button(
+                enabled = !busy,
+                onClick = {
+                    onConfirm(true)
+                },
+                colors =
+                    androidx.compose.material3.ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError,
                     ),
-                )
-                Text("Keep data for recovery — retention contract awaiting approval.")
-                Text("SafeSave export and personal data deletion are not available through this review.")
-                Button(
-                    enabled = !owner && !active,
-                    onClick = { page = 1 },
-                    modifier = Modifier.fillMaxWidth(),
-                ) { Text("Continue to review") }
+            ) {
+                Text("Permanently delete identity")
             }
-            1 -> {
-                Text("Proposed removal from player selection, with progress and backups retained.")
-                Text("Removal is blocked pending retention, inventory, session and authentication approval.")
-                Button(
-                    onClick = { page = 2 },
-                    modifier = Modifier.fillMaxWidth(),
-                ) { Text("Complete review only") }
-            }
-            else -> {
-                Text("Review outcome: NOT EXECUTED", color = MaterialTheme.colorScheme.error)
-                Text("No profile or data was removed. No removal operation was attempted.")
-                Button(onClick = onExit, modifier = Modifier.fillMaxWidth()) { Text("Return to profiles") }
-            }
+            TextButton(enabled = !busy, onClick = { deleting = false }) { Text("Cancel") }
+            return@Column
         }
-        TextButton(onClick = onExit) { Text("Cancel") }
+        Text(
+            if (profile.archived) {
+                "Restore this player with their existing identity and permissions."
+            } else {
+                "Hide this player from player selection. Restore them later in Manage profiles."
+            },
+        )
+        Text(
+            "Saves, backups, activity, permissions and preferences stay in place. Other players and games are safe.",
+        )
+        if (!eligible && !active && !owner) Text("Legacy identity protected. Archive or restore only.")
+        if (active && !owner) Text("Switch to another player first.")
+        error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        Button(
+            onClick = { onConfirm(false) },
+            enabled = !busy && !owner && !active,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(
+                if (busy) {
+                    "Saving…"
+                } else if (profile.archived) {
+                    "Restore player"
+                } else {
+                    "Archive player"
+                },
+            )
+        }
+        if (eligible) TextButton(enabled = !busy, onClick = { deleting = true }) { Text("Delete player · keep files") }
+        TextButton(enabled = !busy, onClick = onExit) { Text("Cancel") }
     }
 }

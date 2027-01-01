@@ -257,9 +257,12 @@ internal fun CartIdentityJourney(
                 Modifier.weight(1f),
             ) {
                 Column(
-                    Modifier.weight(1f).verticalScroll(scroll),
+                    Modifier.weight(1f).verticalScroll(scroll).padding(bottom = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
+                    if (page == IdentityPage.CHOOSE || page == IdentityPage.JUNIOR_SETUP) {
+                        Text(name, style = MaterialTheme.typography.titleLarge)
+                    }
                     notice?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                     when (page) {
                         IdentityPage.ADD -> {
@@ -291,6 +294,13 @@ internal fun CartIdentityJourney(
                                 enabled = !busy,
                                 singleLine = true,
                                 isError = name.isNotBlank() && !valid,
+                                supportingText = {
+                                    if (name.isNotBlank() && !valid) {
+                                        Text(
+                                            "That name is taken. Choose another.",
+                                        )
+                                    }
+                                },
                                 modifier = Modifier.fillMaxWidth(),
                             )
                             Text(
@@ -309,10 +319,10 @@ internal fun CartIdentityJourney(
                         IdentityPage.CHOOSE -> {
                             Text("Make your own CARTY or choose a ready-made favourite.")
                             JourneyAction("Quick Pick", busy) { navigate(IdentityPage.QUICK) }
-                            JourneyAction("Build Your CARTY", busy) { navigate(IdentityPage.BUILD) }
-                            JourneyAction("Motion", busy) { navigate(IdentityPage.MOTION) }
-                            JourneyAction("Choose an icon", busy) { navigate(IdentityPage.ICON) }
-                            JourneyAction("Profile colour", busy) { navigate(IdentityPage.COLOUR) }
+                            SecondaryJourneyAction("Build Your CARTY", busy) { navigate(IdentityPage.BUILD) }
+                            SecondaryJourneyAction("Motion", busy) { navigate(IdentityPage.MOTION) }
+                            SecondaryJourneyAction("Choose an icon", busy) { navigate(IdentityPage.ICON) }
+                            SecondaryJourneyAction("Profile colour", busy) { navigate(IdentityPage.COLOUR) }
                         }
                         IdentityPage.QUICK -> {
                             val quickColumns =
@@ -394,7 +404,7 @@ internal fun CartIdentityJourney(
                         IdentityPage.JUNIOR_SETUP -> {
                             Text("No games approved yet. The existing Manager allowlist controls access.")
                             JourneyAction("Create with no games", busy) { commit() }
-                            JourneyAction("Back to identity", busy) { navigate(IdentityPage.CHOOSE) }
+                            SecondaryJourneyAction("Back to identity", busy) { navigate(IdentityPage.CHOOSE) }
                         }
                     }
                 }
@@ -428,7 +438,7 @@ internal fun IdentityWorkspace(
             }
         Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
             if (!beside && identity != null) ProfileIdentityArtwork(identity, description, Modifier.size(size))
-            Row(Modifier.fillMaxWidth().weight(1f), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().weight(1f), verticalAlignment = Alignment.Top) {
                 if (beside && identity != null) ProfileIdentityArtwork(identity, description, Modifier.size(size))
                 controls()
             }
@@ -443,6 +453,19 @@ private fun JourneyAction(
     onClick: () -> Unit,
 ) {
     Button(
+        onClick = onClick,
+        enabled = !busy,
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+    ) { Text(label) }
+}
+
+@Composable
+private fun SecondaryJourneyAction(
+    label: String,
+    busy: Boolean,
+    onClick: () -> Unit,
+) {
+    androidx.compose.material3.OutlinedButton(
         onClick = onClick,
         enabled = !busy,
         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),

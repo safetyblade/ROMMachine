@@ -116,6 +116,8 @@ fun FileManagerDestination(
     database: RetrogradeDatabase,
     modifier: Modifier = Modifier,
     onLaunchGame: ((Game, Boolean) -> Unit)? = null,
+    contentId: String? = null,
+    closeContent: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val approveCommit = com.swordfish.lemuroid.app.mobile.feature.product.LocalSaveCommit.current
@@ -223,7 +225,7 @@ fun FileManagerDestination(
     var recoveryPlans by remember { mutableStateOf<Map<String, RecoveryPlan>>(emptyMap()) }
     var saveScreen by remember { mutableStateOf(false) }
     var consoleOpen by remember {
-        mutableStateOf(entry == FileManagerEntry.FIRMWARE_BIOS)
+        mutableStateOf(entry == FileManagerEntry.FIRMWARE_BIOS || contentId != null)
     }
     var consoleDocument by remember { mutableStateOf<ConsoleDocument?>(null) }
     var saveSelection by remember { mutableStateOf<SafeSaveFileSelection?>(null) }
@@ -361,9 +363,14 @@ fun FileManagerDestination(
                 biosManager = biosManager,
                 games = games,
                 initialDocument = consoleDocument,
+                contentId = contentId,
                 onBack = {
-                    consoleOpen = false
-                    consoleDocument = null
+                    if (contentId != null) {
+                        closeContent()
+                    } else {
+                        consoleOpen = false
+                        consoleDocument = null
+                    }
                 },
                 onSafeSave = { saveScreen = true },
             )

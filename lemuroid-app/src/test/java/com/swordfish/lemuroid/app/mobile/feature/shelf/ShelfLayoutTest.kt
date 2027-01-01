@@ -18,9 +18,43 @@ import java.io.File
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28], application = Application::class)
 class ShelfLayoutTest {
+    @Test fun reconciliationReusesOnlyUnchangedCellsAndValidatesAcrossSections() {
+        val start = ShelfLayout().reconcile(linkedMapOf("a" to "A", "b" to "B"))
+        val next = start.reconcile(linkedMapOf("a" to "A", "b" to "Renamed", "c" to "C"))
+        val cells = next.sections.single().cells
+        assertTrue(cells.first() === start.sections.single().cells.first())
+        assertEquals(listOf("A", "Renamed", "C"), cells.map { it.titleHint })
+        assertEquals("B", start.sections.single().cells.last().titleHint)
+        for (invalid in listOf(cells.first().copy(id = "other"), cells.first().copy(gameKey = "other"))) {
+            assertThrows(IllegalArgumentException::class.java) {
+                next.copy(sections = next.sections + ShelfSection("more", "More", listOf(invalid))).validate()
+            }
+        }
+    }
+
     @Test fun clipPanelSurvivesReloadAndUnknownModesUseNative() {
         for (mode in ClipPanelMode.entries) {
-            val panel = ClipPanel(mode, 0xFFFE3901L)
+            val panel =
+                ClipPanel(
+                    mode,
+                    0xFFFE3901L,
+                    if (mode.animated) {
+                        mapOf(
+                            "${mode.name}.Primary" to 0xFF21FF39L,
+                            "${mode.name}.Highlight" to 0xFFFF0033L,
+                            "${mode.name}.Background" to 0xFF001122L,
+                        )
+                    } else {
+                        emptyMap()
+                    },
+                )
+            val switched = panel.copy(mode = ClipPanelMode.BLACK)
+            assertEquals(
+                panel,
+                decode(
+                    encode(ShelfLayout(appearance = ShelfAppearance(clipPanel = switched))),
+                ).appearance.clipPanel.copy(mode = mode),
+            )
             val json = encode(ShelfLayout(appearance = ShelfAppearance(clipPanel = panel)))
             assertEquals(panel, decode(json).appearance.forHandheld().clipPanel)
             assertEquals(ClipPanelMode.NATIVE, decode(json.replace(mode.name, "UNKNOWN")).appearance.clipPanel.mode)

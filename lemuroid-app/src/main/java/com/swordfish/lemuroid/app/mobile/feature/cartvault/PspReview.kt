@@ -96,13 +96,21 @@ internal fun PspReview(
             Text("Prepared game · ${(it.bytes + MB - 1) / MB} MiB")
         }
     }
-    if (plan.inventory == null && (plan.assembledCount > 0 || plan.availableSaves.isNotEmpty())) {
+    if (plan.inventory == null) {
+        Text("DLC adds game content. Textures change images. Check roster changes in the game.")
+        if (plan.availableSaves.isEmpty()) Text("No bundled save found.")
         val saves = plan.availableSaves
         val selected = if (plan.includeSave) saves.count { it in plan.enabled } else 0
         val counts = plan.resources.groupingBy { it.path.substringBefore('/') }.eachCount()
         val textures = counts["TEXTURES"] ?: 0
         Text("Save folders $selected/${saves.size} · Textures $textures · Cheats ${counts["Cheats"] ?: 0}")
-        if (saves.isNotEmpty() && selected < saves.size) {
+        if (selected > 0) {
+            Text(
+                "Included rosters, unlocks and configuration install on empty Memory Sticks only.",
+            )
+        }
+        if (plan.needsSaveChoice) Text("Choose one variant per save slot below, or select Fresh progress.")
+        if (saves.isNotEmpty() && selected < saves.size && plan.saveChoices.isEmpty()) {
             if (selected == 0) Text("Bundled saves are off. Some mods need them for the full roster.")
             TextButton(enabled = enabled, onClick = { onChange(plan.useBundledSaves()) }) {
                 Text(if (saves.size == 1) "Use included save" else "Use all ${saves.size} included saves")

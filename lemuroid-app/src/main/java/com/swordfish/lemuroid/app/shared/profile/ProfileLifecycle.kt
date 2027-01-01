@@ -106,6 +106,26 @@ class ProfileLifecycleManager(
         )
     }
 
+    /** Cosmetic self-service has no profile ID or arbitrary recipe input. */
+    internal fun chooseOwnCarty(
+        state: ProfileRegistryState,
+        expected: ManagedProfile,
+        preset: JuniorCartPreset,
+    ): ProfileOperation {
+        if (expected.kind != ProfileKind.JUNIOR || expected.archived || state.active() != expected) {
+            return refused(state, "Return to your Playroom and try again.")
+        }
+        val recipe = CartProfileIdentity(preset.identity).encode()
+        return ProfileOperation.Applied(
+            state.copy(
+                profiles =
+                    state.profiles.map {
+                        if (it == expected) it.copy(identityRecipe = recipe) else it
+                    },
+            ),
+        )
+    }
+
     /** A one-use parent check approves only the selected preset for the current child. */
     internal fun setJuniorPreset(
         state: ProfileRegistryState,
@@ -117,10 +137,7 @@ class ProfileLifecycleManager(
         ) {
             return refused(state, "Ask a grown-up to approve this CARTY.")
         }
-        val recipe = CartProfileIdentity(preset.identity).encode()
-        return ProfileOperation.Applied(
-            state.copy(profiles = state.profiles.map { if (it == expected) it.copy(identityRecipe = recipe) else it }),
-        )
+        return chooseOwnCarty(state, expected, preset)
     }
 
     /** Identity-only updates never alter profile ID, permissions or data references. */
@@ -142,6 +159,31 @@ class ProfileLifecycleManager(
                     },
             ),
         )
+    }
+
+    /** Removes only the registry row. Data references are opaque and never file deletion authority. */
+    internal fun deleteIdentity(
+        state: ProfileRegistryState,
+        expected: ManagedProfile,
+    ): ProfileOperation {
+        val id = expected.profileId
+        if (!managerAuthenticated() || state.active()?.kind == ProfileKind.JUNIOR ||
+            state.active()?.archived != false
+        ) {
+            return refused(state, "Manager verification required.")
+        }
+        if (state.profiles.singleOrNull { it.profileId == id } != expected ||
+            id == state.activeProfileId ||
+            id == com.swordfish.lemuroid.lib.library.db.entity.PlayerProfile.LEGACY_OWNER_ID ||
+            runCatching { java.util.UUID.fromString(id).toString() }.getOrNull() != id
+        ) {
+            return refused(state, "This player is protected or has changed.")
+        }
+        val remaining = state.profiles.filterNot { it.profileId == id }
+        if (remaining.none { it.kind == ProfileKind.MANAGER && !it.archived }) {
+            return refused(state, "Keep at least one active Manager.")
+        }
+        return ProfileOperation.Applied(state.copy(profiles = remaining))
     }
 
     fun archive(

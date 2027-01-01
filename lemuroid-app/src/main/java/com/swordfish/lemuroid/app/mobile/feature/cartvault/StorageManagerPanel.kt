@@ -41,7 +41,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
 import com.swordfish.lemuroid.app.shared.cartvault.ByteFormat
 import com.swordfish.lemuroid.app.shared.filemanager.StorageManagementSnapshot
 import com.swordfish.lemuroid.app.shared.game.GameProcessLock
@@ -168,6 +167,7 @@ internal fun StorageManagerPanel(
             },
         )
     }
+    var showFilters by rememberSaveable { mutableStateOf(false) }
     var kind by rememberSaveable { mutableStateOf(InventoryFilter.ALL) }
     var filter by rememberSaveable { mutableStateOf("") }
     var console by rememberSaveable { mutableStateOf("") }
@@ -550,6 +550,7 @@ internal fun StorageManagerPanel(
                 ) {
                     setting("reserve", it.toInt())
                 }
+                com.swordfish.lemuroid.app.mobile.feature.help.TopicHelp("guide_15", "Free space safely")
                 StorageChoice("ROM cache · $cache MiB", listOf("0", "256", "512", "1024", "2048", "4096")) {
                     setting("cache", it.toInt())
                 }
@@ -748,28 +749,36 @@ internal fun StorageManagerPanel(
                             "Search games or consoles",
                         )
                     }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    StorageChoice(
-                        if (console.isEmpty()) "All consoles" else consoleTitle(context, console),
-                        listOf("All consoles") + systems.map { consoleTitle(context, it) },
-                    ) { label ->
-                        console = systems.firstOrNull { consoleTitle(context, it) == label }.orEmpty()
-                        limit = 16
+                    val systemFilter = if (console.isEmpty()) "All consoles" else consoleTitle(context, console)
+                    val activityFilter = if (days == 0) "Any activity" else "Inactive · $days days"
+                    OutlinedButton(onClick = { showFilters = !showFilters }) {
+                        val action = if (showFilters) "Hide filters" else "Filters and sort"
+                        Text("$action · $systemFilter · ${order.label} · $activityFilter · ${kind.title}")
                     }
-                    StorageChoice(
-                        order.label,
-                        StorageOrder.entries.map {
-                            it.label
-                        },
-                    ) { label -> order = StorageOrder.entries.first { it.label == label } }
-                    StorageChoice(
-                        if (days == 0) "Any activity" else "Inactive · $days days",
-                        listOf("Any activity", "30", "60", "90", "180"),
-                    ) {
-                        days = it.toIntOrNull() ?: 0
-                    }
-                    StorageChoice(kind.title, InventoryFilter.entries.map { it.title }) { title ->
-                        kind = InventoryFilter.entries.first { it.title == title }
-                        limit = 16
+                    if (showFilters) {
+                        StorageChoice(
+                            if (console.isEmpty()) "All consoles" else consoleTitle(context, console),
+                            listOf("All consoles") + systems.map { consoleTitle(context, it) },
+                        ) { label ->
+                            console = systems.firstOrNull { consoleTitle(context, it) == label }.orEmpty()
+                            limit = 16
+                        }
+                        StorageChoice(
+                            order.label,
+                            StorageOrder.entries.map {
+                                it.label
+                            },
+                        ) { label -> order = StorageOrder.entries.first { it.label == label } }
+                        StorageChoice(
+                            if (days == 0) "Any activity" else "Inactive · $days days",
+                            listOf("Any activity", "30", "60", "90", "180"),
+                        ) {
+                            days = it.toIntOrNull() ?: 0
+                        }
+                        StorageChoice(kind.title, InventoryFilter.entries.map { it.title }) { title ->
+                            kind = InventoryFilter.entries.first { it.title == title }
+                            limit = 16
+                        }
                     }
                     val visible =
                         remember(
@@ -921,7 +930,11 @@ internal fun StorageGameCard(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             if (selected != null) Checkbox(checked = selected, onCheckedChange = select)
-            game.displayCoverUrl()?.let { AsyncImage(it, null, Modifier.size(48.dp)) }
+            com.swordfish.lemuroid.app.mobile.shared.compose.ui.CartridgeFront(
+                game,
+                Modifier.size(62.dp, 76.dp),
+                showWordmark = false,
+            )
             Column(Modifier.weight(1f)) {
                 Text(game.displayName(), style = MaterialTheme.typography.titleMedium)
                 val status =

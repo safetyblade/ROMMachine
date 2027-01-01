@@ -1472,6 +1472,7 @@ internal fun CustomisationStudioScreen(
                                 onMode = { previewMode = it },
                                 landscape = fullPreviewLandscape,
                                 onSelectLandscape = { fullPreviewLandscape = it },
+                                availableHeight = this@BoxWithConstraints.maxHeight,
                             )
 
                         StudioDestination.MY_DESIGNS ->
@@ -2083,6 +2084,7 @@ private fun ClipPanelEditor(
         com.swordfish.lemuroid.app.mobile.shared.compose.ui.rememberGameplayAppearance(
             draft,
         )
+    Text("Selected · ${panel.mode.title} · Apply draft to keep this design")
     ClipPanelPreview(resolvedPanel)
     if (panel.mode == ClipPanelMode.DYNAMIC) {
         Text(
@@ -2100,6 +2102,73 @@ private fun ClipPanelEditor(
             label = { Text(mode.title) },
             modifier = modifier,
         )
+    }
+    if (panel.mode.animated) {
+        val prefix = panel.mode.name + "."
+        var role by remember(panel.mode) { mutableStateOf<String?>(null) }
+        val accent = resolvedPanel.tokens.accent
+        val defaults =
+            mapOf(
+                "Primary" to accent,
+                "Highlight" to
+                    if (panel.mode == ClipPanelMode.DYNAMIC) {
+                        Color(0xFFE1AA63)
+                    } else {
+                        androidx.compose.ui.graphics.lerp(accent, Color.White, 0.32f)
+                    },
+                "Background" to
+                    androidx.compose.ui.graphics.lerp(
+                        Color.Black,
+                        accent,
+                        if (panel.mode == ClipPanelMode.DYNAMIC) 0.12f else 0.09f,
+                    ),
+            )
+
+        fun current(key: String) = panel.colours[prefix + key]?.let { Color(it.toInt()) } ?: defaults.getValue(key)
+        Text(
+            if (panel.colours.keys.any {
+                    it.startsWith(prefix)
+                }
+            ) {
+                "Custom colours · ${panel.mode.title}"
+            } else {
+                "Following theme colours"
+            },
+        )
+        WorkshopGrid(defaults.keys.toList()) { key, modifier ->
+            TextButton(onClick = { role = key }, modifier = modifier) {
+                androidx.compose.foundation.Canvas(Modifier.size(16.dp)) { drawCircle(current(key)) }
+                Text(" $key")
+            }
+        }
+        TextButton(onClick = {
+            onClipPanel(
+                panel.copy(
+                    colours =
+                        panel.colours.filterKeys {
+                            !it.startsWith(prefix)
+                        },
+                ),
+            )
+        }) { Text("Reset design to theme") }
+        role?.let { key ->
+            StudioColourPickerDialog(
+                role = "${panel.mode.title} · $key",
+                current = current(key),
+                defaults =
+                    listOf(
+                        StudioNamedColour("Theme", defaults.getValue(key)),
+                        StudioNamedColour("Neon", Color(0xFF00E7FF)),
+                        StudioNamedColour("Sunset", Color(0xFFFF785C)),
+                        StudioNamedColour("Midnight", Color(0xFF091324)),
+                    ),
+                onChoose = {
+                    onClipPanel(panel.copy(colours = panel.colours + ((prefix + key) to studioLongColour(it))))
+                    role = null
+                },
+                onDismiss = { role = null },
+            )
+        }
     }
     if (panel.mode == ClipPanelMode.SOLID) {
         var picking by remember { mutableStateOf(false) }
@@ -3154,6 +3223,7 @@ private fun StudioCreatorWorkshopContent(
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun StudioFullPreviewContent(
+    availableHeight: androidx.compose.ui.unit.Dp,
     draft: ShelfAppearance,
     mode: StudioPreviewMode,
     onMode: (StudioPreviewMode) -> Unit,
@@ -3189,7 +3259,8 @@ private fun StudioFullPreviewContent(
         }
         val previewHeight =
             when (mode) {
-                StudioPreviewMode.HANDHELD -> if (landscape) 216.dp else 360.dp
+                StudioPreviewMode.HANDHELD ->
+                    minOf(if (landscape) 216.dp else 360.dp, (availableHeight - 142.dp).coerceAtLeast(120.dp))
                 StudioPreviewMode.SHELF -> if (landscape) 220.dp else 284.dp
                 StudioPreviewMode.APPLICATION -> if (landscape) 210.dp else 280.dp
             }
@@ -3210,7 +3281,9 @@ private fun StudioFullPreviewContent(
                         )
                     }
                 }
+                Text("Scroll to see the full chassis. Return to editor keeps your draft.")
                 StudioProductionHandheldPreview(draft, selection, landscape, previewHeight)
+                TextButton(onClick = { onMode(StudioPreviewMode.SHELF) }) { Text("Compare on Shelf") }
             }
             StudioPreviewMode.APPLICATION ->
                 CartdeckApplicationUiPreview(draft, height = previewHeight, landscape = landscape)

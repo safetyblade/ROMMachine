@@ -4,7 +4,6 @@ import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -33,16 +32,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
 import com.swordfish.lemuroid.app.shared.game.GameProcessLock
+import com.swordfish.lemuroid.app.shared.profile.ProfileRuntimeResolver
 import com.swordfish.lemuroid.app.shared.support.SupportActivity
 import com.swordfish.lemuroid.app.shared.support.SupportReport
 import com.swordfish.lemuroid.lib.library.GameSystem
 import com.swordfish.lemuroid.lib.library.db.RetrogradeDatabase
 import com.swordfish.lemuroid.lib.library.db.entity.Game
-import com.swordfish.lemuroid.lib.library.metaSystemID
+import com.swordfish.lemuroid.lib.saves.PspEdition
+import com.swordfish.lemuroid.lib.saves.safesave.PspSavedataAdapter
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -62,17 +61,23 @@ private fun Original(
     system: GameSystem?,
     info: PatchBase? = null,
 ) {
-    val cover = game?.displayCoverUrl()
     Row(
         Modifier.fillMaxWidth().padding(10.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val icon = system?.let { painterResource(it.metaSystemID().imageResId) }
-        if (cover != null) {
-            AsyncImage(cover, null, Modifier.size(56.dp), placeholder = icon, error = icon)
-        } else if (icon != null) {
-            Image(icon, null, Modifier.size(52.dp))
+        if (game != null) {
+            com.swordfish.lemuroid.app.mobile.shared.compose.ui.CartridgeFront(
+                game,
+                Modifier.size(72.dp, 88.dp),
+                showWordmark = false,
+            )
+        } else if (system != null) {
+            com.swordfish.lemuroid.app.mobile.shared.compose.ui.CatalogueCartridgeFront(
+                File(info?.name.orEmpty()).nameWithoutExtension,
+                system.id.dbname,
+                Modifier.size(72.dp, 88.dp),
+            )
         }
         Column {
             Text(
@@ -127,12 +132,15 @@ internal fun Cartpatch(
     view: (Game) -> Unit,
     shelf: () -> Unit,
     patchBaseId: String?,
+    fromLibrary: Boolean,
+    contentId: String?,
     home: () -> Unit,
 ) {
     val context = LocalContext.current
+    val backLabel = if (fromLibrary) "‹ Back to Game Library" else "‹ Back to CARTVAULT"
     if (database == null) {
         Column(Modifier.padding(16.dp)) {
-            TextButton(onClick = home) { Text("‹ Back to CARTVAULT") }
+            TextButton(onClick = home) { Text(backLabel) }
             Text("Open CARTPATCH after the library refresh finishes.")
         }
         return
@@ -401,7 +409,7 @@ internal fun Cartpatch(
             // Change the target only after successful preparation. Cancellation must retain the repair target.
             val separate = plan.needsSeparateFolder(previous?.fileName)
             if (separate) previous = null
-            psp = dlc?.combine(plan) ?: plan
+            psp = dlc?.combine(plan) ?: if (previous == null) plan.newCartridge() else plan
             if (plan.image != null) {
                 source = primary
                 base = null
@@ -514,7 +522,7 @@ internal fun Cartpatch(
                     plan.ready
                 )
             ) &&
-                plan.namesReady &&
+                plan.namesReady && !plan.needsSaveChoice &&
                 (previous == null || plan.replaceApproved) &&
                 (plan.copyGroup.isEmpty() || plan.copyGroup.matches(Regex("[A-Za-z0-9][A-Za-z0-9_-]{0,63}")))
         } ?: true
@@ -527,7 +535,7 @@ internal fun Cartpatch(
             Modifier.fillMaxSize().padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 6.dp),
         ) {
-            InstallHeader("CARTPATCH", listOf("Game", "Patch", "Review"), step, "‹ Back to CARTVAULT", home, busy)
+            InstallHeader("CARTPATCH", listOf("Game", "Patch", "Review"), step, backLabel, home, busy)
             Row(Modifier.weight(1f).verticalScroll(scroll), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 val summary: @Composable () -> Unit = {
                     Surface(shape = MaterialTheme.shapes.large, color = colors.primaryContainer) {
@@ -560,6 +568,17 @@ internal fun Cartpatch(
                     verticalArrangement = Arrangement.spacedBy(if (compact) 5.dp else 10.dp),
                 ) {
                     if (!busy && status.isNotBlank()) Text(status, color = if (failed) colors.error else colors.primary)
+                    if (!busy && step in 1..3) {
+                        com.swordfish.lemuroid.app.mobile.feature.help.TopicHelp(
+                            when {
+                                failed -> "guide_17"
+                                step == 3 -> "guide_8"
+                                step == 2 -> "guide_9"
+                                else -> "guide_7"
+                            },
+                            "Installation and recovery help",
+                        )
+                    }
                     if (failed && !busy && status.isNotBlank()) {
                         inspectionFailure?.let { detail ->
                             TextButton(onClick = {
@@ -587,11 +606,19 @@ internal fun Cartpatch(
                             )
                             Text("PSP editions also support textures, DLC, cheat settings and native saves.")
                             val installed = remember(games, done) { games.filter(editions::owns) }
+                            if (contentId != null && installed.none { it.cartridgeId == contentId }) {
+                                Text("This edition is unavailable. Check storage before managing DLC.")
+                            }
                             Text("Installed · ${installed.size}", style = type.titleMedium)
-                            installed.forEach { game ->
+                            installed.sortedByDescending { it.cartridgeId == contentId }.forEach { game ->
+                                if (game.cartridgeId == contentId) {
+                                    Text(
+                                        "Selected cartridge · Manage DLC or repair this edition",
+                                    )
+                                }
                                 Surface(shape = MaterialTheme.shapes.large, color = colors.surfaceVariant) {
                                     Column(Modifier.fillMaxWidth().padding(12.dp)) {
-                                        Text(game.displayName(), style = type.titleMedium)
+                                        Original(game, GameSystem.findById(game.systemId))
                                         if (game.systemId == "psp") {
                                             TextButton(enabled = !busy, onClick = {
                                                 start(game)
@@ -803,6 +830,15 @@ internal fun Cartpatch(
                                     },
                                     style = type.titleLarge,
                                 )
+                                if (previous != null || base != null) {
+                                    Original(previous ?: base, console, original)
+                                } else {
+                                    com.swordfish.lemuroid.app.mobile.shared.compose.ui.CatalogueCartridgeFront(
+                                        name,
+                                        system,
+                                        Modifier.size(92.dp, 112.dp),
+                                    )
+                                }
                                 OutlinedTextField(
                                     name,
                                     { name = it.take(100) },
@@ -813,9 +849,12 @@ internal fun Cartpatch(
                                 )
                                 psp?.let {
                                         plan ->
+                                    if (plan.inventory == null) {
+                                        EditionDestination(previous, name)
+                                    }
                                     PspReview(plan, previous != null, selected.format != "PSP", !busy) { psp = it }
                                     if (previous != null && plan.includeSave && plan.assembledCount > 0) {
-                                        Text("Already saved? Test the roster separately to keep progress.")
+                                        Text("A separate edition keeps your current cartridge and progress.")
                                         TextButton(enabled = !busy, onClick = {
                                             previous = null
                                             name = plan.separateTitle()
@@ -857,7 +896,7 @@ internal fun Cartpatch(
                                 Text("Installation successful", style = type.headlineSmall)
                                 Original(done, console)
                                 Text(
-                                    "Ready on your Shelf. Plays without the original or patch.",
+                                    "Installed on Shelf. Open the game to check play and any roster changes.",
                                 )
                                 OutlinedButton(onClick = { view(done) }) { Text("View Cartridge") }
                                 OutlinedButton(onClick = shelf) { Text("Return to Shelf") }
@@ -965,6 +1004,7 @@ private fun PspActions(
     }
     manifest?.let { (active, summary) ->
         Text(summary.ifBlank { "PSP edition" })
+        TextureManager(game, editions, busy || !active, refresh, change, isCurrent)
         if (summary.contains("Cheats ·")) {
             TextButton(enabled = !busy && active, onClick = {
                 change {
@@ -1062,4 +1102,33 @@ internal fun androidx.compose.foundation.layout.RowScope.InstallProgress(
 ) {
     OutlinedButton(onClick = cancel, enabled = cancellable) { Text("Cancel") }
     Text(status, Modifier.weight(1f), maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+}
+
+@Composable
+private fun EditionDestination(
+    previous: Game?,
+    title: String,
+) {
+    val context = LocalContext.current
+    val identity = ProfileRuntimeResolver.activeIdentity(context)
+    Text("Player · ${identity.displayName}   Edition · $title")
+    val progress by androidx.compose.runtime.produceState("Checking progress…", previous, identity.profileId) {
+        value =
+            when {
+                identity !is ProfileRuntimeResolver.ActiveIdentity.LegacyOwner ->
+                    "Check player compatibility first. Progress is separate for each supported player."
+                previous == null -> "New cartridge. Included saves apply only on an empty Memory Stick."
+                else ->
+                    withContext(Dispatchers.IO) {
+                        runCatching {
+                            requireNotNull(PspEdition.installation(context, previous))
+                            val storage = requireNotNull(context.getExternalFilesDir(null))
+                            val owner = File(storage, "saves/engines/${PspSavedataAdapter.ENGINE_ID}")
+                            val root = PspEdition.stick(context, previous, owner)
+                            editionProgress(PspSavedataAdapter.savedataRoot(root), File(root, "initial-progress"))
+                        }.getOrDefault("Cannot verify existing progress. Check storage before continuing.")
+                    }
+            }
+    }
+    Text(progress)
 }

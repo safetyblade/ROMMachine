@@ -52,6 +52,8 @@ fun ProfileManagerScreen(
     onSetJunior: (String, Boolean) -> Unit,
 ) {
     var nameText by remember { mutableStateOf("") }
+    val typed = nameText.trim()
+    val nameFree = typed.isNotEmpty() && model.rows.none { it.displayName.trim().equals(typed, true) }
     Box(Modifier.fillMaxWidth().padding(12.dp), contentAlignment = Alignment.Center) {
         Surface(
             modifier = Modifier.widthIn(max = 560.dp).fillMaxWidth(),
@@ -72,7 +74,8 @@ fun ProfileManagerScreen(
                     label = { Text("Profile name") },
                     modifier = Modifier.fillMaxWidth(),
                 )
-                Button(onClick = { onCreateProfile(nameText) }, modifier = Modifier.fillMaxWidth()) {
+                if (typed.isNotEmpty() && !nameFree) Text("That name is taken. Choose another.")
+                Button(enabled = nameFree, onClick = { onCreateProfile(typed) }, modifier = Modifier.fillMaxWidth()) {
                     Text("Create profile")
                 }
                 model.rows.forEach { row ->
@@ -89,8 +92,11 @@ fun ProfileManagerScreen(
                                 style = MaterialTheme.typography.bodyMedium,
                             )
                             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                TextButton(onClick = { onSwitchProfile(row.profileId) }) { Text("Use") }
-                                TextButton(onClick = { onRenameProfile(row.profileId, nameText) }) {
+                                TextButton(
+                                    enabled = !row.isArchived,
+                                    onClick = { onSwitchProfile(row.profileId) },
+                                ) { Text("Use") }
+                                TextButton(enabled = nameFree, onClick = { onRenameProfile(row.profileId, typed) }) {
                                     Text("Rename")
                                 }
                                 if (row.isArchived) {

@@ -205,7 +205,7 @@ class CompactMenuScreensTest {
             10000,
         ) { compose.onAllNodesWithText("View current mappings").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("View current mappings").performScrollTo().performClick()
-        compose.waitUntil(10000) { compose.onAllNodesWithText("A ← A").fetchSemanticsNodes().isNotEmpty() }
+        compose.waitUntil(10000) { compose.onAllNodesWithText("Map · A → A").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("Console default · Inherited").performScrollTo().assertIsDisplayed()
         capture("mapping-editor")
     }
@@ -254,9 +254,9 @@ class CompactMenuScreensTest {
             compose.onNodeWithText("Controls").performScrollTo().performClick()
             compose.onNodeWithText("View current mappings").performScrollTo().performClick()
             compose.waitUntil(10_000) {
-                compose.onAllNodesWithText("A ← A").fetchSemanticsNodes().isNotEmpty()
+                compose.onAllNodesWithText("Map · A → A").fetchSemanticsNodes().isNotEmpty()
             }
-            val row = compose.onNodeWithText("A ← A")
+            val row = compose.onNodeWithText("Map · A → A")
             row.performScrollTo().assertIsDisplayed().assertHeightIsAtLeast(48.dp)
             val bounds = row.getUnclippedBoundsInRoot()
             assertTrue((bounds.bottom - bounds.top).value <= 60f)

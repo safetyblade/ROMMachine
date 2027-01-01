@@ -90,17 +90,25 @@ internal fun CartvaultScreen(
     restartModified: ((Game) -> Unit)? = null,
 ) {
     var page by rememberSaveable { mutableStateOf(initialPage) }
+    var fromLibrary by rememberSaveable { mutableStateOf(false) }
     var archiveReturn by rememberSaveable { mutableStateOf("home") }
     var requestedGame by rememberSaveable { mutableStateOf(patchBaseId) }
     LaunchedEffect(initialPage) {
         if (initialPage != "home") {
+            fromLibrary = false
             page = initialPage
             requestedGame = patchBaseId
             onInitialPageConsumed?.invoke()
         }
     }
     BackHandler(enabled = page != "home") {
-        page = if (page == "archive") archiveReturn else "home"
+        page =
+            when {
+                page == "archive" -> archiveReturn
+                fromLibrary -> "library"
+                else -> "home"
+            }
+        fromLibrary = false
         requestedGame = null
     }
 
@@ -152,11 +160,14 @@ internal fun CartvaultScreen(
                 ) { page = archiveReturn }
                 return@Surface
             }
-            if (page == "patch") {
+            if (page == "patch" || page == "editionContent") {
                 Cartpatch(
                     games, titleDatabase, enabled, authoriseVita, onOpenGuest, onOpenCartridge, onOpenShelf,
-                    requestedGame, {
-                        page = "home"
+                    requestedGame.takeIf { page == "patch" },
+                    fromLibrary,
+                    requestedGame.takeIf { page == "editionContent" }, {
+                        page = if (fromLibrary) "library" else "home"
+                        fromLibrary = false
                         requestedGame = null
                     },
                 )
@@ -286,10 +297,13 @@ internal fun CartvaultScreen(
                     }
                 } else {
                     TextButton(
-                        onClick = { page = "home" },
-                        modifier = Modifier.heightIn(min = 44.dp),
+                        onClick = {
+                            page = if (fromLibrary) "library" else "home"
+                            fromLibrary = false
+                        },
+                        modifier = Modifier.heightIn(min = 48.dp),
                     ) {
-                        Text("‹ Back to CARTVAULT")
+                        Text(if (fromLibrary) "‹ Back to Game Library" else "‹ Back to CARTVAULT")
                     }
                     when (page) {
                         "consoles" -> {
@@ -329,6 +343,10 @@ internal fun CartvaultScreen(
                             )
                         "vita" -> {
                             VitaManagement(
+                                initialDataTitle =
+                                    games.firstOrNull { it.cartridgeId == requestedGame }?.let {
+                                        VitaLaunchContract.titleId(it.systemId, it.fileUri)
+                                    },
                                 titleDatabase = titleDatabase,
                                 authorise = authoriseVita,
                                 onCatalogueChanged = onVitaCatalogueChanged,
@@ -358,30 +376,74 @@ internal fun CartvaultScreen(
                                 )
                             }
                         "library", "sources" -> {
-                            com.swordfish.lemuroid.app.mobile.feature.help.TopicHelp("archive_help", "Archive help")
                             Text("Game Library", style = MaterialTheme.typography.titleLarge)
-                            androidx.compose.material3.Button(onClick = {
-                                archiveReturn = "library"
-                                page = "archive"
-                            }, enabled = enabled && titleDatabase != null, modifier = Modifier.fillMaxWidth()) {
-                                Text(
+                            com.swordfish.lemuroid.app.mobile.feature.help.TopicHelp(
+                                "guide_2",
+                                "Which files do I need?",
+                            )
+                            VaultSection("Add games")
+                            VaultDestinationRow(
+                                VaultDestination(
+                                    "Choose library folder",
+                                    "Scan this folder and subfolders in place. Keep disc tracks together.",
+                                    R.drawable.cartdeck_brand_shelf,
+                                    "folder",
+                                    available = enabled,
+                                ),
+                                VaultDestination(
                                     "Install from archive",
-                                )
+                                    "Review space and copy games from a ZIP or 7z.",
+                                    R.drawable.cartdeck_action_folder,
+                                    "archive",
+                                    available = enabled && titleDatabase != null,
+                                ),
+                            ) { route ->
+                                if (route == "folder") {
+                                    onChooseSource()
+                                } else {
+                                    archiveReturn = "library"
+                                    page = "archive"
+                                }
                             }
+                            VaultSection("Modified games")
+                            VaultDestinationRow(
+                                VaultDestination(
+                                    "CARTPATCH",
+                                    "Add a complete modified game or patch an original.",
+                                    R.drawable.cartdeck_action_edit,
+                                    "patch",
+                                ),
+                                VaultDestination(
+                                    "Wii — Riivolution",
+                                    "Import a mod ZIP for an original disc.",
+                                    R.drawable.cartdeck_brand_cartvault,
+                                    "rii",
+                                ),
+                            ) {
+                                fromLibrary = true
+                                page = it
+                            }
+                            VaultSection("Additional content")
+                            onOpenStorageBrowser?.let { open ->
+                                SystemToolRow("Storage Browser", "Wii U, Xbox 360, Wii and 3DS", open)
+                            }
+                            if (NativeGameSystems.active(VitaLaunchContract.SYSTEM_ID)) {
+                                SystemToolRow("PlayStation Vita", "Ports and additional game data") {
+                                    fromLibrary = true
+                                    page = "vita"
+                                }
+                            }
+                            SystemToolRow("PSP content", "DLC and resources for installed editions") {
+                                fromLibrary = true
+                                page = "patch"
+                            }
+                            com.swordfish.lemuroid.app.mobile.feature.help.TopicHelp(
+                                "guide_6",
+                                "Game data and folder examples",
+                            )
+                            VaultSection("Existing library")
                             if (titleDatabase != null) OwnershipReview(titleDatabase, enabled, authoriseVita)
                             if (titleDatabase != null) RemovedGames(titleDatabase, enabled, authoriseVita)
-                            Text(
-                                "Choose your local ROM directory or refresh Shelf without altering manual sections.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            OutlinedButton(
-                                onClick = onChooseSource,
-                                enabled = enabled,
-                                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                            ) {
-                                Text("Choose library folder")
-                            }
                             OutlinedButton(
                                 onClick = onRefreshSources,
                                 enabled = enabled,
@@ -409,6 +471,7 @@ internal data class VaultDestination(
     val page: String,
     val badge: String? = null,
     val badgeTone: StatusTone = StatusTone.NEUTRAL,
+    val available: Boolean = true,
 )
 
 @Composable
@@ -417,7 +480,13 @@ private fun VaultDestinationRow(
     second: VaultDestination?,
     onOpen: (String) -> Unit,
 ) {
-    Row(Modifier.height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    if (density.fontScale > 1.25f || androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 350) {
+        VaultDestinationTile(first, Modifier.fillMaxWidth(), onOpen)
+        if (second != null) VaultDestinationTile(second, Modifier.fillMaxWidth(), onOpen)
+        return
+    }
+    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         VaultDestinationTile(first, Modifier.weight(1f).fillMaxHeight(), onOpen)
         if (second != null) {
             VaultDestinationTile(second, Modifier.weight(1f).fillMaxHeight(), onOpen)
@@ -436,6 +505,7 @@ internal fun VaultDestinationTile(
     Surface(
         modifier = modifier.heightIn(min = 104.dp),
         onClick = { onOpen(destination.page) },
+        enabled = destination.available,
         shape = RoundedCornerShape(14.dp),
         color = MaterialTheme.colorScheme.surfaceVariant,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),

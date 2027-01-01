@@ -443,6 +443,16 @@ class Xbox360Activity : ComponentActivity(), SurfaceHolder.Callback, AdaptiveGue
                                         ::leave,
                                     ) {
                                         androidx.compose.material3.Text(message)
+                                        androidx.compose.material3.Text(
+                                            "Return to Shelf. Check folder access and keep the XEX with its " +
+                                                "files or the package beside its .data folder. " +
+                                                "Check available space before retrying.",
+                                        )
+                                        com.swordfish.lemuroid.app.mobile.feature.help.TopicHelp(
+                                            "guide_6",
+                                            "Game files and add-ons",
+                                            true,
+                                        )
                                         com.swordfish.lemuroid.app.mobile.feature.gamemenu.GameMenuLink(
                                             "Report a Problem",
                                             onClick = ::openFailureSupport,

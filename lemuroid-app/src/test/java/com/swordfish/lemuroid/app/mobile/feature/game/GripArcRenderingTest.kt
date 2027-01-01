@@ -1525,6 +1525,11 @@ class GripArcRenderingTest {
             val (system, controller, analogPrimary) = mode
             compose.runOnIdle { motion.value = mode }
             val rect = compose.onNodeWithTag("standalone-deck").getUnclippedBoundsInRoot()
+            if (system == SystemID.PLAYSTATION_VITA) {
+                listOf("Menu", "Select", "Start").forEach { name ->
+                    compose.onNodeWithContentDescription(name, useUnmergedTree = true).assertIsDisplayed()
+                }
+            }
             if (wide) {
                 val brandNodes = compose.onAllNodesWithContentDescription("CARTDECK").fetchSemanticsNodes()
                 assertTrue(

@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -258,7 +259,18 @@ internal fun PhysicalControllerMappingPanel(
                 enabled = draft != null && !capturing && mappingKeys.isNotEmpty(),
                 modifier = Modifier.fillMaxWidth(),
             ) { Text("Map a button") }
+            Text("Physical input → Game action", style = MaterialTheme.typography.titleSmall)
             Text("Move a stick or press a button, then choose its action.", style = MaterialTheme.typography.bodySmall)
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(10.dp)) {
+                    Text("Test inputs", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        held.joinToString(" + ") {
+                            "${physicalName(it)} → ${targetName(PadActions.output(it,bindings))}"
+                        }.ifEmpty { "Press a button to check its saved or draft action." },
+                    )
+                }
+            }
             val normalized =
                 com.swordfish.lemuroid.app.shared.input.AdaptiveControllers.pad(selected.id)
                     ?.definition?.normalizePad == true
@@ -421,13 +433,14 @@ internal fun PhysicalControllerMappingPanel(
                     sourceToEdit = source
                 }
             }
-            Text("Choose an action to capture its input")
+            Text("Numbered buttons use the names reported by Android. Press one in Test buttons to identify it.")
+            Text("Capture a physical input → Console action", style = MaterialTheme.typography.titleMedium)
         }
         if (showMappings) {
             mappingKeys.forEach { original ->
                 val source = bindings.entries.firstOrNull { it.value == original.keyCode }?.key
                 GameMenuLink(
-                    "${targetName(original.keyCode)} ← ${source?.let(::physicalName) ?: "Unassigned"}" +
+                    "Map · ${source?.let(::physicalName) ?: "Unassigned"} → ${targetName(original.keyCode)}" +
                         if (source in held) " ● pressed" else "",
                     enabled = !capturing && draft?.conflict == null,
                 ) {

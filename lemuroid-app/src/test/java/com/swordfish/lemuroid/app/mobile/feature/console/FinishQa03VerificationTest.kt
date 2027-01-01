@@ -744,6 +744,8 @@ class FinishQa03VerificationTest {
         assertFalse(dismissed)
         assertNull(saved)
         saveScreenshot("studio-full-preview-portrait-velocity-largefont")
+        compose.onNodeWithText("Compare on Shelf").performScrollTo().assertIsDisplayed()
+        saveScreenshot("ux02-preview-end-portrait-velocity-largefont")
     }
 
     @Test
@@ -766,6 +768,8 @@ class FinishQa03VerificationTest {
         compose.onNodeWithText("Landscape").assertIsDisplayed().performClick()
         compose.waitForIdle()
         saveScreenshot("studio-full-preview-landscape-thunder")
+        compose.onNodeWithText("Compare on Shelf").performScrollTo().assertIsDisplayed()
+        saveScreenshot("ux02-preview-end-landscape-thunder")
     }
 
     // -------------------------------------------------------------------------

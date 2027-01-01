@@ -118,7 +118,10 @@ class FinishQa02VerificationTest {
         assertTrue(compose.onAllNodesWithText("Experimental").fetchSemanticsNodes().isEmpty())
         compose.onAllNodesWithText("Setup incomplete").onFirst().assertIsDisplayed()
         assertTrue(compose.onAllNodesWithText("off by default", substring = true).fetchSemanticsNodes().isEmpty())
-        for (label in listOf("Install Game", "Installed Games", "Firmware and Dependencies", "Storage Management")) {
+        compose.onNodeWithText("Storage Management").assertDoesNotExist()
+        saveScreenshot("ux04k-vita-compact")
+        compose.onNodeWithText("Setup, storage and overview").performScrollTo().performClick()
+        for (label in listOf("Complete Setup", "Installed Games", "Firmware and Dependencies", "Storage Management")) {
             compose.onNodeWithText(label).assertExists()
         }
         saveScreenshot("vita-overview-portrait")
@@ -134,9 +137,15 @@ class FinishQa02VerificationTest {
         compose.onNodeWithText("Select firmware").assertExists()
         compose.onNodeWithText("Select fonts").assertExists()
         compose.onNodeWithText("Verify firmware & fonts").assertExists()
+        compose.onNodeWithText("Import files").assertDoesNotExist()
+        compose.onNodeWithText("Dependencies").performScrollTo()
+        saveScreenshot("ux04m-dependencies-closed")
+        compose.onNodeWithText("Dependencies").performClick()
+        compose.onNodeWithText("GTA", substring = true).assertDoesNotExist()
         compose.onNodeWithText("Import files").assertExists()
         compose.onNodeWithText("kubridge.skprx ·", substring = true).performScrollTo().performClick()
         compose.onNodeWithText("Official download").assertExists()
+        saveScreenshot("ux04m-dependencies-expanded")
         saveScreenshot("vita-setup-firmware-fonts")
     }
 
@@ -303,7 +312,7 @@ class FinishQa02VerificationTest {
         saveScreenshot("vita-install-progress")
 
         // Failed refresh retains existing titles and never reports 0 games
-        compose.onNodeWithText("Refresh failed").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Previous refresh failed").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Retained from last successful refresh (14:22): 2 installed game(s).", substring = true)
             .performScrollTo()
             .assertIsDisplayed()
@@ -595,7 +604,7 @@ class FinishQa02VerificationTest {
 
         compose.onNodeWithText("PlayStation Vita").assertIsDisplayed()
         compose.onAllNodesWithText("Verified").onFirst().assertExists()
-        compose.onAllNodesWithText("Required").onFirst().assertExists()
+        compose.onAllNodesWithText("Setup required").onFirst().assertExists()
         saveScreenshot("vita-landscape-high-contrast-large-font")
     }
 

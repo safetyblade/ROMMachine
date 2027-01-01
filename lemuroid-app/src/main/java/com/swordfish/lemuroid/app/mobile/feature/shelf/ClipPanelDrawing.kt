@@ -12,6 +12,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.dp
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.ResolvedCartdeckAppearance
@@ -21,7 +22,7 @@ internal fun clipPhase(millis: Long): Float = (millis % 2400L) / 2400f
 @Composable
 internal fun ClipPanelPreview(look: ResolvedCartdeckAppearance) {
     val animate =
-        look.source.clipPanel.mode == ClipPanelMode.DYNAMIC &&
+        look.source.clipPanel.mode.animated &&
             !look.source.reducedMotion && !look.source.highContrast
     val phase =
         produceState(0.5f, animate) {
@@ -42,10 +43,24 @@ internal fun DrawScope.drawClipPanel(
 ) {
     val tokens = look.tokens
     val panel = look.source.clipPanel
+
+    fun colour(role: String): Color? =
+        if (look.source.highContrast) {
+            null
+        } else {
+            panel.colours[panel.mode.name + "." + role]?.let {
+                Color(it.toInt()).copy(alpha = 1f)
+            }
+        }
+    val accent = colour("Primary") ?: tokens.accent
     when (panel.mode) {
         ClipPanelMode.BLACK -> drawRect(Color.Black)
         ClipPanelMode.SOLID -> drawRect(Color(panel.colour.toInt()).copy(alpha = 1f))
-        ClipPanelMode.DYNAMIC -> drawCircuitBoard(tokens.accent, phase)
+        ClipPanelMode.DYNAMIC -> clipRect { drawCircuitBoard(accent, phase, colour("Highlight"), colour("Background")) }
+        ClipPanelMode.PULSE, ClipPanelMode.ORBIT, ClipPanelMode.METER, ClipPanelMode.MATRIX,
+        ClipPanelMode.WAVES, ClipPanelMode.RADAR, ClipPanelMode.GRID, ClipPanelMode.SPARK,
+        ->
+            clipRect { drawPanelPattern(panel.mode, accent, phase, colour("Highlight"), colour("Background")) }
         ClipPanelMode.NATIVE -> {
             val edge = 8.dp.toPx()
             if (size.minDimension <= edge * 4) return
@@ -66,11 +81,13 @@ internal fun DrawScope.drawClipPanel(
 private fun DrawScope.drawCircuitBoard(
     accent: Color,
     phase: Float,
+    highlight: Color?,
+    background: Color?,
 ) {
     val unit = size.minDimension / 40f
     if (unit <= 0f) return
-    val board = lerp(Color.Black, accent, 0.12f)
-    val gold = Color(0xFFE1AA63)
+    val board = background ?: lerp(Color.Black, accent, 0.12f)
+    val gold = highlight ?: Color(0xFFE1AA63)
     val light = lerp(accent, Color.White, 0.52f)
     drawRect(board)
     // Fan traces out from each side of the chip to plated vias.
@@ -135,4 +152,99 @@ private fun DrawScope.drawCircuitBoard(
         style = Stroke(unit * 0.52f),
     )
     drawLine(light, center, center + Offset(2 * unit, 0f), unit * 0.52f)
+}
+
+private fun DrawScope.drawPanelPattern(
+    mode: ClipPanelMode,
+    accent: Color,
+    phase: Float,
+    highlight: Color?,
+    background: Color?,
+) {
+    val w = size.width
+    val h = size.height
+    val u = size.minDimension / 100f
+    if (u <= 0f) return
+    val ink = highlight ?: lerp(accent, Color.White, 0.32f)
+    val trace = accent.copy(alpha = 0.55f)
+    drawRect(background ?: lerp(Color.Black, accent, 0.09f))
+    val tau = (2 * Math.PI).toFloat()
+
+    fun point(
+        r: Float,
+        t: Float,
+    ) = center + Offset(kotlin.math.cos(t * tau) * r, kotlin.math.sin(t * tau) * r)
+    val diagonal = center.getDistance()
+
+    fun ring(i: Int) {
+        val radius = i * 0.12f
+        drawOval(
+            trace,
+            Offset(w * (0.5f - radius), h * (0.5f - radius)),
+            Size(w * radius * 2, h * radius * 2),
+            style = Stroke(u * 0.65f),
+        )
+    }
+
+    fun ellipse(
+        i: Int,
+        t: Float,
+    ) = center + Offset(kotlin.math.cos(t * tau) * w * i * 0.12f, kotlin.math.sin(t * tau) * h * i * 0.12f)
+    when (mode) {
+        ClipPanelMode.PULSE -> for (i in 1..7) {
+            val y = h * (i - 0.5f) / 7
+            drawLine(trace, Offset(0f, y), Offset(w, y), u * 0.5f)
+            drawCircle(ink, 1.6f * u, Offset(w * ((phase + i * 0.27f) % 1f), y))
+        }
+        ClipPanelMode.ORBIT -> for (i in 1..4) {
+            ring(i)
+            drawCircle(ink, u * 2, ellipse(i, phase * i + i * 0.23f))
+        }
+        ClipPanelMode.METER -> for (i in 0..15) {
+            val x = (i + 0.5f) * w / 16
+            val top = h * (0.4f + 0.37f * kotlin.math.sin(tau * (phase + i * 0.12f)))
+            drawLine(if (i % 4 == 0) ink else accent, Offset(x, top), Offset(x, h), w / 24)
+        }
+        ClipPanelMode.MATRIX -> for (i in 1..13)for (j in 1..7) {
+            val active = (i + j + (phase * 7).toInt()) % 7 == 0
+            drawCircle(
+                if (active) ink else trace,
+                if (active) u * 2 else u,
+                Offset(w * (i - 0.5f) / 13, h * (j - 0.5f) / 7),
+            )
+        }
+        ClipPanelMode.WAVES -> for (i in 0..2) {
+            var previous = Offset.Zero
+            for (j in 0..48) {
+                val x = j / 48f
+                val next =
+                    Offset(x * w, h * (0.2f + i * 0.30f + 0.19f * kotlin.math.sin(tau * (x * 2 + phase + i * 0.08f))))
+                if (j > 0) drawLine(if (i == 0) ink else trace, previous, next, u)
+                previous = next
+            }
+        }
+        ClipPanelMode.RADAR -> {
+            for (i in 1..4) ring(i)
+            drawLine(ink, center, ellipse(4, phase), u)
+            for (i in 1..7)drawCircle(accent, 1.2f * u, ellipse(1 + i % 4, i * 0.38f))
+        }
+        ClipPanelMode.GRID -> {
+            for (i in -6..6)drawLine(trace, Offset(w / 2, 0f), Offset(w * (0.5f + i / 6f), h), u)
+            for (i in 0..7) {
+                val f = (i + phase) / 8
+                val y = h * f * f
+                drawLine(if (i % 3 == 0) ink else accent, Offset(0f, y), Offset(w, y), u * 0.6f)
+            }
+        }
+        ClipPanelMode.SPARK -> for (i in 1..48) {
+            val r = (i * 0.37f + phase) % 1f
+            drawLine(
+                if (i % 2 == 0) ink else accent,
+                point(r * r * diagonal * 0.91f, i * 0.618f),
+                point(r * r * diagonal, i * 0.618f),
+                u * (r + 0.3f),
+            )
+        }
+        else -> Unit
+    }
 }

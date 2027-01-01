@@ -30,6 +30,7 @@ import com.swordfish.lemuroid.app.shared.game.PS2LaunchJournal
 import com.swordfish.lemuroid.app.shared.game.PspSaveTrace
 import com.swordfish.lemuroid.app.shared.game.ShaderChooser
 import com.swordfish.lemuroid.app.shared.game.TrilogyShaders
+import com.swordfish.lemuroid.app.shared.game.cheats.PspCheats
 import com.swordfish.lemuroid.app.shared.game.engine.EngineSelectionPreferences
 import com.swordfish.lemuroid.app.shared.rumble.RumbleManager
 import com.swordfish.lemuroid.app.shared.settings.ControllerConfigsManager
@@ -743,10 +744,29 @@ class GameViewModelRetroGameView(
                             gameData.pspTextures?.let {
                                 CoreVariable("ppsspp_texture_replacement", if (it)"enabled" else "disabled")
                             }
+                        val individual =
+                            if (systemCoreConfig.coreID == CoreID.PPSSPP_MODERN) {
+                                withContext(Dispatchers.IO) {
+                                    try {
+                                        PspCheats.prepare(applicationContext, gameData)
+                                    } catch (failure: Exception) {
+                                        if (failure is kotlinx.coroutines.CancellationException) throw failure
+                                        PspCheats.unavailable(failure)
+                                        if (gameData.editionCheats) null else false
+                                    }
+                                }
+                            } else {
+                                null
+                            }
                         pspOptions =
                             listOfNotNull(
                                 texture,
-                                if (gameData.editionCheats) CoreVariable("ppsspp_cheats", "enabled") else null,
+                                when (individual) {
+                                    true -> CoreVariable("ppsspp_cheats", "enabled")
+                                    false -> CoreVariable("ppsspp_cheats", "disabled")
+                                    null ->
+                                        if (gameData.editionCheats) CoreVariable("ppsspp_cheats", "enabled") else null
+                                },
                                 systemCoreConfig.defaultSettings.firstOrNull {
                                     it.key == "ppsspp_memstick_inserted" &&
                                         systemCoreConfig.coreID == CoreID.PPSSPP_MODERN

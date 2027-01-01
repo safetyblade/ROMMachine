@@ -157,9 +157,12 @@ fun CartridgePickup(
                 }
             },
     ) {
+        val mounted = com.swordfish.lemuroid.app.shared.input.AdaptiveControllers.clipped
         Surface(
             Modifier.align(Alignment.Center).widthIn(max = if (maxWidth > maxHeight) 840.dp else 560.dp).fillMaxWidth()
-                .heightIn(max = maxHeight - 32.dp).padding(16.dp)
+                .heightIn(
+                    max = (maxHeight - (if (mounted) 4.dp else 32.dp)).coerceAtLeast(0.dp),
+                ).padding(if (mounted) 4.dp else 16.dp)
                 .graphicsLayer { alpha = if (settled) 1f else 0f }
                 .then(if (!settled) Modifier.clearAndSetSemantics {} else Modifier)
                 .focusProperties { exit = { FocusRequester.Cancel } }

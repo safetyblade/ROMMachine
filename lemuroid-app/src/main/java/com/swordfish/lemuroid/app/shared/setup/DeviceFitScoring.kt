@@ -21,6 +21,9 @@ internal object DeviceFitScoring {
         val value: Int,
         val target: Target,
         val reference: String? = null,
+        val ratio: Double = value / 100.0,
+        val limiting: String = "",
+        val evidence: String = "",
     )
 
     private data class Silicon(
@@ -73,6 +76,32 @@ internal object DeviceFitScoring {
         return referenceScore(report.snapshot, target) ?: resourceScore(report.snapshot, legacy)
     }
 
+    fun label(score: Score?): String =
+        when {
+            score == null -> "Unknown"
+            score.ratio == 0.0 -> "Ineligible"
+            score.ratio >= 0.995 && score.ratio < 1.0 -> "<1×"
+            else -> String.format(java.util.Locale.ROOT, "%.2f×", score.ratio)
+        }
+
+    fun challenging(score: Score?): Boolean = score != null && score.ratio > 0 && score.ratio < 1
+
+    /** Only the legacy index saturates at the target. It cannot measure game speed or compatibility. */
+    fun suitability(
+        system: String,
+        score: Score?,
+    ): String =
+        when {
+            score == null -> "Insufficient evidence"
+            score.value == 0 -> "Not recommended"
+            challenging(
+                score,
+            ) -> if (score.reference == null) "Below resource target · GPU unverified" else "Below reference target"
+            score.reference == null -> "CPU cores and memory only · GPU unverified"
+            system in setOf("xbox360", "wiiu", "switch") -> "Meets reference target · check individual games"
+            else -> "Meets reference target"
+        }
+
     private fun referenceScore(
         snapshot: DeviceCapabilitySnapshot,
         target: Target,
@@ -86,7 +115,19 @@ internal object DeviceFitScoring {
         val memory = ram / (target.ramGiB * 1024.0 * 1024 * 1024)
         val cpu = profile.singleCore.toDouble() / target.cpuReference
         val graphics = profile.graphics.toDouble() / target.gpuReference
-        return Score((100 * minOf(cpu, graphics, memory, 1.0)).roundToInt(), target, profile.name)
+        val ratio = minOf(cpu, graphics, memory)
+        return Score(
+            (100 * ratio.coerceAtMost(1.0)).roundToInt(),
+            target,
+            profile.name,
+            ratio,
+            when (ratio) {
+                cpu -> "CPU"
+                graphics -> "GPU"
+                else -> "RAM"
+            },
+            "Reference · Geekbench 6 single ${profile.singleCore} · Wild Life Extreme ${profile.graphics}",
+        )
     }
 
     private fun resourceScore(
@@ -95,8 +136,15 @@ internal object DeviceFitScoring {
     ): Score? {
         val cores = snapshot.processorCount?.takeIf { it > 0 } ?: return null
         val ram = snapshot.totalMemoryBytes?.takeIf { it > 0 } ?: return null
-        val cpu = (cores.toDouble() / target.cores).coerceAtMost(1.0)
-        val memory = (ram.toDouble() / (target.ramGiB * 1024.0 * 1024 * 1024)).coerceAtMost(1.0)
-        return Score((100 * minOf(cpu, memory)).roundToInt(), target)
+        val cpu = cores.toDouble() / target.cores
+        val memory = ram.toDouble() / (target.ramGiB * 1024L * 1024 * 1024)
+        val ratio = minOf(cpu, memory)
+        return Score(
+            (100 * ratio.coerceAtMost(1.0)).roundToInt(),
+            target,
+            null,
+            ratio,
+            if (cpu <= memory) "Cores" else "RAM",
+        )
     }
 }

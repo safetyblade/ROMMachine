@@ -336,6 +336,7 @@ class ProfilesJuniorCommissionVerificationTest {
             assertTrue(sessionGate.isManagerSetupValid())
         }
         compose.onNodeWithText("Manage profiles").performScrollTo().performClick()
+        compose.onNodeWithText("Edit profile · Alex").performScrollTo().performClick()
         compose.waitUntil(timeoutMillis = 10_000) {
             compose.onAllNodesWithText("Junior Playroom allowlist · Alex")
                 .fetchSemanticsNodes()
@@ -382,9 +383,13 @@ class ProfilesJuniorCommissionVerificationTest {
         captureScreen("d01-junior-identity-entry.png")
         val original = profileHost.activeProfile
         compose.onNodeWithText("Dino CARTY").performClick()
-        compose.onNodeWithText("Ask to save").assertIsDisplayed().performClick()
-        compose.onNodeWithText("Ask a grown-up to try again.").assertExists()
-        assertEquals(original, profileHost.activeProfile)
+        compose.onNodeWithText("Save CARTY").assertIsDisplayed().performClick()
+        compose.waitUntil(5000) { profileHost.activeProfile?.identityRecipe != original?.identityRecipe }
+        assertEquals(
+            original,
+            profileHost.activeProfile?.copy(identityRecipe = requireNotNull(original).identityRecipe),
+        )
+        assertEquals(profileHost.activeProfile, Wave3ProfileHost(compose.activity.applicationContext).activeProfile)
         compose.onNodeWithText("Back to Playroom").assertIsDisplayed().performClick()
         assertEquals(ProfileKind.JUNIOR, profileHost.activeProfile?.kind)
 
@@ -779,6 +784,20 @@ class ProfilesJuniorCommissionVerificationTest {
                 ProfileKind.STANDARD,
                 dataRefs = setOf("saves/morgan"),
             )
+        val fixture = java.io.File(context.cacheDir, UUID.randomUUID().toString())
+        val protectedFiles =
+            listOf("saves/morgan", "saves/owner", "backups/shared", "games/shared").map { path ->
+                fixture.resolve(path).apply {
+                    parentFile!!.mkdirs()
+                    writeText(UUID.randomUUID().toString())
+                }
+            }
+
+        fun fingerprints() =
+            protectedFiles.associateWith {
+                java.security.MessageDigest.getInstance("SHA-256").digest(it.readBytes()).toList()
+            }
+        val before = fingerprints()
         val initial = ProfileRegistryState(listOf(owner, player), owner.profileId)
         assertTrue(host.persist(initial))
         compose.setContent {
@@ -793,17 +812,38 @@ class ProfilesJuniorCommissionVerificationTest {
         }
         compose.onNodeWithText("Manage player identities").performScrollTo()
         captureScreen("d01-manage-profiles.png")
-        assertTrue(compose.onAllNodesWithText("Review removal · Owner").fetchSemanticsNodes().isEmpty())
-        compose.onNodeWithText("Review removal · Morgan").performScrollTo().performClick()
+        assertTrue(compose.onAllNodesWithText("Review archive · Owner").fetchSemanticsNodes().isEmpty())
+        compose.onNodeWithText("Review archive · Morgan").performScrollTo().performClick()
         captureScreen("d01-removal-review.png")
-        compose.onNodeWithText("Continue to review").performScrollTo().performClick()
+        compose.onNodeWithText("Cancel").performScrollTo().performClick()
+        assertEquals(initial, host.state)
+        compose.onNodeWithText("Review archive · Morgan").performScrollTo().performClick()
+        compose.onNodeWithText("Archive player").performScrollTo().assertIsDisplayed()
         captureScreen("d01-final-confirmation.png")
-        compose.onNodeWithText("Complete review only").performScrollTo().performClick()
-        compose.onNodeWithText("Review outcome: NOT EXECUTED").assertIsDisplayed()
+        compose.onNodeWithText("Archive player").performClick()
+        compose.waitUntil(5000) { host.state.profiles.any { it.displayName == "Morgan" && it.archived } }
+        assertEquals(before, fingerprints())
+        captureScreen("ux04-archived.png")
+        compose.onNodeWithText("Restore player · Morgan", substring = true).performScrollTo().assertIsDisplayed()
         captureScreen("d01-removal-receipt.png")
-        compose.onNodeWithText("Return to profiles").performScrollTo().performClick()
+        compose.onNodeWithText("Restore player · Morgan", substring = true).performClick()
+        captureScreen("ux04-restore.png")
+        compose.onNodeWithText("Restore player").performScrollTo().performClick()
+        compose.waitUntil(5000) { host.state == initial }
+        assertEquals(before, fingerprints())
         assertEquals(initial, host.state)
         assertEquals(initial, Wave3ProfileHost(context).state)
+        compose.onNodeWithText("Review archive · Morgan").performScrollTo().performClick()
+        compose.onNodeWithText("Delete player · keep files").performScrollTo().performClick()
+        compose.onNodeWithText("Cancel").performScrollTo().performClick()
+        assertEquals(initial, Wave3ProfileHost(context).state)
+        compose.onNodeWithText("Delete player · keep files").performScrollTo().performClick()
+        compose.onNodeWithText("Permanently delete identity").performScrollTo()
+        captureScreen("ux04k-delete.png")
+        compose.onNodeWithText("Permanently delete identity").performClick()
+        compose.waitUntil(5000) { host.state.profiles == listOf(owner) }
+        assertEquals(listOf(owner), Wave3ProfileHost(context).state.profiles)
+        assertEquals(before, fingerprints())
     }
 
     @Test

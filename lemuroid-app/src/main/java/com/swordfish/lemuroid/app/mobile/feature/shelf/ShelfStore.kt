@@ -142,6 +142,12 @@ internal fun encode(layout: ShelfLayout): String =
                 put("reducedMotion", layout.appearance.reducedMotion)
                 put("clipPanelMode", layout.appearance.clipPanel.mode.name)
                 put("clipPanelColour", layout.appearance.clipPanel.colour)
+                if (layout.appearance.clipPanel.colours.isNotEmpty()) {
+                    put(
+                        "clipColours",
+                        JSONObject(layout.appearance.clipPanel.colours),
+                    )
+                }
                 put("custom", JSONObject(layout.appearance.custom))
                 put("appearanceVersion", 2)
                 if (layout.appearance.sectionLooks.isNotEmpty()) {
@@ -272,6 +278,18 @@ internal fun decode(json: String): ShelfLayout {
                         ClipPanelMode.entries.firstOrNull { it.name == appearance.optString("clipPanelMode") }
                             ?: ClipPanelMode.NATIVE,
                         appearance.optLong("clipPanelColour", ClipPanel().colour),
+                        buildMap {
+                            val colours = appearance.optJSONObject("clipColours") ?: return@buildMap
+                            for (mode in ClipPanelMode.entries.filter { it.animated }) for (role in listOf(
+                                "Primary",
+                                "Highlight",
+                                "Background",
+                            )) {
+                                val key = "${mode.name}.$role"
+                                val colour = colours.optLong(key, -1L)
+                                if (colour in 0..0xFFFFFFFFL) put(key, colour)
+                            }
+                        },
                     ),
                 custom = custom.keys().asSequence().associateWith { custom.getLong(it) },
                 profiles =

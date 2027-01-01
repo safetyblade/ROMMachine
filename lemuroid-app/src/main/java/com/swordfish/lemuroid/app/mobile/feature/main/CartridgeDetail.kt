@@ -162,13 +162,14 @@ fun CartridgeDetail(
     extras: (@Composable (Game, () -> Unit, String?, (String) -> Unit) -> Unit)? = null,
     resumeAvailable: suspend (Game) -> Boolean = { false },
     playFocus: FocusRequester? = null,
+    mounted: Boolean = com.swordfish.lemuroid.app.shared.input.AdaptiveControllers.clipped,
 ) {
     val resume by androidx.compose.runtime.produceState(false, game.id) { value = resumeAvailable(game) }
     // Consumed before dispatch, so rapid taps cannot launch twice. Reopening permits a retry.
     var opening by remember(game.id) { mutableStateOf(false) }
     var setup by rememberSaveable(game.id) { mutableStateOf(false) }
     BoxWithConstraints(
-        Modifier.testTag("cartridge_front").fillMaxWidth().padding(12.dp),
+        Modifier.testTag("cartridge_front").fillMaxWidth().padding(if (mounted) 6.dp else 12.dp),
     ) {
         val landscape = maxWidth > maxHeight
         val artWidth =
@@ -188,7 +189,7 @@ fun CartridgeDetail(
             )
             Text(cartridgeSystemLabel(game.systemId), style = MaterialTheme.typography.labelMedium)
         }
-        val actions: @Composable () -> Unit = {
+        val primary: @Composable () -> Unit = {
             Button(
                 onClick = {
                     if (!opening) {
@@ -201,7 +202,8 @@ fun CartridgeDetail(
                     Modifier.fillMaxWidth().heightIn(min = 48.dp)
                         .then(playFocus?.let { Modifier.focusRequester(it) } ?: Modifier),
             ) { Text(if (resume) "Resume" else stringResource(R.string.cartdeck_open)) }
-
+        }
+        val secondary: @Composable () -> Unit = {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                 TextButton(onClick = { setup = true }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Full Setup") }
                 if (onOpenIntelligence != null) {
@@ -216,7 +218,36 @@ fun CartridgeDetail(
                 GemRatingRow(game, deckFit = true, compact = true)
             }
         }
-        if (landscape) {
+        val actions: @Composable () -> Unit = {
+            primary()
+            secondary()
+        }
+        if (mounted) {
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                Row(
+                    Modifier.weight(1f).fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    BoxWithConstraints(Modifier.weight(1.1f), contentAlignment = Alignment.Center) {
+                        val width = CartridgeViewport.detailArtWidth(maxWidth.value, maxHeight.value).dp
+                        CartridgeFront(
+                            game,
+                            modifier = frontModifier.then(Modifier.width(width)),
+                            artworkRevision = artworkRevision,
+                        )
+                    }
+                    Column(
+                        Modifier.weight(1f).verticalScroll(rememberScrollState()),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        heading()
+                        primary()
+                    }
+                }
+                secondary()
+            }
+        } else if (landscape) {
             Row(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
