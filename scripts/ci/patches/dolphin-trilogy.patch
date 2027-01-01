@@ -183,7 +183,7 @@ diff --git a/Source/Core/AudioCommon/Mixer.cpp b/Source/Core/AudioCommon/Mixer.c
 +  };
 +  bool idle = silent();
    while (num_samples-- > 0)
-@@ -111,5 +122,24 @@
+@@ -111,5 +122,35 @@
      if (front_index < index_jump)
 +    {
        fade_audio = Dequeue(&m_front);
@@ -195,6 +195,7 @@ diff --git a/Source/Core/AudioCommon/Mixer.cpp b/Source/Core/AudioCommon/Mixer.c
 +      idle = silent();
 +    }
 +
++    const float previous_fade = m_fade_volume;
 +    // Apply Fade In / Fade Out depending on if we are looping
 +    if (fade_audio)
 +      m_fade_volume += fade_out_mul * (0.0f - m_fade_volume);
@@ -205,10 +206,20 @@ diff --git a/Source/Core/AudioCommon/Mixer.cpp b/Source/Core/AudioCommon/Mixer.c
 +    {
 +      // The upstream accumulator already contains integral s16 samples.
 +      samples += 2;
++      // A rounded fixed point stays unchanged until the next dequeue.
++      // Advance only strictly inside the current half-granule, never across it.
++      if (previous_fade == m_fade_volume && index_jump && num_samples)
++      {
++        const u32 remaining = (INDEX_HALF - 1) - (m_current_index & (INDEX_HALF - 1));
++        const auto skip = std::min<std::size_t>(num_samples, remaining / index_jump);
++        m_current_index += static_cast<u32>(skip) * index_jump;
++        samples += skip * 2;
++        num_samples -= skip;
++      }
 +      continue;
 +    }
 
-@@ -140,9 +170,3 @@
+@@ -140,9 +181,3 @@
                           s5 * StereoPair{(+0.0f + 0.0f * t1 + 1.0f * t2 - 1.0f * t3) / 12.0f});
 -
 -    // Apply Fade In / Fade Out depending on if we are looping

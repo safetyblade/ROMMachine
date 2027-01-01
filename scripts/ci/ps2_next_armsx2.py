@@ -352,6 +352,9 @@ def patch_compressed_media(source):
         return false;
     }
     m_frameSize = hdr.frame_size;"""),
+        # Full-table fread is mandatory before use. Never expose a short read.
+        ("m_index = std::make_unique<u32[]>(indexSize);\n\tif (fread(m_index.get(), sizeof(u32), indexSize, m_src) != indexSize)",
+         "m_index = std::make_unique_for_overwrite<u32[]>(indexSize);\n\tif (fread(m_index.get(), sizeof(u32), indexSize, m_src) != indexSize)"),
         ("const u32 frame = chunkID;", """if (static_cast<u64>(chunkID) >= (m_totalSize + m_frameSize - 1) / m_frameSize)
         return -1;
     const u32 frame = chunkID;"""),

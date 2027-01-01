@@ -18,6 +18,20 @@ import java.io.File
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28], application = Application::class)
 class ShelfLayoutTest {
+    @Test fun reconciliationReusesOnlyUnchangedCellsAndValidatesAcrossSections() {
+        val start = ShelfLayout().reconcile(linkedMapOf("a" to "A", "b" to "B"))
+        val next = start.reconcile(linkedMapOf("a" to "A", "b" to "Renamed", "c" to "C"))
+        val cells = next.sections.single().cells
+        assertTrue(cells.first() === start.sections.single().cells.first())
+        assertEquals(listOf("A", "Renamed", "C"), cells.map { it.titleHint })
+        assertEquals("B", start.sections.single().cells.last().titleHint)
+        for (invalid in listOf(cells.first().copy(id = "other"), cells.first().copy(gameKey = "other"))) {
+            assertThrows(IllegalArgumentException::class.java) {
+                next.copy(sections = next.sections + ShelfSection("more", "More", listOf(invalid))).validate()
+            }
+        }
+    }
+
     @Test fun clipPanelSurvivesReloadAndUnknownModesUseNative() {
         for (mode in ClipPanelMode.entries) {
             val panel =
