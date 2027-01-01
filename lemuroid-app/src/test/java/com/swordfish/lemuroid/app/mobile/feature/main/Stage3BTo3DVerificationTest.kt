@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.SideEffect
@@ -24,10 +25,14 @@ import androidx.compose.ui.unit.dp
 import androidx.room.Room
 import com.swordfish.lemuroid.app.mobile.feature.filemanager.FileManagerDestination
 import com.swordfish.lemuroid.app.mobile.feature.product.SafeSaveRecordedLibrary
+import com.swordfish.lemuroid.app.mobile.feature.shelf.ClipPanel
+import com.swordfish.lemuroid.app.mobile.feature.shelf.ClipPanelMode
 import com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfLayout
+import com.swordfish.lemuroid.app.mobile.feature.shelf.drawClipPanel
 import com.swordfish.lemuroid.app.mobile.feature.shelf.persistPlayerShelf
 import com.swordfish.lemuroid.app.mobile.feature.shelf.resolvePlayerShelf
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.CartridgeLibraryTheme
+import com.swordfish.lemuroid.app.mobile.shared.compose.ui.rememberGameplayAppearance
 import com.swordfish.lemuroid.app.shared.filemanager.FileManagerEntry
 import com.swordfish.lemuroid.app.shared.game.GameplayPerformanceProbe
 import com.swordfish.lemuroid.app.shared.profile.JuniorAllowlistStore
@@ -97,6 +102,42 @@ class Stage3BTo3DVerificationTest {
         compose.onNodeWithText("Full Setup").assertIsDisplayed()
         compose.onNodeWithText("Game Intelligence").assertIsDisplayed()
         capture("ux04k-mounted")
+    }
+
+    @Test
+    @Config(qualifiers = "w393dp-h852dp-port")
+    fun compareClipColoursAndPhases() {
+        val mode = androidx.compose.runtime.mutableStateOf(ClipPanelMode.PULSE)
+        compose.setContent {
+            CartridgeLibraryTheme {
+                val key = mode.value.name
+                val colours =
+                    mapOf(
+                        "$key.Primary" to 0xFF38BFFFL,
+                        "$key.Highlight" to 0xFFFFB455L,
+                        "$key.Background" to 0xFF111533L,
+                    )
+                androidx.compose.foundation.layout.Column {
+                    for (custom in listOf(false, true)) {
+                        val panel = ClipPanel(mode.value, colours = if (custom) colours else emptyMap())
+                        val look =
+                            rememberGameplayAppearance(
+                                com.swordfish.lemuroid.app.mobile.feature.shelf.ShelfAppearance(clipPanel = panel),
+                            )
+                        for (phase in listOf(0.12f, 0.62f)) {
+                            androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(198.dp)) {
+                                drawClipPanel(look, phase)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        for (variant in ClipPanelMode.entries.filter { it.animated }) {
+            compose.runOnIdle { mode.value = variant }
+            compose.waitForIdle()
+            capture("ux04j-compare-${variant.name}")
+        }
     }
 
     private fun sampleGames(): List<Game> =

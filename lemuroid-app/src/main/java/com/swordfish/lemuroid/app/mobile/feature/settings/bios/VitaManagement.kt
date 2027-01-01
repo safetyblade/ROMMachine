@@ -688,6 +688,7 @@ internal fun VitaManagement(
     val lastLock = lastOutcome?.stage == "STORAGE_LOCK" && lastOutcome?.succeeded == false && !busy
     val headerPills =
         listOf(
+            StatusPill("Supported console", StatusTone.POSITIVE),
             StatusPill(
                 if (lastLock || unavailable != null) {
                     "Needs attention"
