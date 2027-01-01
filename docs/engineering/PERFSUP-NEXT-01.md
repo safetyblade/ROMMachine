@@ -4,7 +4,43 @@ Owner: Jonathan Prestwich
 Repository: safetyblade/ROMMachine
 Authority: owner-approved PERFSUP-08A–G and consolidated PERFSUP-NEXT-01 continuation.
 Recommended reasoning: Medium; High only for confirmed complex native investigations with owner approval in accordance with USAGE-01. Extra High requires explicit approval.
-Status: queued — documentation only; no new implementation or physical acceptance is asserted.
+Status: ready for performance-only commencement — documentation only; no new code implementation or physical acceptance is asserted.
+
+## 0. Controlling commencement instruction — performance only (1 January 2027)
+
+Owner direction: commence engineering against the consolidated approved PERFSUP-NEXT-01 scope as a dedicated performance-only lane. Use Medium reasoning. This section controls wherever earlier references imply broader feature work.
+
+- Authorized: measured native/host execution, rendering and audio efficiency, frame pacing, memory, I/O, thermal/battery and application responsiveness; narrowly scoped runtime stability and performance diagnostics; targeted regression verification of existing features.
+- Not authorized in this lane: new multiplayer/link or scripting prototypes, new gesture/controller feature development, cheat selector, new mod workflows, new UI/UX redesign, expanded Help Centre, new consoles or unrelated product work. Existing feature commissions are dependency/regression references only. Fix a controller, storage or installation issue here only if a reproduced defect is directly necessary to resolve a measured performance or runtime-stability problem; otherwise route to the controlling commission without duplication.
+- PS3 is retired, not merely suspended. Preserve CART-CI-RET-01 retirement and do not activate PS3 workflows, packaging or tests.
+- CARTLINK is completely frozen: snapshot the owner-accepted interfaces, paths, providers, schemas, SDK, integrations and behaviour; no changes, direct or indirect, no regressions, no reversion of accepted changes.
+- Establish the current accepted integration baseline before coding, including the latest UX candidate/owner feedback (APK 94706635 was reported in the UX handback; verify current source and acceptance rather than assume it is merged). Continue on an isolated performance patch/branch against the authorized baseline; do not overwrite active UX #508 or cherry-pick unapproved changes.
+- Recover the exact earlier approved NEXT-00–08 scope via this document and the support register. The seven A–G execution workstreams remain controlling; NEXT-00 is baseline, NEXT-07 diagnostics/reconnection are performance-only where justified, NEXT-08 consolidated verification. No second parallel performance commission.
+- Begin with baseline reconciliation and local profiling; prioritize Trilogy execution/audio, then bounded PS2/PSP/Vita native changes, other active cores, and host efficiency. Proceed independently where a device-dependent case is blocked.
+- Local validation first, preserve separate recoverable commits/patches. One signed APK only after free Actions capacity and owner authority are verified. No remote CI trigger, new expenditure, billing change, merge or publication in the meantime. No automatic release or physical acceptance.
+
+### Restored support reconciliation (33 matching notifications, reviewed 31 December)
+
+The earlier 17-notification cohort and six explicit engineering test submissions are registered in #329. The additional 16 unique notification receipts are below; no claim is made that this equals the complete private administrative inbox. Treat report identifiers as references, not proof of a current defect. Keep actual attachments and private data local.
+
+| Support reference | Case and performance-only disposition |
+|---|---|
+| CD-B2REFFS599 / CD-05DHMHEPOS | CARTPATCH blank reports, APK 94589643; preserve accepted Battlefront; route installation workflow/HADY to PSP commission; only add bounded diagnostic evidence where required for runtime performance or stability. |
+| CD-9NLICADDVG | Trilogy LOAD_FAILURE_STAGE_SPACE, distinct from visor/FIFO/audio execution; check staging resource behaviour only if reproduced. |
+| CD-47CTAI9RH0 | Pokémon XD generic settings case; preserve as regression, no speculative fix. |
+| CD-UMQPHJBQCC | Soulcalibur Flycast ambiguous VMU description; preserve save and VMU acceptance. |
+| CD-RSQDTAHT1A | Mario Kart Deluxe X reconnect; route controller feature/correction to its own commission unless runtime performance evidence requires an isolated change. |
+| CD-32574B1TAE | Sonic Mania Vita first frame but reported startup failure; inspect actual actionable guest progression. |
+| CD-PMRV7QGD9G / CD-T4IGPF5UEH | Senran Kagura / Doom 3 Vita matched exits; isolate separately, obtain native crash provenance and memory/timing. |
+| CD-04KQOU3V4G | UMvC3 freeze after Start; distinguish input, guest execution and presentation. |
+| CD-LCULT0DBJI | GTA SA Vita port controlled launch failure despite reportedly verified dependencies; preserve data, assess runtime cause only when reproduced. |
+| CD-DIE10EFPRG | Street Fighter X Tekken compiler progress/missing menu; paired guest/present capture. |
+| CD-3PFQNDR4AN | Double Dragon IV layout/running then controlled failure; no inferred cause. |
+| CD-ASVKO1OQJQ | Original Xbox Soulcalibur II hakuX matched native exit after first guest frame; separate from Xenia. |
+| CD-58SVD2SSCL | Crysis 3 PS3 guest initialization; historical only, no development. |
+| CD-R0SGT274CL | X360 Rumble Roses XX slow with ORDERED_UPLOADS request; actual engine/options/timings absent, add to matched Xenia matrix. |
+
+The recovered exact chat-approved intent is to retain all outstanding PERFSUP-08A–G scope, preserve every accepted feature, and consolidate support triage and measured performance. The above scope restriction takes precedence over any broader historical FINAL feature prototypes. Full earlier support dispositions remain in #329. Reconcile subsequent reports from authorized intake before implementation; record unavailable attachments rather than inventing evidence.
 
 ## 1. Start here: controlling documents and reconciliation
 This is a continuation and routing brief, not a replacement for the original approved scope or implementation evidence. Read the complete original briefs and receipts alongside this file:
@@ -18,7 +54,7 @@ This is a continuation and routing brief, not a replacement for the original app
 
 At execution, obtain current master, active integration line, current signed APK and owner tests/uploaded Support Intake reports. Establish package, signer, exact native hashes, source pins, platform/API/driver, game and revision, effective settings and first actual failure. Read report comments and the latest report intake, not just historic tickets. Keep evidence local/redacted; do not expose private paths, games, saves or access credentials. Classify every item implemented / awaiting device test / outstanding / superseded / explicitly deferred / blocked. Treat already accepted cases as closed unless a new reproduction exists. New source claims need primary upstream verification against pinned Android/native contracts and actual build recipes.
 
-This plan consolidates the approved commissions and recovered latest review signals; exact standalone text of the separate PERFSUP-NEXT-01 chat prompt and its newer support IDs were not recoverable at preparation. Do not invent report IDs, source links, timings or missing directions. Recover the original handback and reports from authorized intake if needed; preserve the original evidence and mark unavailable items blocked. Nothing here authorizes additional platforms or previously parked investigations.
+This plan incorporates the recovered earlier approved NEXT-00–08 intent and support references in section 0. Do not invent report IDs, source links, timings or missing directions. Preserve original intake evidence and mark unavailable items blocked. Nothing here authorizes additional platforms or previously parked investigations.
 
 ## 2. Execution queue (one coherent candidate)
 ### A — Dolphin (08A; FINAL G; prior 03/06)
@@ -38,9 +74,9 @@ Preserve native mapped-copy guard, vertex/index partial-page invalidation, scree
 - Xenia/Xbox 360: reconcile BR-007 Sonic Unleashed progression, BR-008 BloodRayne slow visuals, BR-011 GRID pacing, CD-QF5NF0FASQ STFS audio lag, BR-016 Perfect Dark stutter/exit CD-9MFMNUFS78 against current native identity and title/update/checkpoint. No blanket draw skipping, GPU overrides or reopening accepted XBLA entitlement. #295 FIFA Street 3 remains parked unless separately selected.
 - Cemu/Wii U: preserve accepted audio/display/controller and TV/GamePad/Both. #366 metallic sound and BR-013 Pokkén CD-ED0ITKITNN: differentiate menu-induced pause, guest stall, HDMI surface/output and native audio. BR-010 Hyrule Warriors input only if reproduced. No changes without current evidence.
 - mGBA: FINAL A/C results establish Android identifiers mGBA 0.11-dev c758314a6 and Gambatte b752252, not full APK provenance; host release 0.11.0 accepted older state but older core failed combined state/marker check on release output with different recipes. Matched NDK builds, actual ARM entry points/hash, cross-load, rewind, save integrity and rollback are mandatory before an alternative engine. Assess CPU/DMA/mapper/graphics accuracy, saves/rumble/cheats/sensor and overrides; keep Gambatte and existing paths. GBA Journey BR-012 CD-LU9M7U5ICR staging is not established core failure. Preserve MPL/GPL notices and corresponding source/build recipes.
-- FINAL B: GBA link driver needs independent contexts while current libretro host declines special loading. Bounded isolated two-context deterministic prototype only, with serial barriers, timeout/abort, player-specific independent saves and controls, authentic multiboot where proven, coordinated pause/restart/shutdown, phone/TV composition and selected audio. Physical link, memory and heat proof before four-player expansion. No online/GB/wireless link promises. Substantial replacement requires owner decision.
-- FINAL D: scripting remains deferred without Android host contract. Bounded internal read-only diagnostic prototype only with strict time/memory, no arbitrary writes, filesystem/network/input injection or persistent state. No general scripting product or CARTLINK change.
-- FINAL E: verify controller-only DS/3DS pointer on actual guest, direct touch, swapped screens, right-stick profiles, lid and tilt. #365 real motion delivery distinct from virtual tilt, Vita front/rear touch and Tearaway, Wii U TV/Pad/Both. Keep accepted mappings, rotation and Taco correction. No parallel bespoke controller frameworks.
+- FINAL B: GBA link/multiplayer is out of scope for performance-only commencement. Record prior architecture findings as deferred; no new prototype or feature work.
+- FINAL D: scripting is deferred and out of scope for performance-only commencement; no prototype or new scripting product.
+- FINAL E: retain existing DS/3DS pointer and motion, Vita front/rear touch, Wii U TV/Pad/Both and Taco mappings as regression anchors. Controller functionality changes remain in their controlling commission unless directly required by demonstrated runtime performance/stability.
 - Other active cores: assess actual Android ARM64 runtime, graphics, cache, input/audio, allocation and thermal bottlenecks only from applicable upstream/measurements. Play!, original Xbox and Cemu native timing unchanged absent evidence; preserve existing classic cores. Sandcastle only if verified applicable. PS3/ARMSX3 retired — historical findings are references only, no work, packaging, testing, reactivation or CI spend; Windows and retired lanes out of scope.
 
 ### F — CARTDECK host/application efficiency (08F; FINAL H; 00/01)
