@@ -137,9 +137,15 @@ class FinishQa02VerificationTest {
         compose.onNodeWithText("Select firmware").assertExists()
         compose.onNodeWithText("Select fonts").assertExists()
         compose.onNodeWithText("Verify firmware & fonts").assertExists()
+        compose.onNodeWithText("Import files").assertDoesNotExist()
+        compose.onNodeWithText("Dependencies").performScrollTo()
+        saveScreenshot("ux04m-dependencies-closed")
+        compose.onNodeWithText("Dependencies").performClick()
+        compose.onNodeWithText("GTA", substring = true).assertDoesNotExist()
         compose.onNodeWithText("Import files").assertExists()
         compose.onNodeWithText("kubridge.skprx ·", substring = true).performScrollTo().performClick()
         compose.onNodeWithText("Official download").assertExists()
+        saveScreenshot("ux04m-dependencies-expanded")
         saveScreenshot("vita-setup-firmware-fonts")
     }
 

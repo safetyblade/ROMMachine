@@ -195,6 +195,10 @@ internal val playerGuide =
                         " method and separate saves, textures and cheats counts. Confirm this is a " +
                         "complete disc only if the whole game was supplied. If the roster needs " +
                         "saves, follow question 8 before installing.",
+                    "In PPSSPP Modern, open the game menu and choose Cheats. Import a matching CWCheat " +
+                        "INI, select entries, then save. Imports start off. For bundled cheats enable edition " +
+                        "cheats in CARTPATCH. Exit to Shelf and reopen fresh. Follow the author’s timing notes " +
+                        "and keep a backup before playing. Disable all and reopen fresh to stop applying codes.",
                     "5. Check Cartridge name, then Install cartridge. Wait for Installation " +
                         "successful. Check Manage Modifications and open the cartridge from Shelf. " +
                         "Keep the original folder for recovery. Folder editions don't offer image " +

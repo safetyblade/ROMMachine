@@ -285,12 +285,12 @@ fun UnifiedSetupScreen(
                 val now = System.currentTimeMillis()
                 val score = DeviceFitScoring.overall(report.snapshot).takeIf { report.isFresh(now) }
                 Text(
-                    score?.let { "DeckFit · ${it.value}/100 estimated capability" } ?: "DeckFit · assessment pending",
+                    score?.let { "DeviceFit · ${it.value}/100" } ?: "DeviceFit · pending",
                     color = MaterialTheme.colorScheme.primary,
                     style = MaterialTheme.typography.titleMedium,
                 )
                 Text(
-                    "${openedGuidance.size} of ${tasks.size} sections opened · all optional",
+                    "${openedGuidance.size}/${tasks.size} optional steps opened",
                     style = MaterialTheme.typography.bodySmall,
                 )
                 tasks.forEachIndexed { index, (section, title) ->

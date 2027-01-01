@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -43,7 +42,7 @@ fun DeviceFitWelcomeContent(
     var showAllSystems by remember { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("What your device can play", style = MaterialTheme.typography.titleLarge)
-        Text("Scores estimate hardware only. Check each console’s setup in Vault → Consoles before playing.")
+
         if (!fresh) {
             Text("Checking your device, or assessment unavailable. You can still customise or skip.")
         } else {
@@ -53,34 +52,13 @@ fun DeviceFitWelcomeContent(
                 shape = MaterialTheme.shapes.medium,
                 color = MaterialTheme.colorScheme.surfaceVariant,
             ) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("DeviceFit", style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        overall?.let { "${it.value} / 100" } ?: "Not scored",
-                        style = MaterialTheme.typography.displaySmall,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                    Text(
-                        if (overall?.reference != null) {
-                            "Reference-backed hardware estimate"
-                        } else {
-                            "Resource headroom · provisional estimate"
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                    Text(
-                        if (overall?.reference != null) {
-                            "Published CPU and GPU reference measurements; actual game performance varies."
-                        } else {
-                            "CPU cores and RAM against reference targets. GPU speed is not measured."
-                        },
-                    )
+                TextButton(onClick = { showDetails = !showDetails }) {
+                    Text("DeviceFit  ")
+                    Text(overall?.let { "${it.value} / 100" } ?: "Unknown")
                 }
             }
-            Text(
-                "Each console has a different target. Meeting it scores 100 and does not predict frame rate.",
-                style = MaterialTheme.typography.bodySmall,
-            )
+            Text("Console targets · 1× meets target", style = MaterialTheme.typography.bodySmall)
+            if (showDetails) ScoreEvidence(overall, true)
             var query by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
             var filter by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("All") }
             androidx.compose.material3.OutlinedTextField(query, {
@@ -114,7 +92,7 @@ fun DeviceFitWelcomeContent(
                             "Below target" -> DeviceFitScoring.challenging(DeviceFitScoring.console(report, fit, now))
                             else -> true
                         }
-                }.sortedByDescending { DeviceFitScoring.console(report, it, now)?.value ?: -1 }
+                }.sortedByDescending { DeviceFitScoring.console(report, it, now)?.ratio ?: -1.0 }
             if (ranked.isEmpty()) Text("No matches. Clear the search or choose All.")
             val visible = if (showAllSystems) ranked else ranked.take(4)
             visible.forEach { fit ->
@@ -123,50 +101,37 @@ fun DeviceFitWelcomeContent(
                 var expanded by remember(fit.systemId) { mutableStateOf(false) }
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text(names[fit.systemId] ?: fit.systemId, modifier = Modifier.weight(1f))
+                        Text(shortConsole(names[fit.systemId] ?: fit.systemId), modifier = Modifier.weight(1f))
 
                         TextButton(onClick = { expanded = !expanded }) {
-                            Text(if (expanded) "Less" else "Details")
+                            Text(DeviceFitScoring.label(score) + if (expanded) " −" else " +")
                         }
                     }
                     Text(
                         readinessLabel(DeviceFit.readiness(report, fit, now)),
                         style = MaterialTheme.typography.bodySmall,
                     )
-                    Text(DeviceFitScoring.suitability(fit.systemId, score), style = MaterialTheme.typography.bodySmall)
-                    if (fit.systemId == "xbox360") {
-                        Text(
-                            "Xbox 360 compatibility varies by game and engine. A launch does not verify smooth play.",
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                    }
-                    Text(
-                        score?.let { "Hardware estimate · ${it.value}/100 of target" } ?: "Estimate unknown",
-                    )
-                    if (expanded) Text("Session history records play, not frame rate or compatibility across games.")
-                    if (evidence != null && evidence.localSessions > 0) {
-                        Text(
-                            if (evidence.currentBuildSessions > 0) {
-                                "Local gameplay observed · current build"
-                            } else {
-                                "Local gameplay observed · earlier software"
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                        evidence.engine?.let {
-                            Text("Observed engine: $it", style = MaterialTheme.typography.bodySmall)
-                        }
-                    } else if (evidence != null && evidence.historySessions > 0) {
-                        Text("Play history recorded · device not verified", style = MaterialTheme.typography.bodySmall)
-                    }
                     if (expanded) {
-                        score?.target?.let { target ->
-                            if (score.reference != null) {
-                                Text(score.reference)
-                                Text("CPU target ${target.cpuReference} · GPU target ${target.gpuReference}")
-                            } else {
-                                Text("Reference: ${target.cores} cores · ${target.ramGiB} GiB RAM")
+                        ScoreEvidence(score)
+                        Text(DeviceFitScoring.suitability(fit.systemId, score))
+                        if (fit.systemId == "xbox360") Text("Xbox 360 compatibility varies by title and engine.")
+                        if (evidence != null && evidence.localSessions > 0) {
+                            Text(
+                                if (evidence.currentBuildSessions > 0) {
+                                    "Local gameplay observed · current build"
+                                } else {
+                                    "Local gameplay observed · earlier software"
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                            evidence.engine?.let {
+                                Text("Observed engine: $it", style = MaterialTheme.typography.bodySmall)
                             }
+                        } else if (evidence != null && evidence.historySessions > 0) {
+                            Text(
+                                "Play history recorded · device not verified",
+                                style = MaterialTheme.typography.bodySmall,
+                            )
                         }
                         fit.reasons.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
                         fit.readiness.forEach { item ->
@@ -231,24 +196,24 @@ fun DeviceFitStepContent(
         val names = remember { DeviceFitSystemCatalogue.all().associate { it.id.dbname to it.libretroFullName } }
         report.systems.forEach { fit ->
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    "${names[fit.systemId] ?: fit.systemId} · " +
-                        if (fresh) labelFor(fit.level) else "Not currently assessed",
-                    style = MaterialTheme.typography.titleMedium,
-                )
-                Text(
-                    readinessLabel(DeviceFit.readiness(report, fit, System.currentTimeMillis())),
-                    style = MaterialTheme.typography.bodySmall,
-                )
-                fit.reasons.forEach { reason -> Text(reason, style = MaterialTheme.typography.bodySmall) }
-                fit.readiness.forEach { evidence ->
-                    Text("${evidence.engineId}: ${evidence.runtime}", style = MaterialTheme.typography.bodySmall)
-                    evidence.version?.let { version ->
-                        Text("Engine evidence: ${version.take(80)}", style = MaterialTheme.typography.bodySmall)
+                Text(shortConsole(names[fit.systemId] ?: fit.systemId), style = MaterialTheme.typography.titleMedium)
+                ConsoleScore(report, fit)
+                var details by remember(fit.systemId) { mutableStateOf(false) }
+                TextButton(
+                    onClick = { details = !details },
+                ) { Text(if (details) "Hide engine details" else "Engine details") }
+                if (details) {
+                    Text(if (fresh) labelFor(fit.level) else "Not currently assessed")
+                    fit.reasons.forEach { reason -> Text(reason, style = MaterialTheme.typography.bodySmall) }
+                    fit.readiness.forEach { evidence ->
+                        Text("${evidence.engineId}: ${evidence.runtime}", style = MaterialTheme.typography.bodySmall)
+                        evidence.version?.let { version ->
+                            Text("Engine evidence: ${version.take(80)}", style = MaterialTheme.typography.bodySmall)
+                        }
+                        evidence.firmware.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
+                        evidence.presentationAdvice?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                        evidence.controlsAdvice?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
                     }
-                    evidence.firmware.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
-                    evidence.presentationAdvice?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-                    evidence.controlsAdvice?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
                 }
                 val manual = manualChoices[fit.systemId]
                 if (manual != null && (!fresh || manual !in fit.eligibleEngineIds)) {
@@ -297,10 +262,51 @@ private fun labelFor(level: FitLevel): String =
 
 private fun readinessLabel(readiness: DeviceFit.Readiness): String =
     when (readiness) {
-        DeviceFit.Readiness.READY -> "Setup prerequisites met"
-        DeviceFit.Readiness.CARTRIDGE_CHECK -> "Runtime eligible · check individual cartridge requirements"
-        DeviceFit.Readiness.SETUP_REQUIRED -> "Setup required · review BIOS or firmware"
-        DeviceFit.Readiness.RUNTIME_UNAVAILABLE -> "Runtime unavailable in this build or configuration"
+        DeviceFit.Readiness.READY -> "Setup ready"
+        DeviceFit.Readiness.CARTRIDGE_CHECK -> "Check cartridge"
+        DeviceFit.Readiness.SETUP_REQUIRED -> "Setup required"
+        DeviceFit.Readiness.RUNTIME_UNAVAILABLE -> "Runtime unavailable"
         DeviceFit.Readiness.NOT_VERIFIED -> "Readiness not verified"
         DeviceFit.Readiness.INELIGIBLE -> "Hardware requirements not met"
     }
+
+internal fun shortConsole(name: String) = name.substringAfter(" - ").trim()
+
+@Composable
+internal fun ConsoleScore(
+    report: DeviceFitReport,
+    fit: SystemFit,
+) {
+    val now = System.currentTimeMillis()
+    val score = DeviceFitScoring.console(report, fit, now)
+    var open by remember(fit.systemId) { mutableStateOf(false) }
+    TextButton(onClick = { open = !open }) {
+        Text("${DeviceFitScoring.label(score)} · ${readinessLabel(DeviceFit.readiness(report, fit, now))}")
+    }
+    if (open) ScoreEvidence(score)
+}
+
+@Composable
+private fun ScoreEvidence(
+    score: DeviceFitScoring.Score?,
+    overall: Boolean = false,
+) {
+    if (score == null || score.ratio == 0.0) {
+        Text("No eligible hardware estimate.")
+        return
+    }
+    val t = score.target
+    Text(
+        if (overall) "Overall index · capped at 100" else "1× meets target. This is not a speed test.",
+    )
+    Text(score.reference ?: "Provisional · cores and RAM only")
+    if (score.evidence.isNotEmpty()) Text(score.evidence)
+    Text(
+        if (score.reference == null) {
+            "Target · ${t.cores} cores · ${t.ramGiB} GiB"
+        } else {
+            "Target · Geekbench 6 single ${t.cpuReference} · Wild Life Extreme ${t.gpuReference} · ${t.ramGiB} GiB"
+        },
+    )
+    Text("Limiting resource · ${score.limiting}")
+}

@@ -148,9 +148,19 @@ class DeviceFitTest {
         assertEquals(100, strong?.value)
         assertEquals(false, DeviceFitScoring.challenging(strong))
         assertEquals(false, DeviceFitScoring.challenging(null))
+        assertEquals("Unknown", DeviceFitScoring.label(null))
+        assertEquals(
+            "4.00×",
+            DeviceFitScoring.label(DeviceFitScoring.console(report, fit.copy(systemId = "gb"), 1000L)),
+        )
+        assertEquals(
+            "2.00×",
+            DeviceFitScoring.label(DeviceFitScoring.console(report, fit.copy(systemId = "psx"), 1000L)),
+        )
         for (system in listOf("3ds", "dreamcast", "gc", "n64", "xbox360")) {
             val console = DeviceFitScoring.console(report, fit.copy(systemId = system), 1000L)
             assertEquals(100, console?.value)
+            assertEquals(if (system == "xbox360") "1.00×" else "1.33×", DeviceFitScoring.label(console))
             assertEquals(false, DeviceFitScoring.challenging(console))
         }
         assertEquals(

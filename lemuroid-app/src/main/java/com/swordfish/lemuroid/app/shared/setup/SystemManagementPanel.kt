@@ -57,9 +57,9 @@ fun SystemManagementPanel(
             color = MaterialTheme.colorScheme.surfaceVariant,
         ) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("$visibleCount of ${known.size} systems visible", style = MaterialTheme.typography.titleLarge)
+                Text("$visibleCount/${known.size} visible", style = MaterialTheme.typography.titleLarge)
                 if (onDiscoveryChange != null) {
-                    Text("$discoveryCount of ${known.size} systems open to automatic discovery")
+                    Text("$discoveryCount/${known.size} auto-discovery")
                 }
                 Text(
                     "Your games, saves and cartridge identities are retained.",
@@ -98,15 +98,10 @@ fun SystemManagementPanel(
                 color = MaterialTheme.colorScheme.surfaceVariant,
             ) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(name, style = MaterialTheme.typography.titleMedium)
+                    Text(shortConsole(name), style = MaterialTheme.typography.titleMedium)
                     report?.let { assessment ->
                         assessment.fitFor(id)?.let { fit ->
-                            DeviceFitScoring.console(assessment, fit, System.currentTimeMillis())?.let { score ->
-                                Text(
-                                    DeviceFitScoring.suitability(fit.systemId, score),
-                                    style = MaterialTheme.typography.bodySmall,
-                                )
-                            }
+                            ConsoleScore(assessment, fit)
                         }
                     }
                     SystemPreferenceSwitch(

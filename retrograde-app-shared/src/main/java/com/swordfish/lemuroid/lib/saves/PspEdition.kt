@@ -158,6 +158,12 @@ object PspEdition {
         val local = File(psp.parentFile, "edition-cheats.ini")
         val folder = File(psp, "Cheats")
         val link = File(folder, "$id.ini")
+        val projected = File(psp.parentFile, ".cartdeck-cw/$id.active")
+        if (folder.canonicalFile == folder && Files.isSymbolicLink(link.toPath()) &&
+            Files.readSymbolicLink(link.toPath()) == projected.toPath()
+        ) {
+            Files.delete(link.toPath())
+        }
         if (!source.exists() && !local.exists()) return
         check(folder.canonicalFile == folder && local.canonicalFile == local)
         check(!Files.isSymbolicLink(local.toPath()))

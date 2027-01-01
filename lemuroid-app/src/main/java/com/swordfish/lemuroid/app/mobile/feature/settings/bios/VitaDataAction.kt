@@ -930,7 +930,7 @@ internal fun VitaDependencyManager(
     var status by remember { mutableStateOf("") }
     var revision by remember { mutableStateOf(0) }
     androidx.compose.runtime.LaunchedEffect(revision, title) {
-        if (VitaDependencies.bridge in modules) {
+        if (title == VitaGameData.GTA) {
             kernel =
                 withContext(Dispatchers.IO) {
                     val checks = VitaGameData.requirements(root, VitaGameData.GTA).take(2)
@@ -950,7 +950,7 @@ internal fun VitaDependencyManager(
                                 if (module.digest == null) "Header checked" else "Hash verified"
                             File(root, module.path).exists() -> "Invalid file"
                             module == VitaDependencies.shader && VitaDependencies.externalShader(root) ->
-                                "External · GTA only"
+                                if (title == VitaGameData.GTA) "External · GTA only" else "External · specific ports"
                             else -> "Missing"
                         }
                 }
@@ -1019,7 +1019,15 @@ internal fun VitaDependencyManager(
         rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { files ->
             if (files.isNotEmpty()) apply(files, false)
         }
-    Text("Dependencies", style = MaterialTheme.typography.titleMedium)
+    var showDependencies by remember(title) { mutableStateOf(false) }
+    TextButton(onClick = { showDependencies = !showDependencies }) {
+        Text(if (showDependencies) "Hide dependencies" else "Dependencies")
+    }
+    if (ready.containsValue("Invalid file")) Text("Invalid dependency. Open Dependencies to replace it.")
+    if (title != null && ready.containsValue("Missing")) Text("Missing files. Check Dependencies for this game.")
+    if (status.isNotEmpty()) Text(status)
+    if (!showDependencies && !remove) return
+
     Text("File checks only. Runtime loading requires a game session.", style = MaterialTheme.typography.bodySmall)
     FlowRow {
         TextButton(enabled = enabled && !busy, onClick = {
@@ -1031,7 +1039,6 @@ internal fun VitaDependencyManager(
             changed()
         }) { Text("Validate") }
     }
-    if (status.isNotEmpty()) Text(status)
     if (kernel.isNotEmpty()) Text(kernel, style = MaterialTheme.typography.bodySmall)
     modules.forEach { module ->
         var expanded by remember(module) { mutableStateOf(false) }
@@ -1040,7 +1047,17 @@ internal fun VitaDependencyManager(
         }
         if (expanded) {
             Text("${module.version} · ${module.path.replaceFirst("/",":")}")
-            Text(module.guide)
+            Text(
+                if (title == VitaGameData.GTA) {
+                    module.guide
+                } else {
+                    when (module) {
+                        VitaDependencies.shader -> "Extract the shader library from your own Vita."
+                        VitaDependencies.bridge -> "Some ports require a guest module."
+                        else -> module.guide
+                    }
+                },
+            )
             if (module == VitaDependencies.fix) {
                 Text(
                     "Vita3K lacks the physical mount hook. This module stays inactive.",

@@ -135,6 +135,11 @@ fun GameMenuHomeScreen(
         )
     }
     SharedGameMenuHome(capabilities, extras = {
+        if (game.systemId == "psp" &&
+            gameMenuRequest.coreConfig.coreID == com.swordfish.lemuroid.lib.library.CoreID.PPSSPP_MODERN
+        ) {
+            CheatMenu(game.cartridgeId)
+        }
         GameMenuLink("Restart game") { confirm.value = true }
         GameMenuLink("Graphics") { navController.navigateToRoute(GameMenuRoute.GRAPHICS) }
         GameMenuLink("Appearance") { navController.navigateToRoute(GameMenuRoute.APPEARANCE) }

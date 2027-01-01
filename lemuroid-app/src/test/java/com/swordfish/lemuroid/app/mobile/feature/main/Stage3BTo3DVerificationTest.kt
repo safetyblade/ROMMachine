@@ -24,6 +24,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
 import androidx.room.Room
 import com.swordfish.lemuroid.app.mobile.feature.filemanager.FileManagerDestination
+import com.swordfish.lemuroid.app.mobile.feature.gamemenu.CheatPanel
 import com.swordfish.lemuroid.app.mobile.feature.product.SafeSaveRecordedLibrary
 import com.swordfish.lemuroid.app.mobile.feature.shelf.ClipPanel
 import com.swordfish.lemuroid.app.mobile.feature.shelf.ClipPanelMode
@@ -35,6 +36,9 @@ import com.swordfish.lemuroid.app.mobile.shared.compose.ui.CartridgeLibraryTheme
 import com.swordfish.lemuroid.app.mobile.shared.compose.ui.rememberGameplayAppearance
 import com.swordfish.lemuroid.app.shared.filemanager.FileManagerEntry
 import com.swordfish.lemuroid.app.shared.game.GameplayPerformanceProbe
+import com.swordfish.lemuroid.app.shared.game.cheats.CheatEntry
+import com.swordfish.lemuroid.app.shared.game.cheats.CheatSelection
+import com.swordfish.lemuroid.app.shared.game.cheats.CheatSession
 import com.swordfish.lemuroid.app.shared.profile.JuniorAllowlistStore
 import com.swordfish.lemuroid.app.shared.profile.JuniorPlayroomScreen
 import com.swordfish.lemuroid.app.shared.profile.JuniorPlayroomScreenModel
@@ -75,6 +79,27 @@ import java.io.File
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class Stage3BTo3DVerificationTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+
+    @Test
+    @Config(qualifiers = "w393dp-h852dp-port")
+    fun cheatPickerDraft() {
+        val selection = CheatSelection(compose.activity.cacheDir, "fixture", "original", "ULUS12345")
+        val rows = listOf("Fixture A", "Fixture B").map { CheatEntry(it, false, emptyList(), emptyList()) }
+        val session = CheatSession("original", "fixture", selection, rows, false, false)
+        compose.setContent {
+            CartridgeLibraryTheme {
+                androidx.compose.material3.Surface(Modifier.fillMaxSize()) {
+                    CheatPanel(session) {}
+                }
+            }
+        }
+        compose.waitUntil(5000) { compose.onAllNodesWithText("Fixture A").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Fixture A").performClick()
+        compose.onNodeWithText("Unsaved changes").assertIsDisplayed()
+        capture("ux04m-cheats")
+        compose.onNodeWithText("Disable all").performClick()
+        compose.onNodeWithText("All off in draft.").assertExists()
+    }
 
     @Test
     @Config(qualifiers = "w393dp-h852dp-port")
