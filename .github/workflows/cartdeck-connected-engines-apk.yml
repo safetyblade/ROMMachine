@@ -845,6 +845,11 @@ jobs:
             -PcartdeckHostMavenRepo="$GITHUB_WORKSPACE/work/connected/host/maven" \
             -PcartdeckLibretroDroidVersion=0.14.0-cartdeck3 \
             -Pkotlin.compiler.execution.strategy=in-process --no-daemon --no-configuration-cache --max-workers=2 --stacktrace "${benchmark_args[@]}" "${host_args[@]}"
+          # Only the complete, preflight-selected Vita delivery qualifies for this budget.
+          if [[ '${{ inputs.include_vita && !inputs.include_ps3 && inputs.use_ci01_all_native && inputs.publish_apk && inputs.native_selection != '' }}' == true ]]; then
+            export CARTDECK_APK_MAX_MIB=288
+            export CARTDECK_COMPLETE_ARM64_VITA=1
+          fi
           bash scripts/ci/verify_standalone_apk.sh
           python3 scripts/ci/verify_citra_apk_provenance.py \
             "$CARTDECK_OUTPUT/CARTDECK_STANDALONE_ARM64_DEBUG.apk" \
@@ -893,7 +898,7 @@ jobs:
             if [[ "$PS3_INCLUDED" == true ]]; then
               echo '- Verified both PS3 engine payloads. Existing PS3 distribution controls apply.'
             else
-              echo '- PS3 is absent from this build. PS3 remains a native component until redistribution clears.'
+              echo '- PS3 is retired and excluded from this delivery.'
             fi
             if [[ '${{ inputs.include_vita }}' == true ]]; then
               echo '- Verified the Vita3K binary and host manifest in the canonical APK.'
