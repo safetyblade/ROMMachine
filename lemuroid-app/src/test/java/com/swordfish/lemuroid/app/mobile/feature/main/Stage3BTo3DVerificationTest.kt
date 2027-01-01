@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.Modifier
@@ -19,6 +20,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.dp
 import androidx.room.Room
 import com.swordfish.lemuroid.app.mobile.feature.filemanager.FileManagerDestination
 import com.swordfish.lemuroid.app.mobile.feature.product.SafeSaveRecordedLibrary
@@ -68,6 +70,34 @@ import java.io.File
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class Stage3BTo3DVerificationTest {
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+
+    @Test
+    @Config(qualifiers = "w393dp-h852dp-port")
+    fun clippedCartridgeActions() {
+        val mounted = androidx.compose.runtime.mutableStateOf(false)
+        compose.setContent {
+            CartridgeLibraryTheme {
+                androidx.compose.foundation.layout.Box(Modifier.fillMaxSize(1f)) {
+                    androidx.compose.foundation.layout.Box(Modifier.height(384.dp)) {
+                        CartridgeDetail(
+                            sampleGames().first(),
+                            {},
+                            {},
+                            { _, _ -> },
+                            {},
+                            mounted = mounted.value,
+                            onOpenIntelligence = {},
+                        )
+                    }
+                }
+            }
+        }
+        capture("ux04k-regular")
+        compose.runOnIdle { mounted.value = true }
+        compose.onNodeWithText("Full Setup").assertIsDisplayed()
+        compose.onNodeWithText("Game Intelligence").assertIsDisplayed()
+        capture("ux04k-mounted")
+    }
 
     private fun sampleGames(): List<Game> =
         listOf(
@@ -284,16 +314,16 @@ class Stage3BTo3DVerificationTest {
         val profileHost = Wave3ProfileHost(context)
         val created =
             ProfileLifecycleManager(Wave3JuniorPolicyConfig) { true }.create(
-                profileHost.state,
+                profileHost.ensureManagerBaseline(profileHost.state),
                 ManagedProfile(
                     profileId = "junior-alex",
                     displayName = "Alex",
                     kind = ProfileKind.JUNIOR,
                 ),
             )
-        profileHost.persist(
-            (created as com.swordfish.lemuroid.app.shared.profile.ProfileOperation.Applied).state,
-        )
+        val first = (created as com.swordfish.lemuroid.app.shared.profile.ProfileOperation.Applied).state
+        val second = ManagedProfile("junior-lee", "Lee", ProfileKind.JUNIOR)
+        profileHost.persist(first.copy(profiles = first.profiles + second))
         val expectedSurface =
             com.swordfish.lemuroid.app.mobile.feature.shelf.shelfMaterials(
                 com.swordfish.lemuroid.app.mobile.feature.shelf.CartdeckCuratedDesigns.defaultAppearance(),
@@ -311,8 +341,20 @@ class Stage3BTo3DVerificationTest {
             }
         }
         compose.waitForIdle()
-        compose.onNodeWithText("Junior Playroom allowlist", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Junior Playroom allowlist", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Edit profile · Alex").performScrollTo().performClick()
+        compose.onNodeWithText("Junior Playroom allowlist", substring = true).performScrollTo().assertIsDisplayed()
         capture("stage3b-profile-manager", expectedSurface)
+        compose.onNodeWithText("Approve visible", substring = true).performScrollTo().performClick()
+        compose.waitUntil(5000) {
+            compose.onAllNodesWithText("Clear all").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithText("Back to players").performScrollTo().performClick()
+        compose.onNodeWithText("Edit profile · Lee").performScrollTo().performClick()
+        compose.onNodeWithText("Junior Playroom allowlist · Lee").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("0 of ", substring = true).assertExists()
+        compose.onNodeWithText("Clear all").assertDoesNotExist()
+        capture("ux04k-second-child")
     }
 
     @Test

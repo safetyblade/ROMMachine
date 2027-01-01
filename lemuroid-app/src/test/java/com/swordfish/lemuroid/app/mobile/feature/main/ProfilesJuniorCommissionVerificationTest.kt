@@ -336,6 +336,7 @@ class ProfilesJuniorCommissionVerificationTest {
             assertTrue(sessionGate.isManagerSetupValid())
         }
         compose.onNodeWithText("Manage profiles").performScrollTo().performClick()
+        compose.onNodeWithText("Edit profile · Alex").performScrollTo().performClick()
         compose.waitUntil(timeoutMillis = 10_000) {
             compose.onAllNodesWithText("Junior Playroom allowlist · Alex")
                 .fetchSemanticsNodes()
@@ -832,6 +833,17 @@ class ProfilesJuniorCommissionVerificationTest {
         assertEquals(before, fingerprints())
         assertEquals(initial, host.state)
         assertEquals(initial, Wave3ProfileHost(context).state)
+        compose.onNodeWithText("Review archive · Morgan").performScrollTo().performClick()
+        compose.onNodeWithText("Delete player · keep files").performScrollTo().performClick()
+        compose.onNodeWithText("Cancel").performScrollTo().performClick()
+        assertEquals(initial, Wave3ProfileHost(context).state)
+        compose.onNodeWithText("Delete player · keep files").performScrollTo().performClick()
+        compose.onNodeWithText("Permanently delete identity").performScrollTo()
+        captureScreen("ux04k-delete.png")
+        compose.onNodeWithText("Permanently delete identity").performClick()
+        compose.waitUntil(5000) { host.state.profiles == listOf(owner) }
+        assertEquals(listOf(owner), Wave3ProfileHost(context).state.profiles)
+        assertEquals(before, fingerprints())
     }
 
     @Test

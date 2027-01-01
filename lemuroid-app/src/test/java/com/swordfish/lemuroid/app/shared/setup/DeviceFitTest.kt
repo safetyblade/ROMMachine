@@ -146,10 +146,21 @@ class DeviceFitTest {
         val report = DeviceFitReport(flagship, listOf(fit), observedAtMillis = 1000L)
         val strong = DeviceFitScoring.console(report, fit, 1000L)
         assertEquals(100, strong?.value)
-        assertEquals("Demanding · check individual games", DeviceFitScoring.suitability("xbox360", strong))
+        assertEquals(false, DeviceFitScoring.challenging(strong))
+        assertEquals(false, DeviceFitScoring.challenging(null))
+        for (system in listOf("3ds", "dreamcast", "gc", "n64", "xbox360")) {
+            val console = DeviceFitScoring.console(report, fit.copy(systemId = system), 1000L)
+            assertEquals(100, console?.value)
+            assertEquals(false, DeviceFitScoring.challenging(console))
+        }
+        assertEquals(
+            "Meets reference target · check individual games",
+            DeviceFitScoring.suitability("xbox360", strong),
+        )
         assertEquals("Meets reference target", DeviceFitScoring.suitability("gb", strong))
         assertEquals("Insufficient evidence", DeviceFitScoring.suitability("gb", null))
         val smaller = report.copy(snapshot = budget)
+        assertEquals(true, DeviceFitScoring.challenging(DeviceFitScoring.console(smaller, fit, 1000L)))
         assertEquals(21, DeviceFitScoring.console(smaller, fit, 1000L)?.value)
     }
 

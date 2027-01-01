@@ -209,6 +209,16 @@ internal class Wave3ProfileHost(
         return runCatching { store.write(next) }.isSuccess
     }
 
+    suspend fun commitReview(
+        expected: ProfileRegistryState,
+        next: ProfileRegistryState,
+    ): Boolean {
+        val committed =
+            withContext(Dispatchers.IO) { runCatching { store.replaceReviewed(expected, next) }.getOrDefault(false) }
+        if (committed) state = next
+        return committed
+    }
+
     suspend fun persistAsync(next: ProfileRegistryState): Boolean {
         val ok = withContext(Dispatchers.IO) { runCatching { store.write(next) }.isSuccess }
         if (ok) {
@@ -652,12 +662,14 @@ internal fun ProfileManagerDestination(
     var statusNotice by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var allowlists by remember(allowlistStore) { mutableStateOf<Map<String, Set<String>>>(emptyMap()) }
-    var selectedJuniorId by remember { mutableStateOf<String?>(null) }
+    var selectedJuniorId by remember(managerVerified, profileHost.activeProfile?.profileId) {
+        mutableStateOf<String?>(null)
+    }
     val latestManagerVerified by rememberUpdatedState(managerVerified)
-    var cartridgeSearch by remember { mutableStateOf("") }
-    var selectedConsoleFilter by remember { mutableStateOf<String?>(null) }
-    var visibleCartridgeLimit by remember { mutableStateOf(8) }
-    var confirmClearApprovals by remember { mutableStateOf<ManagedProfile?>(null) }
+    var cartridgeSearch by remember(selectedJuniorId) { mutableStateOf("") }
+    var selectedConsoleFilter by remember(selectedJuniorId) { mutableStateOf<String?>(null) }
+    var visibleCartridgeLimit by remember(selectedJuniorId) { mutableStateOf(8) }
+    var confirmClearApprovals by remember(selectedJuniorId) { mutableStateOf<ManagedProfile?>(null) }
     var showAdvancedAdmin by remember { mutableStateOf(false) }
     var selectedTab by remember {
         mutableStateOf(if (managerVerified) ProfileSurfaceTab.MANAGE else ProfileSurfaceTab.PLAYERS)
@@ -762,8 +774,7 @@ internal fun ProfileManagerDestination(
                                     if (!persistFailed) {
                                         stateRevision++
                                         if (kind == ProfileKind.JUNIOR) {
-                                            selectedJuniorId = createdId
-                                            statusNotice = "Created JUNIOR profile. Approve cartridges below."
+                                            statusNotice = "Select Edit profile to approve games."
                                         } else {
                                             statusNotice = "Created Standard profile with isolated saves."
                                         }
@@ -855,9 +866,14 @@ internal fun ProfileManagerDestination(
     val activeProfiles = currentState.profiles.filter { !it.archived }
     val juniorProfiles = activeProfiles.filter { it.kind == ProfileKind.JUNIOR }
     val activeJunior =
-        juniorProfiles.firstOrNull { it.profileId == selectedJuniorId }
-            ?: activeProfile?.takeIf { it.kind == ProfileKind.JUNIOR }
-            ?: juniorProfiles.firstOrNull()
+        juniorProfiles.singleOrNull {
+            managerVerified && it.profileId == selectedJuniorId && activeProfile?.kind != ProfileKind.JUNIOR
+        }
+    androidx.activity.compose.BackHandler(
+        enabled = activeJunior != null && !showAdvancedAdmin && confirmClearApprovals == null,
+    ) {
+        selectedJuniorId = null
+    }
     val inJuniorSession = activeProfile?.kind == ProfileKind.JUNIOR
     var showIdentityJourney by remember(activeProfile?.profileId) { mutableStateOf(false) }
     var addingIdentity by remember(activeProfile?.profileId) { mutableStateOf(false) }
@@ -905,7 +921,7 @@ internal fun ProfileManagerDestination(
     }
 
     val clearTarget = confirmClearApprovals
-    if (clearTarget != null) {
+    if (clearTarget != null && clearTarget == activeJunior) {
         com.swordfish.lemuroid.app.shared.input.AlertDialog(
             onDismissRequest = { confirmClearApprovals = null },
             title = { Text("Clear all approved cartridges?") },
@@ -948,7 +964,7 @@ internal fun ProfileManagerDestination(
                     onExit = { if (!busy) removalReviewId = null },
                     busy = busy,
                     error = archiveError,
-                    onConfirm = {
+                    onConfirm = { deleting ->
                         if (!busy && latestManagerVerified && reviewProfile.profileId != protectedOwner) {
                             busy = true
                             scope.launch {
@@ -966,7 +982,9 @@ internal fun ProfileManagerDestination(
                                                         Wave3JuniorPolicyConfig,
                                                     ) { latestManagerVerified }
                                                 val result =
-                                                    if (reviewProfile.archived) {
+                                                    if (deleting) {
+                                                        authority.deleteIdentity(currentState, reviewProfile)
+                                                    } else if (reviewProfile.archived) {
                                                         authority.unarchive(
                                                             currentState,
                                                             reviewProfile.profileId,
@@ -977,7 +995,13 @@ internal fun ProfileManagerDestination(
                                                 when (result) {
                                                     is ProfileOperation.Refused -> archiveError = result.reason
                                                     is ProfileOperation.Applied ->
-                                                        if (profileHost.persistAsync(result.state)) {
+                                                        if (profileHost.commitReview(currentState, result.state)) {
+                                                            statusNotice =
+                                                                if (deleting) {
+                                                                    "Identity deleted. Files kept."
+                                                                } else {
+                                                                    null
+                                                                }
                                                             removalReviewId = null
                                                             stateRevision++
                                                         } else {
@@ -1076,7 +1100,7 @@ internal fun ProfileManagerDestination(
             val compactProfile = compactProductHeight()
             val gap = if (compactProfile) 8.dp else 12.dp
             val profileScroll = rememberScrollState()
-            androidx.compose.runtime.LaunchedEffect(selectedTab, showMyProfile, editProfileName) {
+            androidx.compose.runtime.LaunchedEffect(selectedTab, showMyProfile, editProfileName, selectedJuniorId) {
                 profileScroll.scrollTo(0)
             }
             Column(
@@ -1099,6 +1123,7 @@ internal fun ProfileManagerDestination(
                                 onClick = {
                                     editProfileName = false
                                     showMyProfile = false
+                                    selectedJuniorId = null
                                     selectedTab = tab
                                 },
                                 colors =
@@ -1585,49 +1610,48 @@ internal fun ProfileManagerDestination(
                         }
                     }
                 } else {
-                    // AUTHENTICATED PROFILE ADMINISTRATION & JUNIOR SETUP
-                    androidx.compose.material3.Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(18.dp),
-                        tonalElevation = 2.dp,
-                    ) {
-                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text(
-                                "Players and JUNIOR Playroom",
-                                style = androidx.compose.material3.MaterialTheme.typography.titleMedium,
-                                color = androidx.compose.material3.MaterialTheme.colorScheme.primary,
-                            )
-                            if (!managerVerified) {
+                    if (activeJunior == null) {
+                        androidx.compose.material3.Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(18.dp),
+                            tonalElevation = 2.dp,
+                        ) {
+                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Text(
-                                    "Manager access",
-                                    style = androidx.compose.material3.MaterialTheme.typography.titleLarge,
+                                    "Players and JUNIOR Playroom",
+                                    style = androidx.compose.material3.MaterialTheme.typography.titleMedium,
+                                    color = androidx.compose.material3.MaterialTheme.colorScheme.primary,
                                 )
-                                Text(
-                                    "Verify your device credential to create profiles, edit JUNIOR " +
-                                        "approvals, or manage existing players.",
-                                    style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
-                                )
-                                androidx.compose.material3.Button(
-                                    onClick = onVerifyManager,
-                                    modifier = Modifier.fillMaxWidth(),
-                                ) {
-                                    Text("Verify manager credential")
+                                if (!managerVerified) {
+                                    Text(
+                                        "Manager access",
+                                        style = androidx.compose.material3.MaterialTheme.typography.titleLarge,
+                                    )
+                                    Text(
+                                        "Verify your device credential to create profiles, edit JUNIOR " +
+                                            "approvals, or manage existing players.",
+                                        style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+                                    )
+                                    androidx.compose.material3.Button(
+                                        onClick = onVerifyManager,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    ) {
+                                        Text("Verify manager credential")
+                                    }
+                                } else {
+                                    androidx.compose.material3.Button(
+                                        enabled = !busy && mayAddIdentity,
+                                        onClick = {
+                                            addingIdentity = true
+                                            colourOnly = false
+                                            showIdentityJourney = true
+                                        },
+                                        modifier = Modifier.fillMaxWidth(),
+                                    ) { Text("Add player") }
                                 }
-                            } else {
-                                androidx.compose.material3.Button(
-                                    enabled = !busy && mayAddIdentity,
-                                    onClick = {
-                                        addingIdentity = true
-                                        colourOnly = false
-                                        showIdentityJourney = true
-                                    },
-                                    modifier = Modifier.fillMaxWidth(),
-                                ) { Text("Add player") }
                             }
                         }
                     }
-
-                    // SEARCHABLE, CONSOLE-FILTERABLE ARTWORK JUNIOR CARTRIDGE SELECTOR
                     if (activeJunior != null) {
                         androidx.compose.material3.Surface(
                             modifier = Modifier.fillMaxWidth(),
@@ -1640,23 +1664,12 @@ internal fun ProfileManagerDestination(
                                     style = androidx.compose.material3.MaterialTheme.typography.titleMedium,
                                     color = androidx.compose.material3.MaterialTheme.colorScheme.primary,
                                 )
-                                if (juniorProfiles.size > 1) {
-                                    androidx.compose.foundation.layout.Row(
-                                        modifier =
-                                            Modifier.horizontalScroll(
-                                                androidx.compose.foundation.rememberScrollState(),
-                                            ),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    ) {
-                                        juniorProfiles.forEach { profile ->
-                                            androidx.compose.material3.FilterChip(
-                                                selected = profile.profileId == activeJunior.profileId,
-                                                onClick = { selectedJuniorId = profile.profileId },
-                                                label = { Text(profile.displayName) },
-                                            )
-                                        }
-                                    }
-                                }
+                                ProfileIdentityArtwork(
+                                    CartProfileIdentity.forProfile(activeJunior),
+                                    "Editing ${activeJunior.displayName}",
+                                    Modifier.size(72.dp),
+                                )
+                                TextButton(onClick = { selectedJuniorId = null }) { Text("Back to players") }
                                 val approved = allowlists[activeJunior.profileId].orEmpty()
                                 Text(
                                     "${approved.size} of ${games.size} cartridges approved. " +
@@ -1863,7 +1876,7 @@ internal fun ProfileManagerDestination(
                         }
                     }
 
-                    if (mayAddIdentity && activeProfiles.isNotEmpty()) {
+                    if (activeJunior == null && mayAddIdentity && activeProfiles.isNotEmpty()) {
                         Text(
                             "Manage player identities",
                             style = androidx.compose.material3.MaterialTheme.typography.titleLarge,
@@ -1905,6 +1918,12 @@ internal fun ProfileManagerDestination(
                                         },
                                         modifier = Modifier.fillMaxWidth(),
                                     ) { Text("Edit identity · ${profile.displayName}") }
+                                    if (profile.kind == ProfileKind.JUNIOR) {
+                                        androidx.compose.material3.Button(enabled = !busy, onClick = {
+                                            showAdvancedAdmin = false
+                                            selectedJuniorId = profile.profileId
+                                        }) { Text("Edit profile · ${profile.displayName}") }
+                                    }
                                     if (profile.profileId != ownerId) {
                                         TextButton(
                                             enabled = !busy,
@@ -1915,7 +1934,7 @@ internal fun ProfileManagerDestination(
                             }
                         }
                     }
-                    if (mayAddIdentity) {
+                    if (activeJunior == null && mayAddIdentity) {
                         currentState.profiles.filter {
                             it.archived && it.profileId != protectedOwner
                         }.forEach {

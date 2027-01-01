@@ -358,7 +358,7 @@ private fun GeneralSettings(navController: NavController) {
         }
         LemuroidSettingsMenuLink(
             title = { Text("SmartVisual") },
-            subtitle = { Text("Per-game and per-system presentation profiles") },
+            subtitle = { Text("Shared gameplay defaults for screen fit, image processing and borders") },
             onClick = { navController.navigateToRoute(MainRoute.SETTINGS_SMARTVISUAL) },
         )
         LemuroidSettingsMenuLink(

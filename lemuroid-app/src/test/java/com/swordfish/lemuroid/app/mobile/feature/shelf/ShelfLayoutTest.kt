@@ -20,7 +20,27 @@ import java.io.File
 class ShelfLayoutTest {
     @Test fun clipPanelSurvivesReloadAndUnknownModesUseNative() {
         for (mode in ClipPanelMode.entries) {
-            val panel = ClipPanel(mode, 0xFFFE3901L)
+            val panel =
+                ClipPanel(
+                    mode,
+                    0xFFFE3901L,
+                    if (mode.animated) {
+                        mapOf(
+                            "${mode.name}.Primary" to 0xFF21FF39L,
+                            "${mode.name}.Highlight" to 0xFFFF0033L,
+                            "${mode.name}.Background" to 0xFF001122L,
+                        )
+                    } else {
+                        emptyMap()
+                    },
+                )
+            val switched = panel.copy(mode = ClipPanelMode.BLACK)
+            assertEquals(
+                panel,
+                decode(
+                    encode(ShelfLayout(appearance = ShelfAppearance(clipPanel = switched))),
+                ).appearance.clipPanel.copy(mode = mode),
+            )
             val json = encode(ShelfLayout(appearance = ShelfAppearance(clipPanel = panel)))
             assertEquals(panel, decode(json).appearance.forHandheld().clipPanel)
             assertEquals(ClipPanelMode.NATIVE, decode(json.replace(mode.name, "UNKNOWN")).appearance.clipPanel.mode)

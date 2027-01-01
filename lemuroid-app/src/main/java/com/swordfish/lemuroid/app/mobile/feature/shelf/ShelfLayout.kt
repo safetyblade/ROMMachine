@@ -81,7 +81,11 @@ enum class ClipPanelMode(val title: String) {
     val animated: Boolean get() = this != NATIVE && this != BLACK && this != SOLID
 }
 
-data class ClipPanel(val mode: ClipPanelMode = ClipPanelMode.NATIVE, val colour: Long = 0xFF184A56L)
+data class ClipPanel(
+    val mode: ClipPanelMode = ClipPanelMode.NATIVE,
+    val colour: Long = 0xFF184A56L,
+    val colours: Map<String, Long> = emptyMap(),
+)
 
 /**
  * V1 edition/custom fields remain the applied palette and continue to be

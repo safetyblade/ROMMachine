@@ -688,16 +688,15 @@ internal fun VitaManagement(
     val lastLock = lastOutcome?.stage == "STORAGE_LOCK" && lastOutcome?.succeeded == false && !busy
     val headerPills =
         listOf(
-            StatusPill("Supported console", StatusTone.POSITIVE),
             StatusPill(
-                if (lastLock) {
+                if (lastLock || unavailable != null) {
                     "Needs attention"
                 } else if (setupReady) {
                     "Ready to try"
                 } else {
                     "Setup incomplete"
                 },
-                if (setupReady && !lastLock) StatusTone.POSITIVE else StatusTone.WARNING,
+                if (setupReady && !lastLock && unavailable == null) StatusTone.POSITIVE else StatusTone.WARNING,
             ),
         )
 
@@ -749,6 +748,10 @@ internal fun VitaManagement(
                 }) { Text("Choose folder") }
             }
         }
+        var showTools by rememberSaveable { mutableStateOf(false) }
+        TextButton(onClick = {
+            showTools = !showTools
+        }) { Text(if (showTools) "Hide console tools" else "Setup, storage and overview") }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf(
                 ConsoleManagementSection.GAMES to "Installed Games",
@@ -757,6 +760,7 @@ internal fun VitaManagement(
                 ConsoleManagementSection.SETUP to "Firmware and Dependencies",
                 ConsoleManagementSection.OVERVIEW to "Overview",
             ).forEachIndexed { index, (destination, label) ->
+                if (index >= 2 && !showTools) return@forEachIndexed
                 val data = index == 1
                 androidx.compose.material3.FilterChip(
                     selected = section == destination && dataPage == data,
@@ -783,6 +787,13 @@ internal fun VitaManagement(
         }
 
         lastOutcome?.let { outcome ->
+            var details by remember(outcome) { mutableStateOf(false) }
+            if (outcome.succeeded) {
+                TextButton(onClick = { details = !details }) {
+                    Text("${outcome.operationName} · Complete · " + if (details) "Hide receipt" else "View receipt")
+                }
+                if (!details) return@let
+            }
             ConsoleOperationResultCard(
                 outcome = outcome,
                 onRetry =

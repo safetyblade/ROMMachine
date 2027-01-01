@@ -118,6 +118,9 @@ class FinishQa02VerificationTest {
         assertTrue(compose.onAllNodesWithText("Experimental").fetchSemanticsNodes().isEmpty())
         compose.onAllNodesWithText("Setup incomplete").onFirst().assertIsDisplayed()
         assertTrue(compose.onAllNodesWithText("off by default", substring = true).fetchSemanticsNodes().isEmpty())
+        compose.onNodeWithText("Storage Management").assertDoesNotExist()
+        saveScreenshot("ux04k-vita-compact")
+        compose.onNodeWithText("Setup, storage and overview").performScrollTo().performClick()
         for (label in listOf("Complete Setup", "Installed Games", "Firmware and Dependencies", "Storage Management")) {
             compose.onNodeWithText(label).assertExists()
         }

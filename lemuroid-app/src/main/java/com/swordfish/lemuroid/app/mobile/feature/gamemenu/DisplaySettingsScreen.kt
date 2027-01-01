@@ -1158,9 +1158,39 @@ fun DisplaySettingsScreen(
                 )
             }
             if (initialSection == null) {
-                for (option in listOf("Display", "Graphics", "Appearance", "Advanced")) {
-                    GameMenuLink(option + if (section == option) " · selected" else "") { section = option }
+                Text(
+                    "Shared gameplay settings. Game and console overrides take priority. " +
+                        "Change app and Shelf themes in Studio.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                androidx.compose.foundation.layout.Column {
+                    for (pair in listOf("Display" to "Graphics", "Appearance" to "Advanced")) {
+                        Row(Modifier.fillMaxWidth()) {
+                            for (option in listOf(pair.first, pair.second)) {
+                                androidx.compose.material3.FilterChip(
+                                    selected = section == option,
+                                    onClick = {
+                                        section = option
+                                    },
+                                    modifier =
+                                        Modifier.weight(
+                                            1f,
+                                        ),
+                                    label = { Text(option + if (section == option) " · selected" else "") },
+                                )
+                            }
+                        }
+                    }
                 }
+                Text(
+                    when (section) {
+                        "Display" -> "Screen fit, precision scaling and layout"
+                        "Graphics" -> "Picture presets and supported renderer effects"
+                        "Appearance" -> "Gameplay borders and surrounds"
+                        else -> "Advanced renderer adjustments"
+                    },
+                    style = MaterialTheme.typography.titleSmall,
+                )
             }
 
             if (section == "Display") Scaling()

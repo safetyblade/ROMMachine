@@ -20,6 +20,19 @@ class ProfileRegistryStore(
         }
     }
 
+    /** Refuse stale reviews and backup-only recovery. Compare and commit under the registry lock. */
+    internal fun replaceReviewed(
+        expected: ProfileRegistryState,
+        next: ProfileRegistryState,
+    ): Boolean =
+        synchronized(processLock) {
+            if (readFile(file) != expected || ProfileRegistryCodec.decode(ProfileRegistryCodec.encode(next)) != next) {
+                return@synchronized false
+            }
+            write(next)
+            true
+        }
+
     fun write(state: ProfileRegistryState) {
         synchronized(processLock) {
             val bytes = ProfileRegistryCodec.encode(state).toByteArray(Charsets.UTF_8)

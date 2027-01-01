@@ -90,7 +90,7 @@ fun DeviceFitWelcomeContent(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                listOf("All", "Ready to try", "Setup required", "Demanding").forEach { key ->
+                listOf("All", "Ready to try", "Setup required", "Below target").forEach { key ->
                     FilterChip(filter == key, { filter = key }, { Text(key) })
                 }
             }
@@ -111,7 +111,7 @@ fun DeviceFitWelcomeContent(
                         when (filter) {
                             "Ready to try" -> DeviceFit.readiness(report, fit, now) == DeviceFit.Readiness.READY
                             "Setup required" -> readiness == DeviceFit.Readiness.SETUP_REQUIRED
-                            "Demanding" -> DeviceFit.estimate(report, fit, now) == DeviceFit.Estimate.DEMANDING
+                            "Below target" -> DeviceFitScoring.challenging(DeviceFitScoring.console(report, fit, now))
                             else -> true
                         }
                 }.sortedByDescending { DeviceFitScoring.console(report, it, now)?.value ?: -1 }
@@ -140,7 +140,10 @@ fun DeviceFitWelcomeContent(
                             style = MaterialTheme.typography.bodySmall,
                         )
                     }
-                    if (expanded && score != null) Text("Target coverage · ${score.value}/100")
+                    Text(
+                        score?.let { "Hardware estimate · ${it.value}/100 of target" } ?: "Estimate unknown",
+                    )
+                    if (expanded) Text("Session history records play, not frame rate or compatibility across games.")
                     if (evidence != null && evidence.localSessions > 0) {
                         Text(
                             if (evidence.currentBuildSessions > 0) {

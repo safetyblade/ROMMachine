@@ -86,6 +86,12 @@ class CustomisationStudioVerificationTest {
             CustomisationStudioScreen(appearance = start, onDismiss = {}, onSave = { saved = it })
         }
         compose.onNodeWithText("Clip-on controller designs").performScrollTo().performClick()
+        for (mode in ClipPanelMode.entries.filter { it.animated }) {
+            compose.onNodeWithText(mode.title).performScrollTo().performClick()
+            compose.onNodeWithText("Reset design to theme").assertExists()
+            compose.onNodeWithText("Selected · ${mode.title}", substring = true).performScrollTo()
+            capture("ux04j-${mode.name}").recycle()
+        }
         compose.onNodeWithText("Starfield").performScrollTo().performClick()
         compose.onNodeWithText("Selected · Starfield", substring = true).performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Dynamic").performScrollTo().performClick()
