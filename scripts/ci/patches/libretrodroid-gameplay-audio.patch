@@ -61,10 +61,10 @@ index 57a2f5e..b3cc24e 100644
 
 diff --git a/libretrodroid/src/main/cpp/cartdeck_gameplay_gain.h b/libretrodroid/src/main/cpp/cartdeck_gameplay_gain.h
 new file mode 100644
-index 0000000..adce453
+index 0000000..111e84f
 --- /dev/null
 +++ b/libretrodroid/src/main/cpp/cartdeck_gameplay_gain.h
-@@ -0,0 +1,54 @@
+@@ -0,0 +1,62 @@
 +#pragma once
 +#include <algorithm>
 +#include <atomic>
@@ -78,14 +78,22 @@ index 0000000..adce453
 +
 +    void apply(int16_t* stereo, size_t frames, int percent) {
 +        const int target = std::clamp(percent, 0, 100) * stepsPerPercent;
-+        if (gain_ == unity && target == unity) return;
-+        for (size_t frame = 0; frame < frames; ++frame) {
++        // Once settled, the gain is constant across the rest of this callback.
++        while (frames && gain_ != target) {
++            --frames;
 +            gain_ += std::clamp(target - gain_, -100, 100);
 +            *stereo = static_cast<int16_t>(static_cast<int>(*stereo) * gain_ / unity);
 +            ++stereo;
 +            *stereo = static_cast<int16_t>(static_cast<int>(*stereo) * gain_ / unity);
 +            ++stereo;
 +        }
++        if (!frames || target == unity) return;
++        if (!target) {
++            std::fill_n(stereo, frames * 2, 0);
++            return;
++        }
++        for (size_t i = 0; i < frames * 2; ++i)
++            stereo[i] = static_cast<int16_t>(static_cast<int>(stereo[i]) * target / unity);
 +    }
 +
 +private:
