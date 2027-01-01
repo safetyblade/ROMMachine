@@ -307,6 +307,52 @@ def patch_vulkan_visibility(root):
     return [header, screen]
 
 
+def patch_texture_conversion(root):
+    """Specialize only complete 4x4 Morton tiles in the pinned CPU converter."""
+    name = "vita3k/renderer/src/texture/format.cpp"
+    path = root / name
+    text = path.read_text()
+    anchor = """    uint32_t k = std::bit_width(min) - 1;
+
+    for (uint32_t i = 0; i < width * static_cast<uint32_t>(height); i++) {"""
+    start = text.index("void swizzled_texture_to_linear_texture(")
+    end = text.index("void tiled_texture_to_linear_texture(", start)
+    body = text[start:end]
+    if body.count(anchor) != 1 or "decode_morton2_x(i)" not in body:
+        raise ValueError("Unexpected Vita swizzle converter")
+    # Same y-first layout as the scalar loop. memcpy avoids alignment and aliasing assumptions.
+    fast = """    // The low four Morton bits describe one 4x4 tile. Decode only its origin.
+    if (bits_per_pixel == 32 && min >= 4 && std::has_single_bit(width) && std::has_single_bit(height)) {
+        const uint32_t shift = std::bit_width(min) - 1;
+        const uint32_t pitch = width * 4u;
+        for (uint32_t i = 0; i < width * static_cast<uint32_t>(height); i += 16) {
+            uint32_t x = decode_morton2_x(i) & (min - 1);
+            uint32_t y = decode_morton2_y(i) & (min - 1);
+            const uint32_t upper = (i >> (2 * shift)) << shift;
+            if (width >= height)
+                x |= upper;
+            else
+                y |= upper;
+            const auto *tile = src + static_cast<size_t>(i) * 4;
+            auto *out = dest + static_cast<size_t>(y) * pitch + x * 4;
+            for (unsigned row = 0; row < 4; ++row) {
+                const unsigned offset = ((row & 2) * 2 + (row & 1)) * 4;
+                memcpy(out + row * pitch, tile + offset, 4);
+                memcpy(out + row * pitch + 4, tile + offset + 8, 4);
+                memcpy(out + row * pitch + 8, tile + offset + 32, 4);
+                memcpy(out + row * pitch + 12, tile + offset + 40, 4);
+            }
+        }
+        return;
+    }
+
+"""
+    if fast in body:
+        raise ValueError("Vita converter already patched")
+    path.write_text(text[:start] + body.replace(anchor, fast + anchor) + text[end:])
+    return [name]
+
+
 def patch_ring_bounds(root):
     """Vita3K #4788, 5003855bea1c153176bd3b6893b5c7665d2de4c3."""
     name = "vita3k/vkutil/src/objects.cpp"
@@ -349,7 +395,7 @@ def isolate(root, evidence):
         raise ValueError("SDL JNI prefix missing")
     if "package dev.prestwich.cartdeck.vita.sdl;" not in activity.read_text():
         raise ValueError("SDL Java package missing")
-    vita_files = sorted(set(vita_files + patch_rear_touch(root) + patch_session_audio(root) + patch_presentation(root) + patch_ring_bounds(root) + patch_vulkan_visibility(root)))
+    vita_files = sorted(set(vita_files + patch_rear_touch(root) + patch_session_audio(root) + patch_presentation(root) + patch_ring_bounds(root) + patch_vulkan_visibility(root) + patch_texture_conversion(root)))
     evidence.mkdir(parents=True, exist_ok=False)
     for directory, name, files in ((sdl, "sdl.patch", sdl_files), (root, "vita.patch", vita_files)):
         git(directory, "diff", "--check", "--", *files)
