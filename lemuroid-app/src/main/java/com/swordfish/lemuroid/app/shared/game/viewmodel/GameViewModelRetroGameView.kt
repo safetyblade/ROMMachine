@@ -751,6 +751,7 @@ class GameViewModelRetroGameView(
                                         PspCheats.prepare(applicationContext, gameData)
                                     } catch (failure: Exception) {
                                         if (failure is kotlinx.coroutines.CancellationException) throw failure
+                                        PspCheats.unavailable(failure)
                                         if (gameData.editionCheats) null else false
                                     }
                                 }

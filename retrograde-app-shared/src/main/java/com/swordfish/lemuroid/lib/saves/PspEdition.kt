@@ -94,12 +94,15 @@ object PspEdition {
         require(data.isDirectory || data.mkdirs()) { "Unable to create PSP savedata folder." }
         check(data.canWrite()) { "The edition Memory Stick is read-only." }
         val enabled = !File(installation, "psp-disabled").exists()
+        val packs = PspTexturePacks(root, installation)
+        val textures = if (enabled) packs.target() else File(content, "PSP/TEXTURES")
         for (kind in listOf("TEXTURES", "GAME")) {
-            val target = File(content, "PSP/$kind")
+            val target = if (kind == "TEXTURES") textures else File(content, "PSP/$kind")
             val link = File(psp, kind)
             if (Files.isSymbolicLink(link.toPath())) {
-                check(Files.readSymbolicLink(link.toPath()) == target.toPath())
-                if (!enabled || !target.exists()) Files.delete(link.toPath())
+                val old = Files.readSymbolicLink(link.toPath()).toFile()
+                check(old == target || kind == "TEXTURES" && packs.owns(old))
+                if (!enabled || !target.exists() || old != target) Files.delete(link.toPath())
             }
             if (enabled && target.isDirectory) {
                 require(target.canonicalFile == target)
@@ -141,7 +144,7 @@ object PspEdition {
                 check(marker.createNewFile())
             }
         }
-        return enabled && File(content, "PSP/TEXTURES").isDirectory
+        return enabled && textures.isDirectory
     }
 
     fun validCheatId(id: String) = id.matches(Regex("[A-Za-z0-9][A-Za-z0-9 _-]{0,63}")) && id == id.trim()

@@ -121,7 +121,7 @@ internal data class PspPlan(
     }
     private val alternatives by lazy {
         val owners = mutableMapOf<String, MutableSet<String>>()
-        for (file in parts) if (file.path.startsWith("GAME/")) {
+        for (file in parts) if (file.path.startsWith("GAME/") || file.path.startsWith("SAVEDATA/")) {
             file.slot?.let { owners.getOrPut("slot:$it") { mutableSetOf() }.add(file.group) }
             owners.getOrPut(destinationKey(file.path)) { mutableSetOf() }.add(file.group)
         }
@@ -134,10 +134,37 @@ internal data class PspPlan(
 
     val availableSaves get() = groups.keys.filter { it.startsWith("SAVEDATA/") && it !in excluded }
 
+    val saveChoices get() = alternatives.filter { set -> set.any { it in availableSaves } }
+    val needsSaveChoice get() = includeSave && saveChoices.any { set -> set.count { it in enabled } != 1 }
+    private val multipleChoices get() =
+        alternatives.any { set ->
+            set.count { it in enabled && (includeSave || !it.startsWith("SAVEDATA/")) } > 1
+        }
+
+    fun newCartridge(): PspPlan {
+        if (inventory != null || availableSaves.isEmpty()) return this
+        val bundled = image != null || "TEXTURES/${disc.id}" in groups || "Cheats/${disc.id}.ini" in groups
+        val matching =
+            availableSaves.filter {
+                val slot = groups.getValue(it).first().path.split('/')[1]
+                if (standardId.matches(disc.id)) {
+                    slot.startsWith(disc.id)
+                } else {
+                    !standardId.matches(slot.take(9)) &&
+                        (bundled || it in saveAliases || slot.startsWith(disc.id))
+                }
+            }
+        if (matching.isEmpty()) return this
+        return copy(
+            enabled = (enabled - availableSaves.toSet() + matching) - saveChoices.flatten().toSet(),
+            includeSave = true,
+        )
+    }
+
     fun useBundledSaves(): PspPlan {
         require(inventory == null && availableSaves.isNotEmpty())
         return copy(
-            enabled = enabled + availableSaves,
+            enabled = enabled + (availableSaves - saveChoices.flatten().toSet()),
             includeSave = true,
             copyGroup = "",
             replaceApproved = false,
@@ -175,10 +202,10 @@ internal data class PspPlan(
     val namesReady get() = selectedAliases.isEmpty() || namesApproved
 
     val ready get() =
-        namesReady &&
+        namesReady && !needsSaveChoice &&
             (assembledCount == 0 || completeConfirmed) &&
             enabled.none { it in excluded } &&
-            alternatives.none { set -> set.count { it in enabled } > 1 } &&
+            !multipleChoices &&
             (copyGroup.isEmpty() || copyGroup.startsWith(disc.id)) &&
             (removed.isNotEmpty() || resources.isNotEmpty() || image != null || patches.any { it.format != "PSP" }) &&
             mismatch.isEmpty()
@@ -204,7 +231,8 @@ internal data class PspPlan(
             "Review custom save names for this modified game."
         }
         val selected = resources
-        require(alternatives.none { set -> set.count { it in enabled } > 1 }) { "Choose one DLC variant per slot." }
+        require(!needsSaveChoice) { "Choose a bundled save variant or Fresh progress." }
+        require(!multipleChoices) { "Choose one variant per slot." }
         require(
             selected.all {
                 it.targetId == null || it.targetId == actual.id
@@ -311,8 +339,8 @@ internal data class PspPlan(
         }
         val approvals =
             inventory?.saveApprovals ?: selectedAliases.map { (group, declared) ->
-                val metadata = groups.getValue(group).single { it.path == "$group/PARAM.SFO" }
-                "${metadata.hash} ${group.substringAfter('/')} $declared"
+                val metadata = groups.getValue(group).single { it.path.endsWith("/PARAM.SFO") }
+                "${metadata.hash} ${metadata.path.split('/')[1]} $declared"
             }
         if (approvals.isNotEmpty()) File(work, "psp-save-names").writeText(approvals.joinToString("\n"))
         val code = actual.id.takeIf { it.matches(Regex("[A-Z]{4}[0-9]{5}")) } ?: "custom"
@@ -355,6 +383,42 @@ internal data class PspPlan(
 
 /** Never unpack archive paths directly. Each staged entry has an opaque local name. */
 internal class PspPackage(private val root: File, private val tick: (String, Long) -> Unit) {
+    private var textureDisc: String? = null
+    private val addonParts = mutableListOf<PspPart>()
+
+    fun textureImport(disc: String) {
+        require(count == 0 && PspEdition.validCheatId(disc))
+        textureDisc = disc
+    }
+
+    fun textureGroups(): Map<String, Map<String, File>> {
+        val disc = requireNotNull(textureDisc)
+        require(addonParts.isNotEmpty()) { "Choose a texture pack with supported images." }
+        val result = linkedMapOf<String, MutableMap<String, File>>()
+        val hashes = Regex("[a-fA-F0-9]{16,32}(?:_[0-9]+)?")
+        for (part in addonParts) {
+            val nodes = path(part.path)
+            val index = nodes.indexOfFirst { it.equals("TEXTURES", true) }
+            val owner = nodes.getOrNull(index + 1)
+            if (index >= 0 && owner != null && standardId.matches(owner.uppercase())) {
+                require(
+                    owner.equals(disc, true),
+                ) {
+                    "Texture pack targets a different game."
+                }
+            }
+            val game = nodes.indexOfFirst { it.equals(disc, true) }
+            val relative = nodes.drop(if (game >= 0) game + 1 else index + 1)
+            val hashed = hashes.matches(nodes.last().substringBeforeLast('.'))
+            val label = if (hashed) relative.dropLast(1).joinToString("/") else ""
+            val dest = if (hashed) nodes.last() else relative.joinToString("/")
+            val group = result.getOrPut(label) { linkedMapOf() }
+            require(group.put(dest, part.file) == null) { "Duplicate texture path. Choose one variant." }
+        }
+        return result
+    }
+
+    private val saveSources = mutableMapOf<String, MutableSet<String>>()
     private val parts = linkedMapOf<String, PspPart>()
     private val dlc = mutableListOf<PspPart>()
     private val instructions = mutableMapOf<String, String>()
@@ -495,6 +559,7 @@ internal class PspPackage(private val root: File, private val tick: (String, Lon
         if (discPath != null || magic !in setOf(0x504b0304, 0x377abcaf)) stagedBytes += file.length()
         val index = nodes.indexOfFirst { it.uppercase() in setOf("TEXTURES", "GAME", "SAVEDATA") }
         when {
+            textureDisc != null && discPath != null -> error("Choose a texture add-on without a game image.")
             discPath != null -> {
                 require(!discPath.endsWith("/")) { "Select a file inside PSP_GAME." }
                 val dest = "DISC/root/$discPath"
@@ -555,6 +620,16 @@ internal class PspPackage(private val root: File, private val tick: (String, Lon
                     }
                 }
                 check(packed.delete())
+            }
+            textureDisc != null -> {
+                val ext = nodes.last().substringAfterLast('.', "").lowercase()
+                if (ext in images && nodes.none { it.startsWith(".") || it == "__MACOSX" }) {
+                    require(part.bytes > 0 && magic !in setOf(0x7f454c46, 0x00504250, 0x7e505350))
+                    if (ext == "png") require(magic == 0x89504e47.toInt()) { "Invalid PNG texture." }
+                    addonParts += part
+                } else {
+                    check(file.delete())
+                }
             }
             else -> {
                 // A document provider can prefix the selected disc folder with GAME/<name>.
@@ -692,6 +767,20 @@ internal class PspPackage(private val root: File, private val tick: (String, Lon
                     }
                 }
                 val dest = relative.joinToString("/")
+                if (relative.first() == "SAVEDATA") {
+                    val prefix = nodes.take(index).joinToString("/").ifBlank { "Root" }
+                    val group = relative.take(2).joinToString("/")
+                    saveSources.getOrPut(key(group)) { mutableSetOf() }.add(prefix)
+                    require(
+                        parts.put(
+                            "save:" + key(part.path),
+                            part.copy(path = dest, installedGroup = group + " · " + prefix),
+                        ) == null,
+                    ) {
+                        "Duplicate save file"
+                    }
+                    return
+                }
                 val target = if (relative.first() == "GAME" && ext == "edat") contentId(part) else null
                 val slot = if (target != null) dlcSlot(file) else null
                 require(
@@ -732,8 +821,11 @@ internal class PspPackage(private val root: File, private val tick: (String, Lon
             val leaf = item.path.substringAfterLast('/')
             if (!item.file.isFile || leaf.endsWith(".txt", true))continue
             parts.remove(key("TEXTURES/@disc/" + item.path))
-            val path = "SAVEDATA/$id/$leaf"
-            require(parts.put(key(path), item.copy(path = path)) == null) { "Duplicate native save file." }
+            val group = "SAVEDATA/$id"
+            val prefix = parent.substringBeforeLast('/', "")
+            saveSources.getOrPut(key(group)) { mutableSetOf() }.add(prefix)
+            val saved = item.copy(path = "$group/$leaf", installedGroup = "$group · $prefix")
+            require(parts.put("save:" + key(item.path), saved) == null) { "Duplicate native save file." }
         }
     }
 
@@ -819,13 +911,21 @@ internal class PspPackage(private val root: File, private val tick: (String, Lon
         }
         pending.clear()
         bareSaves()
+        parts.replaceAll { _, part ->
+            val group = part.path.split('/').take(2).joinToString("/")
+            if (part.path.startsWith("SAVEDATA/") && saveSources[key(group)]?.size == 1) {
+                part.copy(installedGroup = null)
+            } else {
+                part
+            }
+        }
         tick("Checking PSP saves", 0L)
         val aliases = mutableMapOf<String, String>()
         for ((group, files) in parts.values.filter { it.path.startsWith("SAVEDATA/") }.groupBy { it.group }) {
             entryDetail = "saveFiles=${files.size}"
-            val id = group.substringAfter('/')
+            val id = files.first().path.split('/')[1]
             require(id.matches(Regex("[A-Za-z0-9][A-Za-z0-9_-]{0,63}")))
-            val sfo = files.singleOrNull { it.path == "$group/PARAM.SFO" }?.file
+            val sfo = files.singleOrNull { it.path == "SAVEDATA/$id/PARAM.SFO" }?.file
             require(
                 sfo != null && sfo.length() in 20..1048576 && files.size in 2..4096 && files.sumOf {
                     it.bytes
@@ -961,7 +1061,11 @@ internal class PspPackage(private val root: File, private val tick: (String, Lon
                     it
                 }
             }
-        require(resolved.map { key(it.path) }.distinct().size == resolved.size) { "Conflicting texture destinations" }
+        require(
+            resolved.map {
+                it.installedGroup to key(it.path)
+            }.distinct().size == resolved.size,
+        ) { "Conflicting texture destinations" }
         val variants = dlc.map { dlcPart(it, disc) }
         require(variants.distinctBy { key(it.group) to key(it.path) }.size == variants.size) { "Duplicate DLC file." }
         val matching = resolved.map { it.group }.distinct().filterNot { otherRegion(it, disc.id) }

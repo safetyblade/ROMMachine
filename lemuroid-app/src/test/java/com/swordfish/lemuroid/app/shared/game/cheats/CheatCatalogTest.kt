@@ -80,4 +80,30 @@ class CheatCatalogTest {
         assertTrue(runCatching { view.project(fixture) }.isFailure)
         assertEquals(root, target.canonicalFile)
     }
+
+    @Test fun editionCatalogRoundTripWithRepeatedDefinitions() {
+        // Parser stress test only. Reuse the inert sentinel, never launch these rows.
+        val disc = "TEST 1234 V2"
+        val data =
+            "_S $disc\n" +
+                (1..51).joinToString("\n") {
+                    "_C${if (it <= 10)1 else 0} Option $it\n" + fixture.substringAfterLast('\n')
+                }
+        val file = File(root, "edition-cheats.ini").apply { writeText(data) }
+        val link = File(root, "PSP/Cheats/$disc.ini")
+        link.parentFile!!.mkdirs()
+        Files.createSymbolicLink(link.toPath(), file.toPath())
+        val projection = CheatProjection(root, disc, true)
+
+        fun store() = CheatSelection(root, "person", "cart", disc, installed = data)
+        val rows = store().defaults
+        assertEquals(51, rows.size)
+        assertEquals(10, rows.count { it.enabled })
+        store().save(rows.mapIndexed { i, row -> if (i == 0)row.copy(enabled = false) else row })
+        projection.project(CwCheat.render(disc, store().read()!!))
+        assertEquals(9, CwCheat.parse(link.readText(), disc).count { it.enabled })
+        store().save(store().defaults)
+        assertEquals(rows, store().read())
+        assertEquals(data, file.readText())
+    }
 }

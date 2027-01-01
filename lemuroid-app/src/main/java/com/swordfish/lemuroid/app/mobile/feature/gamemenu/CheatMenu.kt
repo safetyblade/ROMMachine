@@ -51,7 +51,9 @@ internal fun CheatMenu(cartridge: String) {
         Surface(shape = MaterialTheme.shapes.large) {
             if (session == null) {
                 Column(Modifier.padding(16.dp)) {
-                    Text("No verified cheat session for this player and disc. Check the game ID and installed INI.")
+                    Text(
+                        PspCheats.problem ?: "No verified session. Check the game ID and INI.",
+                    )
                     TextButton(onClick = { open = false }) { Text("Back") }
                 }
             } else {
@@ -146,7 +148,7 @@ internal fun CheatPanel(
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             item {
                 Text(selection.adapter.capabilities.format)
-                Text("${selection.disc} · ${active.size} requested at launch")
+                Text("${selection.disc} · ${rows.size} entries · ${active.size} requested at launch")
                 Text(
                     "Save, exit to Shelf and launch fresh. Back up progress first. " +
                         "Follow the author’s timing and use one alternative at a time.",
@@ -161,6 +163,13 @@ internal fun CheatPanel(
                         rows = rows.map { it.copy(enabled = false) }
                         notice = "All off in draft."
                     }) { Text("Disable all") }
+                }
+                if (selection.defaults.isNotEmpty()) {
+                    TextButton(enabled = loaded && !busy, onClick = {
+                        rows = selection.defaults + rows.drop(selection.defaults.size).map { it.copy(enabled = false) }
+                        query = ""
+                        notice = "Defaults restored in draft. Save and launch fresh."
+                    }) { Text("Restore original defaults") }
                 }
                 if (rows.isNotEmpty()) {
                     OutlinedTextField(

@@ -409,7 +409,7 @@ internal fun Cartpatch(
             // Change the target only after successful preparation. Cancellation must retain the repair target.
             val separate = plan.needsSeparateFolder(previous?.fileName)
             if (separate) previous = null
-            psp = dlc?.combine(plan) ?: plan
+            psp = dlc?.combine(plan) ?: if (previous == null) plan.newCartridge() else plan
             if (plan.image != null) {
                 source = primary
                 base = null
@@ -522,7 +522,7 @@ internal fun Cartpatch(
                     plan.ready
                 )
             ) &&
-                plan.namesReady &&
+                plan.namesReady && !plan.needsSaveChoice &&
                 (previous == null || plan.replaceApproved) &&
                 (plan.copyGroup.isEmpty() || plan.copyGroup.matches(Regex("[A-Za-z0-9][A-Za-z0-9_-]{0,63}")))
         } ?: true
@@ -1004,6 +1004,7 @@ private fun PspActions(
     }
     manifest?.let { (active, summary) ->
         Text(summary.ifBlank { "PSP edition" })
+        TextureManager(game, editions, busy || !active, refresh, change, isCurrent)
         if (summary.contains("Cheats ·")) {
             TextButton(enabled = !busy && active, onClick = {
                 change {

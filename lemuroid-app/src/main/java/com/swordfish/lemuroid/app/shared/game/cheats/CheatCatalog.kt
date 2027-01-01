@@ -59,7 +59,6 @@ internal object CwCheat : CheatAdapter {
         require(text.toByteArray().size in 1..LIMIT && '\u0000' !in text && '\uFFFD' !in text)
         val entries = mutableListOf<CheatEntry>()
         val names = mutableSetOf<String>()
-        val codes = mutableSetOf<List<String>>()
         var header = false
         var name = ""
         var enabled = false
@@ -68,8 +67,9 @@ internal object CwCheat : CheatAdapter {
 
         fun finish() {
             if (name.isEmpty()) return
+            // Distinct named options can use identical command blocks.
             require(
-                lines.isNotEmpty() && names.add(name.lowercase()) && codes.add(lines.toList()),
+                lines.isNotEmpty() && names.add(name.lowercase()),
             ) { "Empty or duplicate cheat." }
             entries += CheatEntry(name, enabled, lines.toList(), notes.toList())
             lines.clear()
@@ -156,7 +156,7 @@ internal class CheatSelection(
     cartridge: String,
     val disc: String,
     val adapter: CheatAdapter = CwCheat,
-    installed: String? = null,
+    private val installed: String? = null,
 ) {
     private val file: File
 
@@ -171,6 +171,8 @@ internal class CheatSelection(
             ).joinToString("/") { UUID.nameUUIDFromBytes(it.toByteArray()).toString() }
         file = File(root, "$key.ini")
     }
+
+    val defaults by lazy { installed?.let { adapter.parse(it, disc) }.orEmpty() }
 
     fun read(): List<CheatEntry>? = if (file.exists()) adapter.parse(file.readDefinitions(), disc, true) else null
 

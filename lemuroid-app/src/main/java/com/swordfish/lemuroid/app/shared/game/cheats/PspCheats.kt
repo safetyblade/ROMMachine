@@ -22,12 +22,24 @@ internal object PspCheats {
     @Volatile var session: CheatSession? = null
         private set
 
+    @Volatile var problem: String? = null
+        private set
+
+    fun unavailable(failure: Exception) {
+        problem =
+            when (failure) {
+                is IllegalArgumentException -> "Check CWCheat lines and disc ID. Definitions kept intact."
+                else -> "Cannot access this player’s PSP cheat files. Check storage and reopen the cartridge."
+            }
+    }
+
     /** Runs before variables are submitted, in the same :game process as the menu. */
     fun prepare(
         context: Context,
         data: GameLoader.GameData,
     ): Boolean? {
         session = null
+        problem = null
         val game = data.game
         val install = PspEdition.installation(context, game)
         val disc =
@@ -47,7 +59,8 @@ internal object PspCheats {
         require(PspEdition.validCheatId(disc))
         val identity = ProfileRuntimeResolver.activeIdentity(context)
         val projection = CheatProjection(data.savesDirectory.canonicalFile, disc, install != null)
-        val source = projection.installed()
+        val working = projection.installed()
+        val source = install?.let { File(it, "psp-content/PSP/Cheats/$disc.ini") }?.takeIf { it.isFile } ?: working
         val bytes = source?.readDefinitions()?.removePrefix("\uFEFF")?.takeIf { it.isNotBlank() }
         val key = game.cartridgeId
         if (key.isBlank() || identity.kind == ProfileKind.JUNIOR) {
@@ -69,9 +82,17 @@ internal object PspCheats {
                     File(install, "psp-disabled").exists() ||
                         (File(install, "psp-content/PSP/Cheats").isDirectory && !data.editionCheats)
                 )
-        val items = saved ?: bytes?.let { selection.adapter.parse(it, disc) }.orEmpty()
-        val override = saved?.let { !blocked && it.any { entry -> entry.enabled } }
-        projection.project(if (saved != null && !blocked) selection.adapter.render(disc, saved) else null)
+        val defaults = selection.defaults
+        val items = saved ?: defaults
+        val override = if (blocked) false else saved?.any { it.enabled }
+        val projected =
+            when {
+                blocked -> null
+                saved != null -> selection.adapter.render(disc, saved)
+                install != null && bytes != null && data.editionCheats -> bytes
+                else -> null
+            }
+        projection.project(projected)
         val enabled =
             override ?: (
                 data.editionCheats ||
