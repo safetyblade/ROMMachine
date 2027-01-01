@@ -68,7 +68,7 @@ index d4885a8..af816d7 100644
  	size_t GetNumSteps() const {
  		return steps_.size();
 diff --git a/GPU/Common/TextureReplacer.cpp b/GPU/Common/TextureReplacer.cpp
-index e0add5a..41d21a0 100644
+index e0add5a..e7cee9d 100644
 --- a/GPU/Common/TextureReplacer.cpp
 +++ b/GPU/Common/TextureReplacer.cpp
 @@ -17,6 +17,7 @@
@@ -87,6 +87,27 @@ index e0add5a..41d21a0 100644
  #include "Common/StringUtils.h"
  #include "Common/System/OSD.h"
  #include "Common/Thread/ThreadManager.h"
+@@ -233,5 +235,5 @@
+ 	std::vector<File::FileInfo> filesInRoot;
+ 	dir->GetFileListing("", &filesInRoot, nullptr);
+-	for (auto file : filesInRoot) {
++	for (const auto &file : filesInRoot) {
+ 		if (file.isDirectory)
+ 			continue;
+@@ -263,5 +265,5 @@
+ 		for (auto &level : pair.second) {
+ 			if (level.first == mipIndex) {
+-				alias += level.second + "|";
++				alias.append(level.second).push_back('|');
+ 				mipIndex++;
+ 			} else {
+@@ -279,5 +281,5 @@
+ 			}
+ 		}
+-		aliases_[pair.first] = alias;
++		aliases_[pair.first] = std::move(alias);
+ 	}
+ }
 @@ -685,12 +687,29 @@ ReplacedTexture *TextureReplacer::FindReplacement(u64 cachekey, u32 hash, int w,
  	return texture;
  }
