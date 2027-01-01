@@ -38,12 +38,15 @@ class NativeGuardTests(unittest.TestCase):
             path = root / "pcsx2/CDVD/CsoFileReader.cpp"
             path.parent.mkdir(parents=True)
             path.write_text("""m_frameSize = hdr.frame_size;
+m_index = std::make_unique<u32[]>(indexSize);
+\tif (fread(m_index.get(), sizeof(u32), indexSize, m_src) != indexSize)
 const u32 frame = chunkID;
 if (!compressed)
 m_file_cache_size - frameRawPos, frameRawSize);
 return success ? m_frameSize : 0;
 success = (res > 0);""")
             candidate.patch_compressed_media(root)
+            self.assertIn("m_index = std::make_unique_for_overwrite<u32[]>(indexSize);", path.read_text())
             guard = path.read_text().split("m_frameSize = hdr.frame_size;")[0]
             source = """
 #include <cassert>
